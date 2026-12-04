@@ -13,7 +13,7 @@
   <meta name="theme-color" content="#1e2d1d" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>SUNVALE FARM — v0.59b ALL-IN-ONE</title>
+  <title>PIXEL FARM — v0.59c ALL-IN-ONE</title>
 
   <!-- Crisp Pixel Typography with Monospace Fallback -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -677,7 +677,7 @@
 
         <div class="hud-info-col">
           <div class="hud-info-row">
-            <div class="wood-pill brand-pill">SUNVALE FARM &middot; v0.3</div>
+            <div class="wood-pill brand-pill">PIXEL FARM</div>
             <div class="wood-pill" id="hud-zone-pill">
               <span class="dot-indicator" id="tod-dot"></span>
               <span id="hud-tod-label">DAY</span>
@@ -711,7 +711,7 @@
     <!-- v0.55: FULL MAP (tap the minimap) -->
     <div id="bigmap">
       <div class="bm-frame">
-        <div class="bm-head"><span>SUNVALE FARM &middot; MAP</span><button id="bm-close" title="Close (M / Esc)">&#x2715;</button></div>
+        <div class="bm-head"><span>PIXEL FARM &middot; MAP</span><button id="bm-close" title="Close (M / Esc)">&#x2715;</button></div>
         <canvas id="bigmap-canvas" width="960" height="576"></canvas>
         <div class="bm-legend">
           <span><i class="lg lg-you"></i>YOU</span><span><canvas class="lgc" data-k="hen" width="20" height="18"></canvas>HEN</span><span><canvas class="lgc" data-k="rooster" width="20" height="18"></canvas>ROOSTER</span>
@@ -764,11 +764,12 @@
     <!-- TITLE OVERLAY -->
     <div id="title-overlay">
       <div class="title-plaque">
-        <div class="version-tag">v0.3 &bull; CUSTOM PIXEL-ART FARMER</div>
+        <div class="version-tag" id="version-tag">EARLY BUILD</div>
+        <script>(function(){var m=document.title.match(/v\d+(\.\d+)*[a-z]?/i);document.getElementById("version-tag").textContent=(m?m[0]+" \u2022 ":"")+"EARLY BUILD";})();</script>
         <div class="title-hero-row">
           <canvas id="title-portrait-canvas" width="48" height="48"></canvas>
           <div style="text-align:left;">
-            <h1 class="game-title">SUNVALE FARM</h1>
+            <h1 class="game-title">PIXEL FARM</h1>
             <p class="game-tagline" style="margin-bottom:0;">Smooth Winding Valley &bull; Open Meadow</p>
           </div>
         </div>
@@ -7294,7 +7295,7 @@
       INPUT.updateTouchVisibility(true);
       // Greet the player with the iconic friendly pointing pose right as they enter!
       PLAYER.triggerEmote();
-      showZoneToast('WELCOME TO SUNVALE FARM');
+      showZoneToast('WELCOME TO PIXEL FARM');
     }
 
     function bindUI() {
@@ -7434,7 +7435,7 @@
     try {
       GAME.boot();
     } catch (err) {
-      console.error('Sunvale Farm v0.3 boot error:', err);
+      console.error('Pixel Farm boot error:', err);
     }
   });
   </script>
