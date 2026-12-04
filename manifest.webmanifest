@@ -1,6 +1,7 @@
 {
   "name": "Pixel Farm",
   "short_name": "Pixel Farm",
+  "description": "A cozy pixel-art farm: raise chickens, ride your horse, plow and harvest wheat.",
   "start_url": "/",
   "scope": "/",
   "display": "fullscreen",
@@ -8,23 +9,23 @@
   "theme_color": "#2a180d",
   "icons": [
     {
-      "src": "icon-192.png",
+      "src": "icon-hen-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "icon-512.png",
+      "src": "icon-hen-512.png",
       "sizes": "512x512",
       "type": "image/png"
     },
     {
-      "src": "icon-maskable-192.png",
+      "src": "icon-hen-maskable-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "icon-maskable-512.png",
+      "src": "icon-hen-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
