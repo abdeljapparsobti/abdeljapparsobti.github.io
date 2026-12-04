@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.abdeljappar.roots",
+      "sha256_cert_fingerprints": [
+        "2F:A5:BE:61:1E:B0:0C:D4:FC:06:F0:D3:FA:29:11:AD:41:D5:6E:06:BA:D5:65:D1:C8:D4:C3:12:E1:84:93:04"
+      ]
+    }
+  }
+]
