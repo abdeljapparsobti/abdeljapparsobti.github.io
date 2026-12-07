@@ -14,7 +14,7 @@
   <meta name="theme-color" content="#1e2d1d" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>PIXEL FARM — v0.64 ALL-IN-ONE</title>
+  <title>PIXEL FARM — v0.65 ALL-IN-ONE</title>
 
   <!-- Crisp Pixel Typography with Monospace Fallback -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -232,6 +232,22 @@
       background: linear-gradient(180deg, rgba(145, 92, 42, 0.96) 0%, rgba(86, 52, 23, 0.96) 100%);
       color: var(--gold-hi);
     }
+
+    /* v0.65: SETTINGS - the test and option buttons (same .hud-btn look) open in a column under it */
+    .hud-settings { position: relative; }
+    #settings-menu {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      min-width: 100%;
+      display: none;
+      grid-template-columns: 1fr;
+      gap: 7px;
+      z-index: 5;
+    }
+    #settings-menu.open { display: grid; }
+    #settings-menu .hud-btn { white-space: nowrap; }
+    @media (max-height: 350px) { #settings-menu { grid-template-columns: 1fr 1fr; } }
 
     .dot-indicator {
       display: inline-block;
@@ -657,7 +673,6 @@
     }
 
     @media (max-width: 540px) {
-      #hud-coords { display: none; }
       .brand-pill { display: none; }
     }
   </style>
@@ -687,20 +702,23 @@
             </div>
           </div>
           <div class="hud-info-row">
-            <div class="wood-pill" id="hud-coords" title="World Tile Coordinates">42, 34</div>
-            <button class="hud-btn" id="btn-pose" title="Farmer Greeting Pose (E)">&#x270B; WAVE</button>
+            <div class="hud-settings">
+              <button class="hud-btn" id="btn-settings" title="Settings" aria-expanded="false">&#x2699;&#xFE0E; SETTINGS</button>
+              <div id="settings-menu">
+                <button class="hud-btn" id="btn-tod" title="Cycle Time of Day (T)">&#x2600; TIME</button>
+                <button class="hud-btn" id="btn-hay" title="TEST: +5 straw (H)">HAY+</button>
+                <button class="hud-btn" id="btn-erase" title="Remove plowed land or a haystack (X)">ERASE</button>
+                <button class="hud-btn active" id="btn-zoom" title="Cycle Zoom: 1.0x / 1.5x / 2.2x (Z)">1.5x</button>
+                <button class="hud-btn active" id="btn-sfx" title="Toggle Nature Audio">SFX: ON</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
       <div class="hud-top-right">
         <div class="hud-toolbar">
-          <button class="hud-btn" id="btn-tod" title="Cycle Time of Day (T)">&#x2600; TIME</button>
-          <button class="hud-btn" id="btn-hay" title="TEST: +5 straw (H)">HAY+</button>
-          <button class="hud-btn" id="btn-erase" title="Remove plowed land or a haystack (X)">ERASE</button>
-          <button class="hud-btn active" id="btn-zoom" title="Cycle Zoom: 1.0x / 1.5x / 2.2x (Z)">1.5x</button>
           <button class="hud-btn active" id="btn-map" title="Toggle Minimap (M)">MAP</button>
-          <button class="hud-btn active" id="btn-sfx" title="Toggle Nature Audio">SFX: ON</button>
         </div>
         <div id="minimap-wrap" class="open" title="Open the map">
           <canvas id="minimap-canvas" width="240" height="180"></canvas>
@@ -7532,7 +7550,13 @@
       document.getElementById('btn-zoom').addEventListener('click', () => { AUDIO.unlock(); cycleZoom(); });
       document.getElementById('btn-map').addEventListener('click', () => { AUDIO.unlock(); toggleMinimap(); });
       document.getElementById('btn-sfx').addEventListener('click', toggleSound);
-      document.getElementById('btn-pose').addEventListener('click', triggerPose);
+      {   // v0.65: the settings menu: its button opens / closes it; a tap on the farm or choosing ERASE (it needs the screen) closes it
+        const sb = document.getElementById('btn-settings'), sm = document.getElementById('settings-menu');
+        const setOpen = (v) => { sm.classList.toggle('open', v); sb.classList.toggle('active', v); sb.setAttribute('aria-expanded', v); };
+        sb.addEventListener('click', () => { AUDIO.unlock(); setOpen(!sm.classList.contains('open')); });
+        document.getElementById('btn-erase').addEventListener('click', () => setOpen(false));
+        document.getElementById('game-canvas').addEventListener('pointerdown', () => setOpen(false));
+      }
       document.getElementById('portrait-frame').addEventListener('click', triggerPose);
 
       document.getElementById('minimap-wrap').classList.toggle('open', minimapOpen);
@@ -7592,9 +7616,6 @@
         hudTimer += dt;
         if (hudTimer >= 0.14) {
           hudTimer = 0;
-          const tx = Math.floor(PLAYER.state.x / 16);
-          const ty = Math.floor(PLAYER.state.y / 16);
-          document.getElementById('hud-coords').textContent = `${tx}, ${ty}`;
           applyTodUI();
           const zone = WORLD_GEN.getZoneName(PLAYER.state.x, PLAYER.state.y);
           document.getElementById('hud-zone-label').textContent = zone;
