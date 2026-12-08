@@ -1407,8 +1407,10 @@
     const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@7:4";   // v0.74 (video 1000146458)
     const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@7:5";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
     const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@7:6";   // v0.76 (video 1000146460)
-    const CUSTOM_HEN_FRONT_PECK_B64 = "@7:7";
-    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@7:8";
+    const CUSTOM_HEN_FRONT_RUN_B64 = "@7:7";   // v0.77 (video 1000146462)
+    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@7:8";   // v0.78: 8 walk + 1 standing (video 1000146464)
+    const CUSTOM_HEN_FRONT_PECK_B64 = "@7:9";
+    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@7:10";
     function loadChickens() {
       const one = (b64, FW, FH, AX, AY, key) => {
         const img = new Image();
@@ -1445,16 +1447,19 @@
       acts(CUSTOM_HEN_PECK_B64, 24, 23, 12, 21, 'hen', 11, 8);
       // v0.30: BACK view (walking away from the camera) - walk 8 + stand/peck/look, same frame, anchor and scale as the side sheets.
       // Back sprites are never mirrored (_noFlip): the bird is seen from behind, left/right flipping would only make the legs jump.
-      const backWalk = (b64, FW, FH, AX, AY, key, n = 8, name = '_walk8', stand = -1) => {
+      const backWalk = (b64, FW, FH, AX, AY, key, n = 8, name = '_walk8', diag = false) => {   // v0.78 diag: may be mirrored; a frame after the n walk frames = standing
         const img = new Image();
         img.onload = () => {
           const walk = [];
           for (let k = 0; k < n; k++) {
             const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
-            c._ax = AX; c._ay = AY; c._noFlip = true; walk.push(c);
+            c._ax = AX; c._ay = AY; c._noFlip = !diag; walk.push(c);
+          }
+          if (diag && img.width > n * FW && !sprites[key + '_stand']) {   // until that view has its peck clip
+            const c = make(FW, FH, (g) => { g.drawImage(img, n * FW, 0, FW, FH, 0, 0, FW, FH); });
+            c._ax = AX; c._ay = AY; sprites[key + '_stand'] = c;
           }
           sprites[key + name] = walk;
-          if (stand >= 0 && !sprites[key + '_stand']) sprites[key + '_stand'] = walk[stand];   // v0.74: a view whose peck video is not made yet
         };
         img.src = IMG(b64);
       };
@@ -1463,6 +1468,8 @@
       backWalk(CUSTOM_HEN_BACK_RUN_B64, 24, 23, 12, 21, 'hen_back', 6, '_run6');          // v0.31: real back run
       backWalk(CUSTOM_ROOSTER_BACK_RUN_B64, 32, 27, 16, 25, 'rooster_back', 6, '_run6');
       backWalk(CUSTOM_HEN_FRONT_WALK_B64, 24, 23, 12, 21, 'hen_front');                   // v0.32: front view (never mirrored either)
+      backWalk(CUSTOM_HEN_FRONT_RUN_B64, 24, 23, 12, 21, 'hen_front', 6, '_run6');          // v0.77: run, wings flapping
+      backWalk(CUSTOM_HEN_FRONTDIAG_WALK_B64, 24, 23, 12, 21, 'hen_frontdiag', 8, '_walk8', true);   // v0.78: first diagonal (faces bottom-left, right = mirrored)
       backWalk(CUSTOM_ROOSTER_FRONT_WALK_B64, 32, 27, 16, 25, 'rooster_front');   // v0.74
       backWalk(CUSTOM_ROOSTER_FRONT_RUN_B64, 32, 27, 16, 25, 'rooster_front', 6, '_run6');   // v0.76: run, wings flapping
       acts(CUSTOM_ROOSTER_FRONT_PECK_B64, 32, 27, 16, 25, 'rooster_front', 28, 23, true);   // v0.75
@@ -1505,11 +1512,11 @@
      =========================================================================== */
   const SKINS = (() => {
     const FW = 48, FH = 60;
-    const FARMER_PARTS_B64 = "@7:9";
-    const FARMER_PARTS_B64_GATE = "@7:10";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
-    const FARMER_PARTS_B64_COOP = "@7:11";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
-    const FARMER_PARTS_B64_RIDER = "@7:12";   // v0.71: riding (side, back, front: standing then walking)
-    const FARMER_PARTS_B64_PLOW = "@7:13";   // v0.73: plowing (the U-turn; below it side, front, back)
+    const FARMER_PARTS_B64 = "@7:11";
+    const FARMER_PARTS_B64_GATE = "@7:12";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
+    const FARMER_PARTS_B64_COOP = "@7:13";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
+    const FARMER_PARTS_B64_RIDER = "@7:14";   // v0.71: riding (side, back, front: standing then walking)
+    const FARMER_PARTS_B64_PLOW = "@7:15";   // v0.73: plowing (the U-turn; below it side, front, back)
     const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER, FARMER_PARTS_B64_PLOW];
     // sprites (second name = its mirror), frame size, part map, place of the first frame in it (the others follow to the right)
     const SHEETS = ['right_walk8|left_walk8', 'right_idle6|left_idle6', 'down_walk8', 'down_idle6', 'up_walk8', 'up_idle6',
@@ -2751,7 +2758,8 @@
                  near: 10, watch: 34, startle: 16, flee: 58, calm: 85 }      // braver: reacts later, calms sooner
     };
     const FOOT_W = 8, FOOT_H = 3;
-    const list = [];
+    const list = [];                         // the birds outside; v0.79: a hen in the coop is only in `all` (NESTS)
+    const all = [];
     const rnd = (a, b) => a + Math.random() * (b - a);
     const zoneD = (x, y) => Math.hypot((x - ZONE.cx) / ZONE.rx, (y - ZONE.cy) / ZONE.ry);   // 1 = zone edge
 
@@ -2795,7 +2803,10 @@
     function init() {
       for (let i = 0; i < 4; i++) spawn('hen', i, 5);
       spawn('rooster', 4, 5);
+      all.push(...list);
     }
+    function hide(c) { const k = list.indexOf(c); if (k >= 0) list.splice(k, 1); }
+    function show(c) { if (!list.includes(c)) { list.push(c); list.sort((a, b) => all.indexOf(a) - all.indexOf(b)); } }
 
     function flockCenter(skip) {
       let sx = 0, sy = 0, n = 0;
@@ -2858,13 +2869,18 @@
     // or 'front' (walking toward it). Back / front only when the direction is mostly up / down; hysteresis
     // (enter > 50 deg, leave < 40 deg from horizontal) so a bird heading ~45 deg does not flicker.
     // A view is only used if that bird kind has its walk sheet.
-    // Diagonals come with their videos.
-    function setView(c, dx, dy) {
+    // v0.78: diagonals 'frontdiag' / 'backdiag' (left / right by c.face): side < 22 deg < diagonal < 67 deg < front / back, 5 deg of hysteresis.
+    // Only if that bird has the diagonal's walk sheet (and, when it runs, its run sheet); if not, the old rule above.
+    function setView(c, dx, dy, running) {
       if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
       const up = Math.atan2(-dy, Math.abs(dx)) * 180 / Math.PI;     // 90 = straight up, 0 = sideways, -90 = straight down
       const SP = PIXEL_ATLAS.sprites;
       let v = 'side';
-      if (up > (c.view === 'back' ? 40 : 50)) v = 'back';
+      const st = up > 0 ? 'back' : 'front', dg = st + 'diag', h = Math.abs(up);
+      if (SP[c.kind + '_' + dg + '_walk8'] && (!running || SP[c.kind + '_' + dg + '_run6'])) {
+        if (h > (c.view === 'side' ? 27 : c.view === dg ? 17 : 22)) v = h > (c.view === st ? 62 : c.view === dg ? 72 : 67) ? st : dg;
+      }
+      else if (up > (c.view === 'back' ? 40 : 50)) v = 'back';
       else if (up < -(c.view === 'front' ? 40 : 50)) v = 'front';
       c.view = (v !== 'side' && !SP[c.kind + '_' + v + '_walk8']) ? 'side' : v;
     }
@@ -2937,6 +2953,10 @@
           c.walkLeft -= dt;
           if (L < 1.2 || c.walkLeft <= 0) setMode(c, 'idle', rnd(1.2, 4.5) * (c.kind === 'rooster' ? 1.3 : 1));
           else { vx = ex / L; vy = ey / L; speed = P.walk * c.pace; }
+        } else if (c.mode === 'nest') {               // v0.79: on her way to the coop to lay (NESTS takes over at the ramp)
+          const g = NESTS.goal(c);
+          if (!g) setMode(c, 'idle', rnd(0.5, 1.5));
+          else { const ex = g.x - c.x, ey = g.y - c.y, L = Math.hypot(ex, ey) || 1; vx = ex / L; vy = ey / L; speed = P.walk * 1.35 * c.pace; }
         } else { // idle: forage on the spot (peck / look), then a short walk
           const SP = PIXEL_ATLAS.sprites;
           if (c.act) stepAct(c, P, dt);
@@ -2963,12 +2983,13 @@
           if (mx || my) {
             c.x += mx; c.y += my; c.moving = true;
             if (Math.abs(vx) > 0.2) c.face = vx < 0 ? 'left' : 'right';
-            setView(c, vx, vy);
+            setView(c, vx, vy, running);
             c.anim += dt * 1000 / (running ? P.runMs : P.walkMs);
             c.stuckT = 0;
           } else {
             c.stuckT += dt;
             if (c.mode === 'walk') { setMode(c, 'idle', rnd(0.3, 0.8)); c.act = 'look'; c.actT = 0; }   // bumped: stop, look, rethink
+            else if (c.mode === 'nest') { setMode(c, 'idle', rnd(0.2, 0.5)); c.nestWait = rnd(3, 6); }   // v0.79: forages a little, then tries again
             else if (c.stuckT > 0.15) { pickEscape(c, p.x, p.y); c.rethink = 0.25; }
           }
         }
@@ -2991,7 +3012,7 @@
       const SP = PIXEL_ATLAS.sprites;
       if (!SP[c.kind + '_walk8']) return null;
       const walk = SP[vkey(c, 'walk8')];
-      // run: a view without its own run sheet (v0.32: hen front) uses its walk frames at run speed (c.anim advances by runMs)
+      // run: a view without its own run sheet uses its walk frames at run speed (c.anim advances by runMs)
       const run = SP[vkey(c, 'run6')];
       const running = c.mode === 'flee' || c.mode === 'startle';
       if (c.moving && running && run && (c.view === 'side' || run !== SP[c.kind + '_run6'])) return run[Math.floor(c.anim) % run.length];
@@ -3003,23 +3024,263 @@
     }
 
     // v0.29: save / load (positions for now; the full life record comes with the animal framework in 0b)
-    function serialize() { return list.map(c => ({ kind: c.kind, x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10, face: c.face, pace: c.pace, view: c.view })); }
+    function serialize() { return all.map(c => ({ kind: c.kind, x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10, face: c.face, pace: c.pace, view: c.view })); }
     // v0.34: saves from before the pen (no `pen` in the save) keep the birds' fresh spawn inside the pen
     function restore(arr, penSave) {
       if (!Array.isArray(arr) || !penSave) return;
       Object.assign(ZONE, FARM_ZONE);                 // out on the farm is a valid saved place too
-      for (let i = 0; i < list.length && i < arr.length; i++) {
-        const c = list[i], d = arr[i];
+      for (let i = 0; i < all.length && i < arr.length; i++) {
+        const c = all[i], d = arr[i];
         if (!d || d.kind !== c.kind || !isFinite(d.x) || !isFinite(d.y) || !ok(d.x, d.y, HARD)) continue;
         c.x = d.x; c.y = d.y; c.tx = d.x; c.ty = d.y;
         if (d.face === 'left' || d.face === 'right') c.face = d.face;
         if (isFinite(d.pace)) c.pace = d.pace;
-        if (d.view === 'side' || d.view === 'back' || d.view === 'front') c.view = d.view;
+        if (['side', 'back', 'front', 'frontdiag', 'backdiag'].includes(d.view)) c.view = d.view;
       }
     }
 
-    return { init, update, sprite, list, ZONE, NO_GO, ok, serialize, restore };
+    return { init, update, sprite, list, all, hide, show, setMode, setView, ZONE, NO_GO, ok, serialize, restore };
   })();
+
+  /* v0.79: NESTS - the hens' eggs. Every hen has her own laying hour (a new one each day, 80% of the days). When it comes she walks
+     to the coop, climbs the little ramp and goes in through the pop-hole: she leaves CHICKENS.list, so she is never in two places.
+     Inside the room (COOPROOM) she walks to a nest (60% her favourite, 35% another one, 5% the straw on the floor), flutters up into it
+     and sits 2-3 minutes with her legs in the straw; then she gets up, the egg is there, and she walks out again.
+     An egg's nest, place and colour are chosen when it is laid and saved. While the game is closed the laying goes on by the clock
+     (no more than MAX eggs wait in the coop). Room coordinates = pixels of the room picture (301 x 168). */
+  const NESTS = (() => {
+    const MAX = 12, PER = 3;
+    const RAMP = { x: 804, y: 483 }, HOLE = { x: 807, y: 465, top: 449 };   // the pop-hole of the coop picture, in the world
+    const DOOR = { x: 72, y: 178 }, WALL = 160;                              // the same hole seen from inside: behind the low front wall
+    // x, y = where the eggs lie; w = how far apart; fx, fy = the floor in front of it
+    const SPOTS = [
+      { x: 124, y: 68, w: 4, fx: 124, fy: 97 }, { x: 146, y: 68, w: 4, fx: 146, fy: 97 }, { x: 168, y: 68, w: 4, fx: 168, fy: 97 },
+      { x: 190, y: 68, w: 4, fx: 190, fy: 97 }, { x: 210, y: 68, w: 4, fx: 210, fy: 97 },            // the shelf
+      { x: 49, y: 85, w: 5, fx: 72, fy: 100 }, { x: 39, y: 108, w: 5, fx: 64, fy: 118 },             // the crates on the left
+      { x: 27, y: 135, w: 5, fx: 54, fy: 147 }, { x: 273, y: 135, w: 5, fx: 247, fy: 147 },          // the two front crates
+      { x: 251, y: 102, w: 6, fx: 219, fy: 112 },                                                    // the tire
+      { x: 70, y: 86, w: 5, fx: 78, fy: 97, floor: true }, { x: 240, y: 82, w: 5, fx: 222, fy: 95, floor: true }   // loose straw
+    ];
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    let H = null, eggs = [];            // H[i] = the laying record of hen i; eggs = { s: spot, k: place in it 0..2, dy, tone }
+
+    // ---- the laying hour ----
+    const dayOf = (m) => Math.floor(m / CLOCK.DAY);
+    function plan(h, day) {
+      while (Math.random() > 0.8) day++;
+      h.start = day * CLOCK.DAY + rnd(390, 780);        // between 06:30 and 13:00
+      h.dur = rnd(120, 180);                            // game minutes = real seconds
+    }
+    function taken(s, me) { return H.some(o => o !== me && o.spot === s); }
+    function pickSpot(h) {
+      const room = (s) => eggs.filter(e => e.s === s).length < (SPOTS[s].floor ? 1 : PER) && !taken(s, h);
+      const all = SPOTS.map((_, s) => s).filter(room), r = Math.random();
+      if (!all.length) return -1;
+      const nests = all.filter(s => !SPOTS[s].floor), floor = all.filter(s => SPOTS[s].floor);
+      if (r < 0.6 && room(h.fav)) return h.fav;
+      if (r >= 0.95 && floor.length) return floor[Math.floor(Math.random() * floor.length)];
+      const from = nests.length ? nests : all;
+      return from[Math.floor(Math.random() * from.length)];
+    }
+    function lay(h) {
+      if (eggs.length >= MAX || h.spot < 0) return;
+      const free = [0, 1, 2].filter(k => !eggs.some(e => e.s === h.spot && e.k === k));
+      if (!free.length) return;
+      eggs.push({ s: h.spot, k: free[Math.floor(Math.random() * free.length)], dy: Math.random() < 0.5 ? 0 : 1, tone: h.tone });
+    }
+    const hens = () => CHICKENS.all.filter(c => c.kind === 'hen');
+    function fresh() {
+      hens().forEach(c => CHICKENS.show(c));
+      const now = CLOCK.now(), n = hens().length, favs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].sort(() => Math.random() - 0.5);
+      H = hens().map((c, i) => { const h = { fav: favs[i], tone: i % 2, spot: -1, st: 'out', t: 0 }; plan(h, dayOf(now) + 1); return h; });
+      eggs = [];
+      for (let i = 0; i < Math.min(3, n); i++) { H[i].spot = pickSpot(H[i]); lay(H[i]); H[i].spot = -1; }   // a few are already there
+      if (!CLOCK.isNight(now)) H.forEach((h, i) => { if (i < 2) h.start = now + (i ? rnd(150, 280) : rnd(20, 40)); });
+    }
+    function serialize() {
+      if (!H) return undefined;
+      return { e: eggs.map(e => [e.s, e.k, e.dy, e.tone]),
+        h: H.map(h => ({ fav: h.fav, tone: h.tone, start: Math.round(h.start), dur: Math.round(h.dur), spot: h.spot, until: ['ramp', 'in', 'hop', 'sit'].includes(h.st) ? Math.round(h.until) : 0 })) };
+    }
+    function restore(d) {
+      fresh();
+      if (!d || !Array.isArray(d.h) || !Array.isArray(d.e)) return;
+      const now = CLOCK.now();
+      eggs = d.e.filter(e => SPOTS[e[0]] && e[1] >= 0 && e[1] < PER).slice(0, MAX).map(e => ({ s: e[0], k: e[1], dy: e[2] ? 1 : 0, tone: e[3] ? 1 : 0 }));
+      H.forEach((h, i) => {
+        const o = d.h[i]; if (!o || !isFinite(o.start) || !isFinite(o.dur)) return;
+        h.start = o.start; h.dur = o.dur; h.tone = o.tone ? 1 : 0; h.spot = -1;
+        if (SPOTS[o.fav]) h.fav = o.fav;
+        if (o.until > 0 && SPOTS[o.spot]) {               // she was in her nest
+          h.spot = o.spot;
+          if (now < o.until) { seat(h, i, o.until); return; }
+          lay(h); h.spot = -1; plan(h, dayOf(h.start) + 1);
+        }
+        // what she laid while the game was closed
+        while (now > h.start + h.dur) {
+          if (eggs.length >= MAX) { plan(h, dayOf(now) + 1); break; }
+          h.spot = pickSpot(h); lay(h); h.spot = -1; plan(h, dayOf(h.start) + 1);
+        }
+        if (now >= h.start && eggs.length < MAX) { h.spot = pickSpot(h); if (h.spot >= 0) seat(h, i, h.start + h.dur); }
+      });
+    }
+    function seat(h, i, until) {       // straight into the nest (loading a save)
+      const c = hens()[i]; CHICKENS.hide(c);
+      c.x = RAMP.x; c.y = RAMP.y; h.st = 'sit'; h.until = until; h.t = 0; c.rx = SPOTS[h.spot].x; c.ry = SPOTS[h.spot].y; pose(c);
+    }
+    function pose(c) { c.view = 'side'; c.face = Math.random() < 0.5 ? 'left' : 'right'; c.moving = false; c.mode = 'idle'; c.act = null; c.actT = 0; }
+
+    // ---- on the farm: where a hen on her way to lay should walk next (null = she cannot get in) ----
+    function goal(c) {
+      if (!PEN.inside(c.x, c.y)) {
+        if (!PEN.gateOpen) return null;
+        const a = PEN.gateOut(), b = PEN.gateIn();
+        return Math.abs(c.x - a.x) < 9 && c.y < a.y + 5 && c.y > b.y - 4 ? b : a;
+      }
+      const right = COOP.x - COOP.ax + COOP.wallR + 8;
+      if (c.x > right && c.y < COOP.y + 6) return { x: right + 8, y: COOP.y + 16 };    // round the corner of the coop
+      return { x: RAMP.x, y: RAMP.y, end: true };
+    }
+
+    // ---- every frame ----
+    function step(c, tx, ty, v, dt) {        // in the room / on the ramp: straight on, true when there
+      const X = c.rx, Y = c.ry, dx = tx - X, dy = ty - Y, L = Math.hypot(dx, dy), m = v * dt;
+      c.moving = true; c.anim += dt * 1000 / (c.mode === 'flee' ? 70 : 125);
+      if (L <= m) { c.rx = tx; c.ry = ty; return true; }
+      if (Math.abs(dx) > 1) c.face = dx < 0 ? 'left' : 'right';
+      CHICKENS.setView(c, dx, dy, c.mode === 'flee');
+      c.rx += dx / L * m; c.ry += dy / L * m;
+      return false;
+    }
+    function hop(c, h, x0, y0, x1, y1, dt) {  // a fluttering jump (the run frames flap the wings)
+      h.t = Math.min(1, h.t + dt / 0.55); c.mode = 'flee'; c.moving = true; c.anim += dt * 1000 / 60;
+      c.face = x1 < x0 ? 'left' : 'right';
+      c.rx = x0 + (x1 - x0) * h.t; c.ry = y0 + (y1 - y0) * h.t; c.lift = Math.sin(h.t * Math.PI) * 9;
+      if (h.t < 1) return false;
+      c.lift = 0; c.mode = 'idle'; h.t = 0; return true;
+    }
+    function update(dt) {
+      if (!H) fresh();
+      const now = CLOCK.now(), list = hens();
+      for (let i = 0; i < H.length; i++) {
+        const h = H[i], c = list[i], S = SPOTS[h.spot];
+        if (h.st === 'out') {
+          if (now < h.start) { if (c.mode === 'nest') CHICKENS.setMode(c, 'idle', 1); continue; }
+          if (eggs.length >= MAX || now > h.start + h.dur + 300) {           // full, or she could not get in for a long time / the clock jumped
+            if (eggs.length < MAX && now > h.start + CLOCK.DAY / 2) { h.spot = pickSpot(h); lay(h); h.spot = -1; }
+            plan(h, dayOf(now) + 1); if (c.mode === 'nest') CHICKENS.setMode(c, 'idle', 1);
+            continue;
+          }
+          c.nestWait = Math.max(0, (c.nestWait || 0) - dt);
+          if (c.mode === 'nest') {
+            if (Math.hypot(c.x - RAMP.x, c.y - RAMP.y) < 2.5) {
+              h.spot = pickSpot(h);
+              if (h.spot < 0) { plan(h, dayOf(now) + 1); CHICKENS.setMode(c, 'idle', 1); continue; }
+              CHICKENS.hide(c); h.st = 'ramp'; h.t = 0; h.until = now + h.dur + 12;
+              c.rx = c.x; c.ry = c.y; c.mode = 'walk'; c.act = null; c.alpha = 1; c.x = RAMP.x; c.y = RAMP.y;
+            }
+          } else if ((c.mode === 'idle' && !c.act || c.mode === 'walk') && !c.nestWait && goal(c)) CHICKENS.setMode(c, 'nest', 0);
+        } else if (h.st === 'ramp') {
+          if (h.t === 0) { if (step(c, HOLE.x, HOLE.y, 14, dt)) h.t = 0.001; c.view = 'back'; }
+          else { h.t += dt; c.ry = Math.max(HOLE.y - 2, c.ry - dt * 5); c.anim += dt * 8; c.alpha = Math.max(0, 1 - h.t / 0.45); if (c.alpha <= 0) { h.st = 'in'; h.t = 0; c.rx = DOOR.x; c.ry = DOOR.y; c.alpha = 1; } }
+        } else if (h.st === 'in') {
+          if (step(c, S.fx, S.fy, 20, dt)) { h.st = 'hop'; h.t = 0; CHICKENS.setView(c, S.x - S.fx || 0.01, S.y - S.fy, true); }
+        } else if (h.st === 'hop') {
+          if (hop(c, h, S.fx, S.fy, S.x, S.y, dt)) { h.st = 'sit'; pose(c); }
+        } else if (h.st === 'sit') {
+          if (c.act) { c.actT += dt * 1000 / 95; const clip = PIXEL_ATLAS.sprites.hen_look; if (!clip || c.actT >= clip.length) c.act = null; }
+          else if (Math.random() < dt * 0.3) { c.act = 'look'; c.actT = 0; }
+          if (now >= h.until && !c.act) { h.st = 'up'; h.t = 0; lay(h); }
+        } else if (h.st === 'up') {          // she stands up: the egg is there
+          h.t += dt;
+          if (h.t > 1.3) { h.st = 'down'; h.t = 0; CHICKENS.setView(c, S.fx - S.x || 0.01, S.fy - S.y, true); }
+        } else if (h.st === 'down') {
+          if (hop(c, h, S.x, S.y, S.fx, S.fy, dt)) h.st = 'leave';
+        } else if (h.st === 'leave') {
+          if (step(c, DOOR.x, DOOR.y, 20, dt)) { h.st = 'rampout'; h.t = 0; c.rx = HOLE.x; c.ry = HOLE.y; c.alpha = 0; }
+        } else if (h.st === 'rampout') {
+          c.alpha = Math.min(1, c.alpha + dt / 0.4);
+          if (step(c, RAMP.x, RAMP.y, 14, dt)) {
+            c.x = RAMP.x; c.y = RAMP.y; c.alpha = 1; h.st = 'out'; h.spot = -1; plan(h, dayOf(now) + 1);
+            CHICKENS.show(c); CHICKENS.setMode(c, 'idle', 0.4);
+          }
+          c.view = 'front';
+        }
+      }
+    }
+
+    // ---- drawing ----
+    function blit(g, spr, x, y, flip) {
+      const ax = spr._ax, ay = spr._ay;
+      if (!flip) { g.drawImage(spr, x - ax, y - ay); return; }
+      g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(spr, -ax, -ay); g.restore();
+    }
+    const onRamp = (h) => h.st === 'ramp' || h.st === 'rampout';
+    function pushDraw(dl) { if (H) H.forEach((h, i) => { if (onRamp(h)) dl.push({ type: 'nesthen', c: hens()[i], sortY: COOP.y + 3 }); }); }
+    function drawRamp(g, c, cx, cy) {       // up / down the ramp; inside the hole she is cut by its hatch and swallowed by the dark
+      const spr = CHICKENS.sprite(c); if (!spr) return;
+      const x = Math.round(c.rx - cx), y = Math.round(c.ry - cy);
+      g.save(); g.beginPath(); g.rect(x - 30, Math.round(HOLE.top - cy), 60, 80); g.clip();
+      g.globalAlpha = c.alpha === undefined ? 1 : c.alpha;
+      blit(g, spr, x, y, c.face === 'right' && !spr._noFlip);
+      g.restore();
+    }
+    // the eggs: Gemini's two eggs at the game's pixel size (6 x 7)
+    const EGG = ['..oo..', '.ohmo.', 'ohhmmo', 'ohmmmo', 'ommmso', 'ommsso', '.oooo.'];
+    const TONE = [{ o: '#5b3437', h: '#fffbee', m: '#fbe7c8', s: '#e8ae86' }, { o: '#532527', h: '#ffd3a5', m: '#f1ab79', s: '#d0764f' }];
+    const eggSpr = [], straw = [];
+    function eggSprite(t) {
+      if (!eggSpr[t]) {
+        const c = document.createElement('canvas'); c.width = 6; c.height = 7; const g = c.getContext('2d');
+        EGG.forEach((r, y) => { for (let x = 0; x < 6; x++) if (r[x] !== '.') { g.fillStyle = TONE[t][r[x]]; g.fillRect(x, y, 1, 1); } });
+        eggSpr[t] = c;
+      }
+      return eggSpr[t];
+    }
+    // the straw of a nest from row `dy` (from its egg line) down: drawn again over the eggs and the sitting hen, so they lie IN it
+    function strawOf(s, dy) {
+      const key = s * 10 + dy + 5;
+      if (straw[key] === undefined) {
+        const room = PIXEL_ATLAS.sprites.coop_room, S = SPOTS[s], w = 34, h = 10 - dy;
+        const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+        g.drawImage(room, -(S.x - 17), -(S.y + dy));
+        const im = g.getImageData(0, 0, w, h), d = im.data;
+        for (let i = 0; i < d.length; i += 4) if (!(d[i] > 165 && d[i + 1] > 100 && d[i + 2] < 120 && d[i] - d[i + 2] > 85)) d[i + 3] = 0;
+        g.putImageData(im, 0, 0); straw[key] = c;
+      }
+      return straw[key];
+    }
+    function drawRoom(g, ox, oy, ry, front) {   // front = false: everything behind the farmer, true: hens walking nearer than him
+      if (!H) return;
+      const L = hens();
+      if (!front) {
+        for (let s = 0; s < SPOTS.length; s++) {
+          const S = SPOTS[s], mine = eggs.filter(e => e.s === s).sort((a, b) => a.dy - b.dy);
+          for (const e of mine) g.drawImage(eggSprite(e.tone), ox + S.x - 3 + (e.k === 2 ? S.w + 1 : e.k === 1 ? -S.w - 1 : 0), oy + S.y - 7 + e.dy);
+          if (mine.length) g.drawImage(strawOf(s, 0), ox + S.x - 17, oy + S.y);
+        }
+        H.forEach((h, i) => {
+          if (h.st !== 'sit' && h.st !== 'up') return;
+          const c = L[i], S = SPOTS[h.spot], spr = CHICKENS.sprite(c); if (!spr) return;
+          const up = h.st === 'up' ? Math.min(4, Math.round(h.t * 12)) : 0;
+          g.save(); g.beginPath(); g.rect(ox + S.x - 20, oy + S.y - 40, 40, 40); g.clip();      // her legs are in the straw
+          blit(g, spr, ox + S.x, oy + S.y + 4 - up, c.face === 'right'); g.restore();
+          g.drawImage(strawOf(h.spot, -2), ox + S.x - 17, oy + S.y - 2);
+        });
+      }
+      H.forEach((h, i) => {
+        if (!['in', 'hop', 'down', 'leave'].includes(h.st)) return;
+        const c = L[i], spr = CHICKENS.sprite(c); if (!spr || (c.ry > ry) !== front) return;
+        const x = ox + Math.round(c.rx), y = oy + Math.round(c.ry);
+        g.save(); g.beginPath(); g.rect(ox, oy, 301, WALL); g.clip();
+        g.fillStyle = 'rgba(20, 12, 6, 0.26)'; g.fillRect(x - 6, y - 1, 12, 2); g.fillRect(x - 4, y - 2, 8, 4);
+        blit(g, spr, x, y - Math.round(c.lift || 0), c.face === 'right' && !spr._noFlip);
+        g.restore();
+      });
+    }
+    return { update, goal, serialize, restore, pushDraw, drawRamp, drawRoom, state: () => ({ H, eggs }), SPOTS };
+  })();
+
 
   /* ===========================================================================
      SECTION 6: PARTICLES — DUST, LEAVES, BUTTERFLIES, POLLEN & FIREFLIES
@@ -4827,6 +5088,7 @@
       const night = Math.max(0, Math.min(1, (tod.darkAlpha || 0) / 0.72)), lamp = Math.max(night, tod.lantern || 0);
       // the window's glass goes dark at night (by day the picture's own bright window is the light)
       if (night > 0.02) { g.globalAlpha = 0.82 * night; g.fillStyle = '#1a2440'; g.fillRect(ox + WIN.x, oy + WIN.y, WIN.w, WIN.h); g.globalAlpha = 1; }
+      NESTS.drawRoom(g, ox, oy, ry, false);   // v0.79: eggs, sitting hens
       // the farmer (same sprite as outside, anchored at his feet)
       const spr = PLAYER.getSprite();
       if (spr) {
@@ -4834,6 +5096,7 @@
         g.fillStyle = 'rgba(20, 12, 6, 0.28)'; g.fillRect(fx - 7, fy - 1, 14, 2); g.fillRect(fx - 5, fy - 2, 10, 4);
         g.drawImage(spr, fx - (spr._ax || 16), fy - (spr._ay || 39));
       }
+      NESTS.drawRoom(g, ox, oy, ry, true);
       g.save(); g.beginPath(); g.rect(ox, oy, RW, RH); g.clip();   // v0.60b: light and colour only on the room, never on the black around it
       // dawn / sunset colour, a touch softer than outside
       if ((tod.tintAlpha || 0) > 0.005) { const [r, gg, b] = tod.tint; g.fillStyle = `rgba(${r},${gg},${b},${(tod.tintAlpha * 0.6).toFixed(3)})`; g.fillRect(0, 0, vw, vh); }
@@ -5816,6 +6079,7 @@
         const ck = CHICKENS.list[i];
         if (ck.x + 20 > cx && ck.x - 20 < cx + viewW && ck.y + 6 > cy && ck.y - 30 < cy + viewH) drawList.push({ type: 'chicken', ck, sortY: ck.y });
       }
+      if (!SNAP) NESTS.pushDraw(drawList);   // v0.79: a hen on the coop's little ramp
       drawList.sort((a, b) => a.sortY - b.sortY);
 
       const pState = PLAYER.state;
@@ -5836,6 +6100,8 @@
             WADE.drawSunk(ctx, fs, py, -4000, 8000, (dy) => ctx.drawImage(farmerSpr, px - (farmerSpr._ax || 16), py - (farmerSpr._ay || 39) - lift + dy), px, 7, time, pState.moving);
             ctx.globalAlpha = 1;
           }
+        } else if (item.type === 'nesthen') {
+          NESTS.drawRamp(ctx, item.c, cx, cy);
         } else if (item.type === 'chicken') {
           const ck = item.ck, spr = CHICKENS.sprite(ck);
           if (spr) {
@@ -6241,6 +6507,7 @@
           hay: HAY.serialize(),   // v0.40: [x, y, amount] per haystack
           farm: FARMLAND.serialize(), farmGW: FARMLAND.GW,   // v0.39: plowed cells (run lengths)   // v0.38: sowing time of each plot (null = only plowed)
           chickens: CHICKENS.serialize(),
+          nests: NESTS.serialize(),   // v0.79: the eggs and the hens' laying hours
           ui: { zoom: zoomIndex, minimap: minimapOpen, skin: SKINS.id(), light: lightOn }
         };
         localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -6284,6 +6551,7 @@
       if (d.pen) PEN.gateOpen = !!d.pen.gateOpen;   // v0.34: before the birds, so their zones are right
       COOPDOOR.restore(d.coop);   // v0.59
       CHICKENS.restore(d.chickens, !!d.pen);
+      NESTS.restore(d.nests);   // v0.79: after the clock and the birds
     }
 
     function cycleZoom() {
@@ -6406,6 +6674,7 @@
           WADE.track('horseB', HORSE.x - hd * 26, HORSE.y, 'horse', dt); }
         GATE.update(dt);  // v0.44
         CHICKENS.update(dt);
+        NESTS.update(dt);   // v0.79
         hudTimer += dt;
         if (hudTimer >= 0.14) {
           hudTimer = 0;
