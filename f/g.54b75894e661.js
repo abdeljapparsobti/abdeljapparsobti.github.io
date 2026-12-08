@@ -1446,29 +1446,32 @@
     // ---- v0.25: chickens (hen and rooster) - side view facing LEFT (right = mirrored), from Gemini in-place videos ----
     // each sheet = 8 walk frames + 6 run frames in one row; frame 0 = standing pose until the peck videos arrive
     const CUSTOM_HEN_SIDE_RUN_B64 = "@4:46";   // v0.94
-    const CUSTOM_HEN_B64 = "@4:47";
+    const CUSTOM_HEN_FRONTDIAG_RUN_B64 = "@4:47";   // v0.95
+    const CUSTOM_ROOSTER_FRONTDIAG_WALK_B64 = "@4:48";   // v0.96
+    const CUSTOM_ROOSTER_FRONTDIAG_PECK_B64 = "@4:49";   // v0.97
+    const CUSTOM_HEN_B64 = "@7:0";
     // v0.26: rooster stand (1) + peck (16) + look around (10) frames, 32x27, from the rooster peck video (12 fps: every 2nd video frame)
-    const CUSTOM_ROOSTER_PECK_B64 = "@4:48";
+    const CUSTOM_ROOSTER_PECK_B64 = "@7:1";
     // v0.27: hen stand (1) + peck (11) + look around (8) frames, 24x23, from the hen peck video (12 fps)
-    const CUSTOM_HEN_PECK_B64 = "@4:49";
-    const CUSTOM_ROOSTER_B64 = "@4:50";
+    const CUSTOM_HEN_PECK_B64 = "@7:2";
+    const CUSTOM_ROOSTER_B64 = "@7:3";
     // v0.30: back-view chicken sheets (Gemini back stills -> in-place videos 1000144504/06 walk, 1000144509/10 peck)
-    const CUSTOM_HEN_BACK_WALK_B64 = "@4:51";
-    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@4:52";
-    const CUSTOM_HEN_BACK_PECK_B64 = "@7:0";
+    const CUSTOM_HEN_BACK_WALK_B64 = "@7:4";
+    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@7:5";
+    const CUSTOM_HEN_BACK_PECK_B64 = "@7:6";
     // v0.31: back-view RUN sheets (6 frames, videos 1000144609 hen / 1000144610 rooster)
-    const CUSTOM_HEN_BACK_RUN_B64 = "@7:1";
-    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@7:2";
+    const CUSTOM_HEN_BACK_RUN_B64 = "@7:7";
+    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@7:8";
     // v0.32: FRONT view (walking toward the camera) - hen only so far (videos 1000144620 walk, 1000144621/22 peck+look)
-    const CUSTOM_HEN_FRONT_WALK_B64 = "@7:3";
-    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@7:4";   // v0.74 (video 1000146458)
-    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@7:5";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
-    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@7:6";   // v0.76 (video 1000146460)
-    const CUSTOM_HEN_FRONT_RUN_B64 = "@7:7";   // v0.77 (video 1000146462)
-    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@7:8";   // v0.78: 8 walk + 1 standing (video 1000146464)
-    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@7:9";   // v0.93
-    const CUSTOM_HEN_FRONT_PECK_B64 = "@7:10";
-    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@7:11";
+    const CUSTOM_HEN_FRONT_WALK_B64 = "@7:9";
+    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@7:10";   // v0.74 (video 1000146458)
+    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@7:11";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
+    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@7:12";   // v0.76 (video 1000146460)
+    const CUSTOM_HEN_FRONT_RUN_B64 = "@7:13";   // v0.77 (video 1000146462)
+    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@7:14";   // v0.78: 8 walk + 1 standing (video 1000146464)
+    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@7:15";   // v0.93
+    const CUSTOM_HEN_FRONT_PECK_B64 = "@7:16";
+    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@7:17";
     function loadChickens() {
       const one = (b64, FW, FH, AX, AY, key) => {
         const img = new Image();
@@ -1529,9 +1532,12 @@
       backWalk(CUSTOM_HEN_FRONT_WALK_B64, 24, 23, 12, 21, 'hen_front');                   // v0.32: front view (never mirrored either)
       backWalk(CUSTOM_HEN_FRONT_RUN_B64, 24, 23, 12, 21, 'hen_front', 6, '_run6');          // v0.77: run, wings flapping
       backWalk(CUSTOM_HEN_FRONTDIAG_WALK_B64, 24, 23, 12, 21, 'hen_frontdiag', 8, '_walk8', true);   // v0.78: first diagonal (faces bottom-left, right = mirrored)
+      backWalk(CUSTOM_HEN_FRONTDIAG_RUN_B64, 24, 23, 12, 21, 'hen_frontdiag', 12, '_run6', true);   // v0.95: run, wings flapping
       backWalk(CUSTOM_ROOSTER_FRONT_WALK_B64, 32, 27, 16, 25, 'rooster_front');   // v0.74
+      backWalk(CUSTOM_ROOSTER_FRONTDIAG_WALK_B64, 32, 27, 16, 25, 'rooster_frontdiag', 8, '_walk8', true);   // v0.96: three-quarter front walk + standing frame
       backWalk(CUSTOM_ROOSTER_FRONT_RUN_B64, 32, 27, 16, 25, 'rooster_front', 6, '_run6');   // v0.76: run, wings flapping
       acts(CUSTOM_ROOSTER_FRONT_PECK_B64, 32, 27, 16, 25, 'rooster_front', 28, 23, true);   // v0.75
+      acts(CUSTOM_ROOSTER_FRONTDIAG_PECK_B64, 32, 27, 16, 25, 'rooster_frontdiag', 31, 20);   // v0.97: three-quarter front (mirrored for the right)
       acts(CUSTOM_HEN_FRONT_PECK_B64, 24, 23, 12, 21, 'hen_front', 18, 19, true);
       acts(CUSTOM_HEN_FRONTDIAG_PECK_B64, 24, 23, 12, 21, 'hen_frontdiag', 32, 20);   // v0.93: three-quarter front (mirrored for the right)
       acts(CUSTOM_HEN_BACK_PECK_B64, 24, 23, 12, 21, 'hen_back', 20, 18, true);
@@ -1572,12 +1578,12 @@
      =========================================================================== */
   const SKINS = (() => {
     const FW = 48, FH = 60;
-    const FARMER_PARTS_B64 = "@7:12";
-    const FARMER_PARTS_B64_GATE = "@7:13";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
-    const FARMER_PARTS_B64_COOP = "@7:14";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
-    const FARMER_PARTS_B64_RIDER = "@7:15";   // v0.71: riding (side, back, front: standing then walking)
-    const FARMER_PARTS_B64_PLOW = "@7:16";   // v0.73: plowing (the U-turn; below it side, front, back)
-    const FARMER_PARTS_B64_BASKET = "@7:17";   // v0.89
+    const FARMER_PARTS_B64 = "@7:18";
+    const FARMER_PARTS_B64_GATE = "@8:0";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
+    const FARMER_PARTS_B64_COOP = "@8:1";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
+    const FARMER_PARTS_B64_RIDER = "@8:2";   // v0.71: riding (side, back, front: standing then walking)
+    const FARMER_PARTS_B64_PLOW = "@8:3";   // v0.73: plowing (the U-turn; below it side, front, back)
+    const FARMER_PARTS_B64_BASKET = "@8:4";   // v0.89
     const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER, FARMER_PARTS_B64_PLOW, FARMER_PARTS_B64_BASKET];
     // sprites (second name = its mirror), frame size, part map, place of the first frame in it (the others follow to the right)
     const SHEETS = ['right_walk8|left_walk8', 'right_idle6|left_idle6', 'down_walk8', 'down_idle6', 'up_walk8', 'up_idle6',
@@ -3085,7 +3091,7 @@
       // run: a view without its own run sheet uses its walk frames at run speed (c.anim advances by runMs)
       const run = SP[vkey(c, 'run6')];
       const running = c.mode === 'flee' || c.mode === 'startle';
-      if (c.moving && running && run && (c.view === 'side' || run !== SP[c.kind + '_run6'])) return run[Math.floor(c.anim * (run.length > 8 ? 1.75 : 1)) % run.length];   // v0.94: the 14-frame run plays faster
+      if (c.moving && running && run && (c.view === 'side' || run !== SP[c.kind + '_run6'])) return run[Math.floor(c.anim * (run.length > 8 ? 1.75 : 1)) % run.length];   // v0.94: the 12-14 frame runs play faster
       if (c.moving) return walk[Math.floor(c.anim) % walk.length];
       const ak = c.act ? vkey(c, c.act) : null;
       // v0.74: a view with no clip of its own just stands: it must not snap to the side picture
@@ -3688,10 +3694,10 @@
   })();
 
   // v0.39: plowing team sheets (Gemini videos -> game pixels, 255-colour PNGs; originals in assets/plow/)
-  const PLOW_SIDE_B64 = "@8:0";
-  const PLOW_TURN_B64 = "@8:1";
-  const PLOW_FRONT_B64 = "@8:2";
-  const PLOW_BACK_B64 = "@8:3";   // TEMPORARY: try1 (horse beside the farmer), redo after 12:00
+  const PLOW_SIDE_B64 = "@9:0";
+  const PLOW_TURN_B64 = "@9:1";
+  const PLOW_FRONT_B64 = "@9:2";
+  const PLOW_BACK_B64 = "@9:3";   // TEMPORARY: try1 (horse beside the farmer), redo after 12:00
 
   /* v0.39: FARMLAND + PLOW
      FARMLAND: the plowed ground of the whole farm, in cells of 3x6 px (one 6px row = one furrow line, the same rows
@@ -4916,13 +4922,13 @@
   const GATECLIP = (() => {
     const N = 51, FPS = 12, OX = 133, OY = 2;          // 12 fps = the video's own speed (every 2nd frame), so the sound stays in sync
     const FEET0 = [39, 63], FEET1 = [39, 63];            // v0.48: he never steps - his feet end where they start
-    const SND = "@8:4";
+    const SND = "@9:4";
     // v0.57: from inside the pen (the farmer faces the camera behind the gate): closing = the clip, opening = backwards
     const IN = { NO: 19, NC: 17, OX: 133, OY: -18, FEET: [31, 59], MOVE: 7, SHUT: 14 };   // v0.58: MOVE: the gate starts to swing; SHUT: it hits the post
-    const SND_IN_CREAK = "@9:0";
-    const SND_IN_KNOCK = "@9:1";
-    const SND_CREAK = "@9:2";
-    const SND_CLICK = "@9:3";
+    const SND_IN_CREAK = "@10:0";
+    const SND_IN_KNOCK = "@10:1";
+    const SND_CREAK = "@10:2";
+    const SND_CLICK = "@10:3";
     let phase = 'off', t = 0, target = null, hold = null, closing = false, sndA = false, sndB = false, inside = false;
     const inReady = () => { const S = PIXEL_ATLAS.sprites; return S.gate_in_open && S.gate_in_open.length === IN.NO && S.gate_in_close && S.gate_in_close.length === IN.NC; };
     const isIn = (st) => st.y <= PEN.yFront - 2 && st.y > PEN.yBack;
@@ -5025,8 +5031,8 @@
      Sound: only the door (latch, creak open, creak shut, latch) - tools/coop_door_audio.py. */
   const COOPDOOR = (() => {
     const FPS = 12, OX = 30, OY = 58, FX = 98, FY = 130;
-    const SND_ENTER = "@9:4";
-    const SND_EXIT = "@9:5";
+    const SND_ENTER = "@10:4";
+    const SND_EXIT = "@10:5";
     let phase = 'off', t = 0, target = null;   // off | walk | enter | inside | exit
     const x0 = () => COOP.x - COOP.ax, y0 = () => COOP.y - COOP.ay;
     const spot = () => ({ x: x0() + FX, y: y0() + FY });
@@ -5953,7 +5959,7 @@
   /* v0.82: CLOUDS - the shadows of the clouds on the land (they were plain ovals). One big seamless picture of the sky (1280 x 960,
      made by tools/build_clouds.py): irregular cumulus clouds with billowing edges and scraps that broke off. It drifts over the farm
      with the wind. The edge of a shadow is soft (the sun is not a point): 8 bands of whole pixels, so it stays pixel art. */
-  const CLOUDS_B64 = "@9:6";
+  const CLOUDS_B64 = "@10:6";
   const CLOUDS = (() => {
     const TW = 1280, TH = 960;
     const WIND = { x: 8.5, y: 2.2 };                       // px a second
@@ -5988,7 +5994,7 @@
   /* v0.85: BANKS - what lives along the water: clumps of reeds and cattails swaying in the wind (a gust walks through them), stones
      the current breaks on, stones along the shore, round lily leaves with their blossoms in the quiet water. Pictures: tools/build_banks.py;
      the stones are the forest's. Own RNG, so it is the same river every time. */
-  const BANKS_B64 = "@10:0";
+  const BANKS_B64 = "@11:0";
   const BANKS = (() => {
     const RW = 44, RH = 56, FR = 12, LEAF = [[0, 21, 14], [22, 17, 12], [40, 17, 12], [58, 13, 10], [72, 11, 9]], FLOWERS = [[84, 13, 9], [98, 13, 9]];
     let sheet = null;
