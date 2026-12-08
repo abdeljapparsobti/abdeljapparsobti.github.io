@@ -496,12 +496,13 @@
         ctx.decodeAudioData(BYTES(b64), (buf) => { sampleBufs[key] = buf; }, () => {});
       } catch (e) { samplePending[key] = false; /* no sound, the game goes on */ }
     }
-    function playSample(key, b64, vol) {
+    function playSample(key, b64, vol, from, len) {   // v0.89: from / len = only a part of it (seconds)
       if (!ctx || !enabled) return;
       const buf = sampleBufs[key];
       if (!buf) { loadSample(key, b64); return; }
       const src = ctx.createBufferSource(), g = ctx.createGain();
-      src.buffer = buf; g.gain.value = vol || 0.9; src.connect(g); g.connect(masterGain); src.start();
+      src.buffer = buf; g.gain.value = vol || 0.9; src.connect(g); g.connect(masterGain);
+      if (len) src.start(0, from || 0, len); else src.start();
     }
 
     // v0.83: silent while the game is in the background (another app, the home screen, the phone locked); the sound is back with the game
@@ -1344,6 +1345,20 @@
         im.src = IMG(src);
       }
     }
+    // v0.89: the farmer with his egg basket, always in his LEFT hand (tools/build_carry.py, build_egg_take.py, build_basket_atlas.py)
+    const CARRY_B64 = "@6:0";
+    const CARRY_EGGS_B64 = "@6:1";
+    const TAKE_B64 = "@6:2";
+    const TAKE_EGGS_B64 = "@6:3";
+    function loadBasket() {
+      const ways = ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'];
+      const cells = (img, x, y, w, h, n, ax, ay) => Array.from({ length: n }, (_, k) => { const c = make(w, h, (g) => { g.drawImage(img, x + k * w, y, w, h, 0, 0, w, h); }); c._ax = ax; c._ay = ay; return c; });
+      const get = (b64, f) => { const im = new Image(); im.onload = () => f(im); im.src = IMG(b64); };
+      get(CARRY_B64, (im) => ways.forEach((w, r) => { sprites['carry_' + w + '_walk8'] = cells(im, 0, r * 60, 48, 60, 8, 24, 56); sprites['carry_' + w + '_idle6'] = cells(im, 384, r * 60, 48, 60, 6, 24, 56); }));
+      get(TAKE_B64, (im) => { sprites.egg_take = cells(im, 0, 0, 64, 64, im.width / 64, 30, 60); });
+      get(CARRY_EGGS_B64, (im) => { sprites.carry_eggs = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); });
+      get(TAKE_EGGS_B64, (im) => { sprites.take_eggs = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); });
+    }
     function loadCoop() {
       const img = new Image();
       img.onload = () => { sprites.coop = make(COOP.w, COOP.h, (g) => { g.drawImage(img, 0, 0); }); };
@@ -1390,9 +1405,9 @@
     }
 
     // ---- v0.15: farmer RIDING the horse, FRONT view - 12 frames, 56x74, seamless 1.46s breathing loop ----
-    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@6:0";
+    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@6:4";
     // v0.16: farmer RIDING the horse WALKING, FRONT view (facing the camera) - 28 frames, 56x74, seamless gait loop (28 video frames = 1.17s at source speed)
-    const CUSTOM_RIDER_FRONT_WALK_B64 = "@6:1";
+    const CUSTOM_RIDER_FRONT_WALK_B64 = "@6:5";
     function loadRiderFrontWalk() {
       const img = new Image();
       img.onload = () => {
@@ -1534,7 +1549,7 @@
       loadChickens();
       loadHay();     // v0.40
       // v0.67: the rest right after it, one at a time
-      for (const f of [loadRiderIdle, loadRiderWalk, loadHorseFront,
+      for (const f of [loadBasket, loadRiderIdle, loadRiderWalk, loadHorseFront,
         loadHorseBack, loadRiderFront, loadRiderBack, loadRiderFrontWalk, loadRiderBackWalk, loadGateAnim, loadGateClip, loadCoopDoor]) LATER.add(f);
     }
 
@@ -1553,7 +1568,8 @@
     const FARMER_PARTS_B64_COOP = "@7:13";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
     const FARMER_PARTS_B64_RIDER = "@7:14";   // v0.71: riding (side, back, front: standing then walking)
     const FARMER_PARTS_B64_PLOW = "@7:15";   // v0.73: plowing (the U-turn; below it side, front, back)
-    const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER, FARMER_PARTS_B64_PLOW];
+    const FARMER_PARTS_B64_BASKET = "@7:16";   // v0.89
+    const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER, FARMER_PARTS_B64_PLOW, FARMER_PARTS_B64_BASKET];
     // sprites (second name = its mirror), frame size, part map, place of the first frame in it (the others follow to the right)
     const SHEETS = ['right_walk8|left_walk8', 'right_idle6|left_idle6', 'down_walk8', 'down_idle6', 'up_walk8', 'up_idle6',
       'up_right_walk8|up_left_walk8', 'up_right_idle6|up_left_idle6', 'down_right_walk8|down_left_walk8', 'down_right_idle6|down_left_idle6']
@@ -1566,8 +1582,9 @@
         { k: ['rider_back_idle12'], w: 56, h: 78, m: 3, x: 0, y: 74 }, { k: ['rider_back_walk26'], w: 56, h: 78, m: 3, x: 672, y: 74 },
         { k: ['rider_front_idle12'], w: 56, h: 74, m: 3, x: 0, y: 152 }, { k: ['rider_front_walk28'], w: 56, h: 74, m: 3, x: 672, y: 152 },
         { k: ['plow_side'], w: 179, h: 72, m: 4, x: 0, y: 72 }, { k: ['plow_turn'], w: 179, h: 72, m: 4, x: 0, y: 0 },
-        { k: ['plow_front'], w: 64, h: 88, m: 4, x: 2148, y: 72 }, { k: ['plow_back'], w: 72, h: 100, m: 4, x: 2788, y: 72 }
-      ]);
+        { k: ['plow_front'], w: 64, h: 88, m: 4, x: 2148, y: 72 }, { k: ['plow_back'], w: 72, h: 100, m: 4, x: 2788, y: 72 }, { k: ['egg_take'], w: 64, h: 64, m: 5, x: 0, y: 480 }
+      ], ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'].flatMap((w, r) => [   // v0.89: with the basket
+        { k: ['carry_' + w + '_walk8'], w: FW, h: FH, m: 5, x: 0, y: r * FH }, { k: ['carry_' + w + '_idle6'], w: FW, h: FH, m: 5, x: 384, y: r * FH }]));
     const LIST = [
       { id: 'classic', name: 'CLASSIC' },
       { id: 'pink', name: 'PINK',
@@ -3100,10 +3117,11 @@
     // (v0.80: to the shelf up the little plank and along its ledge, the last point is where she flutters from)
     const LEDGE = (x) => [HALL, [82, 93], [86, 85], [105, 73], [113, 77], [x, 77]];
     const SPOTS = [
-      ...[124, 146, 168, 190, 210].map(x => ({ x, y: 67, w: 2, way: LEDGE(x) })),
-      { x: 49, y: 85, w: 2, way: [HALL, [71, 99]] }, { x: 40, y: 106, w: 2, way: [HALL, [63, 117]] },     // the crates on the left
-      { x: 28, y: 134, w: 4, way: [HALL, [54, 146]] }, { x: 273, y: 135, w: 4, way: [HALL, [247, 146]] }, // the two front crates
-      { x: 250, y: 101, w: 4, way: [HALL, [219, 112]] },                                                  // the tire
+      // v0.88: the middle of each pressed hollow of the new picture
+      ...[123, 147, 167, 189, 210].map(x => ({ x, y: 67, w: 1, way: LEDGE(x) })),
+      { x: 48, y: 85, w: 1, way: [HALL, [71, 99]] }, { x: 41, y: 106, w: 1, way: [HALL, [63, 117]] },     // the crates on the left
+      { x: 29, y: 135, w: 2, way: [HALL, [54, 146]] }, { x: 272, y: 135, w: 2, way: [HALL, [247, 146]] }, // the two front crates
+      { x: 250, y: 101, w: 3, way: [HALL, [219, 112]] },                                                  // the tire
       { x: 68, y: 85, w: 2, way: [HALL, [78, 97]], floor: true }, { x: 247, y: 86, w: 3, way: [HALL, [224, 94]], floor: true }   // loose straw
     ];
     const rnd = (a, b) => a + Math.random() * (b - a);
@@ -3131,6 +3149,7 @@
       if (h.spot < 0) return;
       const free = [0, 1, 2].filter(k => !eggs.some(e => e.s === h.spot && e.k === k));
       if (!free.length) return;
+      eggs.forEach(e => { if (e.s === h.spot) delete e.px; });
       eggs.push({ s: h.spot, k: free[0], dy: Math.random() < 0.5 ? 0 : 1, tone: h.tone, j: Math.floor(rnd(0, 100)) });
     }
     const hens = () => CHICKENS.all.filter(c => c.kind === 'hen');
@@ -3319,18 +3338,23 @@
       return eggSpr[key];
     }
     // one, two or three eggs of a nest: places around its middle (left edge of the lying egg, lowest row)
-    const CLUTCH = [[], [[0, 0]], [[-3, -1], [3, 0]], [[0, -3], [-4, 0], [3, 0]]];
+    const CLUTCH = [[], [[0, 0]], [[-3, 0], [4, 0]], [[0, -3], [-4, 0], [3, 0]]];
     function drawClutch(g, ox, oy, s, mine) {
       const S = SPOTS[s], n = Math.min(3, mine.length), a = mine[0].j;
-      const bx = ox + S.x + (n === 3 ? 0 : (a % (2 * S.w + 1)) - S.w), by = oy + S.y;      // the first egg's own place, never far from the middle
-      const at = CLUTCH[n], x0 = Math.min(...at.map(q => q[0])) - 3, x1 = Math.max(...at.map(q => q[0])) + 3;
-      // the hollow: the straw under them in shade
-      g.fillStyle = 'rgba(74, 34, 16, 0.42)'; g.fillRect(bx + x0 - 1, by - 2, x1 - x0 + 2, 3); g.fillRect(bx + x0, by - 4, x1 - x0, 2);
-      g.fillStyle = 'rgba(74, 34, 16, 0.25)'; g.fillRect(bx + x0 - 2, by - 1, x1 - x0 + 4, 2); g.fillRect(bx + x0 + 1, by + 1, x1 - x0 - 2, 1);
+      const bx = ox + S.x + (mine[0].px !== undefined || n > 1 && !(S.floor && n < 3) ? 0 : (a % (2 * S.w + 1)) - S.w), by = oy + S.y;      // the first egg's own place, never far from the middle
+      const at = n === 1 && mine[0].px !== undefined ? [[mine[0].px, 0]] : CLUTCH[n], x0 = Math.min(...at.map(q => q[0])) - 3, x1 = Math.max(...at.map(q => q[0])) + 3;
+      if (S.floor) {                                    // loose straw on the floor has no hollow of its own: shade under them
+        g.fillStyle = 'rgba(74, 34, 16, 0.42)'; g.fillRect(bx + x0 - 1, by - 2, x1 - x0 + 2, 3); g.fillRect(bx + x0, by - 4, x1 - x0, 2);
+        g.fillStyle = 'rgba(74, 34, 16, 0.25)'; g.fillRect(bx + x0 - 2, by - 1, x1 - x0 + 4, 2); g.fillRect(bx + x0 + 1, by + 1, x1 - x0 - 2, 1);
+      } else {                                          // v0.88: the picture's hollow is the shade; only the dark line where each egg touches it
+        g.fillStyle = 'rgba(52, 22, 14, 0.45)';
+        at.forEach(q => g.fillRect(bx + q[0] - 4, by + q[1] - 2, 9, 2));
+      }
       at.forEach((q, i) => {
         const e = mine[i], sp = eggSprite(e.tone, e.j % 2);
         g.drawImage(sp, bx + q[0] - 3, by + q[1] - sp.height + 1);
       });
+      if (!S.floor) g.drawImage(strawOf(s, 0), ox + S.x - 17, by);   // v0.88: the low front edge of the straw stands before them
       // a few straws over the lower edge
       const st = ['#ffbe5c', '#e09a40', '#ffb04a'];
       for (let x = x0 - 1 + a % 2, k = a; x <= x1; x += 3 + (k % 3), k += 7) {
@@ -3378,7 +3402,17 @@
         g.restore();
       });
     }
-    return { update, goal, serialize, restore, pushDraw, drawRamp, drawRoom, state: () => ({ H, eggs }), SPOTS, test };
+    // v0.89: the farmer collects. A nest with a hen in it (or just getting in / out) is left alone
+    const hasHen = (s) => !!H && H.some(h => h.spot === s && ['hop', 'sit', 'up', 'down'].includes(h.st));
+    const ripe = (s) => hasHen(s) ? 0 : eggs.filter(e => e.s === s).length;
+    function take(s) {   // the nearest egg to his hand; the others stay exactly where they lie
+      const mine = eggs.filter(e => e.s === s); if (!mine.length) return -1;
+      const e = mine[mine.length === 2 ? 1 : 0], rest = mine.filter(o => o !== e);
+      rest.forEach(o => { delete o.px; }); if (mine.length === 2) rest[0].px = -3;
+      eggs.splice(eggs.indexOf(e), 1);
+      return e.tone;
+    }
+    return { update, goal, serialize, restore, pushDraw, drawRamp, drawRoom, state: () => ({ H, eggs }), SPOTS, test, ripe, take, TONE };
   })();
 
 
@@ -5009,7 +5043,9 @@
       const st = PLAYER.state, sp = spot();
       st.x = sp.x; st.y = sp.y; st.moving = false; st.running = false;
       phase = 'exit'; t = 0; fade = 1;
-      AUDIO.loadSample('coop_exit', SND_EXIT); AUDIO.playSample('coop_exit', SND_EXIT, 0.9);
+      AUDIO.loadSample('coop_exit', SND_EXIT);
+      if (BASKET.inHand()) { phase = 'slipout'; st.dir = 'down'; AUDIO.playSample('coop_exit', SND_EXIT, 0.9, 0.5, 1.1); return; }   // v0.89
+      AUDIO.playSample('coop_exit', SND_EXIT, 0.9);
     }
     function update(dt) {
       const st = PLAYER.state;
@@ -5017,7 +5053,9 @@
         const dx = target.x - st.x, dy = target.y - st.y, d = Math.hypot(dx, dy), step = 58 * dt;
         if (d <= step) {
           st.x = target.x; st.y = target.y; st.dir = 'up'; st.moving = false; st.running = false;
-          phase = 'enter'; t = 0; fade = 0; AUDIO.playSample('coop_enter', SND_ENTER, 0.9);
+          t = 0; fade = 0;
+          if (BASKET.inHand()) { phase = 'slip'; AUDIO.playSample('coop_enter', SND_ENTER, 0.9, 1.4, 1.3); }   // v0.89: the clip's hands are empty
+          else { phase = 'enter'; AUDIO.playSample('coop_enter', SND_ENTER, 0.9); }
         } else {
           st.x += dx / d * step; st.y += dy / d * step; st.moving = true; st.running = false;
           PLAYER.face(dx, dy, dt);
@@ -5034,6 +5072,12 @@
           phase = 'inside'; COOPROOM.enter(true); fade = 0;
           GAME.save();
         }
+      } else if (phase === 'slip') {   // v0.89: in with the basket
+        t += dt; fade = Math.max(0, Math.min(1, (t - 0.35) / 0.7));
+        if (t > 1.2) { const sp = spot(); st.x = sp.x; st.y = sp.y; st.moving = false; phase = 'inside'; COOPROOM.enter(true); fade = 0; GAME.save(); }
+      } else if (phase === 'slipout') {
+        t += dt; fade = Math.max(0, 1 - t / 0.8);
+        if (t > 0.9) { phase = 'off'; fade = 0; GAME.save(); }
       } else if (phase === 'exit') {
         t += dt;
         fade = Math.max(0, 1 - t / 0.6);   // the farm comes back from black while the door is still shut
@@ -5124,7 +5168,7 @@
       } else if (phase === 'free') {
         const { vx, vy, sprint } = INPUT.getMoveVector();
         const mag = Math.hypot(vx, vy);
-        s.moving = mag > 0.05; s.running = s.moving && sprint;
+        s.moving = mag > 0.05; s.running = s.moving && sprint && !BASKET.inHand();   // v0.89: nobody runs with eggs
         if (s.moving) {
           PLAYER.face(vx, vy, dt);
           const sp = s.running ? CONFIG.PLAYER_RUN_SPEED : CONFIG.PLAYER_WALK_SPEED;
@@ -5134,6 +5178,10 @@
           s.animTimer += dt * (s.running ? 11.2 : 7.2);
           steps(dt, s.running);
         } else { s.animTimer += dt * 1.85; stepT = 0.08; }
+      } else if (phase === 'collect') {   // v0.89: he walks to the nest and takes its eggs one by one
+        const w = BASKET.stand();
+        if (w) { if (walkTo(w.x, w.y, dt, 58)) { s.moving = false; s.dir = 'up'; s.diag = 'up_right'; BASKET.arrived(); } else steps(dt, false); }
+        else if (BASKET.work(dt)) { phase = 'free'; s.moving = false; s.dir = 'up'; s.diag = 'up_right'; }
       } else if (phase === 'out') {
         // to the doorway, then down through it while the room fades to black
         if (ry < FRONT - 2 && Math.abs(rx - DOOR_X) > 1) walkTo(DOOR_X, Math.max(ry, FRONT - 8), dt, 70);
@@ -5175,7 +5223,7 @@
       if (night > 0.02) { g.globalAlpha = 0.82 * night; g.fillStyle = '#1a2440'; g.fillRect(ox + WIN.x, oy + WIN.y, WIN.w, WIN.h); g.globalAlpha = 1; }
       NESTS.drawRoom(g, ox, oy, ry, false);   // v0.79: eggs, sitting hens
       // the farmer (same sprite as outside, anchored at his feet)
-      const spr = PLAYER.getSprite();
+      const spr = (phase === 'collect' && BASKET.workSprite()) || PLAYER.getSprite();
       if (spr) {
         const fx = Math.round(rx) + ox, fy = Math.round(ry) + oy;
         g.fillStyle = 'rgba(20, 12, 6, 0.28)'; g.fillRect(fx - 7, fy - 1, 14, 2); g.fillRect(fx - 5, fy - 2, 10, 4);
@@ -5212,7 +5260,8 @@
       dither(g, vw, vh, ease(fade));
     }
     const ease = (a) => a * a * (3 - 2 * a);
-    return { enter, leave, update, draw, dither, ease, visible: () => on, phase: () => phase, pos: () => ({ x: rx, y: ry }) };
+    const collect = () => { if (on && phase === 'free') phase = 'collect'; };   // v0.89
+    return { enter, leave, collect, update, draw, dither, ease, visible: () => on, phase: () => phase, pos: () => ({ x: rx, y: ry }) };
   })();
 
   /* v0.40: HAYSTACKS - loose traditional straw piles the player places anywhere on free grass. A pile grows through 6
@@ -5458,7 +5507,7 @@
       const { vx, vy, sprint } = INPUT.getMoveVector();
       const mag = Math.hypot(vx, vy);
       state.moving = mag > 0.05;
-      state.running = state.moving && sprint;
+      state.running = state.moving && sprint && (state.mounted || !BASKET.inHand());   // v0.89: nobody runs with eggs
 
       if (state.moving) {
         face(vx, vy, dt);
@@ -5535,6 +5584,7 @@
     const NOBODY = document.createElement('canvas'); NOBODY.width = NOBODY.height = 1;   // until his pictures are decoded (a blink at the start)
     function getSprite() {
       const S = PIXEL_ATLAS.sprites, way = state.diag || state.dir;   // v0.61: the diagonal picture when he faces one
+      if (BASKET.inHand() && S.carry_down_idle6) return BASKET.carry(way, state.moving ? Math.floor(state.animTimer * 2) % 8 : -1);   // v0.89
       const walk8 = S[`farmer_${way}_walk8`] || S[`farmer_${state.dir}_walk8`], idle6 = S[`farmer_${way}_idle6`] || S[`farmer_${state.dir}_idle6`];
       if (state.moving && walk8) return walk8[Math.floor(state.animTimer * 2) % 8];
       if (idle6) return idle6[Math.floor(performance.now() / (idle6.ms || 312)) % idle6.length];  // v0.7/v0.8: real idle (breathing)
@@ -5547,6 +5597,134 @@
     }
 
     return { state, update, updateBlink, getSprite, isBlinking, face };
+  })();
+
+  /* v0.89: BASKET - the farmer collects the eggs. His basket waits on the ground beside the steps of the house (TAKE BASKET); he carries it in
+     his LEFT hand, walking only. In the coop, at a box of the nest shelf with eggs and no hen in it: COLLECT - he takes them one by one
+     (Gemini, 2 videos) until the box is empty or the basket full; moving the stick stops him after the egg in his hand. At home PUT DOWN
+     brings the eggs in (the EGGS counter). At the pen gate he needs both hands: the basket stands beside him during the clip; through
+     the coop door he goes without the clip. The crates, the tire and the floor nests still need their own movement. */
+  const BASKET = (() => {
+    const MAX = 12, HOME = { x: 512, y: 566 }, SHELF = [0, 1, 2, 3, 4], DX = 17, STAND_Y = 99;
+    const MS = [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 140, 75, 75, 75, 75, 70, 70, 70, 70, 70, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60], GRAB = 11, LAID = 30;                    // taking: ms of each frame; frame at which the egg is in his hand / in the basket
+    const ART = ['....ooooo....', '...oHhhHHo...', '..oHoooooHo..', '.oHo.....oHo.', '.oHoooooooHo.', 'oyytyyytyytyo', 'otyuytyuytyuo', 'owtwuwtwwuwdo', 'owwvwwvwwvwdo', '.owvwwvwwvdo.', '.ovwvvwvvwdo.', '..oddvddvdo..', '...ooooooo...'];
+    const INK = { o: '#19110d', H: '#a2632f', h: '#c98a48', y: '#f2c060', t: '#d99c42', u: '#b47c34', w: '#b06e38', v: '#94582c', d: '#744224' };
+    const WAYS = ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'];
+    let hand = false, eggs = [], total = 0;                 // eggs = tone (0 light, 1 brown) of each egg in the basket
+    let spot = -1, k = 0, t = 0, held = -1, again = false, let_go = false, at = null;   // the work at a nest
+    const st = () => PLAYER.state;
+
+    // ---- pictures ----
+    const layers = {};
+    function layer(key, tones, inHand) {                    // the key picture in the colours of these eggs
+      const src = PIXEL_ATLAS.sprites[key]; if (!src) return null;
+      const id = key + tones.join('') + '|' + inHand;
+      if (!layers[id]) {
+        const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const g = c.getContext('2d'); g.drawImage(src, 0, 0);
+        const im = g.getImageData(0, 0, c.width, c.height), d = im.data, shade = ['o', 'h', 'm', 's'];
+        for (let i = 0; i < d.length; i += 4) {
+          if (!d[i + 3]) continue;
+          const n = Math.floor(d[i] / 60), tone = n === 3 ? inHand : tones[n];
+          if (tone === undefined || tone < 0) { d[i + 3] = 0; continue; }
+          const v = parseInt(NESTS.TONE[tone][shade[Math.floor(d[i + 1] / 60)]].slice(1), 16);
+          d[i] = v >> 16; d[i + 1] = (v >> 8) & 255; d[i + 2] = v & 255;
+        }
+        g.putImageData(im, 0, 0); layers[id] = c;
+      }
+      return layers[id];
+    }
+    const scratch = [document.createElement('canvas'), document.createElement('canvas')];
+    function dress(base, key, cx, cy, inHand, n) {          // a frame of him + the eggs to be seen in it
+      const w = base.width, h = base.height, c = scratch[w === 64 ? 1 : 0], g = c.getContext('2d');
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else g.clearRect(0, 0, w, h);
+      c._ax = base._ax; c._ay = base._ay; g.drawImage(base, 0, 0);
+      const shown = eggs.slice(0, n).slice(0, 3), l = (shown.length || inHand >= 0) && layer(key, shown, inHand);
+      if (l) g.drawImage(l, cx, cy, w, h, 0, 0, w, h);
+      return c;
+    }
+    function carry(way, step) {                             // step -1 = standing
+      const S = PIXEL_ATLAS.sprites, r = Math.max(0, WAYS.indexOf(way)), w = WAYS[r], own = S['farmer_' + w + '_idle6'];
+      const i = step >= 0 ? step : Math.floor(performance.now() / ((own && own.ms) || 312)) % 6;
+      return dress(S['carry_' + w + (step >= 0 ? '_walk8' : '_idle6')][i], 'carry_eggs', (step >= 0 ? 0 : 384) + i * 48, r * 60, -1, eggs.length);
+    }
+    let art = null;
+    function picture() {
+      if (!art) {
+        art = document.createElement('canvas'); art.width = art.height = 13; const g = art.getContext('2d');
+        ART.forEach((row, y) => { for (let x = 0; x < 13; x++) if (row[x] !== '.') { g.fillStyle = INK[row[x]]; g.fillRect(x, y, 1, 1); } });
+      }
+      return art;
+    }
+    function drawGround(g, x, y) {                          // standing on the ground (x, y = the middle of its bottom)
+      g.fillStyle = 'rgba(20, 30, 15, 0.22)'; g.fillRect(x - 6, y - 1, 13, 2);
+      g.drawImage(picture(), x - 6, y - 13);
+      const cap = ['.oo.', 'ohho', 'ohmo', 'hmms'];
+      [2, 1, 0].forEach((n) => { if (eggs[n] === undefined) return; const T = NESTS.TONE[eggs[n]];
+        cap.forEach((row, j) => { for (let i = 0; i < 4; i++) if (row[i] !== '.') { g.fillStyle = T[row[i]]; g.fillRect(x - 6 + [3, 6, 4][n] + i, y - 13 + [3, 3, 1][n] + j, 1, 1); } }); });
+    }
+    // where it stands when it is not in his hand; during the gate clip: beside him
+    const down = () => !hand ? HOME : (GATECLIP.hidesFarmer() ? { x: st().x + 17, y: st().y + (st().y > PEN.yFront ? 1 : -2) } : null);
+    function pushDraw(dl) { const p = down(); if (p) dl.push({ type: 'basket', x: p.x, y: p.y, sortY: p.y }); }
+
+    // ---- what he can do here and now ----
+    function nest() {                                       // the shelf box in front of him he can take eggs from
+      const p = COOPROOM.pos(); let best = -1, bd = 22;
+      if (p.y > 116) return -1;
+      for (const s of SHELF) { const d = Math.abs(p.x - (NESTS.SPOTS[s].x - 8)); if (d < bd && NESTS.ripe(s)) { bd = d; best = s; } }
+      return best;
+    }
+    const atHome = () => Math.hypot(st().x - HOME.x, (st().y - HOME.y) * 1.2) < 30;
+    function now() {
+      if (COOPDOOR.inside()) return hand && COOPROOM.phase() === 'free' && PIXEL_ATLAS.sprites.egg_take && nest() >= 0 ? (eggs.length < MAX ? 'collect' : 'full') : null;
+      if (st().mounted) return null;
+      return atHome() ? (hand ? 'put' : 'take') : null;
+    }
+    function run(what) {
+      if (what === 'take') { hand = true; AUDIO.playClothRustle(); GAME.showToast(total || eggs.length ? 'BASKET IN HAND' : 'BASKET IN HAND - THE EGGS ARE IN THE COOP'); GAME.save(); }
+      else if (what === 'put') {
+        const n = eggs.length; hand = false; total += n; eggs = []; AUDIO.playClothRustle();
+        GAME.showToast(n ? '+' + n + (n === 1 ? ' EGG' : ' EGGS') : 'BASKET PUT DOWN'); GAME.save();
+      } else if (what === 'full') GAME.showToast('THE BASKET IS FULL - TAKE IT HOME');
+      else if (what === 'collect') { spot = nest(); if (spot < 0) return; at = { x: NESTS.SPOTS[spot].x - DX, y: STAND_Y }; COOPROOM.collect(); }
+    }
+
+    // ---- at the nest ----
+    const stand = () => at;                                 // still walking to his place
+    function arrived() { at = null; k = 0; t = 0; held = -1; again = true; let_go = false; }
+    function work(dt) {                                     // true = done
+      const mv = INPUT.getMoveVector(), push = Math.hypot(mv.vx, mv.vy);
+      if (push < 0.2) let_go = true; else if (push > 0.4 && let_go) again = false;   // the stick may still be held when the button is tapped
+      t += dt * 1000;
+      while (k < MS.length && t >= MS[k]) {
+        t -= MS[k]; k++;
+        if (k < GRAB && !NESTS.ripe(spot)) return true;      // a hen came back first
+        if (k < GRAB && !again) return true;
+        if (k === GRAB) { held = NESTS.take(spot); if (held < 0) return true; eggs.push(held); AUDIO.playGrassRustle(); }
+        if (k === LAID) { held = -1; AUDIO.playClothRustle(); }
+      }
+      if (k < MS.length) return false;
+      GAME.save();
+      if (again && eggs.length < MAX && NESTS.ripe(spot)) { k = 2; t = 0; return false; }
+      if (eggs.length >= MAX) GAME.showToast('THE BASKET IS FULL - TAKE IT HOME');
+      return true;
+    }
+    function workSprite() {
+      const A = PIXEL_ATLAS.sprites.egg_take; if (at || !A) return null;
+      const i = Math.min(k, A.length - 1);
+      return dress(A[i], 'take_eggs', i * 64, 0, held, held >= 0 ? eggs.length - 1 : eggs.length);
+    }
+
+    function hud() {
+      const el = document.getElementById('hud-eggs'), s = (hand || eggs.length ? 'BASKET ' + (eggs.length - (held >= 0 ? 1 : 0)) + '/' + MAX : '') + (total ? (hand || eggs.length ? ' \u00b7 ' : '') + 'EGGS ' + total : '');
+      if (el.textContent !== s) { el.textContent = s; el.style.display = s ? '' : 'none'; }
+    }
+    const serialize = () => ({ hand, eggs: eggs.join(''), total });
+    function restore(d) {
+      if (!d) return;
+      hand = !!d.hand; total = d.total > 0 ? Math.floor(d.total) : 0;
+      eggs = String(d.eggs || '').split('').filter((c) => c === '0' || c === '1').slice(0, MAX).map(Number);
+    }
+    return { inHand: () => hand, carry, drawGround, pushDraw, now, run, stand, arrived, work, workSprite, hud, serialize, restore, HOME, MAX, state: () => ({ hand, eggs, total }) };
   })();
 
   /* ===========================================================================
@@ -5693,19 +5871,20 @@
      screen. A new action = one more entry here + its button.
        ride : RIDE beside the horse (within reach, nothing between) / GET OFF while riding
        plow : PLOW beside the horse, on foot
-       door : OPEN / CLOSE at the pen gate, ENTER anywhere in front of the coop, EXIT inside it */
+       door : OPEN / CLOSE at the pen gate, ENTER anywhere in front of the coop, EXIT inside it
+       basket (v0.89): TAKE BASKET / PUT DOWN at the house, COLLECT at a nest of the shelf */
   const ACTIONS = (() => {
     const st = PLAYER.state;
     const busy = () => st.mountPhase !== 'none' || PLOW.active() || GATECLIP.active() || COOPDOOR.active();
     const list = {
       ride: {
         id: 'ride-btn', labels: { ride: ['RIDE'], off: ['GET', 'OFF'] }, calm: 'off',
-        now: () => busy() ? null : (st.mounted ? 'off' : (RIDE.near() ? 'ride' : null)),
+        now: () => busy() ? null : (st.mounted ? 'off' : (RIDE.near() && !BASKET.inHand() ? 'ride' : null)),   // v0.89: not with the basket
         run: () => RIDE.toggle()
       },
       plow: {
         id: 'plow-btn', labels: { plow: ['PLOW'] }, calm: 'plow',
-        now: () => !busy() && !st.mounted && RIDE.near() ? 'plow' : null,
+        now: () => !busy() && !st.mounted && RIDE.near() && !BASKET.inHand() ? 'plow' : null,
         run: null   // PLOW listens to its own button
       },
       door: {
@@ -5717,6 +5896,11 @@
           return COOPDOOR.canUse(st) ? 'enter' : null;
         },
         run: (k) => { if (k === 'open' || k === 'close') RIDE.toggleGate(); else COOPDOOR.toggle(st); }
+      },
+      basket: {   // v0.89
+        id: 'basket-btn', labels: { take: ['TAKE', 'BASKET'], put: ['PUT', 'DOWN'], collect: ['COLLECT'], full: ['BASKET', 'FULL'] }, calm: 'full',
+        now: () => busy() && !COOPDOOR.inside() ? null : BASKET.now(),
+        run: (k) => BASKET.run(k)
       }
     };
     function init() {
@@ -6757,6 +6941,7 @@
         if (ck.x + 20 > cx && ck.x - 20 < cx + viewW && ck.y + 6 > cy && ck.y - 30 < cy + viewH) drawList.push({ type: 'chicken', ck, sortY: ck.y });
       }
       if (!SNAP) NESTS.pushDraw(drawList);   // v0.79: a hen on the coop's little ramp
+      if (!SNAP) BASKET.pushDraw(drawList);   // v0.89
       drawList.sort((a, b) => a.sortY - b.sortY);
 
       const pState = PLAYER.state;
@@ -6770,7 +6955,7 @@
           const fAlpha = RIDE.farmerAlpha();
           if (fAlpha > 0) {
             const lift = RIDE.lift();
-            const farmerSpr = GATECLIP.holdSprite() || PLAYER.getSprite();   // v0.48: no change at the hand-over from the gate clip
+            const farmerSpr = (BASKET.inHand() ? null : GATECLIP.holdSprite()) || PLAYER.getSprite();   // v0.48: no change at the hand-over from the gate clip
             if (fAlpha < 1) ctx.globalAlpha = fAlpha;
             // v0.46: in shallow water he sinks a little and the waterline cuts his legs
             const fs = (lift > 0 || pState.mounted) ? 0 : WADE.sinkOf('farmer');
@@ -6778,6 +6963,8 @@
             WADE.drawSunk(ctx, fs, py, -4000, 8000, (dy) => ctx.drawImage(farmerSpr, px - (farmerSpr._ax || 16), py - (farmerSpr._ay || 39) - lift + dy), px, 7, time, pState.moving);
             ctx.globalAlpha = 1;
           }
+        } else if (item.type === 'basket') {
+          BASKET.drawGround(ctx, Math.round(item.x - cx), Math.round(item.y - cy));
         } else if (item.type === 'nesthen') {
           NESTS.drawRamp(ctx, item.c, cx, cy);
         } else if (item.type === 'chicken') {
@@ -7156,6 +7343,7 @@
         dot.style.background = tod.dotColor;
         dot.style.boxShadow = `0 0 7px ${tod.dotColor}`;
       }
+      BASKET.hud();   // v0.89
       const night = CLOCK.isNight();
       if (wasNight !== null && night !== wasNight && started) showZoneToast(night ? 'NIGHT FALLS' : 'GOOD MORNING - DAY ' + CLOCK.dayNumber());
       wasNight = night;
@@ -7189,6 +7377,7 @@
           farm: FARMLAND.serialize(), farmGW: FARMLAND.GW,   // v0.39: plowed cells (run lengths)   // v0.38: sowing time of each plot (null = only plowed)
           chickens: CHICKENS.serialize(),
           nests: NESTS.serialize(),   // v0.79: the eggs and the hens' laying hours
+          basket: BASKET.serialize(),   // v0.89
           ui: { zoom: zoomIndex, minimap: minimapOpen, skin: SKINS.id(), light: lightOn }
         };
         localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -7233,6 +7422,7 @@
       COOPDOOR.restore(d.coop);   // v0.59
       CHICKENS.restore(d.chickens, !!d.pen);
       NESTS.restore(d.nests);   // v0.79: after the clock and the birds
+      BASKET.restore(d.basket);   // v0.89
     }
 
     function cycleZoom() {
@@ -7320,7 +7510,8 @@
       else if (code === 'KeyL') toggleLight();   // v0.72
       else if (code === 'KeyE') ACTIONS.use('door');   // v0.66: E = gate / coop door, F = the horse (or the door when there is no horse)
       else if (code === 'KeyF') { if (!ACTIONS.use('ride')) ACTIONS.use('door'); }
-      else if (code === 'KeyP') PLOW.toggleMode();   // v0.39
+      else if (code === 'KeyC') ACTIONS.use('basket');   // v0.89
+      else if (code === 'KeyP') { if (!BASKET.inHand()) PLOW.toggleMode(); }   // v0.39
       else if (code === 'KeyX') ERASE.toggle();      // v0.42
       else if (code === 'KeyH') { if (HAY.add(5)) saveGame(); }   // v0.40: TEST ONLY
     }
