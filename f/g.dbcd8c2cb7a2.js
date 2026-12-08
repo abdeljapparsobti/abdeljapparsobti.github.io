@@ -1404,8 +1404,11 @@
     const CUSTOM_ROOSTER_BACK_RUN_B64 = "@7:2";
     // v0.32: FRONT view (walking toward the camera) - hen only so far (videos 1000144620 walk, 1000144621/22 peck+look)
     const CUSTOM_HEN_FRONT_WALK_B64 = "@7:3";
-    const CUSTOM_HEN_FRONT_PECK_B64 = "@7:4";
-    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@7:5";
+    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@7:4";   // v0.74 (video 1000146458)
+    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@7:5";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
+    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@7:6";   // v0.76 (video 1000146460)
+    const CUSTOM_HEN_FRONT_PECK_B64 = "@7:7";
+    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@7:8";
     function loadChickens() {
       const one = (b64, FW, FH, AX, AY, key) => {
         const img = new Image();
@@ -1442,7 +1445,7 @@
       acts(CUSTOM_HEN_PECK_B64, 24, 23, 12, 21, 'hen', 11, 8);
       // v0.30: BACK view (walking away from the camera) - walk 8 + stand/peck/look, same frame, anchor and scale as the side sheets.
       // Back sprites are never mirrored (_noFlip): the bird is seen from behind, left/right flipping would only make the legs jump.
-      const backWalk = (b64, FW, FH, AX, AY, key, n = 8, name = '_walk8') => {
+      const backWalk = (b64, FW, FH, AX, AY, key, n = 8, name = '_walk8', stand = -1) => {
         const img = new Image();
         img.onload = () => {
           const walk = [];
@@ -1451,6 +1454,7 @@
             c._ax = AX; c._ay = AY; c._noFlip = true; walk.push(c);
           }
           sprites[key + name] = walk;
+          if (stand >= 0 && !sprites[key + '_stand']) sprites[key + '_stand'] = walk[stand];   // v0.74: a view whose peck video is not made yet
         };
         img.src = IMG(b64);
       };
@@ -1459,6 +1463,9 @@
       backWalk(CUSTOM_HEN_BACK_RUN_B64, 24, 23, 12, 21, 'hen_back', 6, '_run6');          // v0.31: real back run
       backWalk(CUSTOM_ROOSTER_BACK_RUN_B64, 32, 27, 16, 25, 'rooster_back', 6, '_run6');
       backWalk(CUSTOM_HEN_FRONT_WALK_B64, 24, 23, 12, 21, 'hen_front');                   // v0.32: front view (never mirrored either)
+      backWalk(CUSTOM_ROOSTER_FRONT_WALK_B64, 32, 27, 16, 25, 'rooster_front');   // v0.74
+      backWalk(CUSTOM_ROOSTER_FRONT_RUN_B64, 32, 27, 16, 25, 'rooster_front', 6, '_run6');   // v0.76: run, wings flapping
+      acts(CUSTOM_ROOSTER_FRONT_PECK_B64, 32, 27, 16, 25, 'rooster_front', 28, 23, true);   // v0.75
       acts(CUSTOM_HEN_FRONT_PECK_B64, 24, 23, 12, 21, 'hen_front', 18, 19, true);
       acts(CUSTOM_HEN_BACK_PECK_B64, 24, 23, 12, 21, 'hen_back', 20, 18, true);
       acts(CUSTOM_ROOSTER_BACK_PECK_B64, 32, 27, 16, 25, 'rooster_back', 13, 14, true);
@@ -1498,11 +1505,11 @@
      =========================================================================== */
   const SKINS = (() => {
     const FW = 48, FH = 60;
-    const FARMER_PARTS_B64 = "@7:6";
-    const FARMER_PARTS_B64_GATE = "@7:7";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
-    const FARMER_PARTS_B64_COOP = "@7:8";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
-    const FARMER_PARTS_B64_RIDER = "@7:9";   // v0.71: riding (side, back, front: standing then walking)
-    const FARMER_PARTS_B64_PLOW = "@7:10";   // v0.73: plowing (the U-turn; below it side, front, back)
+    const FARMER_PARTS_B64 = "@7:9";
+    const FARMER_PARTS_B64_GATE = "@7:10";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
+    const FARMER_PARTS_B64_COOP = "@7:11";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
+    const FARMER_PARTS_B64_RIDER = "@7:12";   // v0.71: riding (side, back, front: standing then walking)
+    const FARMER_PARTS_B64_PLOW = "@7:13";   // v0.73: plowing (the U-turn; below it side, front, back)
     const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER, FARMER_PARTS_B64_PLOW];
     // sprites (second name = its mirror), frame size, part map, place of the first frame in it (the others follow to the right)
     const SHEETS = ['right_walk8|left_walk8', 'right_idle6|left_idle6', 'down_walk8', 'down_idle6', 'up_walk8', 'up_idle6',
@@ -2850,7 +2857,7 @@
     // v0.30/v0.32: which drawn view a bird uses: 'side' (left / right by c.face), 'back' (walking away from the camera)
     // or 'front' (walking toward it). Back / front only when the direction is mostly up / down; hysteresis
     // (enter > 50 deg, leave < 40 deg from horizontal) so a bird heading ~45 deg does not flicker.
-    // A view is only used if that bird kind has its walk sheet (v0.32: front exists for the hen only, the rooster stays side).
+    // A view is only used if that bird kind has its walk sheet.
     // Diagonals come with their videos.
     function setView(c, dx, dy) {
       if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
@@ -2990,7 +2997,8 @@
       if (c.moving && running && run && (c.view === 'side' || run !== SP[c.kind + '_run6'])) return run[Math.floor(c.anim) % run.length];
       if (c.moving) return walk[Math.floor(c.anim) % walk.length];
       const ak = c.act ? vkey(c, c.act) : null;
-      if (ak && SP[ak]) { const clip = SP[ak]; return clip[Math.min(clip.length - 1, Math.floor(c.actT))]; }
+      // v0.74: a view with no clip of its own just stands: it must not snap to the side picture
+      if (ak && SP[ak] && (c.view === 'side' || ak !== c.kind + '_' + c.act)) { const clip = SP[ak]; return clip[Math.min(clip.length - 1, Math.floor(c.actT))]; }
       return SP[vkey(c, 'stand')] || walk[0];
     }
 
