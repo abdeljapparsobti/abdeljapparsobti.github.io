@@ -199,6 +199,18 @@
     return (top + (bot - top) * fy) / 255;
   }
 
+  // v0.84: the colours of the water, from the edge (0) to the deepest (9), and how deep a pixel LOOKS (d = its distance from the bank)
+  const WATER_PAL = [[216, 244, 238], [122, 210, 198], [93, 193, 194], [73, 174, 188], [60, 155, 180], [48, 136, 171], [40, 118, 159], [34, 102, 146], [30, 88, 132], [27, 77, 119]];
+  // v0.85: how wide the sand is at the water's edge here (0 = the grass goes down to the water)
+  function beachWidth(x, y) {
+    const n = vnoise(x + 211, y + 77, 50);
+    return n < 0.43 ? 0 : clamp((n - 0.43) * 30, 0, 8.5) + (vnoise(x + 3, y + 8, 6) - 0.5) * 3.4;
+  }
+  function waterDepth(x, y, d) {
+    const f = clamp((d - 3) / 10, 0, 1);
+    return Math.max(0, d + ((vnoise(x + 13, y + 57, 34) - 0.5) * 13 + (vnoise(x + 5, y + 91, 11) - 0.5) * 4) * f);
+  }
+
   /* ===========================================================================
      SECTION 2: SPLINE MATH — CATMULL-ROM CURVES & SPATIAL DISTANCE FIELDS
      =========================================================================== */
@@ -338,7 +350,7 @@
           masterGain.connect(ctx.destination);
           noiseBuf = buildNoiseBuffer(ctx);
         }
-        if (ctx.state === 'suspended') {
+        if (ctx.state !== 'running' && !document.hidden) {
           ctx.resume();
         }
         if (!initialized && ctx) {
@@ -492,7 +504,54 @@
       src.buffer = buf; g.gain.value = vol || 0.9; src.connect(g); g.connect(masterGain); src.start();
     }
 
-    return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, toggle, loadSample, playSample };
+    // v0.83: silent while the game is in the background (another app, the home screen, the phone locked); the sound is back with the game
+    let away = false;
+    function hush() {
+      const v = document.hidden || away;
+      if (!ctx) return;
+      try { const p = v ? ctx.suspend() : ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+    }
+    document.addEventListener('visibilitychange', hush);
+    window.addEventListener('pagehide', () => { away = true; hush(); });
+    window.addEventListener('pageshow', () => { away = false; hush(); });
+    document.addEventListener('freeze', () => { away = true; hush(); });
+    document.addEventListener('resume', () => { away = false; hush(); });
+    // a phone that wants a touch before it plays again gets it from the first touch
+    window.addEventListener('pointerup', () => { away = false; if (ctx && ctx.state !== 'running' && !document.hidden) hush(); }, true);
+
+    return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, toggle, loadSample, playSample, state: () => ctx ? ctx.state : 'none' };
+  })();
+
+  /* v0.83: SCREEN - on a phone the game is always sideways (landscape). In the app the lock usually works at once; a browser only
+     allows it in full screen, which it only allows on a touch: so it is done on the first touch (the start button). If the player
+     leaves full screen, or comes back from another app, it is done again. Computers are left alone. */
+  const SCREEN = (() => {
+    const so = window.screen && screen.orientation, el = document.documentElement;
+    const phone = window.matchMedia && matchMedia('(pointer: coarse)').matches && !!(so && so.lock);
+    let locked = false, busy = false, fails = 0;
+    async function landscape(touch) {
+      if (!phone || busy || locked || document.hidden) return;
+      busy = true;
+      try { await so.lock('landscape'); locked = true; }
+      catch (e) {
+        if (touch && fails < 4) {
+          try {
+            if (!document.fullscreenElement) await el.requestFullscreen({ navigationUI: 'hide' });
+            await so.lock('landscape'); locked = true; fails = 0;
+          } catch (e2) { fails++; }                        // this phone does not allow it: no nagging
+        }
+      }
+      busy = false;
+    }
+    const again = () => { locked = false; landscape(false); };
+    if (phone) {
+      for (const ev of ['pointerup', 'touchend', 'click']) window.addEventListener(ev, () => landscape(true), true);
+      document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) again(); });
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
+      so.addEventListener && so.addEventListener('change', () => { if (!so.type.startsWith('landscape')) again(); });
+      landscape(false);
+    }
+    return { landscape, locked: () => locked };
   })();
 
   /* ===========================================================================
@@ -867,9 +926,6 @@
       const bw = CONFIG.BRIDGE.w;
       const bh = CONFIG.BRIDGE.h;
       sprites.bridge_deck = make(bw, bh + 14, (g) => {
-        g.fillStyle = 'rgba(13, 35, 50, 0.42)';
-        g.fillRect(6, bh - 1, bw - 12, 10);
-
         const postXs = [16, 44, 72, 100];
         for (const px of postXs) {
           g.fillStyle = '#261409'; g.fillRect(px, bh - 2, 6, 12);
@@ -954,26 +1010,6 @@
         g.fillStyle = '#d4a36a'; g.fillRect(2, 1, 8, 1);
       });
 
-      // Pond Water Lilies & Blossoms
-      sprites.lily_0 = make(14, 12, (g) => {
-        g.fillStyle = 'rgba(15, 48, 66, 0.45)'; g.fillRect(2, 4, 10, 6);
-        g.fillStyle = '#245932'; g.fillRect(2, 3, 10, 6); g.fillRect(3, 2, 8, 8);
-        g.fillStyle = '#479444'; g.fillRect(3, 3, 8, 5);
-        g.fillStyle = '#6ec255'; g.fillRect(4, 3, 4, 2);
-        g.fillStyle = '#2d7a9c'; g.fillRect(9, 5, 3, 2);
-      });
-      sprites.lily_pink = make(14, 12, (g) => {
-        g.drawImage(sprites.lily_0, 0, 0);
-        g.fillStyle = '#e87ca3'; g.fillRect(4, 2, 5, 3); g.fillRect(5, 1, 3, 4);
-        g.fillStyle = '#ffd1e3'; g.fillRect(5, 2, 3, 2);
-        g.fillStyle = '#ffe36e'; g.fillRect(6, 2, 1, 1);
-      });
-      sprites.lily_white = make(14, 12, (g) => {
-        g.drawImage(sprites.lily_0, 0, 0);
-        g.fillStyle = '#d9e8f2'; g.fillRect(4, 2, 5, 3); g.fillRect(5, 1, 3, 4);
-        g.fillStyle = '#ffffff'; g.fillRect(5, 2, 3, 2);
-        g.fillStyle = '#ffd859'; g.fillRect(6, 2, 1, 1);
-      });
     }
 
     // ---- v0.4: real pixel-art side-walk frames (8 frames, 48x60) generated from the reference farmer ----
@@ -1818,6 +1854,7 @@
       roadDistHalf.fill(120);
       // 2. Spatial Grids for Instant Per-Pixel Distance Field Evaluation
       const CELL = 8;
+      for (const q of streamSpline.segments) q.stream = true;
       const allWaterSegs = [...mainRiverSpline.segments, ...streamSpline.segments];
       const allRoadSegs = [...mainRoadSpline.segments, ...westPathSpline.segments, ...lakeSpurSpline.segments];
 
@@ -1857,12 +1894,13 @@
             for (let y = yStart; y < yEnd; y++) {
               const rowOff = y * W;
               for (let x = xStart; x < xEnd; x++) {
-                let dMain = 999;
+                let dMain = 999, dStr = 999;
                 if (wBucket) {
                   for (let i = 0; i < wBucket.length; i++) {
                     const ds = SPLINE.segSignedDist(x, y, wBucket[i]);
-                    if (ds < dMain) dMain = ds;
+                    if (wBucket[i].stream) { if (ds < dStr) dStr = ds; } else if (ds < dMain) dMain = ds;
                   }
+                  dMain = dMain < 900 && dStr < 900 ? smin(dMain, dStr, 26) : Math.min(dMain, dStr);   // v0.84: the stream joins the river in a round mouth (it was a sharp point)
                 }
                 if (inPond) {
                   dMain = smin(dMain, evalPondDist(x, y), 34);
@@ -1896,7 +1934,7 @@
       }
 
       // 4. Pass 2: 2.5D Crisp Pixel-Art Terrain Rasterization (Zero Anti-Aliasing Blur!)
-      const px = imgData.data;
+      const px = imgData.data, sandPx = [];
 
       const C = {
         grassSun:   [108, 179, 82],
@@ -1910,13 +1948,13 @@
         bankMid:    [124, 88,  59], // #7C583B
         bankDeep:   [89,  59,  37], // #593B25
         bankWet:    [64,  43,  27],
-
-        waterFoam:  [158, 228, 236],
-        waterShal:  [76,  181, 195], // #4CB5C3
-        waterMid1:  [58,  156, 180],
-        waterMid2:  [46,  136, 168], // #2E88A8
-        waterDeep:  [36,  112, 146],
-        waterCore:  [31,  98,  134], // #1F6286
+        stoneHi:    [172, 170, 160],
+        stoneMid:   [128, 126, 120],
+        stoneDk:    [84,  82,  82],
+        sandDry:    [216, 190, 136],
+        sandMid:    [201, 172, 118],
+        sandWet:    [164, 136, 92],
+        sandEdge:   [134, 108, 72],
 
         roadRim:    [68,  120, 56],
         roadEdge:   [142, 98,  59],  // #8E623B
@@ -1949,55 +1987,55 @@
 
           if (dw < 0) {
             let bankDepth = 0;
-            for (let dy = 1; dy <= 7; dy++) {
+            for (let dy = 1; dy <= 12; dy++) {
               if (y - dy >= 0 && waterDistHalf[(y - dy) * W + x] >= 0) {
                 bankDepth = dy;
                 break;
               }
             }
+            const brow = y - bankDepth, face = 6 + Math.floor(vnoise(x + 31, brow + 11, 17) * 3.6);   // v0.85: a real bank of earth, 6-9 px high
 
-            if (bankDepth > 0 && bankDepth <= 5) {
+            if (bankDepth > 0 && bankDepth <= face) {
               surfaceMap[i] = SURF.BANK;
-              const tuftHang = (h < 70 && bankDepth === 2);
-              if (bankDepth === 1 || tuftHang) {
-                col = (h > 140) ? C.grassLip : C.grassRim;
-              } else if (bankDepth === 2) {
-                col = (h > 175) ? C.bankMid : C.bankTop;
-              } else if (bankDepth === 3) {
-                col = (h < 45) ? C.bankTop : ((h > 195) ? C.bankDeep : C.bankMid);
-              } else if (bankDepth === 4) {
-                col = (h < 45) ? C.bankMid : C.bankDeep;
-              } else {
-                col = C.bankWet;
+              const hang = [1, 2, 1, 3, 2, 4, 1, 2][hash2D(x * 7 + 3, brow >> 3) & 7];                // blades of grass hanging over it
+              const t = bankDepth / face + (vnoise(x + 5, y * 2 + 9, 4) - 0.5) * 0.34;
+              if (bankDepth <= hang) col = bankDepth === 1 ? C.grassLip : (bankDepth === hang ? C.grassRich : C.grassRim);
+              else if (bankDepth === hang + 1) col = C.bankWet;                                       // their shadow
+              else if (bankDepth === face) col = C.bankWet;
+              else col = t < 0.42 ? C.bankTop : (t < 0.7 ? C.bankMid : C.bankDeep);
+              if (bankDepth > hang + 1) {                                                             // stones held by the earth
+                const cell = Math.floor(x / 9), q = hash2D(cell * 5 + 1, brow >> 4);
+                if (q < 120) {
+                  const ux = (x - cell * 9 - 4.5 + (q & 3) - 1.5) / (2.1 + (q % 3) * 0.5), uy = (bankDepth - face + 1.8 + (q & 1)) / 1.7, e = ux * ux + uy * uy;
+                  if (e < 1) col = uy < -0.3 ? C.stoneHi : (uy < 0.45 ? C.stoneMid : C.stoneDk); else if (e < 1.7 && uy > 0) col = C.bankWet;
+                }
               }
-              if (bankDepth === 3 && h === 99) col = C.pebbleHi;
             } else {
               surfaceMap[i] = SURF.WATER;
-              const depth = -dw;
-              const dither = (b2 - 1.5) * 0.55;
-
-              if (bankDepth === 6 || (bankDepth === 0 && depth < 1.8)) {
-                col = (h > 110) ? C.waterShal : C.waterFoam;
-                if (((x + y) % 5 === 0) && h > 165) {
-                  foamPoints.push({ x, y, phase: (x * 0.08 + y * 0.07) % 6.28 });
-                }
-              } else if (depth + dither < 6.5 || bankDepth === 7) {
-                col = C.waterShal;
-              } else if (depth + dither < 12.5) {
-                col = C.waterMid1;
-              } else if (depth + dither < 20.5) {
-                col = C.waterMid2;
-              } else if (depth + dither < 32.0) {
-                col = C.waterDeep;
-              } else {
-                col = C.waterCore;
+              const vd = waterDepth(x, y, -dw);   // v0.84: the still picture (map, first moments); the living water is WATER
+              col = WATER_PAL[clamp(Math.floor(Math.sqrt(vd) * 1.45), 1, WATER_PAL.length - 1)];
+              if (bankDepth === face + 1 || (bankDepth === 0 && -dw < 1.8)) {
+                col = WATER_PAL[1];
+                if (((x + y) % 5 === 0) && h > 165) foamPoints.push({ x, y, phase: (x * 0.08 + y * 0.07) % 6.28 });
               }
             }
           } else {
             const dr = roadDistHalf[i] * 0.5;
             const dither = (b2 - 1.5) * 0.45;
 
-            if (dw < 1.9) {
+            // v0.85: sand at the water's edge - where the land lies beside or below the water, never on top of a standing bank
+            let sand = 0;
+            if (dw < 12 && y > 6 && y < H - 6 && dr > 3) {
+              sand = beachWidth(x, y) * sstep(4, 20, dr) * sstep(-0.62, -0.12, (waterDistHalf[(y + 5) * W + x] - waterDistHalf[(y - 5) * W + x]) * 0.05);
+            }
+            if (sand > 0.8 && dw < sand) {
+              surfaceMap[i] = SURF.GRASS; sandPx.push(i);           // (becomes SURF.DIRT below, once the forest is planted)
+              col = dw < 1.1 + (b2 - 1.5) * 0.4 ? C.sandEdge : (dw < 2.6 + dither ? C.sandWet : ((vnoise(x, y, 5) + dither * 0.3 > 0.5) ? C.sandDry : C.sandMid));
+              if (dw > 2.4 && h < 9) col = C.pebbleDk; else if (dw > 2.4 && h > 250) col = C.stoneMid;
+            } else if (sand > 0.8 && dw < sand + 1.3 + (h & 1)) {
+              surfaceMap[i] = SURF.GRASS;
+              col = (h & 4) ? C.grassLip : C.grassShade;
+            } else if (dw < 1.9) {
               surfaceMap[i] = SURF.GRASS;
               col = (dw < 1.0) ? C.grassRim : C.grassLip;
             } else if (dr < 0 && inFarm(x, y)) {
@@ -2405,6 +2443,10 @@
           (x > WF.x0 - 24 && x < WF.x1 + 24 && y > WF.y0 - 30 && y < WF.y1 + 20) ||
           (Math.abs(x - (CONFIG.BRIDGE.x + CONFIG.BRIDGE.w / 2)) < 95 && Math.abs(y - (CONFIG.BRIDGE.y + CONFIG.BRIDGE.h / 2)) < 60)
       });
+      // v0.85: the old reeds and lilies give way to BANKS (their RNG calls above are kept: the rest of the map stays the same)
+      props = props.filter(q => q.type !== 'reed' && q.type !== 'lily');
+      BANKS.build(props, colliders, { W, H, surfaceMap, SURF, getWaterDist, getRoadDist, river: mainRiverSpline });
+      for (const i of sandPx) if (surfaceMap[i] === SURF.GRASS) surfaceMap[i] = SURF.DIRT;
       if (window.PF_BAKE) window.PF_BAKE({ W, H, ground: terrainCanvas, surfaceMap, waterDistHalf, roadDistHalf, things: JSON.stringify({ foam: foamPoints, flowers, ripples: pondRipples,
         props, colliders, streams: currentStreams.map((q) => Object.assign({}, q, { spline: q.spline === mainRiverSpline ? 0 : 1 })), prox: Array.from(waterProxGrid) }) });
       }
@@ -2594,6 +2636,7 @@
       getMinimapBase: () => minimapBase,
       getProps: () => props,
       getFlowers: () => flowers,
+      getSplines: () => [mainRiverSpline, streamSpline],
       getFoamPoints: () => foamPoints,
       getCurrentStreams: () => currentStreams,
       getPondRipples: () => pondRipples
@@ -5739,6 +5782,418 @@
     return { draw, ready: () => !!tile, tile: () => tile };
   })();
 
+  /* v0.85: BANKS - what lives along the water: clumps of reeds and cattails swaying in the wind (a gust walks through them), stones
+     the current breaks on, stones along the shore, round lily leaves with their blossoms in the quiet water. Pictures: tools/build_banks.py;
+     the stones are the forest's. Own RNG, so it is the same river every time. */
+  const BANKS_B64 = "@10:0";
+  const BANKS = (() => {
+    const RW = 44, RH = 56, FR = 12, LEAF = [[0, 21, 14], [22, 17, 12], [40, 17, 12], [58, 13, 10], [72, 11, 9]], FLOWERS = [[84, 13, 9], [98, 13, 9]];
+    let sheet = null;
+    LATER.add(() => { const img = new Image(); img.onload = () => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0); sheet = c; }; img.src = IMG(BANKS_B64); });
+
+    function build(props, colliders, E) {
+      const F = PIXEL_ATLAS.FLORA, rnd = createRNG(85085), W = E.W, H = E.H, S = E.SURF, B = CONFIG.BRIDGE;
+      const surf = (x, y) => E.surfaceMap[Math.round(y) * W + Math.round(x)], wd = E.getWaterDist;
+      const bridge = (x, y, r) => Math.abs(x - (B.x + B.w / 2)) < B.w / 2 + r && Math.abs(y - (B.y + B.h / 2)) < B.h / 2 + r;
+      const inMap = (x, y) => x > 1240 && x < W - 14 && y > 16 && y < H - 12;
+      const mid = (x, y) => { let m = 999; for (const p of E.river.pts) { const d = Math.hypot(p.x - x, p.y - y); if (d < m) m = d; } return m; };   // how far from the middle of the current
+      const underBank = (x, y) => { for (let k = 1; k <= 5; k++) if (surf(x, y - k) === S.BANK) return true; return false; };
+      const far = (list, x, y, d) => list.every((q) => Math.hypot(q[0] - x, q[1] - y) > d);
+      const spot = () => [1240 + rnd() * (W - 1254), 16 + rnd() * (H - 28)];
+
+      // 1. stones in the water: a big one with its small ones; the water foams round them (see WATER)
+      const groups = [], stones = [], bigs = [];
+      const stone = (name, x, y, cut, solid) => {
+        x = Math.round(x); y = Math.round(y); const f = F[name], w = f[4], h = f[5];
+        props.push({ type: 'wrock', spriteKey: 'fl_' + name, x: x - (w >> 1), y: y - (h - cut), w, h: h - cut, bx: x, by: y, hw: w / 2, arc: Math.max(1.5, w * 0.13), sortY: y });
+        stones.push([x, y]); if (w > 20) bigs.push([x, y]);
+        if (solid) colliders.push({ x: x - Math.round(w * 0.38), y: y - 6, w: Math.round(w * 0.76), h: 7 });
+      };
+      const BIG = [['rock_big4', 4], ['rock_cracked', 1], ['rock_big1', 5], ['rock_moss', 1], ['rock_big6', 3], ['rock_cracked', 1], ['rock_moss', 1], ['rock_big2', 4], ['rock_cracked', 1], ['rock_moss', 1]];
+      const SMALL = ['rock_wet_dark', 'rock_round', 'rock_moss', 'rock_mossy', 'rock_wet_dark', 'rock_cracked'];
+      for (let i = 0; i < 20000 && groups.length < 18; i++) {
+        const [x, y] = spot(), d = wd(x, y);
+        if (!inMap(x, y) || y < 50 || d > -9 || d < -25 || bridge(x, y, 56) || !far(groups, x, y, 74) || Math.hypot(x - 1629, y - 435) < 56) continue;
+        const [name, cut] = BIG[groups.length % BIG.length];
+        if (F[name][4] > 20 && (d > -14 || mid(x, y) > 110 || (x > 1660 && y < 440) || surf(x - 20, y) !== S.WATER || surf(x + 20, y) !== S.WATER)) continue;
+        groups.push([x, y]); stone(name, x, y, cut, true);
+        const wide = F[name][4] / 2;
+        for (let k = 0, n = 1 + Math.floor(rnd() * 3); k < n; k++) {
+          const a = rnd() * 6.28, r = wide + 5 + rnd() * 9, sx = x + Math.cos(a) * r, sy = y + Math.sin(a) * r * 0.6 + 3;
+          if (surf(sx, sy) === S.WATER && wd(sx, sy) < -3 && far(stones, sx, sy, 9)) stone(SMALL[Math.floor(rnd() * SMALL.length)], sx, sy, 1, false);
+        }
+      }
+      // 2. stones along the shore, half in the water
+      let heaps = 0;
+      for (let i = 0; i < 9000 && heaps < 44; i++) {
+        const [x, y] = spot(), d = wd(x, y);
+        if (!inMap(x, y) || d < -4 || d > 2 || underBank(x, y) || bridge(x, y, 30) || E.getRoadDist(x, y) < 20 || !far(stones, x, y, 34)) continue;
+        heaps++;
+        for (let k = 0, n = 1 + Math.floor(rnd() * 3.4); k < n; k++) {
+          const sx = Math.round(x + (k ? (rnd() - 0.5) * 24 : 0)), sy = Math.round(y + (k ? (rnd() - 0.5) * 14 : 0)), sd = wd(sx, sy), s = surf(sx, sy);
+          if (k && !far(stones, sx, sy, 7)) continue;
+          const name = SMALL[Math.floor(rnd() * SMALL.length)];
+          if (s === S.WATER && sd > -8) stone(name, sx, sy, 1, false);
+          else if (s === S.GRASS && sd < 5) { const f = F[name]; props.push({ type: 'flora', spriteKey: 'fl_' + name, x: sx - f[1], y: sy - f[2], w: f[4], h: f[5], bx: sx, by: sy, sortY: sy }); stones.push([sx, sy]); }
+        }
+      }
+      // 3. reeds: at the water's edge, in beds, with open shore between them
+      const beds = [], reeds = [];
+      const edge = (x, y) => { const d = wd(x, y), s = surf(x, y); return (s === S.WATER && (d > -6.5 || underBank(x, y))) || (s === S.GRASS && d >= 0 && d < 1.6); };
+      for (let i = 0; i < 30000 && beds.length < 26; i++) {
+        const [x, y] = spot();
+        if (!inMap(x, y) || !edge(x, y) || bridge(x, y, 34) || E.getRoadDist(x, y) < 30 || !far(beds, x, y, 80)) continue;
+        beds.push([x, y]);
+        const lake = mid(x, y) > 60, n = (lake ? 4 : 2) + Math.floor(rnd() * 4.4);
+        for (let k = 0, t = 0; k < n && t < 60; t++) {
+          const rx = Math.round(x + (rnd() + rnd() - 1) * 30), ry = Math.round(y + (rnd() + rnd() - 1) * 24);
+          if (!inMap(rx, ry) || !edge(rx, ry) || bridge(rx, ry, 26) || E.getRoadDist(rx, ry) < 24 || !far(reeds, rx, ry, 8) || !far(stones, rx, ry, 8) || !far(bigs, rx, ry, 38)) continue;
+          reeds.push([rx, ry]); k++;
+          props.push({ type: 'reed', x: rx - RW / 2, y: ry - RH + 3, w: RW, h: RH, v: Math.floor(rnd() * 4), wet: (surf(rx - 9, ry) === S.WATER ? 1 : 0) + (surf(rx, ry) === S.WATER ? 2 : 0) + (surf(rx + 9, ry) === S.WATER ? 4 : 0), sortY: ry });
+        }
+      }
+      // 4. lilies: families of leaves in the lake, out of the current
+      const fam = [], leaves = [];
+      for (let i = 0; i < 20000 && fam.length < 11; i++) {
+        const x = 1256 + rnd() * 320, y = 762 + rnd() * 210;
+        if (surf(x, y) !== S.WATER || wd(x, y) > -11 || mid(x, y) < 46 || !far(fam, x, y, 42)) continue;
+        fam.push([x, y]);
+        for (let k = 0, t = 0, n = 3 + Math.floor(rnd() * 4); k < n && t < 40; t++) {
+          const lx = Math.round(x + (k ? (rnd() - 0.5) * 52 : 0)), ly = Math.round(y + (k ? (rnd() - 0.5) * 32 : 0)), sz = k === 0 ? 0 : 1 + Math.floor(rnd() * 4);
+          if (surf(lx - 10, ly) !== S.WATER || surf(lx + 10, ly) !== S.WATER || surf(lx, ly - 9) !== S.WATER || mid(lx, ly) < 40) continue;
+          if (!leaves.every((q) => Math.abs(q[0] - lx) > 15 || Math.abs(q[1] - ly) > 9) || !far(stones, lx, ly, 20)) continue;
+          leaves.push([lx, ly]); k++;
+          const [, w, h] = LEAF[sz];
+          props.push({ type: 'lily', leaf: sz, flower: (sz < 3 && rnd() < 0.42) ? (rnd() < 0.62 ? 0 : 1) : -1, x: lx - (w >> 1), y: ly - (h >> 1), w, h, sortY: ly - 14, phase: rnd() * 6.28 });
+        }
+      }
+    }
+
+    function drawReed(g, p, cx, cy, time) {
+      if (!sheet) return;
+      const wind = time * 0.36 - (p.x + p.y * 0.4) * 0.0045, f = Math.floor((wind - Math.floor(wind)) * FR);
+      const x = Math.round(p.x - cx), y = Math.round(p.y - cy);
+      if (p.wet) {                                        // the little ring where the stems leave the water
+        const r = Math.sin(time * 2.1 + p.x) > 0 ? 1 : 0;
+        if (p.wet & 2) { g.fillStyle = 'rgba(16, 52, 84, 0.45)'; g.fillRect(x + 15, y + RH - 4, 14, 3); }
+        g.fillStyle = 'rgba(200, 240, 240, 0.75)';
+        if (p.wet & 1) g.fillRect(x + 12 - r, y + RH - 3, 5, 1);
+        if (p.wet & 4) g.fillRect(x + 27 + r, y + RH - 3, 5, 1);
+        if (p.wet & 2) g.fillRect(x + 17, y + RH - 2, 10, 1);
+      }
+      g.drawImage(sheet, f * RW, p.v * RH, RW, RH, x, y, RW, RH);
+    }
+    function drawLily(g, p, cx, cy, time) {
+      if (!sheet) return;
+      const L = LEAF[p.leaf], x = Math.round(p.x - cx + Math.sin(time * 0.5 + p.phase * 2) * 1.2), y = Math.round(p.y - cy + Math.sin(time * 1.1 + p.phase) * 0.7);
+      g.drawImage(sheet, L[0], RH * 4, L[1], L[2], x, y, L[1], L[2]);
+      if (p.flower >= 0) { const q = FLOWERS[p.flower]; g.drawImage(sheet, q[0], RH * 4, q[1], q[2], x + ((L[1] - q[1]) >> 1) - 1, y - 4, q[1], q[2]); }
+    }
+    // a stone standing in water: the waterline cuts it in a curve, not straight across; its foot is wet and dark
+    const cuts = {};
+    function drawStone(g, p, cx, cy) {
+      const key = p.spriteKey + p.h; let c = cuts[key];
+      if (!c) {
+        const s = PIXEL_ATLAS.sprites[p.spriteKey]; if (!s) return;
+        c = cuts[key] = document.createElement('canvas'); c.width = p.w; c.height = p.h;
+        const q = c.getContext('2d'); q.drawImage(s, 0, 0);
+        for (let x = 0; x < p.w; x++) {
+          const u = (x + 0.5 - p.hw) / p.hw, end = Math.round(p.h - p.arc * (1 - Math.sqrt(Math.max(0, 1 - u * u))));
+          q.clearRect(x, end, 1, p.h);
+          q.globalCompositeOperation = 'source-atop'; q.fillStyle = 'rgba(14, 34, 52, 0.42)'; q.fillRect(x, end - (p.w > 20 ? 3 : 2), 1, 4); q.globalCompositeOperation = 'source-over';
+        }
+      }
+      g.drawImage(c, Math.round(p.x - cx), Math.round(p.y - cy));
+    }
+    return { build, drawReed, drawLily, drawStone };
+  })();
+
+  /* v0.84: WATER - the river, its stream and the lake as living pixel-art water (they were flat blue stripes with a few dashes).
+     Every water pixel knows its depth (organic: warped by noise, shallow on the inside of a bend, pebbles on the bed near the banks)
+     and its place in the current (distance along the river, distance across it). Two seamless wave patterns run over those at
+     different speeds, so the pattern never repeats to the eye: it follows every bend, and only stirs gently in the lake. Depth and wave
+     choose one colour out of a small palette: whole pixels, no transparency. On top: hand-shaped wavelets carried by the current and
+     sun glints. Drawn FPS times a second into one picture a little larger than the view. */
+  const WATER = (() => {
+    const W = CONFIG.WORLD_W, H = CONFIG.WORLD_H, SURF = CONFIG.SURF;
+    const FPS = 20, M = 10;                       // M = spare pixels around the view, so that walking does not repaint it every frame
+    const TU = 256, TV = 128;                     // the wave patterns: along x across, seamless both ways
+    let ready = false, started = false;
+    let spans = null;                             // spans[y] = [x0, x1, first pixel's number, ...]
+    let uvA, uvB, mix, dep, shade, kind;          // one value per water pixel
+    let T1, T2, L1, L2, lut, lutS;
+    let glyphs = null, pool = [], lakePool = [];
+    let buf = null, bctx = null, img = null, px = null, bx = 0, by = 0, tick = -1, any = false, wx0 = 0, wx1 = 0, wy0 = 0, wy1 = 0, cost = 0;
+
+    const rgb = (c) => (255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0];
+    const FOOT0 = rgb(WATER_PAL[5]), FOOT1 = rgb(WATER_PAL[2]);      // the waterline under a standing bank
+    const G0 = rgb([250, 255, 255]), G1 = rgb([190, 234, 238]);
+    const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+    /* seamless cell pattern (distance between the two nearest of scattered points): bright, thin, broken lines = crests */
+    function cells(cu, cv, seed, sharp) {
+      const nu = TU / cu, nv = TV / cv, pts = [], out = new Uint8Array(TU * TV);
+      for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) pts.push([(i + 0.12 + 0.76 * hash2D(i + seed, j * 3 + 1) / 255) * cu, (j + 0.12 + 0.76 * hash2D(i * 5 + seed, j + 77) / 255) * cv]);
+      for (let v = 0; v < TV; v++) for (let u = 0; u < TU; u++) {
+        const gi = Math.floor(u / cu), gj = Math.floor(v / cv); let a = 9, b = 9;
+        for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+          const i = gi + di, j = gj + dj, p = pts[((j % nv + nv) % nv) * nu + (i % nu + nu) % nu];
+          const du = (u - (p[0] + Math.floor(i / nu) * TU)) / cu, dv = (v - (p[1] + Math.floor(j / nv) * TV)) / cv, d = Math.sqrt(du * du + dv * dv);
+          if (d < a) { b = a; a = d; } else if (d < b) b = d;
+        }
+        out[v * TU + u] = Math.round(31 * Math.pow(1 - Math.min(1, (b - a) / sharp), 1.5));
+      }
+      return out;
+    }
+
+    function ramp(d) {                            // depth in px -> palette step
+      const T = [0, 3.2, 5.6, 8.8, 12.8, 17.6, 23.2, 30]; let k = 0;
+      while (k < T.length && d >= T[k]) k++;
+      return k;
+    }
+    function makeLut() {
+      const P = WATER_PAL; lut = new Uint32Array(64 * 64); lutS = new Uint32Array(64 * 64);
+      for (let d = 0; d < 64; d++) for (let w = 0; w < 64; w++) {
+        const dd = d * 0.75;
+        let k = ramp(dd - (w - 20) * 0.085 * Math.min(1, dd / 7));
+        if (dd > 3) { if (w >= 47) k -= 2; else if (w >= 38) k -= 1; else if (w <= 5) k += 1; }
+        k = clamp(k, 1, P.length - 1);
+        if (dd < (w > 34 ? 2.9 : w > 18 ? 2.1 : 1.4)) k = 0;          // the edge laps: the foam is wider where a crest reaches the bank
+        else if (dd < (w > 30 ? 3.8 : 2.9)) k = Math.min(k, 2);
+        lut[d * 64 + w] = rgb(P[k]);
+        const q = P[Math.min(P.length - 1, k + 3)]; lutS[d * 64 + w] = rgb([Math.round(q[0] * 0.8), Math.round(q[1] * 0.88), Math.round(q[2] * 0.8)]);
+      }
+    }
+
+    // points 1 px apart along a spline: x, y, left normal, bend (1 / radius)
+    function walk(sp) {
+      const S = sp.segments, out = []; let carry = 0;
+      for (const s of S) { const L = Math.sqrt(s.lenSq); for (let t = carry; t < L; t += 0.5) out.push([s.ax + s.tx * t, s.ay + s.ty * t, s.nx, s.ny, s.ar + (s.br - s.ar) * t / L, s.tx, s.ty]); carry = 0.5 - ((L - carry) % 0.5); if (carry >= 0.5) carry = 0; }
+      const n = out.length, R = 24;               // smooth the direction, so that the current does not kink where two segments meet
+      const ax = new Float64Array(n + 1), ay = new Float64Array(n + 1);
+      for (let i = 0; i < n; i++) { ax[i + 1] = ax[i] + out[i][5]; ay[i + 1] = ay[i] + out[i][6]; }
+      for (let i = 0; i < n; i++) { const a = Math.max(0, i - R), b = Math.min(n, i + R + 1); let tx = ax[b] - ax[a], ty = ay[b] - ay[a]; const l = Math.hypot(tx, ty); tx /= l; ty /= l; out[i][5] = tx; out[i][6] = ty; out[i][2] = -ty; out[i][3] = tx; }
+      for (let i = 0; i < n; i++) { const p = out[Math.max(0, i - 40)], q = out[Math.min(n - 1, i + 40)]; out[i][7] = (p[5] * q[6] - p[6] * q[5]) / ((Math.min(n - 1, i + 40) - Math.max(0, i - 40)) * 0.5); }
+      return out;
+    }
+
+    function* build() {
+      const X0 = 1200, BW = W - X0;
+      const deck = PIXEL_ATLAS.sprites.bridge_deck, B = CONFIG.BRIDGE, dk = deck.getContext('2d').getImageData(0, 0, deck.width, deck.height).data;
+      const solid = (x, y) => x >= B.x && y >= B.y && x < B.x + deck.width && y < B.y + deck.height && dk[((y - B.y) * deck.width + x - B.x) * 4 + 3] > 40;
+      // 1. which pixels are water
+      const num = new Int32Array(BW * H).fill(-1); spans = []; let n = 0;
+      for (let y = 0; y < H; y++) {
+        const r = []; let x = X0;
+        while (x < W) {
+          while (x < W && (WORLD_GEN.getSurfaceType(x, y) !== SURF.WATER || solid(x, y))) x++;
+          if (x >= W) break;
+          const a = x; while (x < W && WORLD_GEN.getSurfaceType(x, y) === SURF.WATER && !solid(x, y)) x++;
+          r.push(a, x, n); for (let k = a; k < x; k++) num[y * BW + k - X0] = n++;
+        }
+        spans.push(r); if ((y & 127) === 127) yield;
+      }
+      // 2. the current: every pixel's place along / across the river and the stream
+      const main = walk(WORLD_GEN.getSplines()[0]), strm = walk(WORLD_GEN.getSplines()[1]);
+      const mU = new Float32Array(n), mV = new Float32Array(n).fill(99), mK = new Float32Array(n), sU = new Float32Array(n), sV = new Float32Array(n).fill(99);
+      const lay = function* (P, U, V, K, rad) {
+        for (let i = 0; i < P.length; i++) {
+          const p = P[i];
+          for (let v = -rad; v <= rad; v += 0.5) {
+            const x = Math.round(p[0] + p[2] * v) - X0, y = Math.round(p[1] + p[3] * v);
+            if (x < 0 || x >= BW || y < 0 || y >= H) continue;
+            const q = num[y * BW + x]; if (q < 0) continue;
+            if (Math.abs(v) < Math.abs(V[q])) { V[q] = v; U[q] = i * 0.5; if (K) K[q] = p[7]; }
+          }
+          if ((i & 511) === 511) yield;
+        }
+      };
+      yield* lay(main, mU, mV, mK, 56); yield* lay(strm, sU, sV, null, 34);
+      // 3. depth, shade of the bank, and the two currents that mix at the junction and around the lake
+      uvA = new Uint16Array(n); uvB = new Uint16Array(n); mix = new Uint8Array(n); dep = new Uint8Array(n); shade = new Uint8Array(n); kind = new Uint8Array(n);
+      for (let y = 0; y < H; y++) {
+        const r = spans[y];
+        for (let s = 0; s < r.length; s += 3) for (let x = r[s], q = r[s + 2]; x < r[s + 1]; x++, q++) {
+          const d = -WORLD_GEN.getWaterDist(x, y), v = mV[q], far = Math.abs(v) > 90;
+          const bend = far ? 0 : clamp(mK[q] * v * 26, -0.3, 0.42) * (1 - smooth(34, 52, Math.abs(v)));
+          dep[q] = clamp(Math.round(waterDepth(x, y, d) * (1 - bend * clamp((d - 4) / 8, 0, 1)) / 0.75), 0, 63);
+          const sand = d < 16 ? beachWidth(x, y) * (1 - d / 16) : 0; if (sand > 1 && d > 2.2) dep[q] = Math.max(4, Math.round(dep[q] - sand * 0.9));   // the sand goes on under water
+          const onMain = 1 - smooth(30, 46, Math.abs(v)), isS = Math.abs(sV[q]) < 90 && y < 560;
+          const wp = (vnoise(x, y, 40) - 0.5) * 10;   // the current itself is never ruler-straight
+          const A = (((v + 64 + wp) & (TV - 1)) << 8) | (Math.round(mU[q]) & 255);
+          if (isS) uvB[q] = (((Math.round(sV[q] * 1.0) + 64) & (TV - 1)) << 8) | (Math.round(sU[q]) & 255); else uvB[q] = ((y & (TV - 1)) << 8) | (x & 255);
+          kind[q] = isS ? 0 : 1; uvA[q] = A; mix[q] = Math.round(onMain * 16);
+          // the dark strip under a bank that stands above the water, and the shadow of the bridge
+          let up = 0; while (up < 9 && y - up > 0 && num[(y - up) * BW + x - X0] >= 0) up++;
+          if (up < 8 && WORLD_GEN.getSurfaceType(x, y - up) === SURF.BANK) shade[q] = up === 1 ? 12 : 9 - up;
+          if (x >= B.x + 2 && x < B.x + B.w - 2 && y >= B.y + B.h - 6 && y < B.y + B.h + 11 && shade[q] !== 12) shade[q] = Math.max(shade[q], Math.min(9, B.y + B.h + 12 - y));
+        }
+        if ((y & 31) === 31) yield;
+      }
+      // v0.85: the water breaks on the stones: foam round each, and two lines of it trailing downstream
+      for (const p of WORLD_GEN.getProps()) {
+        if (p.type !== 'wrock') continue;
+        const at = (x, y) => (x >= X0 && x < W && y >= 0 && y < H) ? num[Math.round(y) * BW + Math.round(x) - X0] : -1;
+        // foam along the curved waterline (its front and sides), then clear shallow water, 1-3 px wide
+        const ey = p.by - p.arc;
+        for (let y = Math.floor(ey - 2); y <= p.by + 5; y++) for (let x = Math.floor(p.bx - p.hw - 4); x <= p.bx + p.hw + 4; x++) {
+          const q = at(x, y); if (q < 0) continue;
+          const u = Math.min(1, Math.abs(x + 0.5 - p.bx) / p.hw), line = ey + p.arc * Math.sqrt(1 - u * u);
+          const o = y < line ? (Math.abs(x + 0.5 - p.bx) > p.hw ? Math.abs(x + 0.5 - p.bx) - p.hw + (ey - y > 0 ? ey - y : 0) : 0) : Math.hypot(y - line, Math.max(0, Math.abs(x + 0.5 - p.bx) - p.hw));
+          if (o < 1.3) dep[q] = 2; else if (o < 2.6) dep[q] = Math.min(dep[q], 4); else if (o < 4) dep[q] = Math.min(dep[q], 8);
+        }
+        const q0 = at(p.bx, p.by); if (q0 < 0 || Math.abs(mV[q0]) > 42) continue;
+        const f = main[Math.min(main.length - 1, Math.round(mU[q0] * 2))], len = 5 + p.hw * 1.3;
+        for (let k = 1; k < len; k += 0.5) for (const sd of [-1, 1]) {
+          const o = p.hw * (0.8 - 0.25 * (k / len) ** 2) + k * 0.16 + Math.sin(k * 0.8 + p.bx) * 0.8, X = p.bx + f[5] * k + f[2] * sd * o, Y = ey + f[6] * k + f[3] * sd * o * 0.6;
+          for (const [ox, oy] of [[0, 0], [1, 0]]) { const q = at(X + ox, Y + oy); if (q >= 0) dep[q] = Math.min(dep[q], k < len * 0.4 ? 3 : (ox ? 14 : 6)); }
+        }
+      }
+      yield;
+      // 4. pebbles on the bed, only where one can see it
+      const rnd = createRNG(8401);
+      for (let i = 0; i < 15000; i++) {
+        const x = X0 + Math.floor(rnd() * BW), y = 3 + Math.floor(rnd() * (H - 6)), q = num[y * BW + x - X0], big = rnd() < 0.5;
+        if (q < 0) continue;
+        const d = dep[q] * 0.75; if (d < 2.2 || d > 11 || vnoise(x + 40, y + 9, 22) < 0.5) continue;
+        const put = (dx, dy, k) => { const o = (y + dy) * BW + x + dx - X0, w = num[o]; if (w >= 0 && x + dx < W) dep[w] = clamp(dep[w] + k, 3, 60); };
+        if (big) { for (const [a, b] of [[0, 0], [1, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [2, 1], [3, 1], [0, 2], [1, 2], [2, 2]]) put(a, b, b === 2 ? 13 : 6); put(0, 0, -11); put(1, 0, -11); }
+        else { put(0, 0, -6); put(1, 0, 3); put(0, 1, 8); put(1, 1, 8); }
+      }
+      yield;
+      T1 = cells(32, 16, 11, 0.62); yield; T2 = cells(64 / 3 * 1.5, 12.8, 57, 0.7); yield;
+      L1 = cells(32, 16, 301, 0.6); yield; L2 = cells(25.6, 12.8, 811, 0.66); yield;
+      makeLut();
+      // 5. wavelets: where the current can carry one
+      pool = []; for (const [P, rr] of [[main, 0.74], [strm, 0.66]]) pool.push({ P, rr });
+      for (let y = 760; y < 960; y += 2) { const r = spans[y]; for (let s = 0; s < r.length; s += 3) for (let x = r[s]; x < r[s + 1]; x += 2) { const q = r[s + 2] + x - r[s]; if (kind[q] === 1 && mix[q] < 8 && dep[q] > 12) lakePool.push([x, y]); } }
+      glyphs = makeGlyphs(); ready = true; tick = -1;
+    }
+
+    /* one wavelet: a small crest that swells, curls and breaks up. 6 pictures, 3 sizes. L = light, w = white, d = the dark hollow under it */
+    function makeGlyphs() {
+      const COL = { w: rgb([233, 251, 250]), L: rgb([165, 223, 228]), l: rgb([116, 195, 212]), d: rgb([29, 95, 140]) };
+      const mk = (rows) => { const p = [], hw = rows[0].length >> 1; rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (COL[r[x]]) p.push(x - hw, y - 1, COL[r[x]]); }); p.hw = hw; return p; };
+      const big = [
+        ['.............', '.....lll.....', '.............'],
+        ['.............', '....lLLLl....', '..ll.....l...'],
+        ['....lLLLl....', '..LL....LLl..', 'l....ddd...l.'],
+        ['...lLwwwLl...', '.lL......LLl.', 'l...ddddd...l'],
+        ['...lLL.LLl...', '.lL.......Ll.', 'l....dd......'],
+        ['....ll..l....', '.l.........l.', '.............'],
+      ], mid = [
+        ['........', '...ll...', '........'],
+        ['........', '..lLl...', '.....l..'],
+        ['..lLLl..', 'lL...Ll.', '...dd...'],
+        ['..LwwL..', 'lL...LLl', '..ddd...'],
+        ['..lL.L..', 'l.....l.', '........'],
+        ['...l.l..', '........', '........'],
+      ];
+      return [big.map(mk), mid.map(mk)];
+    }
+
+    function paint() {
+      const t = tick / FPS, w = img.width, h = img.height; any = false;
+      wx0 = w; wx1 = 0; wy0 = h; wy1 = 0;        // only the box that holds water is painted and copied
+      for (let sy = Math.max(0, -by); sy < h && by + sy < H; sy++) {
+        const r = spans[by + sy];
+        for (let s = 0; s < r.length; s += 3) { const a = Math.max(r[s] - bx, 0), b = Math.min(r[s + 1] - bx, w); if (a >= b) continue; if (a < wx0) wx0 = a; if (b > wx1) wx1 = b; if (sy < wy0) wy0 = sy; wy1 = sy + 1; }
+      }
+      if (wx1 <= wx0) return;
+      any = true; px.fill(0, wy0 * w, wy1 * w);
+      const r1 = tick, r2 = tick >> 1;             // whole pixels at an even pace: 20 and 10 px a second
+      const q1 = Math.floor(t * 3.1), q2 = Math.floor(t * -2.3), q3 = Math.floor(t * 1.4), vv = Math.floor(Math.sin(t * 0.5) * 3);
+      const s1 = (256 - (r1 & 255)) & 255, s2 = (256 - (r2 & 255)) & 255, l1 = q1 & 255, l2 = q2 & 255;
+      for (let sy = wy0; sy < wy1; sy++) {
+        const y = by + sy;
+        const r = spans[y];
+        for (let s = 0; s < r.length; s += 3) {
+          const a = Math.max(r[s], bx), b = Math.min(r[s + 1], bx + w); if (a >= b) continue;
+          let q = r[s + 2] + a - r[s], o = sy * w + a - bx;
+          for (let x = a; x < b; x++, q++, o++) {
+            const m = mix[q]; let k;
+            const A = uvA[q], B = uvB[q];
+            if (m > 0) k = T1[(A & 0x7F00) | ((A + s1) & 255)] + T2[((A + 0x2500 + (vv << 8)) & 0x7F00) | ((A + s2) & 255)];
+            if (m < 16) {
+              const k2 = kind[q] ? L1[((B + (q3 << 8)) & 0x7F00) | ((B + l1) & 255)] + L2[((B - (q3 << 8)) & 0x7F00) | ((B + l2) & 255)]
+                                 : T1[(B & 0x7F00) | ((B + s1) & 255)] + T2[((B + 0x2500) & 0x7F00) | ((B + s2) & 255)];
+              k = m > 0 ? (k * m + k2 * (16 - m)) >> 4 : k2;
+            }
+            const e = shade[q];
+            px[o] = e === 0 ? lut[(dep[q] << 6) | k] : (e === 12 ? (k > 17 ? FOOT1 : FOOT0) : (e > 2 + (k >> 3) ? lutS[(dep[q] << 6) | k] : lut[(dep[q] << 6) | k]));
+          }
+        }
+      }
+      wavelets(t); glints(t);
+      bctx.putImageData(img, 0, 0, wx0, wy0, wx1 - wx0, wy1 - wy0);
+    }
+
+    function isWater(x, y) { if (y < 0 || y >= H) return false; const r = spans[y]; for (let s = 0; s < r.length; s += 3) if (x >= r[s] && x < r[s + 1]) return dep[r[s + 2] + x - r[s]] > 12 && shade[r[s + 2] + x - r[s]] < 3; return false; }
+
+    const dot = (x, y, c) => { if (x >= 0 && y >= 0 && x < img.width && y < img.height && px[y * img.width + x]) px[y * img.width + x] = c; };   // only ever on water
+
+    // wavelets: each one lives LIFE seconds at a place drawn from its number and its turn - nothing to store, nothing to update
+    function wavelets(t) {
+      const w = img.width, h = img.height;
+      const one = (x, y, age, size) => {
+        x = Math.round(x) - bx; y = Math.round(y) - by;
+        if (x < -10 || y < -4 || x > w + 10 || y > h + 4) return;
+        const gl = glyphs[size][Math.min(5, Math.floor(age * 6))], hw = gl.hw;
+        if (!isWater(x + bx - hw, y + by) || !isWater(x + bx + hw, y + by) || !isWater(x + bx, y + by - 3) || !isWater(x + bx, y + by + 3)) return;
+        for (let i = 0; i < gl.length; i += 3) dot(x + gl[i], y + gl[i + 1], gl[i + 2]);
+      };
+      for (let k = 0; k < pool.length; k++) {
+        const { P, rr } = pool[k], n = Math.round(P.length / (k ? 34 : 20));
+        for (let i = 0; i < n; i++) {
+          const life = 1.5 + hash2D(i, 5 + k) / 255 * 1.1, tt = t / life + hash2D(i, 91 + k) / 255, turn = Math.floor(tt), age = tt - turn;
+          const j = Math.floor((i + hash2D(i * 7 + turn, 13 + k) / 255) / n * P.length) + Math.floor(age * life * FPS + 0.01) * 2, p = P[Math.min(P.length - 1, j)];
+          if (p[1] < by - 60 || p[1] > by + h + 60 || p[0] < bx - 60 || p[0] > bx + w + 60) continue;
+          const v = (hash2D(i + turn, 47 + k) / 127.5 - 1) * p[4] * rr;
+          one(p[0] + p[2] * v, p[1] + p[3] * v, age, hash2D(i, turn + 3) < 120 && !k ? 0 : 1);
+        }
+      }
+      for (let i = 0; i < 40 && lakePool.length; i++) {
+        const life = 2.2 + hash2D(i, 205) / 255 * 1.6, tt = t / life + hash2D(i, 191) / 255, turn = Math.floor(tt), age = tt - turn;
+        const p = lakePool[(hash2D(i * 3 + turn, 213) * 256 + hash2D(i + turn, 229)) % lakePool.length];
+        one(p[0] + age * 4, p[1], age, hash2D(i, turn + 9) < 90 ? 0 : 1);
+      }
+    }
+
+    // sun glints: a point of light that flares for a third of a second
+    function glints(t) {
+      const w = img.width, h = img.height, GX = 34, GY = 22;
+      for (let j = Math.floor(by / GY); j * GY < by + h; j++) for (let i = Math.floor(bx / GX); i * GX < bx + w; i++) {
+        const per = 2.4 + hash2D(i, j) / 255 * 3, tt = t / per + hash2D(i + 9, j) / 255, turn = Math.floor(tt), age = (tt - turn) * per;
+        if (age > 0.4) continue;
+        const x = i * GX + hash2D(i * 3 + turn, j) % GX, y = j * GY + hash2D(i, j * 3 + turn) % GY;
+        if (!isWater(x - 2, y) || !isWater(x + 2, y) || !isWater(x, y - 2) || !isWater(x, y + 2)) continue;
+        const X = x - bx, Y = y - by;
+        if (age > 0.12 && age < 0.28) { dot(X - 1, Y, G1); dot(X + 1, Y, G1); dot(X, Y - 1, G1); dot(X, Y + 1, G1); }
+        dot(X, Y, G0);
+      }
+    }
+
+    function start() {
+      if (started) return; started = true;
+      const it = build(), step = () => { const t0 = performance.now(); let d; do { d = it.next(); } while (!d.done && performance.now() - t0 < 6); if (!d.done) setTimeout(step, 0); };
+      step();
+    }
+
+    function draw(g, cx, cy, vw, vh, time) {
+      if (!ready) return false;
+      let tk = Math.floor(time * FPS); if (cost > 7) tk &= ~1;   // a slow phone: every second picture
+      const nw = vw + 2 * M, nh = vh + 2 * M;
+      if (!buf || buf.width !== nw || buf.height !== nh) {
+        buf = document.createElement('canvas'); buf.width = nw; buf.height = nh; bctx = buf.getContext('2d'); img = bctx.createImageData(nw, nh); px = new Uint32Array(img.data.buffer); tick = -1;
+      }
+      const out = cx < bx || cy < by || cx + vw > bx + nw || cy + vh > by + nh;
+      if (tk !== tick || out) { tick = tk; bx = cx - M; by = cy - M; const t0 = performance.now(); paint(); cost += (performance.now() - t0 - cost) * 0.05; }
+      if (any) g.drawImage(buf, wx0, wy0, wx1 - wx0, wy1 - wy0, bx - cx + wx0, by - cy + wy0, wx1 - wx0, wy1 - wy0);
+      return any;
+    }
+    return { start, draw, ready: () => ready, size: () => dep && dep.length };
+  })();
+
   const RENDERER = (() => {
     const stageEl = document.getElementById('stage');
     const canvas = document.getElementById('game-canvas');
@@ -5835,6 +6290,9 @@
     }
 
     function renderAnimatedWater(cx, cy, time) {
+      if (SNAP) return;
+      if (WATER.draw(ctx, cx, cy, viewW, viewH, time)) { bridgeRipples(cx, cy, time); return; }
+      if (WATER.ready()) return;
       const SURF = CONFIG.SURF;
 
       // Pulsing pixel shoreline foam along smooth banks
@@ -5890,9 +6348,13 @@
         }
       }
 
-      // Water ripples around bridge pilings
+      bridgeRipples(cx, cy, time);
+    }
+
+    // Water ripples around bridge pilings
+    function bridgeRipples(cx, cy, time) {
       const B = CONFIG.BRIDGE;
-      const postXs = [16, 44, 72, 100];
+      const postXs = [44, 72];   // v0.84: only the two that stand in the water
       const rip = Math.sin(time * 3.4) > 0 ? 1 : 0;
       ctx.fillStyle = 'rgba(210, 248, 255, 0.65)';
       for (let i = 0; i < postXs.length; i++) {
@@ -5926,24 +6388,6 @@
         g.fillRect(sx + bx + midShift, sy + by - h + 2, 1, half - 1);
         g.fillRect(sx + bx + tipShift, sy + by - h, 1, 2);
       }
-    }
-
-    function drawCattailReed(g, p, cx, cy, time) {
-      const sx = Math.round(p.x - cx);
-      const sy = Math.round(p.y - cy);
-      const sway = Math.round(Math.sin(time * 1.9 + p.phase) * 1.2);
-      g.fillStyle = 'rgba(170, 232, 242, 0.55)';
-      g.fillRect(sx - 1, sy + 7, 7, 1);
-      g.fillStyle = '#2d6332';
-      g.fillRect(sx + 1, sy + 2, 1, 6);
-      g.fillRect(sx + 4, sy + 3, 1, 5);
-      g.fillStyle = '#478f44';
-      g.fillRect(sx + 1 + sway, sy - 3, 1, 5);
-      g.fillRect(sx + 4 + sway, sy - 1, 1, 4);
-      g.fillStyle = '#5e351e';
-      g.fillRect(sx + sway, sy - 4, 2, 3);
-      g.fillStyle = '#854f2d';
-      g.fillRect(sx + sway, sy - 4, 1, 2);
     }
 
     // v0.14: draw a horse sprite, mirrored horizontally when the horse faces left
@@ -6303,8 +6747,7 @@
             if (behind) ctx.globalAlpha = 1.0;
           }
         } else if (item.type === 'lily') {
-          const bob = Math.round(Math.sin(time * 1.7 + item.phase) * 0.7);
-          ctx.drawImage(PIXEL_ATLAS.sprites[item.spriteKey], Math.round(item.x - cx), Math.round(item.y - cy) + bob);
+          BANKS.drawLily(ctx, item, cx, cy, time);
         } else if (item.type === 'flora') {
           // v0.41: undergrowth / rocks (not drawn once the ground under them is plowed)
           const fs = PIXEL_ATLAS.sprites[item.spriteKey];
@@ -6324,7 +6767,9 @@
         } else if (item.type === 'tallgrass') {
           drawTallGrass(ctx, item, cx, cy, time);
         } else if (item.type === 'reed') {
-          drawCattailReed(ctx, item, cx, cy, time);
+          BANKS.drawReed(ctx, item, cx, cy, time);
+        } else if (item.type === 'wrock') {
+          BANKS.drawStone(ctx, item, cx, cy);
         } else {
           ctx.drawImage(PIXEL_ATLAS.sprites[item.spriteKey], Math.round(item.x - cx), Math.round(item.y - cy));
         }
@@ -6804,6 +7249,7 @@
       }
       document.addEventListener('visibilitychange', () => { if (document.hidden && started) saveGame(); });
       window.addEventListener('pagehide', () => { if (started) saveGame(); });
+      LATER.add(() => WATER.start());
       requestAnimationFrame((ts) => { frame(ts); LATER.go(); });
       window.PF_UP = 1;
       if (window.PF_ENTER) enterFarm();   // v0.67: ENTER was tapped while the farm was still loading
