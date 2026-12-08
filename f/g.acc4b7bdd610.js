@@ -199,6 +199,13 @@
     return (top + (bot - top) * fy) / 255;
   }
 
+  // v0.84: the colours of the water, from the edge (0) to the deepest (9), and how deep a pixel LOOKS (d = its distance from the bank)
+  const WATER_PAL = [[216, 244, 238], [122, 210, 198], [93, 193, 194], [73, 174, 188], [60, 155, 180], [48, 136, 171], [40, 118, 159], [34, 102, 146], [30, 88, 132], [27, 77, 119]];
+  function waterDepth(x, y, d) {
+    const f = clamp((d - 3) / 10, 0, 1);
+    return Math.max(0, d + ((vnoise(x + 13, y + 57, 34) - 0.5) * 13 + (vnoise(x + 5, y + 91, 11) - 0.5) * 4) * f);
+  }
+
   /* ===========================================================================
      SECTION 2: SPLINE MATH — CATMULL-ROM CURVES & SPATIAL DISTANCE FIELDS
      =========================================================================== */
@@ -338,7 +345,7 @@
           masterGain.connect(ctx.destination);
           noiseBuf = buildNoiseBuffer(ctx);
         }
-        if (ctx.state === 'suspended') {
+        if (ctx.state !== 'running' && !document.hidden) {
           ctx.resume();
         }
         if (!initialized && ctx) {
@@ -492,7 +499,54 @@
       src.buffer = buf; g.gain.value = vol || 0.9; src.connect(g); g.connect(masterGain); src.start();
     }
 
-    return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, toggle, loadSample, playSample };
+    // v0.83: silent while the game is in the background (another app, the home screen, the phone locked); the sound is back with the game
+    let away = false;
+    function hush() {
+      const v = document.hidden || away;
+      if (!ctx) return;
+      try { const p = v ? ctx.suspend() : ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+    }
+    document.addEventListener('visibilitychange', hush);
+    window.addEventListener('pagehide', () => { away = true; hush(); });
+    window.addEventListener('pageshow', () => { away = false; hush(); });
+    document.addEventListener('freeze', () => { away = true; hush(); });
+    document.addEventListener('resume', () => { away = false; hush(); });
+    // a phone that wants a touch before it plays again gets it from the first touch
+    window.addEventListener('pointerup', () => { away = false; if (ctx && ctx.state !== 'running' && !document.hidden) hush(); }, true);
+
+    return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, toggle, loadSample, playSample, state: () => ctx ? ctx.state : 'none' };
+  })();
+
+  /* v0.83: SCREEN - on a phone the game is always sideways (landscape). In the app the lock usually works at once; a browser only
+     allows it in full screen, which it only allows on a touch: so it is done on the first touch (the start button). If the player
+     leaves full screen, or comes back from another app, it is done again. Computers are left alone. */
+  const SCREEN = (() => {
+    const so = window.screen && screen.orientation, el = document.documentElement;
+    const phone = window.matchMedia && matchMedia('(pointer: coarse)').matches && !!(so && so.lock);
+    let locked = false, busy = false, fails = 0;
+    async function landscape(touch) {
+      if (!phone || busy || locked || document.hidden) return;
+      busy = true;
+      try { await so.lock('landscape'); locked = true; }
+      catch (e) {
+        if (touch && fails < 4) {
+          try {
+            if (!document.fullscreenElement) await el.requestFullscreen({ navigationUI: 'hide' });
+            await so.lock('landscape'); locked = true; fails = 0;
+          } catch (e2) { fails++; }                        // this phone does not allow it: no nagging
+        }
+      }
+      busy = false;
+    }
+    const again = () => { locked = false; landscape(false); };
+    if (phone) {
+      for (const ev of ['pointerup', 'touchend', 'click']) window.addEventListener(ev, () => landscape(true), true);
+      document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) again(); });
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
+      so.addEventListener && so.addEventListener('change', () => { if (!so.type.startsWith('landscape')) again(); });
+      landscape(false);
+    }
+    return { landscape, locked: () => locked };
   })();
 
   /* ===========================================================================
@@ -867,9 +921,6 @@
       const bw = CONFIG.BRIDGE.w;
       const bh = CONFIG.BRIDGE.h;
       sprites.bridge_deck = make(bw, bh + 14, (g) => {
-        g.fillStyle = 'rgba(13, 35, 50, 0.42)';
-        g.fillRect(6, bh - 1, bw - 12, 10);
-
         const postXs = [16, 44, 72, 100];
         for (const px of postXs) {
           g.fillStyle = '#261409'; g.fillRect(px, bh - 2, 6, 12);
@@ -960,7 +1011,7 @@
         g.fillStyle = '#245932'; g.fillRect(2, 3, 10, 6); g.fillRect(3, 2, 8, 8);
         g.fillStyle = '#479444'; g.fillRect(3, 3, 8, 5);
         g.fillStyle = '#6ec255'; g.fillRect(4, 3, 4, 2);
-        g.fillStyle = '#2d7a9c'; g.fillRect(9, 5, 3, 2);
+        g.clearRect(9, 5, 3, 2);
       });
       sprites.lily_pink = make(14, 12, (g) => {
         g.drawImage(sprites.lily_0, 0, 0);
@@ -1818,6 +1869,7 @@
       roadDistHalf.fill(120);
       // 2. Spatial Grids for Instant Per-Pixel Distance Field Evaluation
       const CELL = 8;
+      for (const q of streamSpline.segments) q.stream = true;
       const allWaterSegs = [...mainRiverSpline.segments, ...streamSpline.segments];
       const allRoadSegs = [...mainRoadSpline.segments, ...westPathSpline.segments, ...lakeSpurSpline.segments];
 
@@ -1857,12 +1909,13 @@
             for (let y = yStart; y < yEnd; y++) {
               const rowOff = y * W;
               for (let x = xStart; x < xEnd; x++) {
-                let dMain = 999;
+                let dMain = 999, dStr = 999;
                 if (wBucket) {
                   for (let i = 0; i < wBucket.length; i++) {
                     const ds = SPLINE.segSignedDist(x, y, wBucket[i]);
-                    if (ds < dMain) dMain = ds;
+                    if (wBucket[i].stream) { if (ds < dStr) dStr = ds; } else if (ds < dMain) dMain = ds;
                   }
+                  dMain = dMain < 900 && dStr < 900 ? smin(dMain, dStr, 26) : Math.min(dMain, dStr);   // v0.84: the stream joins the river in a round mouth (it was a sharp point)
                 }
                 if (inPond) {
                   dMain = smin(dMain, evalPondDist(x, y), 34);
@@ -1910,13 +1963,6 @@
         bankMid:    [124, 88,  59], // #7C583B
         bankDeep:   [89,  59,  37], // #593B25
         bankWet:    [64,  43,  27],
-
-        waterFoam:  [158, 228, 236],
-        waterShal:  [76,  181, 195], // #4CB5C3
-        waterMid1:  [58,  156, 180],
-        waterMid2:  [46,  136, 168], // #2E88A8
-        waterDeep:  [36,  112, 146],
-        waterCore:  [31,  98,  134], // #1F6286
 
         roadRim:    [68,  120, 56],
         roadEdge:   [142, 98,  59],  // #8E623B
@@ -1973,24 +2019,11 @@
               if (bankDepth === 3 && h === 99) col = C.pebbleHi;
             } else {
               surfaceMap[i] = SURF.WATER;
-              const depth = -dw;
-              const dither = (b2 - 1.5) * 0.55;
-
-              if (bankDepth === 6 || (bankDepth === 0 && depth < 1.8)) {
-                col = (h > 110) ? C.waterShal : C.waterFoam;
-                if (((x + y) % 5 === 0) && h > 165) {
-                  foamPoints.push({ x, y, phase: (x * 0.08 + y * 0.07) % 6.28 });
-                }
-              } else if (depth + dither < 6.5 || bankDepth === 7) {
-                col = C.waterShal;
-              } else if (depth + dither < 12.5) {
-                col = C.waterMid1;
-              } else if (depth + dither < 20.5) {
-                col = C.waterMid2;
-              } else if (depth + dither < 32.0) {
-                col = C.waterDeep;
-              } else {
-                col = C.waterCore;
+              const vd = waterDepth(x, y, -dw);   // v0.84: the still picture (map, first moments); the living water is WATER
+              col = WATER_PAL[clamp(Math.floor(Math.sqrt(vd) * 1.45), 1, WATER_PAL.length - 1)];
+              if (bankDepth === 6 || (bankDepth === 0 && -dw < 1.8)) {
+                col = WATER_PAL[1];
+                if (((x + y) % 5 === 0) && h > 165) foamPoints.push({ x, y, phase: (x * 0.08 + y * 0.07) % 6.28 });
               }
             }
           } else {
@@ -2594,6 +2627,7 @@
       getMinimapBase: () => minimapBase,
       getProps: () => props,
       getFlowers: () => flowers,
+      getSplines: () => [mainRiverSpline, streamSpline],
       getFoamPoints: () => foamPoints,
       getCurrentStreams: () => currentStreams,
       getPondRipples: () => pondRipples
@@ -4284,7 +4318,6 @@
     const butterflies = [];
     const pollen = [];
     const fireflies = [];
-    const clouds = [];
 
     function init() {
       const rng = createRNG(8080);
@@ -4313,15 +4346,6 @@
           y: 180 + rng() * (CONFIG.WORLD_H - 320),
           phase: rng() * Math.PI * 2,
           speed: 0.6 + rng() * 0.9
-        });
-      }
-      for (let i = 0; i < 9; i++) {
-        clouds.push({
-          x: rng() * CONFIG.WORLD_W,
-          y: rng() * CONFIG.WORLD_H,
-          rx: 58 + rng() * 68,
-          ry: 30 + rng() * 34,
-          speed: 7 + rng() * 5
         });
       }
     }
@@ -4428,11 +4452,6 @@
         f.y += Math.cos(time * f.speed * 0.85 + f.phase) * 7 * dt;
       }
 
-      for (const c of clouds) {
-        c.x += c.speed * dt;
-        if (c.x - c.rx > CONFIG.WORLD_W) c.x = -c.rx;
-      }
-
       const streams = WORLD_GEN.getCurrentStreams();
       for (let i = 0; i < streams.length; i++) {
         const st = streams[i];
@@ -4444,7 +4463,7 @@
 
     return {
       init, spawnDust, spawnLeafRustle, spawnChaff, update,
-      bursts, butterflies, pollen, fireflies, clouds
+      bursts, butterflies, pollen, fireflies
     };
   })();
 
@@ -5719,6 +5738,306 @@
   /* ===========================================================================
      SECTION 9: RENDERER — ADAPTIVE PIXEL-PERFECT VIEWPORT, Y-SORTING & LIGHTING
      =========================================================================== */
+  /* v0.82: CLOUDS - the shadows of the clouds on the land (they were plain ovals). One big seamless picture of the sky (1280 x 960,
+     made by tools/build_clouds.py): irregular cumulus clouds with billowing edges and scraps that broke off. It drifts over the farm
+     with the wind. The edge of a shadow is soft (the sun is not a point): 8 bands of whole pixels, so it stays pixel art. */
+  const CLOUDS_B64 = "@9:6";
+  const CLOUDS = (() => {
+    const TW = 1280, TH = 960;
+    const WIND = { x: 8.5, y: 2.2 };                       // px a second
+    const sx0 = Math.random() * TW, sy0 = Math.random() * TH;
+    let tile = null;
+    LATER.add(() => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = TW; c.height = TH;
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+        const im = g.getImageData(0, 0, TW, TH), d = im.data;
+        for (let k = 0; k < d.length; k += 4) { const a = Math.min(255, Math.round(d[k] / 224 * 255)); d[k] = 14; d[k + 1] = 26; d[k + 2] = 44; d[k + 3] = a; }   // the cool blue of open shade
+        g.putImageData(im, 0, 0); tile = c;
+      };
+      img.src = IMG(CLOUDS_B64);
+    });
+    function draw(g, cx, cy, vw, vh, time, alpha) {
+      if (!tile) return;
+      const lull = 0.82 + 0.18 * Math.sin(time * 0.021 + sx0);      // the sky is not always the same: now and then the clouds are thinner
+      const ox = Math.floor(sx0 + time * WIND.x) - cx, oy = Math.floor(sy0 + time * WIND.y) - cy;
+      const x0 = ((ox % TW) + TW) % TW - TW, y0 = ((oy % TH) + TH) % TH - TH;
+      g.globalAlpha = Math.min(0.4, alpha * 1.9 * lull);
+      for (let y = y0; y < vh; y += TH) for (let x = x0; x < vw; x += TW) {
+        const l = Math.max(0, -x), t = Math.max(0, -y), w = Math.min(TW, vw - x) - l, h = Math.min(TH, vh - y) - t;
+        if (w > 0 && h > 0) g.drawImage(tile, l, t, w, h, x + l, y + t, w, h);
+      }
+      g.globalAlpha = 1;
+    }
+    return { draw, ready: () => !!tile, tile: () => tile };
+  })();
+
+  /* v0.84: WATER - the river, its stream and the lake as living pixel-art water (they were flat blue stripes with a few dashes).
+     Every water pixel knows its depth (organic: warped by noise, shallow on the inside of a bend, pebbles on the bed near the banks)
+     and its place in the current (distance along the river, distance across it). Two seamless wave patterns run over those at
+     different speeds, so the pattern never repeats to the eye: it follows every bend, and only stirs gently in the lake. Depth and wave
+     choose one colour out of a small palette: whole pixels, no transparency. On top: hand-shaped wavelets carried by the current and
+     sun glints. Drawn FPS times a second into one picture a little larger than the view. */
+  const WATER = (() => {
+    const W = CONFIG.WORLD_W, H = CONFIG.WORLD_H, SURF = CONFIG.SURF;
+    const FPS = 20, M = 10;                       // M = spare pixels around the view, so that walking does not repaint it every frame
+    const TU = 256, TV = 128;                     // the wave patterns: along x across, seamless both ways
+    let ready = false, started = false;
+    let spans = null;                             // spans[y] = [x0, x1, first pixel's number, ...]
+    let uvA, uvB, mix, dep, shade, kind;          // one value per water pixel
+    let T1, T2, L1, L2, lut, lutS;
+    let glyphs = null, pool = [], lakePool = [];
+    let buf = null, bctx = null, img = null, px = null, bx = 0, by = 0, tick = -1, any = false, wx0 = 0, wx1 = 0, wy0 = 0, wy1 = 0, cost = 0;
+
+    const rgb = (c) => (255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0];
+    const FOOT0 = rgb(WATER_PAL[5]), FOOT1 = rgb(WATER_PAL[2]);      // the waterline under a standing bank
+    const G0 = rgb([250, 255, 255]), G1 = rgb([190, 234, 238]);
+    const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+    /* seamless cell pattern (distance between the two nearest of scattered points): bright, thin, broken lines = crests */
+    function cells(cu, cv, seed, sharp) {
+      const nu = TU / cu, nv = TV / cv, pts = [], out = new Uint8Array(TU * TV);
+      for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) pts.push([(i + 0.12 + 0.76 * hash2D(i + seed, j * 3 + 1) / 255) * cu, (j + 0.12 + 0.76 * hash2D(i * 5 + seed, j + 77) / 255) * cv]);
+      for (let v = 0; v < TV; v++) for (let u = 0; u < TU; u++) {
+        const gi = Math.floor(u / cu), gj = Math.floor(v / cv); let a = 9, b = 9;
+        for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+          const i = gi + di, j = gj + dj, p = pts[((j % nv + nv) % nv) * nu + (i % nu + nu) % nu];
+          const du = (u - (p[0] + Math.floor(i / nu) * TU)) / cu, dv = (v - (p[1] + Math.floor(j / nv) * TV)) / cv, d = Math.sqrt(du * du + dv * dv);
+          if (d < a) { b = a; a = d; } else if (d < b) b = d;
+        }
+        out[v * TU + u] = Math.round(31 * Math.pow(1 - Math.min(1, (b - a) / sharp), 1.5));
+      }
+      return out;
+    }
+
+    function ramp(d) {                            // depth in px -> palette step
+      const T = [0, 3.2, 5.6, 8.8, 12.8, 17.6, 23.2, 30]; let k = 0;
+      while (k < T.length && d >= T[k]) k++;
+      return k;
+    }
+    function makeLut() {
+      const P = WATER_PAL; lut = new Uint32Array(64 * 64); lutS = new Uint32Array(64 * 64);
+      for (let d = 0; d < 64; d++) for (let w = 0; w < 64; w++) {
+        const dd = d * 0.75;
+        let k = ramp(dd - (w - 20) * 0.085 * Math.min(1, dd / 7));
+        if (dd > 3) { if (w >= 47) k -= 2; else if (w >= 38) k -= 1; else if (w <= 5) k += 1; }
+        k = clamp(k, 1, P.length - 1);
+        if (dd < (w > 34 ? 2.9 : w > 18 ? 2.1 : 1.4)) k = 0;          // the edge laps: the foam is wider where a crest reaches the bank
+        else if (dd < (w > 30 ? 3.8 : 2.9)) k = Math.min(k, 2);
+        lut[d * 64 + w] = rgb(P[k]);
+        const q = P[Math.min(P.length - 1, k + 3)]; lutS[d * 64 + w] = rgb([Math.round(q[0] * 0.8), Math.round(q[1] * 0.88), Math.round(q[2] * 0.8)]);
+      }
+    }
+
+    // points 1 px apart along a spline: x, y, left normal, bend (1 / radius)
+    function walk(sp) {
+      const S = sp.segments, out = []; let carry = 0;
+      for (const s of S) { const L = Math.sqrt(s.lenSq); for (let t = carry; t < L; t += 0.5) out.push([s.ax + s.tx * t, s.ay + s.ty * t, s.nx, s.ny, s.ar + (s.br - s.ar) * t / L, s.tx, s.ty]); carry = 0.5 - ((L - carry) % 0.5); if (carry >= 0.5) carry = 0; }
+      const n = out.length, R = 24;               // smooth the direction, so that the current does not kink where two segments meet
+      const ax = new Float64Array(n + 1), ay = new Float64Array(n + 1);
+      for (let i = 0; i < n; i++) { ax[i + 1] = ax[i] + out[i][5]; ay[i + 1] = ay[i] + out[i][6]; }
+      for (let i = 0; i < n; i++) { const a = Math.max(0, i - R), b = Math.min(n, i + R + 1); let tx = ax[b] - ax[a], ty = ay[b] - ay[a]; const l = Math.hypot(tx, ty); tx /= l; ty /= l; out[i][5] = tx; out[i][6] = ty; out[i][2] = -ty; out[i][3] = tx; }
+      for (let i = 0; i < n; i++) { const p = out[Math.max(0, i - 40)], q = out[Math.min(n - 1, i + 40)]; out[i][7] = (p[5] * q[6] - p[6] * q[5]) / ((Math.min(n - 1, i + 40) - Math.max(0, i - 40)) * 0.5); }
+      return out;
+    }
+
+    function* build() {
+      const X0 = 1200, BW = W - X0;
+      const deck = PIXEL_ATLAS.sprites.bridge_deck, B = CONFIG.BRIDGE, dk = deck.getContext('2d').getImageData(0, 0, deck.width, deck.height).data;
+      const solid = (x, y) => x >= B.x && y >= B.y && x < B.x + deck.width && y < B.y + deck.height && dk[((y - B.y) * deck.width + x - B.x) * 4 + 3] > 40;
+      // 1. which pixels are water
+      const num = new Int32Array(BW * H).fill(-1); spans = []; let n = 0;
+      for (let y = 0; y < H; y++) {
+        const r = []; let x = X0;
+        while (x < W) {
+          while (x < W && (WORLD_GEN.getSurfaceType(x, y) !== SURF.WATER || solid(x, y))) x++;
+          if (x >= W) break;
+          const a = x; while (x < W && WORLD_GEN.getSurfaceType(x, y) === SURF.WATER && !solid(x, y)) x++;
+          r.push(a, x, n); for (let k = a; k < x; k++) num[y * BW + k - X0] = n++;
+        }
+        spans.push(r); if ((y & 127) === 127) yield;
+      }
+      // 2. the current: every pixel's place along / across the river and the stream
+      const main = walk(WORLD_GEN.getSplines()[0]), strm = walk(WORLD_GEN.getSplines()[1]);
+      const mU = new Float32Array(n), mV = new Float32Array(n).fill(99), mK = new Float32Array(n), sU = new Float32Array(n), sV = new Float32Array(n).fill(99);
+      const lay = function* (P, U, V, K, rad) {
+        for (let i = 0; i < P.length; i++) {
+          const p = P[i];
+          for (let v = -rad; v <= rad; v += 0.5) {
+            const x = Math.round(p[0] + p[2] * v) - X0, y = Math.round(p[1] + p[3] * v);
+            if (x < 0 || x >= BW || y < 0 || y >= H) continue;
+            const q = num[y * BW + x]; if (q < 0) continue;
+            if (Math.abs(v) < Math.abs(V[q])) { V[q] = v; U[q] = i * 0.5; if (K) K[q] = p[7]; }
+          }
+          if ((i & 511) === 511) yield;
+        }
+      };
+      yield* lay(main, mU, mV, mK, 56); yield* lay(strm, sU, sV, null, 34);
+      // 3. depth, shade of the bank, and the two currents that mix at the junction and around the lake
+      uvA = new Uint16Array(n); uvB = new Uint16Array(n); mix = new Uint8Array(n); dep = new Uint8Array(n); shade = new Uint8Array(n); kind = new Uint8Array(n);
+      for (let y = 0; y < H; y++) {
+        const r = spans[y];
+        for (let s = 0; s < r.length; s += 3) for (let x = r[s], q = r[s + 2]; x < r[s + 1]; x++, q++) {
+          const d = -WORLD_GEN.getWaterDist(x, y), v = mV[q], far = Math.abs(v) > 90;
+          const bend = far ? 0 : clamp(mK[q] * v * 26, -0.3, 0.42) * (1 - smooth(34, 52, Math.abs(v)));
+          dep[q] = clamp(Math.round(waterDepth(x, y, d) * (1 - bend * clamp((d - 4) / 8, 0, 1)) / 0.75), 0, 63);
+          const onMain = 1 - smooth(30, 46, Math.abs(v)), isS = Math.abs(sV[q]) < 90 && y < 560;
+          const wp = (vnoise(x, y, 40) - 0.5) * 10;   // the current itself is never ruler-straight
+          const A = (((v + 64 + wp) & (TV - 1)) << 8) | (Math.round(mU[q]) & 255);
+          if (isS) uvB[q] = (((Math.round(sV[q] * 1.0) + 64) & (TV - 1)) << 8) | (Math.round(sU[q]) & 255); else uvB[q] = ((y & (TV - 1)) << 8) | (x & 255);
+          kind[q] = isS ? 0 : 1; uvA[q] = A; mix[q] = Math.round(onMain * 16);
+          // the dark strip under a bank that stands above the water, and the shadow of the bridge
+          let up = 0; while (up < 9 && y - up > 0 && num[(y - up) * BW + x - X0] >= 0) up++;
+          if (up < 8 && WORLD_GEN.getSurfaceType(x, y - up) === SURF.BANK) shade[q] = up === 1 ? 12 : 9 - up;
+          if (x >= B.x + 2 && x < B.x + B.w - 2 && y >= B.y + B.h - 6 && y < B.y + B.h + 11 && shade[q] !== 12) shade[q] = Math.max(shade[q], Math.min(9, B.y + B.h + 12 - y));
+        }
+        if ((y & 31) === 31) yield;
+      }
+      // 4. pebbles on the bed, only where one can see it
+      const rnd = createRNG(8401);
+      for (let i = 0; i < 15000; i++) {
+        const x = X0 + Math.floor(rnd() * BW), y = 3 + Math.floor(rnd() * (H - 6)), q = num[y * BW + x - X0], big = rnd() < 0.5;
+        if (q < 0) continue;
+        const d = dep[q] * 0.75; if (d < 2.2 || d > 11 || vnoise(x + 40, y + 9, 22) < 0.5) continue;
+        const put = (dx, dy, k) => { const o = (y + dy) * BW + x + dx - X0, w = num[o]; if (w >= 0 && x + dx < W) dep[w] = clamp(dep[w] + k, 3, 60); };
+        if (big) { for (const [a, b] of [[0, 0], [1, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [2, 1], [3, 1], [0, 2], [1, 2], [2, 2]]) put(a, b, b === 2 ? 13 : 6); put(0, 0, -11); put(1, 0, -11); }
+        else { put(0, 0, -6); put(1, 0, 3); put(0, 1, 8); put(1, 1, 8); }
+      }
+      yield;
+      T1 = cells(32, 16, 11, 0.62); yield; T2 = cells(64 / 3 * 1.5, 12.8, 57, 0.7); yield;
+      L1 = cells(32, 16, 301, 0.6); yield; L2 = cells(25.6, 12.8, 811, 0.66); yield;
+      makeLut();
+      // 5. wavelets: where the current can carry one
+      pool = []; for (const [P, rr] of [[main, 0.74], [strm, 0.66]]) pool.push({ P, rr });
+      for (let y = 760; y < 960; y += 2) { const r = spans[y]; for (let s = 0; s < r.length; s += 3) for (let x = r[s]; x < r[s + 1]; x += 2) { const q = r[s + 2] + x - r[s]; if (kind[q] === 1 && mix[q] < 8 && dep[q] > 12) lakePool.push([x, y]); } }
+      glyphs = makeGlyphs(); ready = true; tick = -1;
+    }
+
+    /* one wavelet: a small crest that swells, curls and breaks up. 6 pictures, 3 sizes. L = light, w = white, d = the dark hollow under it */
+    function makeGlyphs() {
+      const COL = { w: rgb([233, 251, 250]), L: rgb([165, 223, 228]), l: rgb([116, 195, 212]), d: rgb([29, 95, 140]) };
+      const mk = (rows) => { const p = [], hw = rows[0].length >> 1; rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (COL[r[x]]) p.push(x - hw, y - 1, COL[r[x]]); }); p.hw = hw; return p; };
+      const big = [
+        ['.............', '.....lll.....', '.............'],
+        ['.............', '....lLLLl....', '..ll.....l...'],
+        ['....lLLLl....', '..LL....LLl..', 'l....ddd...l.'],
+        ['...lLwwwLl...', '.lL......LLl.', 'l...ddddd...l'],
+        ['...lLL.LLl...', '.lL.......Ll.', 'l....dd......'],
+        ['....ll..l....', '.l.........l.', '.............'],
+      ], mid = [
+        ['........', '...ll...', '........'],
+        ['........', '..lLl...', '.....l..'],
+        ['..lLLl..', 'lL...Ll.', '...dd...'],
+        ['..LwwL..', 'lL...LLl', '..ddd...'],
+        ['..lL.L..', 'l.....l.', '........'],
+        ['...l.l..', '........', '........'],
+      ];
+      return [big.map(mk), mid.map(mk)];
+    }
+
+    function paint() {
+      const t = tick / FPS, w = img.width, h = img.height; any = false;
+      wx0 = w; wx1 = 0; wy0 = h; wy1 = 0;        // only the box that holds water is painted and copied
+      for (let sy = Math.max(0, -by); sy < h && by + sy < H; sy++) {
+        const r = spans[by + sy];
+        for (let s = 0; s < r.length; s += 3) { const a = Math.max(r[s] - bx, 0), b = Math.min(r[s + 1] - bx, w); if (a >= b) continue; if (a < wx0) wx0 = a; if (b > wx1) wx1 = b; if (sy < wy0) wy0 = sy; wy1 = sy + 1; }
+      }
+      if (wx1 <= wx0) return;
+      any = true; px.fill(0, wy0 * w, wy1 * w);
+      const r1 = tick, r2 = tick >> 1;             // whole pixels at an even pace: 20 and 10 px a second
+      const q1 = Math.floor(t * 3.1), q2 = Math.floor(t * -2.3), q3 = Math.floor(t * 1.4), vv = Math.floor(Math.sin(t * 0.5) * 3);
+      const s1 = (256 - (r1 & 255)) & 255, s2 = (256 - (r2 & 255)) & 255, l1 = q1 & 255, l2 = q2 & 255;
+      for (let sy = wy0; sy < wy1; sy++) {
+        const y = by + sy;
+        const r = spans[y];
+        for (let s = 0; s < r.length; s += 3) {
+          const a = Math.max(r[s], bx), b = Math.min(r[s + 1], bx + w); if (a >= b) continue;
+          let q = r[s + 2] + a - r[s], o = sy * w + a - bx;
+          for (let x = a; x < b; x++, q++, o++) {
+            const m = mix[q]; let k;
+            const A = uvA[q], B = uvB[q];
+            if (m > 0) k = T1[(A & 0x7F00) | ((A + s1) & 255)] + T2[((A + 0x2500 + (vv << 8)) & 0x7F00) | ((A + s2) & 255)];
+            if (m < 16) {
+              const k2 = kind[q] ? L1[((B + (q3 << 8)) & 0x7F00) | ((B + l1) & 255)] + L2[((B - (q3 << 8)) & 0x7F00) | ((B + l2) & 255)]
+                                 : T1[(B & 0x7F00) | ((B + s1) & 255)] + T2[((B + 0x2500) & 0x7F00) | ((B + s2) & 255)];
+              k = m > 0 ? (k * m + k2 * (16 - m)) >> 4 : k2;
+            }
+            const e = shade[q];
+            px[o] = e === 0 ? lut[(dep[q] << 6) | k] : (e === 12 ? (k > 17 ? FOOT1 : FOOT0) : (e > 2 + (k >> 3) ? lutS[(dep[q] << 6) | k] : lut[(dep[q] << 6) | k]));
+          }
+        }
+      }
+      wavelets(t); glints(t);
+      bctx.putImageData(img, 0, 0, wx0, wy0, wx1 - wx0, wy1 - wy0);
+    }
+
+    function isWater(x, y) { if (y < 0 || y >= H) return false; const r = spans[y]; for (let s = 0; s < r.length; s += 3) if (x >= r[s] && x < r[s + 1]) return dep[r[s + 2] + x - r[s]] > 12 && shade[r[s + 2] + x - r[s]] < 3; return false; }
+
+    const dot = (x, y, c) => { if (x >= 0 && y >= 0 && x < img.width && y < img.height && px[y * img.width + x]) px[y * img.width + x] = c; };   // only ever on water
+
+    // wavelets: each one lives LIFE seconds at a place drawn from its number and its turn - nothing to store, nothing to update
+    function wavelets(t) {
+      const w = img.width, h = img.height;
+      const one = (x, y, age, size) => {
+        x = Math.round(x) - bx; y = Math.round(y) - by;
+        if (x < -10 || y < -4 || x > w + 10 || y > h + 4) return;
+        const gl = glyphs[size][Math.min(5, Math.floor(age * 6))], hw = gl.hw;
+        if (!isWater(x + bx - hw, y + by) || !isWater(x + bx + hw, y + by) || !isWater(x + bx, y + by - 3) || !isWater(x + bx, y + by + 3)) return;
+        for (let i = 0; i < gl.length; i += 3) dot(x + gl[i], y + gl[i + 1], gl[i + 2]);
+      };
+      for (let k = 0; k < pool.length; k++) {
+        const { P, rr } = pool[k], n = Math.round(P.length / (k ? 34 : 20));
+        for (let i = 0; i < n; i++) {
+          const life = 1.5 + hash2D(i, 5 + k) / 255 * 1.1, tt = t / life + hash2D(i, 91 + k) / 255, turn = Math.floor(tt), age = tt - turn;
+          const j = Math.floor((i + hash2D(i * 7 + turn, 13 + k) / 255) / n * P.length) + Math.floor(age * life * FPS + 0.01) * 2, p = P[Math.min(P.length - 1, j)];
+          if (p[1] < by - 60 || p[1] > by + h + 60 || p[0] < bx - 60 || p[0] > bx + w + 60) continue;
+          const v = (hash2D(i + turn, 47 + k) / 127.5 - 1) * p[4] * rr;
+          one(p[0] + p[2] * v, p[1] + p[3] * v, age, hash2D(i, turn + 3) < 120 && !k ? 0 : 1);
+        }
+      }
+      for (let i = 0; i < 40 && lakePool.length; i++) {
+        const life = 2.2 + hash2D(i, 205) / 255 * 1.6, tt = t / life + hash2D(i, 191) / 255, turn = Math.floor(tt), age = tt - turn;
+        const p = lakePool[(hash2D(i * 3 + turn, 213) * 256 + hash2D(i + turn, 229)) % lakePool.length];
+        one(p[0] + age * 4, p[1], age, hash2D(i, turn + 9) < 90 ? 0 : 1);
+      }
+    }
+
+    // sun glints: a point of light that flares for a third of a second
+    function glints(t) {
+      const w = img.width, h = img.height, GX = 34, GY = 22;
+      for (let j = Math.floor(by / GY); j * GY < by + h; j++) for (let i = Math.floor(bx / GX); i * GX < bx + w; i++) {
+        const per = 2.4 + hash2D(i, j) / 255 * 3, tt = t / per + hash2D(i + 9, j) / 255, turn = Math.floor(tt), age = (tt - turn) * per;
+        if (age > 0.4) continue;
+        const x = i * GX + hash2D(i * 3 + turn, j) % GX, y = j * GY + hash2D(i, j * 3 + turn) % GY;
+        if (!isWater(x - 2, y) || !isWater(x + 2, y) || !isWater(x, y - 2) || !isWater(x, y + 2)) continue;
+        const X = x - bx, Y = y - by;
+        if (age > 0.12 && age < 0.28) { dot(X - 1, Y, G1); dot(X + 1, Y, G1); dot(X, Y - 1, G1); dot(X, Y + 1, G1); }
+        dot(X, Y, G0);
+      }
+    }
+
+    function start() {
+      if (started) return; started = true;
+      const it = build(), step = () => { const t0 = performance.now(); let d; do { d = it.next(); } while (!d.done && performance.now() - t0 < 6); if (!d.done) setTimeout(step, 0); };
+      step();
+    }
+
+    function draw(g, cx, cy, vw, vh, time) {
+      if (!ready) return false;
+      let tk = Math.floor(time * FPS); if (cost > 7) tk &= ~1;   // a slow phone: every second picture
+      const nw = vw + 2 * M, nh = vh + 2 * M;
+      if (!buf || buf.width !== nw || buf.height !== nh) {
+        buf = document.createElement('canvas'); buf.width = nw; buf.height = nh; bctx = buf.getContext('2d'); img = bctx.createImageData(nw, nh); px = new Uint32Array(img.data.buffer); tick = -1;
+      }
+      const out = cx < bx || cy < by || cx + vw > bx + nw || cy + vh > by + nh;
+      if (tk !== tick || out) { tick = tk; bx = cx - M; by = cy - M; const t0 = performance.now(); paint(); cost += (performance.now() - t0 - cost) * 0.05; }
+      if (any) g.drawImage(buf, wx0, wy0, wx1 - wx0, wy1 - wy0, bx - cx + wx0, by - cy + wy0, wx1 - wx0, wy1 - wy0);
+      return any;
+    }
+    return { start, draw, ready: () => ready, size: () => dep && dep.length };
+  })();
+
   const RENDERER = (() => {
     const stageEl = document.getElementById('stage');
     const canvas = document.getElementById('game-canvas');
@@ -5815,6 +6134,9 @@
     }
 
     function renderAnimatedWater(cx, cy, time) {
+      if (SNAP) return;
+      if (WATER.draw(ctx, cx, cy, viewW, viewH, time)) { bridgeRipples(cx, cy, time); return; }
+      if (WATER.ready()) return;
       const SURF = CONFIG.SURF;
 
       // Pulsing pixel shoreline foam along smooth banks
@@ -5870,9 +6192,13 @@
         }
       }
 
-      // Water ripples around bridge pilings
+      bridgeRipples(cx, cy, time);
+    }
+
+    // Water ripples around bridge pilings
+    function bridgeRipples(cx, cy, time) {
       const B = CONFIG.BRIDGE;
-      const postXs = [16, 44, 72, 100];
+      const postXs = [44, 72];   // v0.84: only the two that stand in the water
       const rip = Math.sin(time * 3.4) > 0 ? 1 : 0;
       ctx.fillStyle = 'rgba(210, 248, 255, 0.65)';
       for (let i = 0; i < postXs.length; i++) {
@@ -6355,18 +6681,8 @@
         ctx.globalAlpha = 1;
       }
 
-      // 8. Soft Drifting Cloud Shadows
-      if (tod.cloudAlpha > 0.01) {
-        ctx.fillStyle = `rgba(14, 34, 24, ${tod.cloudAlpha})`;
-        for (const cl of PARTICLES.clouds) {
-          const sx = cl.x - cx;
-          const sy = cl.y - cy;
-          if (sx + cl.rx < 0 || sx - cl.rx > viewW || sy + cl.ry < 0 || sy - cl.ry > viewH) continue;
-          ctx.beginPath();
-          ctx.ellipse(sx, sy, cl.rx, cl.ry, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
+      // 8. Drifting cloud shadows (v0.82: real cloud shapes)
+      if (tod.cloudAlpha > 0.01) CLOUDS.draw(ctx, cx, cy, viewW, viewH, time, tod.cloudAlpha);
 
       // 9. Atmospheric Time-of-Day Color Grading & Lantern Lighting
       renderLighting(cx, cy, time, tod);
@@ -6794,6 +7110,7 @@
       }
       document.addEventListener('visibilitychange', () => { if (document.hidden && started) saveGame(); });
       window.addEventListener('pagehide', () => { if (started) saveGame(); });
+      LATER.add(() => WATER.start());
       requestAnimationFrame((ts) => { frame(ts); LATER.go(); });
       window.PF_UP = 1;
       if (window.PF_ENTER) enterFarm();   // v0.67: ENTER was tapped while the farm was still loading
