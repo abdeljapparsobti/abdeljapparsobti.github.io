@@ -2909,12 +2909,13 @@
         c.lastD = dist;
 
         // ---- 1. fear (strongest reaction wins; never downgrades a running flee) ----
-        if (fast && dist < P.flee) {
+        const bold = c.mode === 'nest';             // v0.80: she has made up her mind: only a farmer running at her, or almost on her, stops her
+        if (fast && dist < (bold ? 26 : P.flee)) {
           if (c.mode !== 'flee') { setMode(c, 'flee', 0); pickEscape(c, p.x, p.y); }
           c.panic = rnd(0.7, 1.2);
-        } else if (p.moving && dist < P.startle && c.mode !== 'flee' && c.mode !== 'startle') {
+        } else if (p.moving && dist < (bold ? 8 : P.startle) && c.mode !== 'flee' && c.mode !== 'startle') {
           setMode(c, 'startle', rnd(0.45, 0.75)); pickEscape(c, p.x, p.y);
-        } else if (c.mode !== 'flee' && c.mode !== 'startle' && c.mode !== 'away') {
+        } else if (!bold && c.mode !== 'flee' && c.mode !== 'startle' && c.mode !== 'away') {
           if ((p.moving && closing && dist < P.watch) || dist < P.near) {
             setMode(c, 'away', rnd(0.8, 1.4)); pickEscape(c, p.x, p.y);
           } else if (p.moving && dist < P.watch * 1.25 && c.mode !== 'alert' && c.mode !== 'watch') {
@@ -2956,7 +2957,7 @@
         } else if (c.mode === 'nest') {               // v0.79: on her way to the coop to lay (NESTS takes over at the ramp)
           const g = NESTS.goal(c);
           if (!g) setMode(c, 'idle', rnd(0.5, 1.5));
-          else { const ex = g.x - c.x, ey = g.y - c.y, L = Math.hypot(ex, ey) || 1; vx = ex / L; vy = ey / L; speed = P.walk * 1.35 * c.pace; }
+          else { const ex = g.x - c.x, ey = g.y - c.y, L = Math.hypot(ex, ey) || 1; vx = ex / L; vy = ey / L; speed = P.walk * 1.3 * c.pace; }
         } else { // idle: forage on the spot (peck / look), then a short walk
           const SP = PIXEL_ATLAS.sprites;
           if (c.act) stepAct(c, P, dt);
@@ -3001,8 +3002,8 @@
         const A = list[a], B = list[b], ex = B.x - A.x, ey = B.y - A.y, L = Math.hypot(ex, ey);
         if (L > 0.01 && L < 12) {
           const push = (12 - L) * 0.3, ux = ex / L * push, uy = ey / L * push;
-          if (ok(A.x - ux, A.y - uy)) { A.x -= ux; A.y -= uy; }
-          if (ok(B.x + ux, B.y + uy)) { B.x += ux; B.y += uy; }
+          if (A.mode !== 'nest' && ok(A.x - ux, A.y - uy)) { A.x -= ux; A.y -= uy; }
+          if (B.mode !== 'nest' && ok(B.x + ux, B.y + uy)) { B.x += ux; B.y += uy; }
         }
       }
     }
@@ -3047,19 +3048,20 @@
      Inside the room (COOPROOM) she walks to a nest (60% her favourite, 35% another one, 5% the straw on the floor), flutters up into it
      and sits 2-3 minutes with her legs in the straw; then she gets up, the egg is there, and she walks out again.
      An egg's nest, place and colour are chosen when it is laid and saved. While the game is closed the laying goes on by the clock
-     (no more than MAX eggs wait in the coop). Room coordinates = pixels of the room picture (301 x 168). */
+     (until MAX eggs wait in the coop). Room coordinates = pixels of the room picture (301 x 168). */
   const NESTS = (() => {
     const MAX = 12, PER = 3;
     const RAMP = { x: 804, y: 483 }, HOLE = { x: 807, y: 465, top: 449 };   // the pop-hole of the coop picture, in the world
-    const DOOR = { x: 72, y: 178 }, WALL = 160;                              // the same hole seen from inside: behind the low front wall
-    // x, y = where the eggs lie; w = how far apart; fx, fy = the floor in front of it
+    const DOOR = { x: 151, y: 186 }, HALL = [151, 150];                      // inside: the doorway at the bottom of the room
+    // x, y = the middle of the straw, where an egg lies (its lowest row); w = how far it may lie from the middle; way = the walk to it
+    // (v0.80: to the shelf up the little plank and along its ledge, the last point is where she flutters from)
+    const LEDGE = (x) => [HALL, [82, 93], [86, 85], [105, 73], [113, 77], [x, 77]];
     const SPOTS = [
-      { x: 124, y: 68, w: 4, fx: 124, fy: 97 }, { x: 146, y: 68, w: 4, fx: 146, fy: 97 }, { x: 168, y: 68, w: 4, fx: 168, fy: 97 },
-      { x: 190, y: 68, w: 4, fx: 190, fy: 97 }, { x: 210, y: 68, w: 4, fx: 210, fy: 97 },            // the shelf
-      { x: 49, y: 85, w: 5, fx: 72, fy: 100 }, { x: 39, y: 108, w: 5, fx: 64, fy: 118 },             // the crates on the left
-      { x: 27, y: 135, w: 5, fx: 54, fy: 147 }, { x: 273, y: 135, w: 5, fx: 247, fy: 147 },          // the two front crates
-      { x: 251, y: 102, w: 6, fx: 219, fy: 112 },                                                    // the tire
-      { x: 70, y: 86, w: 5, fx: 78, fy: 97, floor: true }, { x: 240, y: 82, w: 5, fx: 222, fy: 95, floor: true }   // loose straw
+      ...[124, 146, 168, 190, 210].map(x => ({ x, y: 67, w: 2, way: LEDGE(x) })),
+      { x: 49, y: 85, w: 2, way: [HALL, [71, 99]] }, { x: 40, y: 106, w: 2, way: [HALL, [63, 117]] },     // the crates on the left
+      { x: 28, y: 134, w: 4, way: [HALL, [54, 146]] }, { x: 273, y: 135, w: 4, way: [HALL, [247, 146]] }, // the two front crates
+      { x: 250, y: 101, w: 4, way: [HALL, [219, 112]] },                                                  // the tire
+      { x: 68, y: 85, w: 2, way: [HALL, [78, 97]], floor: true }, { x: 247, y: 86, w: 3, way: [HALL, [224, 94]], floor: true }   // loose straw
     ];
     const rnd = (a, b) => a + Math.random() * (b - a);
     let H = null, eggs = [];            // H[i] = the laying record of hen i; eggs = { s: spot, k: place in it 0..2, dy, tone }
@@ -3068,7 +3070,7 @@
     const dayOf = (m) => Math.floor(m / CLOCK.DAY);
     function plan(h, day) {
       while (Math.random() > 0.8) day++;
-      h.start = day * CLOCK.DAY + rnd(390, 780);        // between 06:30 and 13:00
+      h.start = day * CLOCK.DAY + rnd(390, 1110);       // v0.80: between 06:30 and 18:30, so a hen is on her way again and again
       h.dur = rnd(120, 180);                            // game minutes = real seconds
     }
     function taken(s, me) { return H.some(o => o !== me && o.spot === s); }
@@ -3083,10 +3085,10 @@
       return from[Math.floor(Math.random() * from.length)];
     }
     function lay(h) {
-      if (eggs.length >= MAX || h.spot < 0) return;
+      if (h.spot < 0) return;
       const free = [0, 1, 2].filter(k => !eggs.some(e => e.s === h.spot && e.k === k));
       if (!free.length) return;
-      eggs.push({ s: h.spot, k: free[Math.floor(Math.random() * free.length)], dy: Math.random() < 0.5 ? 0 : 1, tone: h.tone });
+      eggs.push({ s: h.spot, k: free[0], dy: Math.random() < 0.5 ? 0 : 1, tone: h.tone, j: Math.floor(rnd(0, 100)) });
     }
     const hens = () => CHICKENS.all.filter(c => c.kind === 'hen');
     function fresh() {
@@ -3099,14 +3101,14 @@
     }
     function serialize() {
       if (!H) return undefined;
-      return { e: eggs.map(e => [e.s, e.k, e.dy, e.tone]),
-        h: H.map(h => ({ fav: h.fav, tone: h.tone, start: Math.round(h.start), dur: Math.round(h.dur), spot: h.spot, until: ['ramp', 'in', 'hop', 'sit'].includes(h.st) ? Math.round(h.until) : 0 })) };
+      return { e: eggs.map(e => [e.s, e.k, e.dy, e.tone, e.j]),
+        h: H.map(h => ({ fav: h.fav, tone: h.tone, start: Math.round(h.start), dur: Math.round(h.dur), spot: h.spot, until: ['base', 'ramp', 'in', 'hop', 'sit'].includes(h.st) ? Math.round(h.until) : 0 })) };
     }
     function restore(d) {
       fresh();
       if (!d || !Array.isArray(d.h) || !Array.isArray(d.e)) return;
       const now = CLOCK.now();
-      eggs = d.e.filter(e => SPOTS[e[0]] && e[1] >= 0 && e[1] < PER).slice(0, MAX).map(e => ({ s: e[0], k: e[1], dy: e[2] ? 1 : 0, tone: e[3] ? 1 : 0 }));
+      eggs = d.e.filter(e => SPOTS[e[0]] && e[1] >= 0 && e[1] < PER).map(e => ({ s: e[0], k: e[1], dy: e[2] ? 1 : 0, tone: e[3] ? 1 : 0, j: isFinite(e[4]) ? e[4] : (e[0] * 37 + e[1] * 13) % 100 }));
       H.forEach((h, i) => {
         const o = d.h[i]; if (!o || !isFinite(o.start) || !isFinite(o.dur)) return;
         h.start = o.start; h.dur = o.dur; h.tone = o.tone ? 1 : 0; h.spot = -1;
@@ -3121,12 +3123,32 @@
           if (eggs.length >= MAX) { plan(h, dayOf(now) + 1); break; }
           h.spot = pickSpot(h); lay(h); h.spot = -1; plan(h, dayOf(h.start) + 1);
         }
-        if (now >= h.start && eggs.length < MAX) { h.spot = pickSpot(h); if (h.spot >= 0) seat(h, i, h.start + h.dur); }
+        if (now >= h.start && !CLOCK.isNight(now)) { h.spot = pickSpot(h); if (h.spot >= 0) seat(h, i, h.start + h.dur); }
       });
     }
     function seat(h, i, until) {       // straight into the nest (loading a save)
       const c = hens()[i]; CHICKENS.hide(c);
       c.x = RAMP.x; c.y = RAMP.y; h.st = 'sit'; h.until = until; h.t = 0; c.rx = SPOTS[h.spot].x; c.ry = SPOTS[h.spot].y; pose(c);
+    }
+    const end = (S) => S.way[S.way.length - 1];
+    function comeIn(h, c) { h.st = 'in'; h.t = 0; h.n = 0; c.rx = DOOR.x; c.ry = DOOR.y; c.alpha = 1; c.mode = 'walk'; c.act = null; }
+    // v0.80: the TEST HEN button: a hen goes to lay now (45 s in the nest). If the farmer is in the coop she comes straight in.
+    function test() {
+      const now = CLOCK.now(), L = hens(), inside = COOPROOM.visible();
+      let best = -1, bd = 1e9;
+      H.forEach((h, i) => {
+        if (h.st !== 'out' || L[i].mode === 'nest') return;
+        const d = inside ? i : goal(L[i]) ? Math.abs(Math.hypot(L[i].x - RAMP.x, L[i].y - RAMP.y) - 110) + (PEN.inside(L[i].x, L[i].y) ? 0 : 2000) : 1e9;   // not the nearest: one he can watch walking there
+        if (d < bd) { bd = d; best = i; }
+      });
+      if (best < 0) return H.some(h => h.st === 'out') ? 'OPEN THE GATE - THE HENS ARE OUTSIDE' : 'THE HENS ARE ALREADY IN THE COOP';
+      const h = H[best], c = L[best];
+      h.start = now; h.dur = 45; c.nestWait = 0;
+      if (inside) {
+        h.spot = pickSpot(h); if (h.spot < 0) return 'THE NESTS ARE FULL OF EGGS';
+        CHICKENS.hide(c); c.x = RAMP.x; c.y = RAMP.y; h.until = now + 60; comeIn(h, c);
+      } else { CHICKENS.setMode(c, 'idle', 3); c.act = 'look'; c.actT = 0; }   // she lifts her head, looks about, then goes
+      return 'A HEN IS GOING TO LAY';
     }
     function pose(c) { c.view = 'side'; c.face = Math.random() < 0.5 ? 'left' : 'right'; c.moving = false; c.mode = 'idle'; c.act = null; c.actT = 0; }
 
@@ -3139,6 +3161,8 @@
       }
       const right = COOP.x - COOP.ax + COOP.wallR + 8;
       if (c.x > right && c.y < COOP.y + 6) return { x: right + 8, y: COOP.y + 16 };    // round the corner of the coop
+      const left = COOP.x - COOP.ax + COOP.wallL - 8;
+      if (c.x < left + 6 && c.y < COOP.y + 2) return { x: Math.min(c.x, left), y: COOP.y + 12 };
       return { x: RAMP.x, y: RAMP.y, end: true };
     }
 
@@ -3166,9 +3190,8 @@
         const h = H[i], c = list[i], S = SPOTS[h.spot];
         if (h.st === 'out') {
           if (now < h.start) { if (c.mode === 'nest') CHICKENS.setMode(c, 'idle', 1); continue; }
-          if (eggs.length >= MAX || now > h.start + h.dur + 300) {           // full, or she could not get in for a long time / the clock jumped
-            if (eggs.length < MAX && now > h.start + CLOCK.DAY / 2) { h.spot = pickSpot(h); lay(h); h.spot = -1; }
-            plan(h, dayOf(now) + 1); if (c.mode === 'nest') CHICKENS.setMode(c, 'idle', 1);
+          if (CLOCK.isNight(now)) {                                          // she could not get in until the night
+            plan(h, dayOf(now - 360) + 1); if (c.mode === 'nest') CHICKENS.setMode(c, 'idle', 1);
             continue;
           }
           c.nestWait = Math.max(0, (c.nestWait || 0) - dt);
@@ -3176,35 +3199,44 @@
             if (Math.hypot(c.x - RAMP.x, c.y - RAMP.y) < 2.5) {
               h.spot = pickSpot(h);
               if (h.spot < 0) { plan(h, dayOf(now) + 1); CHICKENS.setMode(c, 'idle', 1); continue; }
-              CHICKENS.hide(c); h.st = 'ramp'; h.t = 0; h.until = now + h.dur + 12;
-              c.rx = c.x; c.ry = c.y; c.mode = 'walk'; c.act = null; c.alpha = 1; c.x = RAMP.x; c.y = RAMP.y;
+              CHICKENS.hide(c); h.st = 'base'; h.t = 0; h.until = now + h.dur + 20;
+              c.rx = c.x; c.ry = c.y; c.mode = 'idle'; c.act = 'look'; c.actT = 0; c.moving = false; c.alpha = 1; c.view = 'side'; c.x = RAMP.x; c.y = RAMP.y;
             }
-          } else if ((c.mode === 'idle' && !c.act || c.mode === 'walk') && !c.nestWait && goal(c)) CHICKENS.setMode(c, 'nest', 0);
+          } else if ((c.mode === 'idle' && !c.act || ['walk', 'watch', 'alert'].includes(c.mode)) && !c.nestWait && goal(c)) CHICKENS.setMode(c, 'nest', 0);
+        } else if (h.st === 'base') {
+          h.t += dt; c.actT += dt * 1000 / 110; const clip = PIXEL_ATLAS.sprites.hen_look; if (clip && c.actT >= clip.length) { c.act = null; c.actT = 0; }
+          if (h.t > 1.2) { h.st = 'ramp'; h.t = 0; c.act = null; c.mode = 'walk'; }
         } else if (h.st === 'ramp') {
-          if (h.t === 0) { if (step(c, HOLE.x, HOLE.y, 14, dt)) h.t = 0.001; c.view = 'back'; }
-          else { h.t += dt; c.ry = Math.max(HOLE.y - 2, c.ry - dt * 5); c.anim += dt * 8; c.alpha = Math.max(0, 1 - h.t / 0.45); if (c.alpha <= 0) { h.st = 'in'; h.t = 0; c.rx = DOOR.x; c.ry = DOOR.y; c.alpha = 1; } }
+          if (h.t === 0) { if (step(c, HOLE.x, HOLE.y, 10, dt)) h.t = 0.001; c.view = 'back'; }
+          else { h.t += dt; c.ry = Math.max(HOLE.y - 2, c.ry - dt * 5); c.anim += dt * 8; c.alpha = Math.max(0, 1 - h.t / 0.7); if (c.alpha <= 0) comeIn(h, c); }
         } else if (h.st === 'in') {
-          if (step(c, S.fx, S.fy, 20, dt)) { h.st = 'hop'; h.t = 0; CHICKENS.setView(c, S.x - S.fx || 0.01, S.y - S.fy, true); }
+          if (step(c, S.way[h.n][0], S.way[h.n][1], 22, dt) && ++h.n >= S.way.length) { h.st = 'hop'; h.t = 0; const e = end(S); CHICKENS.setView(c, S.x - e[0] || 0.01, S.y - e[1], true); }
         } else if (h.st === 'hop') {
-          if (hop(c, h, S.fx, S.fy, S.x, S.y, dt)) { h.st = 'sit'; pose(c); }
+          const e = end(S); if (hop(c, h, e[0], e[1], S.x, S.y, dt)) { h.st = 'sit'; pose(c); }
         } else if (h.st === 'sit') {
           if (c.act) { c.actT += dt * 1000 / 95; const clip = PIXEL_ATLAS.sprites.hen_look; if (!clip || c.actT >= clip.length) c.act = null; }
           else if (Math.random() < dt * 0.3) { c.act = 'look'; c.actT = 0; }
           if (now >= h.until && !c.act) { h.st = 'up'; h.t = 0; lay(h); }
         } else if (h.st === 'up') {          // she stands up: the egg is there
           h.t += dt;
-          if (h.t > 1.3) { h.st = 'down'; h.t = 0; CHICKENS.setView(c, S.fx - S.x || 0.01, S.fy - S.y, true); }
+          if (h.t > 1.3) { h.st = 'down'; h.t = 0; h.n = S.way.length - 2; const e = end(S); CHICKENS.setView(c, e[0] - S.x || 0.01, e[1] - S.y, true); }
         } else if (h.st === 'down') {
-          if (hop(c, h, S.x, S.y, S.fx, S.fy, dt)) h.st = 'leave';
+          const e = end(S); if (hop(c, h, S.x, S.y, e[0], e[1], dt)) h.st = 'leave';
         } else if (h.st === 'leave') {
-          if (step(c, DOOR.x, DOOR.y, 20, dt)) { h.st = 'rampout'; h.t = 0; c.rx = HOLE.x; c.ry = HOLE.y; c.alpha = 0; }
+          const w = h.n >= 0 ? S.way[h.n] : [DOOR.x, DOOR.y];
+          if (step(c, w[0], w[1], 22, dt) && h.n-- < 0) { h.st = 'peek'; h.t = 0; c.rx = HOLE.x; c.ry = HOLE.y; c.alpha = 0; c.view = 'front'; c.moving = false; c.mode = 'idle'; c.act = 'look'; c.actT = 0; }
+        } else if (h.st === 'peek') {         // her head comes out of the dark, she looks round
+          h.t += dt; c.alpha = Math.min(1, h.t / 0.6); c.actT += dt * 1000 / 95;
+          if (h.t > 1.5) { h.st = 'rampout'; h.t = 0; c.act = null; c.mode = 'walk'; c.alpha = 1; }
         } else if (h.st === 'rampout') {
-          c.alpha = Math.min(1, c.alpha + dt / 0.4);
-          if (step(c, RAMP.x, RAMP.y, 14, dt)) {
-            c.x = RAMP.x; c.y = RAMP.y; c.alpha = 1; h.st = 'out'; h.spot = -1; plan(h, dayOf(now) + 1);
-            CHICKENS.show(c); CHICKENS.setMode(c, 'idle', 0.4);
-          }
+          if (step(c, RAMP.x, RAMP.y, 12, dt)) { h.st = 'flap'; h.t = 0; }
           c.view = 'front';
+        } else if (h.st === 'flap') {         // pleased with herself: a flap of the wings
+          h.t += dt; c.mode = 'flee'; c.moving = true; c.view = 'front'; c.anim += dt * 1000 / 75;
+          if (h.t > 0.9) {
+            c.x = RAMP.x; c.y = RAMP.y; h.st = 'out'; h.spot = -1; plan(h, dayOf(now) + 1);
+            CHICKENS.show(c); CHICKENS.setMode(c, 'idle', 0.6); c.moving = false;
+          }
         }
       }
     }
@@ -3215,27 +3247,53 @@
       if (!flip) { g.drawImage(spr, x - ax, y - ay); return; }
       g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(spr, -ax, -ay); g.restore();
     }
-    const onRamp = (h) => h.st === 'ramp' || h.st === 'rampout';
+    const onRamp = (h) => ['base', 'ramp', 'peek', 'rampout', 'flap'].includes(h.st);
     function pushDraw(dl) { if (H) H.forEach((h, i) => { if (onRamp(h)) dl.push({ type: 'nesthen', c: hens()[i], sortY: COOP.y + 3 }); }); }
     function drawRamp(g, c, cx, cy) {       // up / down the ramp; inside the hole she is cut by its hatch and swallowed by the dark
       const spr = CHICKENS.sprite(c); if (!spr) return;
       const x = Math.round(c.rx - cx), y = Math.round(c.ry - cy);
       g.save(); g.beginPath(); g.rect(x - 30, Math.round(HOLE.top - cy), 60, 80); g.clip();
+      if (c.ry > RAMP.y - 3) { g.fillStyle = 'rgba(20, 30, 15, 0.22)'; g.fillRect(x - 6, y - 1, 12, 2); g.fillRect(x - 4, y - 2, 8, 4); }
       g.globalAlpha = c.alpha === undefined ? 1 : c.alpha;
       blit(g, spr, x, y, c.face === 'right' && !spr._noFlip);
       g.restore();
     }
-    // the eggs: Gemini's two eggs at the game's pixel size (6 x 7)
-    const EGG = ['..oo..', '.ohmo.', 'ohhmmo', 'ohmmmo', 'ommmso', 'ommsso', '.oooo.'];
-    const TONE = [{ o: '#5b3437', h: '#fffbee', m: '#fbe7c8', s: '#e8ae86' }, { o: '#532527', h: '#ffd3a5', m: '#f1ab79', s: '#d0764f' }];
-    const eggSpr = [], straw = [];
-    function eggSprite(t) {
-      if (!eggSpr[t]) {
-        const c = document.createElement('canvas'); c.width = 6; c.height = 7; const g = c.getContext('2d');
-        EGG.forEach((r, y) => { for (let x = 0; x < 6; x++) if (r[x] !== '.') { g.fillStyle = TONE[t][r[x]]; g.fillRect(x, y, 1, 1); } });
-        eggSpr[t] = c;
+    // the eggs: the colours of Gemini's two eggs at the game's pixel size. v0.80: they LIE on their side in a hollow of the straw
+    // (pointing right or left), always in the middle of the nest, with a few straws across their lower edge
+    const EGG = [
+      ['.oooo..', 'ohhmmo.', 'ohhmmmo', 'ohmmmso', 'ommsso.', '.oooo..'],
+      ['..oooo.', '.ohhmmo', 'ohhmmmo', 'ohmmmso', '.ommsso', '..oooo.']
+    ];
+    const TONE = [{ o: '#63402f', h: '#fffbee', m: '#fbe7c8', s: '#e5b088' }, { o: '#5a2d22', h: '#ffd3a5', m: '#f0a976', s: '#cf7550' }];
+    const eggSpr = {}, straw = [];
+    function eggSprite(t, p) {
+      const key = t + '_' + p;
+      if (!eggSpr[key]) {
+        const E = EGG[p], c = document.createElement('canvas'); c.width = E[0].length; c.height = E.length; const g = c.getContext('2d');
+        E.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') { g.fillStyle = TONE[t][r[x]]; g.fillRect(x, y, 1, 1); } });
+        eggSpr[key] = c;
       }
-      return eggSpr[t];
+      return eggSpr[key];
+    }
+    // one, two or three eggs of a nest: places around its middle (left edge of the lying egg, lowest row)
+    const CLUTCH = [[], [[0, 0]], [[-3, -1], [3, 0]], [[0, -3], [-4, 0], [3, 0]]];
+    function drawClutch(g, ox, oy, s, mine) {
+      const S = SPOTS[s], n = Math.min(3, mine.length), a = mine[0].j;
+      const bx = ox + S.x + (n === 3 ? 0 : (a % (2 * S.w + 1)) - S.w), by = oy + S.y;      // the first egg's own place, never far from the middle
+      const at = CLUTCH[n], x0 = Math.min(...at.map(q => q[0])) - 3, x1 = Math.max(...at.map(q => q[0])) + 3;
+      // the hollow: the straw under them in shade
+      g.fillStyle = 'rgba(74, 34, 16, 0.42)'; g.fillRect(bx + x0 - 1, by - 2, x1 - x0 + 2, 3); g.fillRect(bx + x0, by - 4, x1 - x0, 2);
+      g.fillStyle = 'rgba(74, 34, 16, 0.25)'; g.fillRect(bx + x0 - 2, by - 1, x1 - x0 + 4, 2); g.fillRect(bx + x0 + 1, by + 1, x1 - x0 - 2, 1);
+      at.forEach((q, i) => {
+        const e = mine[i], sp = eggSprite(e.tone, e.j % 2);
+        g.drawImage(sp, bx + q[0] - 3, by + q[1] - sp.height + 1);
+      });
+      // a few straws over the lower edge
+      const st = ['#ffbe5c', '#e09a40', '#ffb04a'];
+      for (let x = x0 - 1 + a % 2, k = a; x <= x1; x += 3 + (k % 3), k += 7) {
+        g.fillStyle = st[k % 3]; const d = k % 3 === 0 ? -1 : 1;
+        g.fillRect(bx + x, by, 1, 1); if (k % 2) g.fillRect(bx + x + d, by - 1, 1, 1);
+      }
     }
     // the straw of a nest from row `dy` (from its egg line) down: drawn again over the eggs and the sitting hen, so they lie IN it
     function strawOf(s, dy) {
@@ -3255,30 +3313,29 @@
       const L = hens();
       if (!front) {
         for (let s = 0; s < SPOTS.length; s++) {
-          const S = SPOTS[s], mine = eggs.filter(e => e.s === s).sort((a, b) => a.dy - b.dy);
-          for (const e of mine) g.drawImage(eggSprite(e.tone), ox + S.x - 3 + (e.k === 2 ? S.w + 1 : e.k === 1 ? -S.w - 1 : 0), oy + S.y - 7 + e.dy);
-          if (mine.length) g.drawImage(strawOf(s, 0), ox + S.x - 17, oy + S.y);
+          const mine = eggs.filter(e => e.s === s);
+          if (mine.length) drawClutch(g, ox, oy, s, mine);
         }
         H.forEach((h, i) => {
           if (h.st !== 'sit' && h.st !== 'up') return;
           const c = L[i], S = SPOTS[h.spot], spr = CHICKENS.sprite(c); if (!spr) return;
           const up = h.st === 'up' ? Math.min(4, Math.round(h.t * 12)) : 0;
-          g.save(); g.beginPath(); g.rect(ox + S.x - 20, oy + S.y - 40, 40, 40); g.clip();      // her legs are in the straw
-          blit(g, spr, ox + S.x, oy + S.y + 4 - up, c.face === 'right'); g.restore();
-          g.drawImage(strawOf(h.spot, -2), ox + S.x - 17, oy + S.y - 2);
+          g.save(); g.beginPath(); g.rect(ox + S.x - 20, oy + S.y - 39, 40, 40); g.clip();      // her legs are in the straw
+          blit(g, spr, ox + S.x, oy + S.y + 5 - up, c.face === 'right'); g.restore();
+          g.drawImage(strawOf(h.spot, -1), ox + S.x - 17, oy + S.y - 1);
         });
       }
       H.forEach((h, i) => {
         if (!['in', 'hop', 'down', 'leave'].includes(h.st)) return;
         const c = L[i], spr = CHICKENS.sprite(c); if (!spr || (c.ry > ry) !== front) return;
         const x = ox + Math.round(c.rx), y = oy + Math.round(c.ry);
-        g.save(); g.beginPath(); g.rect(ox, oy, 301, WALL); g.clip();
+        g.save(); g.beginPath(); g.rect(ox, oy, 301, 168); g.clip();
         g.fillStyle = 'rgba(20, 12, 6, 0.26)'; g.fillRect(x - 6, y - 1, 12, 2); g.fillRect(x - 4, y - 2, 8, 4);
         blit(g, spr, x, y - Math.round(c.lift || 0), c.face === 'right' && !spr._noFlip);
         g.restore();
       });
     }
-    return { update, goal, serialize, restore, pushDraw, drawRamp, drawRoom, state: () => ({ H, eggs }), SPOTS };
+    return { update, goal, serialize, restore, pushDraw, drawRamp, drawRoom, state: () => ({ H, eggs }), SPOTS, test };
   })();
 
 
@@ -4227,7 +4284,6 @@
     const butterflies = [];
     const pollen = [];
     const fireflies = [];
-    const clouds = [];
 
     function init() {
       const rng = createRNG(8080);
@@ -4256,15 +4312,6 @@
           y: 180 + rng() * (CONFIG.WORLD_H - 320),
           phase: rng() * Math.PI * 2,
           speed: 0.6 + rng() * 0.9
-        });
-      }
-      for (let i = 0; i < 9; i++) {
-        clouds.push({
-          x: rng() * CONFIG.WORLD_W,
-          y: rng() * CONFIG.WORLD_H,
-          rx: 58 + rng() * 68,
-          ry: 30 + rng() * 34,
-          speed: 7 + rng() * 5
         });
       }
     }
@@ -4371,11 +4418,6 @@
         f.y += Math.cos(time * f.speed * 0.85 + f.phase) * 7 * dt;
       }
 
-      for (const c of clouds) {
-        c.x += c.speed * dt;
-        if (c.x - c.rx > CONFIG.WORLD_W) c.x = -c.rx;
-      }
-
       const streams = WORLD_GEN.getCurrentStreams();
       for (let i = 0; i < streams.length; i++) {
         const st = streams[i];
@@ -4387,7 +4429,7 @@
 
     return {
       init, spawnDust, spawnLeafRustle, spawnChaff, update,
-      bursts, butterflies, pollen, fireflies, clouds
+      bursts, butterflies, pollen, fireflies
     };
   })();
 
@@ -5662,6 +5704,41 @@
   /* ===========================================================================
      SECTION 9: RENDERER — ADAPTIVE PIXEL-PERFECT VIEWPORT, Y-SORTING & LIGHTING
      =========================================================================== */
+  /* v0.82: CLOUDS - the shadows of the clouds on the land (they were plain ovals). One big seamless picture of the sky (1280 x 960,
+     made by tools/build_clouds.py): irregular cumulus clouds with billowing edges and scraps that broke off. It drifts over the farm
+     with the wind. The edge of a shadow is soft (the sun is not a point): 8 bands of whole pixels, so it stays pixel art. */
+  const CLOUDS_B64 = "@9:6";
+  const CLOUDS = (() => {
+    const TW = 1280, TH = 960;
+    const WIND = { x: 8.5, y: 2.2 };                       // px a second
+    const sx0 = Math.random() * TW, sy0 = Math.random() * TH;
+    let tile = null;
+    LATER.add(() => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = TW; c.height = TH;
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+        const im = g.getImageData(0, 0, TW, TH), d = im.data;
+        for (let k = 0; k < d.length; k += 4) { const a = Math.min(255, Math.round(d[k] / 224 * 255)); d[k] = 14; d[k + 1] = 26; d[k + 2] = 44; d[k + 3] = a; }   // the cool blue of open shade
+        g.putImageData(im, 0, 0); tile = c;
+      };
+      img.src = IMG(CLOUDS_B64);
+    });
+    function draw(g, cx, cy, vw, vh, time, alpha) {
+      if (!tile) return;
+      const lull = 0.82 + 0.18 * Math.sin(time * 0.021 + sx0);      // the sky is not always the same: now and then the clouds are thinner
+      const ox = Math.floor(sx0 + time * WIND.x) - cx, oy = Math.floor(sy0 + time * WIND.y) - cy;
+      const x0 = ((ox % TW) + TW) % TW - TW, y0 = ((oy % TH) + TH) % TH - TH;
+      g.globalAlpha = Math.min(0.4, alpha * 1.9 * lull);
+      for (let y = y0; y < vh; y += TH) for (let x = x0; x < vw; x += TW) {
+        const l = Math.max(0, -x), t = Math.max(0, -y), w = Math.min(TW, vw - x) - l, h = Math.min(TH, vh - y) - t;
+        if (w > 0 && h > 0) g.drawImage(tile, l, t, w, h, x + l, y + t, w, h);
+      }
+      g.globalAlpha = 1;
+    }
+    return { draw, ready: () => !!tile, tile: () => tile };
+  })();
+
   const RENDERER = (() => {
     const stageEl = document.getElementById('stage');
     const canvas = document.getElementById('game-canvas');
@@ -6298,18 +6375,8 @@
         ctx.globalAlpha = 1;
       }
 
-      // 8. Soft Drifting Cloud Shadows
-      if (tod.cloudAlpha > 0.01) {
-        ctx.fillStyle = `rgba(14, 34, 24, ${tod.cloudAlpha})`;
-        for (const cl of PARTICLES.clouds) {
-          const sx = cl.x - cx;
-          const sy = cl.y - cy;
-          if (sx + cl.rx < 0 || sx - cl.rx > viewW || sy + cl.ry < 0 || sy - cl.ry > viewH) continue;
-          ctx.beginPath();
-          ctx.ellipse(sx, sy, cl.rx, cl.ry, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
+      // 8. Drifting cloud shadows (v0.82: real cloud shapes)
+      if (tod.cloudAlpha > 0.01) CLOUDS.draw(ctx, cx, cy, viewW, viewH, time, tod.cloudAlpha);
 
       // 9. Atmospheric Time-of-Day Color Grading & Lantern Lighting
       renderLighting(cx, cy, time, tod);
@@ -6614,6 +6681,7 @@
         const setOpen = (v) => { sm.classList.toggle('open', v); sb.classList.toggle('active', v); sb.setAttribute('aria-expanded', v); document.getElementById('hud').classList.toggle('menu', v); if (!v) skinsOpen(false); };
         sb.addEventListener('click', () => { AUDIO.unlock(); setOpen(!sm.classList.contains('open')); });
         document.getElementById('btn-erase').addEventListener('click', () => setOpen(false));
+        document.getElementById('btn-hen').addEventListener('click', () => { AUDIO.unlock(); setOpen(false); showZoneToast(NESTS.test()); });   // v0.80: TEST ONLY
         document.getElementById('game-canvas').addEventListener('pointerdown', () => setOpen(false));
       }
 
