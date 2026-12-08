@@ -1404,8 +1404,9 @@
     const CUSTOM_ROOSTER_BACK_RUN_B64 = "@7:2";
     // v0.32: FRONT view (walking toward the camera) - hen only so far (videos 1000144620 walk, 1000144621/22 peck+look)
     const CUSTOM_HEN_FRONT_WALK_B64 = "@7:3";
-    const CUSTOM_HEN_FRONT_PECK_B64 = "@7:4";
-    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@7:5";
+    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@7:4";   // v0.74 (video 1000146458)
+    const CUSTOM_HEN_FRONT_PECK_B64 = "@7:5";
+    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@7:6";
     function loadChickens() {
       const one = (b64, FW, FH, AX, AY, key) => {
         const img = new Image();
@@ -1442,7 +1443,7 @@
       acts(CUSTOM_HEN_PECK_B64, 24, 23, 12, 21, 'hen', 11, 8);
       // v0.30: BACK view (walking away from the camera) - walk 8 + stand/peck/look, same frame, anchor and scale as the side sheets.
       // Back sprites are never mirrored (_noFlip): the bird is seen from behind, left/right flipping would only make the legs jump.
-      const backWalk = (b64, FW, FH, AX, AY, key, n = 8, name = '_walk8') => {
+      const backWalk = (b64, FW, FH, AX, AY, key, n = 8, name = '_walk8', stand = -1) => {
         const img = new Image();
         img.onload = () => {
           const walk = [];
@@ -1451,6 +1452,7 @@
             c._ax = AX; c._ay = AY; c._noFlip = true; walk.push(c);
           }
           sprites[key + name] = walk;
+          if (stand >= 0 && !sprites[key + '_stand']) sprites[key + '_stand'] = walk[stand];   // v0.74: a view whose peck video is not made yet
         };
         img.src = IMG(b64);
       };
@@ -1459,6 +1461,7 @@
       backWalk(CUSTOM_HEN_BACK_RUN_B64, 24, 23, 12, 21, 'hen_back', 6, '_run6');          // v0.31: real back run
       backWalk(CUSTOM_ROOSTER_BACK_RUN_B64, 32, 27, 16, 25, 'rooster_back', 6, '_run6');
       backWalk(CUSTOM_HEN_FRONT_WALK_B64, 24, 23, 12, 21, 'hen_front');                   // v0.32: front view (never mirrored either)
+      backWalk(CUSTOM_ROOSTER_FRONT_WALK_B64, 32, 27, 16, 25, 'rooster_front', 8, '_walk8', 0);   // v0.74: no front peck yet, it stands
       acts(CUSTOM_HEN_FRONT_PECK_B64, 24, 23, 12, 21, 'hen_front', 18, 19, true);
       acts(CUSTOM_HEN_BACK_PECK_B64, 24, 23, 12, 21, 'hen_back', 20, 18, true);
       acts(CUSTOM_ROOSTER_BACK_PECK_B64, 32, 27, 16, 25, 'rooster_back', 13, 14, true);
@@ -1494,15 +1497,16 @@
   /* ===========================================================================
      v0.68: SKINS - the farmer's outfits. A skin is only a few colour ramps (brightness -> colour): FARMER_PARTS_B64 says which pixel of every
      walking / standing frame is overalls (1), shirt (2), strap (3), the far arm (4), a stray outline pixel to drop (5) or a notch to fill (6),
-     and the frames are repainted in place. Made by tools/skins/. v0.69: the pen-gate pictures too, v0.70: the coop door, v0.71: riding. The plowing pictures still wear the classic clothes.
+     and the frames are repainted in place. Made by tools/skins/. v0.69: the pen-gate pictures too, v0.70: the coop door, v0.71: riding, v0.73: plowing.
      =========================================================================== */
   const SKINS = (() => {
     const FW = 48, FH = 60;
-    const FARMER_PARTS_B64 = "@7:6";
-    const FARMER_PARTS_B64_GATE = "@7:7";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
-    const FARMER_PARTS_B64_COOP = "@7:8";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
-    const FARMER_PARTS_B64_RIDER = "@7:9";   // v0.71: riding (side, back, front: standing then walking)
-    const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER];
+    const FARMER_PARTS_B64 = "@7:7";
+    const FARMER_PARTS_B64_GATE = "@7:8";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
+    const FARMER_PARTS_B64_COOP = "@7:9";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
+    const FARMER_PARTS_B64_RIDER = "@7:10";   // v0.71: riding (side, back, front: standing then walking)
+    const FARMER_PARTS_B64_PLOW = "@7:11";   // v0.73: plowing (the U-turn; below it side, front, back)
+    const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER, FARMER_PARTS_B64_PLOW];
     // sprites (second name = its mirror), frame size, part map, place of the first frame in it (the others follow to the right)
     const SHEETS = ['right_walk8|left_walk8', 'right_idle6|left_idle6', 'down_walk8', 'down_idle6', 'up_walk8', 'up_idle6',
       'up_right_walk8|up_left_walk8', 'up_right_idle6|up_left_idle6', 'down_right_walk8|down_left_walk8', 'down_right_idle6|down_left_idle6']
@@ -1513,7 +1517,9 @@
         { k: ['coop_enter'], w: 88, h: 77, m: 2, x: 0, y: 0 }, { k: ['coop_exit'], w: 88, h: 77, m: 2, x: 0, y: 77 },
         { k: ['rider_idle12'], w: 90, h: 74, m: 3, x: 0, y: 0 }, { k: ['rider_walk14'], w: 90, h: 74, m: 3, x: 1080, y: 0 },
         { k: ['rider_back_idle12'], w: 56, h: 78, m: 3, x: 0, y: 74 }, { k: ['rider_back_walk26'], w: 56, h: 78, m: 3, x: 672, y: 74 },
-        { k: ['rider_front_idle12'], w: 56, h: 74, m: 3, x: 0, y: 152 }, { k: ['rider_front_walk28'], w: 56, h: 74, m: 3, x: 672, y: 152 }
+        { k: ['rider_front_idle12'], w: 56, h: 74, m: 3, x: 0, y: 152 }, { k: ['rider_front_walk28'], w: 56, h: 74, m: 3, x: 672, y: 152 },
+        { k: ['plow_side'], w: 179, h: 72, m: 4, x: 0, y: 72 }, { k: ['plow_turn'], w: 179, h: 72, m: 4, x: 0, y: 0 },
+        { k: ['plow_front'], w: 64, h: 88, m: 4, x: 2148, y: 72 }, { k: ['plow_back'], w: 72, h: 100, m: 4, x: 2788, y: 72 }
       ]);
     const LIST = [
       { id: 'classic', name: 'CLASSIC' },
@@ -2847,7 +2853,7 @@
     // v0.30/v0.32: which drawn view a bird uses: 'side' (left / right by c.face), 'back' (walking away from the camera)
     // or 'front' (walking toward it). Back / front only when the direction is mostly up / down; hysteresis
     // (enter > 50 deg, leave < 40 deg from horizontal) so a bird heading ~45 deg does not flicker.
-    // A view is only used if that bird kind has its walk sheet (v0.32: front exists for the hen only, the rooster stays side).
+    // A view is only used if that bird kind has its walk sheet.
     // Diagonals come with their videos.
     function setView(c, dx, dy) {
       if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
@@ -2987,7 +2993,8 @@
       if (c.moving && running && run && (c.view === 'side' || run !== SP[c.kind + '_run6'])) return run[Math.floor(c.anim) % run.length];
       if (c.moving) return walk[Math.floor(c.anim) % walk.length];
       const ak = c.act ? vkey(c, c.act) : null;
-      if (ak && SP[ak]) { const clip = SP[ak]; return clip[Math.min(clip.length - 1, Math.floor(c.actT))]; }
+      // v0.74: a view with no clip of its own (rooster front) just stands: it must not snap to the side picture
+      if (ak && SP[ak] && (c.view === 'side' || ak !== c.kind + '_' + c.act)) { const clip = SP[ak]; return clip[Math.min(clip.length - 1, Math.floor(c.actT))]; }
       return SP[vkey(c, 'stand')] || walk[0];
     }
 
@@ -3438,7 +3445,12 @@
     function load(key, b64, n, fw) {
       const img = new Image();
       img.onload = () => {
-        S[key] = img; img._n = n; img._fw = fw;
+        // v0.73: one canvas per frame, known to SKINS as plow_<key>, so the farmer's outfit is painted on them too
+        const frames = S[key] = PIXEL_ATLAS.sprites['plow_' + key] = [];
+        for (let k = 0; k < n; k++) {
+          const f = document.createElement('canvas'); f.width = fw; f.height = img.height;
+          f.getContext('2d').drawImage(img, -k * fw, 0); frames.push(f);
+        }
         if (key === 'side' || key === 'turn') {
           const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
           const g = c.getContext('2d'); g.drawImage(img, 0, 0);
@@ -3787,9 +3799,9 @@
     // ---- drawing
     function blit(g, img, k, fw, fh, ox, oy, flip) {
       if (!img) return;
-      if (!flip) { g.drawImage(img, k * fw, 0, fw, fh, ox, oy, fw, fh); return; }
+      if (!flip) { g.drawImage(img[k], ox, oy); return; }
       g.save(); g.translate(ox + fw, oy); g.scale(-1, 1);
-      g.drawImage(img, k * fw, 0, fw, fh, 0, 0, fw, fh);
+      g.drawImage(img[k], 0, 0);
       g.restore();
     }
     function shadow(g, x, y, w) {
@@ -5600,14 +5612,6 @@
       g.restore();
     }
 
-    function drawFarmerLantern(g, px, py, dir, time) {
-      const lx = px + (dir === 'left' ? -10 : (dir === 'right' ? 9 : 10));
-      const ly = py - 14 + Math.round(Math.sin(time * 5) * 0.5);
-      g.fillStyle = '#2b180c'; g.fillRect(lx - 1, ly - 1, 4, 6);
-      g.fillStyle = '#f5c84c'; g.fillRect(lx, ly, 2, 4);
-      g.fillStyle = '#fff9d6'; g.fillRect(lx, ly + 1, 2, 2);
-    }
-
     /* v0.55: MAP - the user wanted "a very professional map where we see the farmer move; tap it to see the whole area;
        the animals and things shown professionally - a real step up". The world is rendered ONCE through render() itself
        (SNAP: terrain, water, plowed land, wheat, buildings, fences, trees, hay - no actors, no light) and scaled to half
@@ -5826,7 +5830,6 @@
             // v0.46: in shallow water he sinks a little and the waterline cuts his legs
             const fs = (lift > 0 || pState.mounted) ? 0 : WADE.sinkOf('farmer');
             WADE.drawSunk(ctx, fs, py, -4000, 8000, (dy) => ctx.drawImage(farmerSpr, px - (farmerSpr._ax || 16), py - (farmerSpr._ay || 39) - lift + dy), px, 7, time, pState.moving);
-            if (tod.lantern > 0.15) drawFarmerLantern(ctx, px, py - lift + fs, pState.diag ? pState.diag.split('_')[1] : pState.dir, time);
             ctx.globalAlpha = 1;
           }
         } else if (item.type === 'chicken') {
@@ -5901,12 +5904,6 @@
             WADE.drawSunk(ctx, { a: hsB, b: hsF, xa: hx - fwd * 26, xb: hx + fwd * 14 }, hy, hx - 60, hx + 60, hfn, 0, 0, time, ridingMove);
             if (hsF) WADE.ripple(ctx, hx + fwd * 14, hy, 11, time, ridingMove);
             if (hsB) WADE.ripple(ctx, hx - fwd * 26, hy, 9, time, ridingMove);
-          }
-          if (rSpr && rAlpha >= 1 && tod.lantern > 0.15) {
-            const lb = bob + hs;
-            if (frontOK) drawFarmerLantern(ctx, hx + 1, hy - 24 + lb, 'down', time);
-            else if (backOK) drawFarmerLantern(ctx, hx + 1, hy - 24 + lb, 'up', time);
-            else drawFarmerLantern(ctx, hx + (flip ? 5 : -4), hy - 27 + lb, flip ? 'left' : 'right', time);
           }
         } else if (item.type === 'tree') {
           const behindTree =
@@ -6225,7 +6222,7 @@
     /* ---- v0.29: SAVE / LOAD (localStorage, one JSON record; the same shape can later move to a server) ----
        autosave every 10s while playing, and whenever the page is hidden or closed. ?reset=1 in the URL starts a new farm. */
     const SAVE_KEY = 'sunvale_save_v1';
-    let saveTimer = 0, loadedSave = null;
+    let saveTimer = 0, loadedSave = null, lightOn = true;
     function saveGame() {
       try {
         const p = PLAYER.state;
@@ -6240,7 +6237,7 @@
           hay: HAY.serialize(),   // v0.40: [x, y, amount] per haystack
           farm: FARMLAND.serialize(), farmGW: FARMLAND.GW,   // v0.39: plowed cells (run lengths)   // v0.38: sowing time of each plot (null = only plowed)
           chickens: CHICKENS.serialize(),
-          ui: { zoom: zoomIndex, minimap: minimapOpen, skin: SKINS.id() }
+          ui: { zoom: zoomIndex, minimap: minimapOpen, skin: SKINS.id(), light: lightOn }
         };
         localStorage.setItem(SAVE_KEY, JSON.stringify(data));
       } catch (e) { /* storage full / blocked: the game keeps running without saving */ }
@@ -6264,6 +6261,7 @@
         if (Number.isInteger(d.ui.zoom) && d.ui.zoom >= 0 && d.ui.zoom < CONFIG.ZOOMS.length) zoomIndex = d.ui.zoom;
         if (typeof d.ui.minimap === 'boolean') minimapOpen = d.ui.minimap;
         if (d.ui.skin) SKINS.set(d.ui.skin);   // v0.68
+        if (typeof d.ui.light === 'boolean') lightOn = d.ui.light;   // v0.72
       }
       if (d.horse && isFinite(d.horse.x) && isFinite(d.horse.y)) {
         HORSE.setCollider(false);
@@ -6308,6 +6306,14 @@
       btn.classList.toggle('active', on);
     }
 
+    // v0.72: the light around the farmer at night can be switched off (some players like the night dark)
+    function showLight() {
+      const btn = document.getElementById('btn-light');
+      btn.textContent = lightOn ? 'LIGHT: ON' : 'LIGHT: OFF';
+      btn.classList.toggle('active', lightOn);
+    }
+    function toggleLight() { lightOn = !lightOn; showLight(); showZoneToast(lightOn ? 'LIGHT: ON' : 'LIGHT: OFF'); saveGame(); }
+
     function enterFarm() {
       if (started) return;
       started = true;
@@ -6325,6 +6331,8 @@
       document.getElementById('btn-zoom').addEventListener('click', () => { AUDIO.unlock(); cycleZoom(); });
       document.getElementById('btn-map').addEventListener('click', () => { AUDIO.unlock(); toggleMinimap(); });
       document.getElementById('btn-sfx').addEventListener('click', toggleSound);
+      document.getElementById('btn-light').addEventListener('click', () => { AUDIO.unlock(); toggleLight(); });
+      showLight();
       {   // v0.65: the settings menu: its button opens / closes it; a tap on the farm or choosing ERASE (it needs the screen) closes it
         const sb = document.getElementById('btn-settings'), sm = document.getElementById('settings-menu');
         const kb = document.getElementById('btn-skins'), kl = document.getElementById('skins-list');   // v0.68
@@ -6355,6 +6363,7 @@
       else if (code === 'KeyM') RENDERER.MAP.setOpen(!RENDERER.MAP.isOpen());   // v0.55: M opens / closes the full map
       else if (code === 'Escape' && RENDERER.MAP.isOpen()) RENDERER.MAP.setOpen(false);
       else if (code === 'KeyZ') cycleZoom();
+      else if (code === 'KeyL') toggleLight();   // v0.72
       else if (code === 'KeyE') ACTIONS.use('door');   // v0.66: E = gate / coop door, F = the horse (or the door when there is no horse)
       else if (code === 'KeyF') { if (!ACTIONS.use('ride')) ACTIONS.use('door'); }
       else if (code === 'KeyP') PLOW.toggleMode();   // v0.39
@@ -6427,7 +6436,8 @@
       const waterProx = WORLD_GEN.getWaterProximity(PLAYER.state.x, PLAYER.state.y);
       AUDIO.updateAmbience(time, started ? waterProx : 0.32);
 
-      RENDERER.render(time, CLOCK.lighting(), started && minimapOpen);   // v0.29: light follows the farm clock
+      const tod = CLOCK.lighting();   // v0.29: light follows the farm clock
+      RENDERER.render(time, lightOn ? tod : Object.assign({}, tod, { lantern: 0 }), started && minimapOpen);
 
       requestAnimationFrame(frame);
     }
