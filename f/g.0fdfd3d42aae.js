@@ -1494,26 +1494,32 @@
   /* ===========================================================================
      v0.68: SKINS - the farmer's outfits. A skin is only a few colour ramps (brightness -> colour): FARMER_PARTS_B64 says which pixel of every
      walking / standing frame is overalls (1), shirt (2), strap (3), the far arm (4), a stray outline pixel to drop (5) or a notch to fill (6),
-     and the frames are repainted in place. Made by tools/skins/. v0.69: the pen-gate pictures too. The riding, plowing and coop-door pictures still wear the classic clothes.
+     and the frames are repainted in place. Made by tools/skins/. v0.69: the pen-gate pictures too, v0.70: the coop door, v0.71: riding. The plowing pictures still wear the classic clothes.
      =========================================================================== */
   const SKINS = (() => {
     const FW = 48, FH = 60;
     const FARMER_PARTS_B64 = "@7:6";
     const FARMER_PARTS_B64_GATE = "@7:7";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
-    const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE];
+    const FARMER_PARTS_B64_COOP = "@7:8";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
+    const FARMER_PARTS_B64_RIDER = "@7:9";   // v0.71: riding (side, back, front: standing then walking)
+    const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER];
     // sprites (second name = its mirror), frame size, part map, place of the first frame in it (the others follow to the right)
     const SHEETS = ['right_walk8|left_walk8', 'right_idle6|left_idle6', 'down_walk8', 'down_idle6', 'up_walk8', 'up_idle6',
       'up_right_walk8|up_left_walk8', 'up_right_idle6|up_left_idle6', 'down_right_walk8|down_left_walk8', 'down_right_idle6|down_left_idle6']
       .map((k, i) => ({ k: k.split('|').map((n) => 'farmer_' + n), w: FW, h: FH, m: 0, x: 0, y: i * FH }))
       .concat([
         { k: ['gate_clip'], w: 59, h: 65, m: 1, x: 0, y: 0 }, { k: ['gate_in_open'], w: 61, h: 74, m: 1, x: 0, y: 65 }, { k: ['gate_in_close'], w: 61, h: 74, m: 1, x: 1159, y: 65 },
-        { k: ['farmer_hold'], w: 24, h: 55, m: 1, x: 2196, y: 65 }, { k: ['farmer_hold0'], w: 24, h: 55, m: 1, x: 2220, y: 65 }
+        { k: ['farmer_hold'], w: 24, h: 55, m: 1, x: 2196, y: 65 }, { k: ['farmer_hold0'], w: 24, h: 55, m: 1, x: 2220, y: 65 },
+        { k: ['coop_enter'], w: 88, h: 77, m: 2, x: 0, y: 0 }, { k: ['coop_exit'], w: 88, h: 77, m: 2, x: 0, y: 77 },
+        { k: ['rider_idle12'], w: 90, h: 74, m: 3, x: 0, y: 0 }, { k: ['rider_walk14'], w: 90, h: 74, m: 3, x: 1080, y: 0 },
+        { k: ['rider_back_idle12'], w: 56, h: 78, m: 3, x: 0, y: 74 }, { k: ['rider_back_walk26'], w: 56, h: 78, m: 3, x: 672, y: 74 },
+        { k: ['rider_front_idle12'], w: 56, h: 74, m: 3, x: 0, y: 152 }, { k: ['rider_front_walk28'], w: 56, h: 74, m: 3, x: 672, y: 152 }
       ]);
     const LIST = [
       { id: 'classic', name: 'CLASSIC' },
       { id: 'pink', name: 'PINK',
-        1: [[25,26,25,38],[37,34,33,51],[52,48,48,67],[67,58,61,80],[80,70,77,94],[93,84,94,113],[105,93,106,126],[125,112,126,146]],
-        2: [[22,58,14,42],[38,99,25,60],[58,139,32,77],[74,182,39,96],[90,217,64,128],[106,237,80,147],[126,246,110,170],[157,255,150,197],[190,255,180,214]],
+        1: [[0,8,7,12],[25,26,25,38],[37,34,33,51],[52,48,48,67],[67,58,61,80],[80,70,77,94],[93,84,94,113],[105,93,106,126],[125,112,126,146]],
+        2: [[0,10,3,8],[22,58,14,42],[38,99,25,60],[58,139,32,77],[74,182,39,96],[90,217,64,128],[106,237,80,147],[126,246,110,170],[157,255,150,197],[190,255,180,214]],
         3: [[35,28,30,40],[62,45,49,63],[79,54,58,75],[110,62,67,86]],
         4: [[30,58,32,25],[60,118,70,50],[85,160,98,68],[110,196,124,84]] }
     ];
@@ -1536,45 +1542,50 @@
           const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
           const g = c.getContext('2d'); g.drawImage(img, 0, 0);
           const d = g.getImageData(0, 0, c.width, c.height).data, a = new Uint8Array(c.width * c.height);
-          for (let i = 0; i < a.length; i++) a[i] = Math.round(d[i * 4] / 40);
+          for (let i = 0; i < a.length; i++) a[i] = Math.round(d[i * 4] / 28);
           maps[n] = { a, w: c.width };
         };
         img.src = IMG(b64);
       });
     }
-    function dress(sh) {   // false = that sheet (or its part map) is not loaded yet
-      const sets = sh.k.map((k) => PIXEL_ATLAS.sprites[k]), map = maps[sh.m], FW = sh.w, FH = sh.h;
-      if (sets.some((a) => !a) || (cur.t && !map)) return false;
-      const frames = sets.map((a) => Array.isArray(a) ? a : [a]);
-      frames[0].forEach((c, f) => {
-        const g = c.getContext('2d');
-        if (!c._raw) c._raw = g.getImageData(0, 0, FW, FH);
-        const out = new ImageData(new Uint8ClampedArray(c._raw.data), FW, FH), d = out.data;
-        if (cur.t) for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
-          const v = map.a[(sh.y + y) * map.w + sh.x + f * FW + x]; if (!v) continue;
-          const i = (y * FW + x) * 4;
-          if (v === 5) d[i + 3] = 0;
-          else if (v === 6) { d[i] = 25; d[i + 1] = 17; d[i + 2] = 13; d[i + 3] = 255; }
-          else {
-            const l = Math.round(d[i] * 0.35 + d[i + 1] * 0.4 + d[i + 2] * 0.25) * 3, t = cur.t[v];
-            d[i] = t[l]; d[i + 1] = t[l + 1]; d[i + 2] = t[l + 2];
-          }
+    function paint(c, sh, f, map, mirror) {
+      const FW = sh.w, FH = sh.h, g = c.getContext('2d');
+      if (!c._raw) c._raw = g.getImageData(0, 0, FW, FH);
+      const out = new ImageData(new Uint8ClampedArray(c._raw.data), FW, FH), d = out.data;
+      if (cur.t) for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
+        let v = map.a[(sh.y + y) * map.w + sh.x + f * FW + x]; if (!v) continue;
+        const i = (y * FW + x) * 4;
+        if (v === 5) d[i + 3] = 0;
+        else if (v === 6) { d[i] = 25; d[i + 1] = 17; d[i + 2] = 13; d[i + 3] = 255; }
+        else {
+          let l = 84;                                  // 7 / 8: a see-through pixel inside the shirt / overalls (it equalled the wall behind him)
+          if (v > 6) { v = v === 7 ? 2 : 1; d[i + 3] = 255; } else l = Math.round(d[i] * 0.35 + d[i + 1] * 0.4 + d[i + 2] * 0.25);
+          const t = cur.t[v]; l *= 3;
+          d[i] = t[l]; d[i + 1] = t[l + 1]; d[i + 2] = t[l + 2];
         }
-        g.putImageData(out, 0, 0);
-        if (frames[1]) { const m = frames[1][f].getContext('2d'); m.setTransform(1, 0, 0, 1, 0, 0); m.clearRect(0, 0, FW, FH); m.translate(FW, 0); m.scale(-1, 1); m.drawImage(c, 0, 0); }
-      });
-      return true;
+      }
+      g.putImageData(out, 0, 0);
+      if (mirror) { const m = mirror.getContext('2d'); m.setTransform(1, 0, 0, 1, 0, 0); m.clearRect(0, 0, FW, FH); m.translate(FW, 0); m.scale(-1, 1); m.drawImage(c, 0, 0); }
     }
-    function tick() {   // every frame: cheap, works only while something waits for its picture
-      if (todo.length) todo = todo.filter((sh) => !dress(sh));
+    function dress(job, end) {   // false = its pictures (or the part map) are not loaded yet, or the time of this turn is over
+      const sh = job.sh, sets = sh.k.map((k) => PIXEL_ATLAS.sprites[k]), map = maps[sh.m];
+      if (sets.some((a) => !a) || (cur.t && !map)) return false;
+      const frames = sets.map((a) => Array.isArray(a) ? a : [a]), N = frames[0].length;
+      while (job.f < N) { paint(frames[0][job.f], sh, job.f, map, frames[1] && frames[1][job.f]); job.f++; if (performance.now() > end) break; }
+      return job.f >= N;
+    }
+    function tick(ms) {   // every frame: cheap, works only while something waits; v0.70: at most a few ms a turn, so a change never stutters
+      if (!todo.length) return;
+      const end = performance.now() + (ms || 5);
+      todo = todo.filter((job) => performance.now() > end || !dress(job, end));
     }
     function mark() { for (const s of LIST) { const b = document.getElementById('btn-skin-' + s.id); if (b) b.classList.toggle('active', s === cur); } }
     function set(id) {
       const s = LIST.find((q) => q.id === id); if (!s || s === cur) return false;
       cur = s;
       if (s[1]) { askMap(); if (!s.t) { s.t = {}; for (const p of [1, 2, 3, 4]) s.t[p] = table(s[p]); } }
-      todo = SHEETS.slice();
-      mark(); tick();
+      todo = SHEETS.map((sh) => ({ sh, f: 0 }));
+      mark(); tick(16);
       return true;
     }
     function bind(onPick) {   // the buttons of the SKINS list in the settings menu
@@ -5589,14 +5600,6 @@
       g.restore();
     }
 
-    function drawFarmerLantern(g, px, py, dir, time) {
-      const lx = px + (dir === 'left' ? -10 : (dir === 'right' ? 9 : 10));
-      const ly = py - 14 + Math.round(Math.sin(time * 5) * 0.5);
-      g.fillStyle = '#2b180c'; g.fillRect(lx - 1, ly - 1, 4, 6);
-      g.fillStyle = '#f5c84c'; g.fillRect(lx, ly, 2, 4);
-      g.fillStyle = '#fff9d6'; g.fillRect(lx, ly + 1, 2, 2);
-    }
-
     /* v0.55: MAP - the user wanted "a very professional map where we see the farmer move; tap it to see the whole area;
        the animals and things shown professionally - a real step up". The world is rendered ONCE through render() itself
        (SNAP: terrain, water, plowed land, wheat, buildings, fences, trees, hay - no actors, no light) and scaled to half
@@ -5815,7 +5818,6 @@
             // v0.46: in shallow water he sinks a little and the waterline cuts his legs
             const fs = (lift > 0 || pState.mounted) ? 0 : WADE.sinkOf('farmer');
             WADE.drawSunk(ctx, fs, py, -4000, 8000, (dy) => ctx.drawImage(farmerSpr, px - (farmerSpr._ax || 16), py - (farmerSpr._ay || 39) - lift + dy), px, 7, time, pState.moving);
-            if (tod.lantern > 0.15) drawFarmerLantern(ctx, px, py - lift + fs, pState.diag ? pState.diag.split('_')[1] : pState.dir, time);
             ctx.globalAlpha = 1;
           }
         } else if (item.type === 'chicken') {
@@ -5890,12 +5892,6 @@
             WADE.drawSunk(ctx, { a: hsB, b: hsF, xa: hx - fwd * 26, xb: hx + fwd * 14 }, hy, hx - 60, hx + 60, hfn, 0, 0, time, ridingMove);
             if (hsF) WADE.ripple(ctx, hx + fwd * 14, hy, 11, time, ridingMove);
             if (hsB) WADE.ripple(ctx, hx - fwd * 26, hy, 9, time, ridingMove);
-          }
-          if (rSpr && rAlpha >= 1 && tod.lantern > 0.15) {
-            const lb = bob + hs;
-            if (frontOK) drawFarmerLantern(ctx, hx + 1, hy - 24 + lb, 'down', time);
-            else if (backOK) drawFarmerLantern(ctx, hx + 1, hy - 24 + lb, 'up', time);
-            else drawFarmerLantern(ctx, hx + (flip ? 5 : -4), hy - 27 + lb, flip ? 'left' : 'right', time);
           }
         } else if (item.type === 'tree') {
           const behindTree =
@@ -6214,7 +6210,7 @@
     /* ---- v0.29: SAVE / LOAD (localStorage, one JSON record; the same shape can later move to a server) ----
        autosave every 10s while playing, and whenever the page is hidden or closed. ?reset=1 in the URL starts a new farm. */
     const SAVE_KEY = 'sunvale_save_v1';
-    let saveTimer = 0, loadedSave = null;
+    let saveTimer = 0, loadedSave = null, lightOn = true;
     function saveGame() {
       try {
         const p = PLAYER.state;
@@ -6229,7 +6225,7 @@
           hay: HAY.serialize(),   // v0.40: [x, y, amount] per haystack
           farm: FARMLAND.serialize(), farmGW: FARMLAND.GW,   // v0.39: plowed cells (run lengths)   // v0.38: sowing time of each plot (null = only plowed)
           chickens: CHICKENS.serialize(),
-          ui: { zoom: zoomIndex, minimap: minimapOpen, skin: SKINS.id() }
+          ui: { zoom: zoomIndex, minimap: minimapOpen, skin: SKINS.id(), light: lightOn }
         };
         localStorage.setItem(SAVE_KEY, JSON.stringify(data));
       } catch (e) { /* storage full / blocked: the game keeps running without saving */ }
@@ -6253,6 +6249,7 @@
         if (Number.isInteger(d.ui.zoom) && d.ui.zoom >= 0 && d.ui.zoom < CONFIG.ZOOMS.length) zoomIndex = d.ui.zoom;
         if (typeof d.ui.minimap === 'boolean') minimapOpen = d.ui.minimap;
         if (d.ui.skin) SKINS.set(d.ui.skin);   // v0.68
+        if (typeof d.ui.light === 'boolean') lightOn = d.ui.light;   // v0.72
       }
       if (d.horse && isFinite(d.horse.x) && isFinite(d.horse.y)) {
         HORSE.setCollider(false);
@@ -6297,6 +6294,14 @@
       btn.classList.toggle('active', on);
     }
 
+    // v0.72: the light around the farmer at night can be switched off (some players like the night dark)
+    function showLight() {
+      const btn = document.getElementById('btn-light');
+      btn.textContent = lightOn ? 'LIGHT: ON' : 'LIGHT: OFF';
+      btn.classList.toggle('active', lightOn);
+    }
+    function toggleLight() { lightOn = !lightOn; showLight(); showZoneToast(lightOn ? 'LIGHT: ON' : 'LIGHT: OFF'); saveGame(); }
+
     function enterFarm() {
       if (started) return;
       started = true;
@@ -6314,6 +6319,8 @@
       document.getElementById('btn-zoom').addEventListener('click', () => { AUDIO.unlock(); cycleZoom(); });
       document.getElementById('btn-map').addEventListener('click', () => { AUDIO.unlock(); toggleMinimap(); });
       document.getElementById('btn-sfx').addEventListener('click', toggleSound);
+      document.getElementById('btn-light').addEventListener('click', () => { AUDIO.unlock(); toggleLight(); });
+      showLight();
       {   // v0.65: the settings menu: its button opens / closes it; a tap on the farm or choosing ERASE (it needs the screen) closes it
         const sb = document.getElementById('btn-settings'), sm = document.getElementById('settings-menu');
         const kb = document.getElementById('btn-skins'), kl = document.getElementById('skins-list');   // v0.68
@@ -6344,6 +6351,7 @@
       else if (code === 'KeyM') RENDERER.MAP.setOpen(!RENDERER.MAP.isOpen());   // v0.55: M opens / closes the full map
       else if (code === 'Escape' && RENDERER.MAP.isOpen()) RENDERER.MAP.setOpen(false);
       else if (code === 'KeyZ') cycleZoom();
+      else if (code === 'KeyL') toggleLight();   // v0.72
       else if (code === 'KeyE') ACTIONS.use('door');   // v0.66: E = gate / coop door, F = the horse (or the door when there is no horse)
       else if (code === 'KeyF') { if (!ACTIONS.use('ride')) ACTIONS.use('door'); }
       else if (code === 'KeyP') PLOW.toggleMode();   // v0.39
@@ -6416,7 +6424,8 @@
       const waterProx = WORLD_GEN.getWaterProximity(PLAYER.state.x, PLAYER.state.y);
       AUDIO.updateAmbience(time, started ? waterProx : 0.32);
 
-      RENDERER.render(time, CLOCK.lighting(), started && minimapOpen);   // v0.29: light follows the farm clock
+      const tod = CLOCK.lighting();   // v0.29: light follows the farm clock
+      RENDERER.render(time, lightOn ? tod : Object.assign({}, tod, { lantern: 0 }), started && minimapOpen);
 
       requestAnimationFrame(frame);
     }
