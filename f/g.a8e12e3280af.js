@@ -1445,15 +1445,17 @@
 
     // ---- v0.25: chickens (hen and rooster) - side view facing LEFT (right = mirrored), from Gemini in-place videos ----
     // each sheet = 8 walk frames + 6 run frames in one row; frame 0 = standing pose until the peck videos arrive
-    const CUSTOM_HEN_B64 = "@4:46";
+    const CUSTOM_HEN_SIDE_RUN_B64 = "@4:46";   // v0.94
+    const CUSTOM_HEN_FRONTDIAG_RUN_B64 = "@4:47";   // v0.95
+    const CUSTOM_HEN_B64 = "@4:48";
     // v0.26: rooster stand (1) + peck (16) + look around (10) frames, 32x27, from the rooster peck video (12 fps: every 2nd video frame)
-    const CUSTOM_ROOSTER_PECK_B64 = "@4:47";
+    const CUSTOM_ROOSTER_PECK_B64 = "@4:49";
     // v0.27: hen stand (1) + peck (11) + look around (8) frames, 24x23, from the hen peck video (12 fps)
-    const CUSTOM_HEN_PECK_B64 = "@4:48";
-    const CUSTOM_ROOSTER_B64 = "@4:49";
+    const CUSTOM_HEN_PECK_B64 = "@4:50";
+    const CUSTOM_ROOSTER_B64 = "@4:51";
     // v0.30: back-view chicken sheets (Gemini back stills -> in-place videos 1000144504/06 walk, 1000144509/10 peck)
-    const CUSTOM_HEN_BACK_WALK_B64 = "@4:50";
-    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@4:51";
+    const CUSTOM_HEN_BACK_WALK_B64 = "@4:52";
+    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@4:53";
     const CUSTOM_HEN_BACK_PECK_B64 = "@7:0";
     // v0.31: back-view RUN sheets (6 frames, videos 1000144609 hen / 1000144610 rooster)
     const CUSTOM_HEN_BACK_RUN_B64 = "@7:1";
@@ -1465,8 +1467,9 @@
     const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@7:6";   // v0.76 (video 1000146460)
     const CUSTOM_HEN_FRONT_RUN_B64 = "@7:7";   // v0.77 (video 1000146462)
     const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@7:8";   // v0.78: 8 walk + 1 standing (video 1000146464)
-    const CUSTOM_HEN_FRONT_PECK_B64 = "@7:9";
-    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@7:10";
+    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@7:9";   // v0.93
+    const CUSTOM_HEN_FRONT_PECK_B64 = "@7:10";
+    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@7:11";
     function loadChickens() {
       const one = (b64, FW, FH, AX, AY, key) => {
         const img = new Image();
@@ -1478,7 +1481,7 @@
             (k < 8 ? walk : run).push(c);
           }
           sprites[key + '_walk8'] = walk;
-          sprites[key + '_run6'] = run;
+          if (key !== 'hen') sprites[key + '_run6'] = run;   // v0.94: the hen's side run has its own sheet
         };
         img.src = IMG(b64);
       };
@@ -1521,15 +1524,18 @@
       };
       backWalk(CUSTOM_HEN_BACK_WALK_B64, 24, 23, 12, 21, 'hen_back');
       backWalk(CUSTOM_ROOSTER_BACK_WALK_B64, 32, 27, 16, 25, 'rooster_back');
+      backWalk(CUSTOM_HEN_SIDE_RUN_B64, 24, 23, 12, 21, 'hen', 14, '_run6', true);          // v0.94: side run, wings flapping (14 frames, mirrored for the right)
       backWalk(CUSTOM_HEN_BACK_RUN_B64, 24, 23, 12, 21, 'hen_back', 6, '_run6');          // v0.31: real back run
       backWalk(CUSTOM_ROOSTER_BACK_RUN_B64, 32, 27, 16, 25, 'rooster_back', 6, '_run6');
       backWalk(CUSTOM_HEN_FRONT_WALK_B64, 24, 23, 12, 21, 'hen_front');                   // v0.32: front view (never mirrored either)
       backWalk(CUSTOM_HEN_FRONT_RUN_B64, 24, 23, 12, 21, 'hen_front', 6, '_run6');          // v0.77: run, wings flapping
       backWalk(CUSTOM_HEN_FRONTDIAG_WALK_B64, 24, 23, 12, 21, 'hen_frontdiag', 8, '_walk8', true);   // v0.78: first diagonal (faces bottom-left, right = mirrored)
+      backWalk(CUSTOM_HEN_FRONTDIAG_RUN_B64, 24, 23, 12, 21, 'hen_frontdiag', 12, '_run6', true);   // v0.95: run, wings flapping
       backWalk(CUSTOM_ROOSTER_FRONT_WALK_B64, 32, 27, 16, 25, 'rooster_front');   // v0.74
       backWalk(CUSTOM_ROOSTER_FRONT_RUN_B64, 32, 27, 16, 25, 'rooster_front', 6, '_run6');   // v0.76: run, wings flapping
       acts(CUSTOM_ROOSTER_FRONT_PECK_B64, 32, 27, 16, 25, 'rooster_front', 28, 23, true);   // v0.75
       acts(CUSTOM_HEN_FRONT_PECK_B64, 24, 23, 12, 21, 'hen_front', 18, 19, true);
+      acts(CUSTOM_HEN_FRONTDIAG_PECK_B64, 24, 23, 12, 21, 'hen_frontdiag', 32, 20);   // v0.93: three-quarter front (mirrored for the right)
       acts(CUSTOM_HEN_BACK_PECK_B64, 24, 23, 12, 21, 'hen_back', 20, 18, true);
       acts(CUSTOM_ROOSTER_BACK_PECK_B64, 32, 27, 16, 25, 'rooster_back', 13, 14, true);
     }
@@ -1568,12 +1574,12 @@
      =========================================================================== */
   const SKINS = (() => {
     const FW = 48, FH = 60;
-    const FARMER_PARTS_B64 = "@7:11";
-    const FARMER_PARTS_B64_GATE = "@7:12";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
-    const FARMER_PARTS_B64_COOP = "@7:13";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
-    const FARMER_PARTS_B64_RIDER = "@7:14";   // v0.71: riding (side, back, front: standing then walking)
-    const FARMER_PARTS_B64_PLOW = "@7:15";   // v0.73: plowing (the U-turn; below it side, front, back)
-    const FARMER_PARTS_B64_BASKET = "@7:16";   // v0.89
+    const FARMER_PARTS_B64 = "@7:12";
+    const FARMER_PARTS_B64_GATE = "@7:13";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
+    const FARMER_PARTS_B64_COOP = "@7:14";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
+    const FARMER_PARTS_B64_RIDER = "@7:15";   // v0.71: riding (side, back, front: standing then walking)
+    const FARMER_PARTS_B64_PLOW = "@7:16";   // v0.73: plowing (the U-turn; below it side, front, back)
+    const FARMER_PARTS_B64_BASKET = "@7:17";   // v0.89
     const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER, FARMER_PARTS_B64_PLOW, FARMER_PARTS_B64_BASKET];
     // sprites (second name = its mirror), frame size, part map, place of the first frame in it (the others follow to the right)
     const SHEETS = ['right_walk8|left_walk8', 'right_idle6|left_idle6', 'down_walk8', 'down_idle6', 'up_walk8', 'up_idle6',
@@ -3081,7 +3087,7 @@
       // run: a view without its own run sheet uses its walk frames at run speed (c.anim advances by runMs)
       const run = SP[vkey(c, 'run6')];
       const running = c.mode === 'flee' || c.mode === 'startle';
-      if (c.moving && running && run && (c.view === 'side' || run !== SP[c.kind + '_run6'])) return run[Math.floor(c.anim) % run.length];
+      if (c.moving && running && run && (c.view === 'side' || run !== SP[c.kind + '_run6'])) return run[Math.floor(c.anim * (run.length > 8 ? 1.75 : 1)) % run.length];   // v0.94: the 12-14 frame runs play faster
       if (c.moving) return walk[Math.floor(c.anim) % walk.length];
       const ak = c.act ? vkey(c, c.act) : null;
       // v0.74: a view with no clip of its own just stands: it must not snap to the side picture
