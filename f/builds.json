@@ -1,26 +1,5 @@
 [
  {
-  "v": "f9e73bce6517",
-  "title": "PIXEL FARM \u2014 v0.83 ALL-IN-ONE",
-  "files": [
-   "f/p.91cc7fda3eb2.bin",
-   "f/p.ed3874c773ad.bin",
-   "f/p.f9283e7f58e4.bin",
-   "f/p.93974a23ebee.bin",
-   "f/p.57f39ab5a3e1.bin",
-   "f/p.8dba48a3b982.bin",
-   "f/p.6e20d2e5ebc9.bin",
-   "f/p.f532ec796511.bin",
-   "f/p.ba7ea96d10ae.bin",
-   "f/p.f9efa670afb2.bin",
-   "f/g.76bf739dceda.js",
-   "f/w.5dc2809af911.gz",
-   "f/t.42144b97bd29.woff2",
-   "f/t.17bb6d80eeea.woff2",
-   "f/t.30ad65d8dff3.woff2"
-  ]
- },
- {
   "v": "2a2106d17434",
   "title": "PIXEL FARM \u2014 v0.84 ALL-IN-ONE",
   "files": [
@@ -57,6 +36,28 @@
    "f/p.f9efa670afb2.bin",
    "f/p.a67c022d4262.bin",
    "f/g.78c953b975b7.js",
+   "f/w.663d279eb866.gz",
+   "f/t.42144b97bd29.woff2",
+   "f/t.17bb6d80eeea.woff2",
+   "f/t.30ad65d8dff3.woff2"
+  ]
+ },
+ {
+  "v": "5902e9e255ab",
+  "title": "PIXEL FARM \u2014 v0.86 ALL-IN-ONE",
+  "files": [
+   "f/p.91cc7fda3eb2.bin",
+   "f/p.ed3874c773ad.bin",
+   "f/p.f9283e7f58e4.bin",
+   "f/p.93974a23ebee.bin",
+   "f/p.57f39ab5a3e1.bin",
+   "f/p.8dba48a3b982.bin",
+   "f/p.6e20d2e5ebc9.bin",
+   "f/p.f532ec796511.bin",
+   "f/p.ba7ea96d10ae.bin",
+   "f/p.f9efa670afb2.bin",
+   "f/p.a67c022d4262.bin",
+   "f/g.f37b4349edd1.js",
    "f/w.663d279eb866.gz",
    "f/t.42144b97bd29.woff2",
    "f/t.17bb6d80eeea.woff2",
