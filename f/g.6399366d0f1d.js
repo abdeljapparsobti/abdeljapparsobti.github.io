@@ -1350,11 +1350,16 @@
     const CARRY_EGGS_B64 = "@6:1";
     const TAKE_B64 = "@6:2";
     const TAKE_EGGS_B64 = "@6:3";
+    const DOOR_B64 = "@6:4";        // v0.91: the basket over the coop door clips
+    const DOOR_EGGS_B64 = "@6:5";
     function loadBasket() {
       const ways = ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'];
       const cells = (img, x, y, w, h, n, ax, ay) => Array.from({ length: n }, (_, k) => { const c = make(w, h, (g) => { g.drawImage(img, x + k * w, y, w, h, 0, 0, w, h); }); c._ax = ax; c._ay = ay; return c; });
       const get = (b64, f) => { const im = new Image(); im.onload = () => f(im); im.src = IMG(b64); };
       get(CARRY_B64, (im) => ways.forEach((w, r) => { sprites['carry_' + w + '_walk8'] = cells(im, 0, r * 60, 48, 60, 8, 24, 56); sprites['carry_' + w + '_idle6'] = cells(im, 384, r * 60, 48, 60, 6, 24, 56); }));
+      get(CARRY_B64, (im) => { sprites.carry_switch = cells(im, 0, 480, 48, 60, 5, 24, 56); });
+      get(DOOR_B64, (im) => { sprites.door_basket = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); });
+      get(DOOR_EGGS_B64, (im) => { sprites.door_eggs = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); });
       get(TAKE_B64, (im) => { sprites.egg_take = cells(im, 0, 0, 64, 64, im.width / 64, 30, 60); });
       get(CARRY_EGGS_B64, (im) => { sprites.carry_eggs = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); });
       get(TAKE_EGGS_B64, (im) => { sprites.take_eggs = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); });
@@ -1405,9 +1410,9 @@
     }
 
     // ---- v0.15: farmer RIDING the horse, FRONT view - 12 frames, 56x74, seamless 1.46s breathing loop ----
-    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@6:4";
+    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@6:6";
     // v0.16: farmer RIDING the horse WALKING, FRONT view (facing the camera) - 28 frames, 56x74, seamless gait loop (28 video frames = 1.17s at source speed)
-    const CUSTOM_RIDER_FRONT_WALK_B64 = "@6:5";
+    const CUSTOM_RIDER_FRONT_WALK_B64 = "@6:7";
     function loadRiderFrontWalk() {
       const img = new Image();
       img.onload = () => {
@@ -1460,8 +1465,9 @@
     const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@7:6";   // v0.76 (video 1000146460)
     const CUSTOM_HEN_FRONT_RUN_B64 = "@7:7";   // v0.77 (video 1000146462)
     const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@7:8";   // v0.78: 8 walk + 1 standing (video 1000146464)
-    const CUSTOM_HEN_FRONT_PECK_B64 = "@7:9";
-    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@7:10";
+    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@7:9";   // v0.93
+    const CUSTOM_HEN_FRONT_PECK_B64 = "@7:10";
+    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@7:11";
     function loadChickens() {
       const one = (b64, FW, FH, AX, AY, key) => {
         const img = new Image();
@@ -1525,6 +1531,7 @@
       backWalk(CUSTOM_ROOSTER_FRONT_RUN_B64, 32, 27, 16, 25, 'rooster_front', 6, '_run6');   // v0.76: run, wings flapping
       acts(CUSTOM_ROOSTER_FRONT_PECK_B64, 32, 27, 16, 25, 'rooster_front', 28, 23, true);   // v0.75
       acts(CUSTOM_HEN_FRONT_PECK_B64, 24, 23, 12, 21, 'hen_front', 18, 19, true);
+      acts(CUSTOM_HEN_FRONTDIAG_PECK_B64, 24, 23, 12, 21, 'hen_frontdiag', 32, 20);   // v0.93: three-quarter front (mirrored for the right)
       acts(CUSTOM_HEN_BACK_PECK_B64, 24, 23, 12, 21, 'hen_back', 20, 18, true);
       acts(CUSTOM_ROOSTER_BACK_PECK_B64, 32, 27, 16, 25, 'rooster_back', 13, 14, true);
     }
@@ -1563,12 +1570,12 @@
      =========================================================================== */
   const SKINS = (() => {
     const FW = 48, FH = 60;
-    const FARMER_PARTS_B64 = "@7:11";
-    const FARMER_PARTS_B64_GATE = "@7:12";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
-    const FARMER_PARTS_B64_COOP = "@7:13";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
-    const FARMER_PARTS_B64_RIDER = "@7:14";   // v0.71: riding (side, back, front: standing then walking)
-    const FARMER_PARTS_B64_PLOW = "@7:15";   // v0.73: plowing (the U-turn; below it side, front, back)
-    const FARMER_PARTS_B64_BASKET = "@7:16";   // v0.89
+    const FARMER_PARTS_B64 = "@7:12";
+    const FARMER_PARTS_B64_GATE = "@7:13";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
+    const FARMER_PARTS_B64_COOP = "@7:14";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
+    const FARMER_PARTS_B64_RIDER = "@7:15";   // v0.71: riding (side, back, front: standing then walking)
+    const FARMER_PARTS_B64_PLOW = "@7:16";   // v0.73: plowing (the U-turn; below it side, front, back)
+    const FARMER_PARTS_B64_BASKET = "@7:17";   // v0.89
     const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER, FARMER_PARTS_B64_PLOW, FARMER_PARTS_B64_BASKET];
     // sprites (second name = its mirror), frame size, part map, place of the first frame in it (the others follow to the right)
     const SHEETS = ['right_walk8|left_walk8', 'right_idle6|left_idle6', 'down_walk8', 'down_idle6', 'up_walk8', 'up_idle6',
@@ -1582,7 +1589,7 @@
         { k: ['rider_back_idle12'], w: 56, h: 78, m: 3, x: 0, y: 74 }, { k: ['rider_back_walk26'], w: 56, h: 78, m: 3, x: 672, y: 74 },
         { k: ['rider_front_idle12'], w: 56, h: 74, m: 3, x: 0, y: 152 }, { k: ['rider_front_walk28'], w: 56, h: 74, m: 3, x: 672, y: 152 },
         { k: ['plow_side'], w: 179, h: 72, m: 4, x: 0, y: 72 }, { k: ['plow_turn'], w: 179, h: 72, m: 4, x: 0, y: 0 },
-        { k: ['plow_front'], w: 64, h: 88, m: 4, x: 2148, y: 72 }, { k: ['plow_back'], w: 72, h: 100, m: 4, x: 2788, y: 72 }, { k: ['egg_take'], w: 64, h: 64, m: 5, x: 0, y: 480 }
+        { k: ['plow_front'], w: 64, h: 88, m: 4, x: 2148, y: 72 }, { k: ['plow_back'], w: 72, h: 100, m: 4, x: 2788, y: 72 }, { k: ['egg_take'], w: 64, h: 64, m: 5, x: 0, y: 540 }, { k: ['carry_switch'], w: FW, h: FH, m: 5, x: 0, y: 480 }
       ], ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'].flatMap((w, r) => [   // v0.89: with the basket
         { k: ['carry_' + w + '_walk8'], w: FW, h: FH, m: 5, x: 0, y: r * FH }, { k: ['carry_' + w + '_idle6'], w: FW, h: FH, m: 5, x: 384, y: r * FH }]));
     const LIST = [
@@ -5044,7 +5051,6 @@
       st.x = sp.x; st.y = sp.y; st.moving = false; st.running = false;
       phase = 'exit'; t = 0; fade = 1;
       AUDIO.loadSample('coop_exit', SND_EXIT);
-      if (BASKET.inHand()) { phase = 'slipout'; st.dir = 'down'; AUDIO.playSample('coop_exit', SND_EXIT, 0.9, 0.5, 1.1); return; }   // v0.89
       AUDIO.playSample('coop_exit', SND_EXIT, 0.9);
     }
     function update(dt) {
@@ -5054,7 +5060,7 @@
         if (d <= step) {
           st.x = target.x; st.y = target.y; st.dir = 'up'; st.moving = false; st.running = false;
           t = 0; fade = 0;
-          if (BASKET.inHand()) { phase = 'slip'; AUDIO.playSample('coop_enter', SND_ENTER, 0.9, 1.4, 1.3); }   // v0.89: the clip's hands are empty
+          if (BASKET.inHand()) { phase = 'switch'; AUDIO.playClothRustle(); }   // v0.91: his left hand opens the door: first the basket goes over to the right one
           else { phase = 'enter'; AUDIO.playSample('coop_enter', SND_ENTER, 0.9); }
         } else {
           st.x += dx / d * step; st.y += dy / d * step; st.moving = true; st.running = false;
@@ -5072,12 +5078,9 @@
           phase = 'inside'; COOPROOM.enter(true); fade = 0;
           GAME.save();
         }
-      } else if (phase === 'slip') {   // v0.89: in with the basket
-        t += dt; fade = Math.max(0, Math.min(1, (t - 0.35) / 0.7));
-        if (t > 1.2) { const sp = spot(); st.x = sp.x; st.y = sp.y; st.moving = false; phase = 'inside'; COOPROOM.enter(true); fade = 0; GAME.save(); }
-      } else if (phase === 'slipout') {
-        t += dt; fade = Math.max(0, 1 - t / 0.8);
-        if (t > 0.9) { phase = 'off'; fade = 0; GAME.save(); }
+      } else if (phase === 'switch') {
+        t += dt;
+        if (t >= BASKET.SWITCH) { phase = 'enter'; t = 0; AUDIO.playSample('coop_enter', SND_ENTER, 0.9); }
       } else if (phase === 'exit') {
         t += dt;
         fade = Math.max(0, 1 - t / 0.6);   // the farm comes back from black while the door is still shut
@@ -5092,13 +5095,15 @@
     function clipFrame() {
       if (phase !== 'enter' && phase !== 'exit') return null;
       const fr = PIXEL_ATLAS.sprites[phase === 'enter' ? 'coop_enter' : 'coop_exit'];
-      return { spr: fr[Math.min(fr.length - 1, Math.floor(t * FPS))], x: x0() + OX, y: y0() + OY };
+      const k = Math.min(fr.length - 1, Math.floor(t * FPS));
+      return { spr: fr[k], x: x0() + OX, y: y0() + OY, k, row: phase === 'enter' ? 0 : 1 };
     }
     // a saved game left inside the coop starts inside it
     function restore(d) { if (d && d.inside) { const sp = spot(), st = PLAYER.state; st.x = sp.x; st.y = sp.y; st.dir = 'up'; phase = 'inside'; COOPROOM.enter(false); } }
     return { near, canUse, toggle, update, clipFrame, restore, startExit, worldFade: () => fade,
       active: () => phase !== 'off', inside: () => phase === 'inside',
       hidesFarmer: () => phase === 'enter' || phase === 'exit' || phase === 'inside',
+      switching: () => phase === 'switch' ? t : -1,   // v0.91
       clipOn: () => phase === 'enter' || phase === 'exit', sortY: () => spot().y };
   })();
 
@@ -5584,6 +5589,7 @@
     const NOBODY = document.createElement('canvas'); NOBODY.width = NOBODY.height = 1;   // until his pictures are decoded (a blink at the start)
     function getSprite() {
       const S = PIXEL_ATLAS.sprites, way = state.diag || state.dir;   // v0.61: the diagonal picture when he faces one
+      if (COOPDOOR.switching() >= 0 && S.carry_switch) return BASKET.switchSprite(COOPDOOR.switching());   // v0.91
       if (BASKET.inHand() && S.carry_down_idle6) return BASKET.carry(way, state.moving ? Math.floor(state.animTimer * 2) % 8 : -1);   // v0.89
       const walk8 = S[`farmer_${way}_walk8`] || S[`farmer_${state.dir}_walk8`], idle6 = S[`farmer_${way}_idle6`] || S[`farmer_${state.dir}_idle6`];
       if (state.moving && walk8) return walk8[Math.floor(state.animTimer * 2) % 8];
@@ -5602,13 +5608,13 @@
   /* v0.89: BASKET - the farmer collects the eggs. His basket waits on the ground beside the steps of the house (TAKE BASKET); he carries it in
      his LEFT hand, walking only. In the coop, at a box of the nest shelf with eggs and no hen in it: COLLECT - he takes them one by one
      (Gemini, 2 videos) until the box is empty or the basket full; moving the stick stops him after the egg in his hand. At home PUT DOWN
-     brings the eggs in (the EGGS counter). At the pen gate he needs both hands: the basket stands beside him during the clip; through
-     the coop door he goes without the clip. The crates, the tire and the floor nests still need their own movement. */
+     brings the eggs in (the EGGS counter). At the pen gate he needs both hands: the basket stands beside him during the clip; at the
+     coop door (v0.91) it goes over to his right hand first, for the left one opens the door; coming out it is in the left. The crates, the tire and the floor nests still need their own movement. */
   const BASKET = (() => {
     const MAX = 12, HOME = { x: 512, y: 566 }, SHELF = [0, 1, 2, 3, 4], DX = 17, STAND_Y = 99;
     const MS = [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 140, 75, 75, 75, 75, 70, 70, 70, 70, 70, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60], GRAB = 11, LAID = 30;                    // taking: ms of each frame; frame at which the egg is in his hand / in the basket
-    const ART = ['....ooooo....', '...oHhhHHo...', '..oHoooooHo..', '.oHo.....oHo.', '.oHoooooooHo.', 'oyytyyytyytyo', 'otyuytyuytyuo', 'owtwuwtwwuwdo', 'owwvwwvwwvwdo', '.owvwwvwwvdo.', '.ovwvvwvvwdo.', '..oddvddvdo..', '...ooooooo...'];
-    const INK = { o: '#19110d', H: '#a2632f', h: '#c98a48', y: '#f2c060', t: '#d99c42', u: '#b47c34', w: '#b06e38', v: '#94582c', d: '#744224' };
+    const ART = ['....xxxxx....', '...xAaaAAx...', '..xAxxxxxAx..', '.xAx.....xAx.', '.xAxoooooxAx.', 'oAytyyytyytAo', 'otyuytyuytyuo', 'owtwuwtwwuwdo', 'owwvwwvwwvwdo', '.owvwwvwwvdo.', '.ovwvvwvvwdo.', '..oddvddvdo..', '...ooooooo...'];
+    const INK = { o: '#19110d', x: '#19110d', A: '#a2632f', a: '#c98a48', y: '#f2c060', t: '#d99c42', u: '#b47c34', w: '#b06e38', v: '#94582c', d: '#744224' };
     const WAYS = ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'];
     let hand = false, eggs = [], total = 0;                 // eggs = tone (0 light, 1 brown) of each egg in the basket
     let spot = -1, k = 0, t = 0, held = -1, again = false, let_go = false, at = null;   // the work at a nest
@@ -5626,8 +5632,8 @@
           if (!d[i + 3]) continue;
           const n = Math.floor(d[i] / 60), tone = n === 3 ? inHand : tones[n];
           if (tone === undefined || tone < 0) { d[i + 3] = 0; continue; }
-          const v = parseInt(NESTS.TONE[tone][shade[Math.floor(d[i + 1] / 60)]].slice(1), 16);
-          d[i] = v >> 16; d[i + 1] = (v >> 8) & 255; d[i + 2] = v & 255;
+          const v = parseInt(NESTS.TONE[tone][shade[Math.floor(d[i + 1] / 60)]].slice(1), 16), l = d[i + 2] ? d[i + 2] / 255 : 1;   // v0.91: B = the light on it (0 = full)
+          d[i] = (v >> 16) * l; d[i + 1] = ((v >> 8) & 255) * l; d[i + 2] = (v & 255) * l;
         }
         g.putImageData(im, 0, 0); layers[id] = c;
       }
@@ -5646,6 +5652,17 @@
       const S = PIXEL_ATLAS.sprites, r = Math.max(0, WAYS.indexOf(way)), w = WAYS[r], own = S['farmer_' + w + '_idle6'];
       const i = step >= 0 ? step : Math.floor(performance.now() / ((own && own.ms) || 312)) % 6;
       return dress(S['carry_' + w + (step >= 0 ? '_walk8' : '_idle6')][i], 'carry_eggs', (step >= 0 ? 0 : 384) + i * 48, r * 60, -1, eggs.length);
+    }
+    // v0.91: at the coop door: from the left hand to the right one in front of him, then over the pictures of the clips
+    const SW_MS = [110, 90, 110, 100, 170], SWITCH = SW_MS.reduce((a, b) => a + b, 0) / 1000;
+    function switchSprite(sec) {
+      let i = 0, ms = sec * 1000; while (i < SW_MS.length - 1 && ms >= SW_MS[i]) { ms -= SW_MS[i]; i++; }
+      return dress(PIXEL_ATLAS.sprites.carry_switch[i], 'carry_eggs', i * 48, 480, -1, eggs.length);
+    }
+    function drawDoor(g, c, x, y) {                         // c = COOPDOOR.clipFrame(), x, y = where its picture is on the screen
+      const S = PIXEL_ATLAS.sprites; if (!hand || !S.door_basket || (c.k + 1) * 48 > S.door_basket.width) return;
+      const draw = (p) => p && g.drawImage(p, c.k * 48, c.row * 77, 48, 77, x + 40, y, 48, 77);
+      draw(S.door_basket); if (eggs.length) draw(layer('door_eggs', eggs.slice(0, 3), -1));
     }
     let art = null;
     function picture() {
@@ -5724,7 +5741,7 @@
       hand = !!d.hand; total = d.total > 0 ? Math.floor(d.total) : 0;
       eggs = String(d.eggs || '').split('').filter((c) => c === '0' || c === '1').slice(0, MAX).map(Number);
     }
-    return { inHand: () => hand, carry, drawGround, pushDraw, now, run, stand, arrived, work, workSprite, hud, serialize, restore, HOME, MAX, state: () => ({ hand, eggs, total }) };
+    return { inHand: () => hand, carry, switchSprite, SWITCH, drawDoor, drawGround, pushDraw, now, run, stand, arrived, work, workSprite, hud, serialize, restore, HOME, MAX, state: () => ({ hand, eggs, total }) };
   })();
 
   /* ===========================================================================
@@ -7099,7 +7116,7 @@
           if (fs && !FARMLAND.isOn(Math.floor(item.bx / FARMLAND.CW), Math.floor(item.by / FARMLAND.CH))) ctx.drawImage(fs, Math.round(item.x - cx), Math.round(item.y - cy));
         } else if (item.type === 'coopclip') {
           const cf = COOPDOOR.clipFrame();   // v0.59: drawn over the coop (its unchanged pixels are transparent)
-          if (cf && cf.spr) ctx.drawImage(cf.spr, Math.round(cf.x - cx), Math.round(cf.y - cy));
+          if (cf && cf.spr) { ctx.drawImage(cf.spr, Math.round(cf.x - cx), Math.round(cf.y - cy)); BASKET.drawDoor(ctx, cf, Math.round(cf.x - cx), Math.round(cf.y - cy)); }
         } else if (item.type === 'gateclip') {
           const cf = GATECLIP.clipFrame();
           if (cf && cf.spr) ctx.drawImage(cf.spr, Math.round(cf.x - cx), Math.round(cf.y - cy));
