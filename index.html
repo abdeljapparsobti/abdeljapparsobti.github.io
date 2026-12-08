@@ -14,7 +14,7 @@
   <meta name="theme-color" content="#1e2d1d" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>PIXEL FARM — v0.65 ALL-IN-ONE</title>
+  <title>PIXEL FARM — v0.66 ALL-IN-ONE</title>
 
   <!-- Crisp Pixel Typography with Monospace Fallback -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -110,7 +110,6 @@
 
     /* Framed 48x48 Custom Pixel-Art Character Portrait Badge */
     #portrait-frame {
-      cursor: pointer;
       position: relative;
       flex-shrink: 0;
       width: clamp(50px, 8vw, 60px);
@@ -122,8 +121,6 @@
       box-shadow: inset 0 2px 0 rgba(255, 240, 180, 0.35), 0 4px 0 var(--wood-deep), 0 6px 16px rgba(0, 0, 0, 0.55);
       transition: transform 0.08s ease, filter 0.12s ease;
     }
-    #portrait-frame:hover { filter: brightness(1.12); }
-    #portrait-frame:active { transform: translateY(2px); }
 
     #portrait-canvas {
       display: block;
@@ -135,22 +132,6 @@
       image-rendering: -webkit-crisp-edges;
       image-rendering: pixelated;
       image-rendering: crisp-edges;
-    }
-
-    .portrait-tag {
-      position: absolute;
-      bottom: -6px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: #2b170b;
-      border: 1px solid var(--gold);
-      border-radius: 3px;
-      padding: 1px 4px;
-      font-size: 7px;
-      color: var(--gold-hi);
-      letter-spacing: 0.4px;
-      white-space: nowrap;
-      pointer-events: none;
     }
 
     .hud-info-col {
@@ -361,7 +342,7 @@
     }
 
     /* =========================================================================
-       MOBILE MULTI-TOUCH CONTROLS (360° THUMBSTICK + TACTILE RUN & POSE)
+       MOBILE MULTI-TOUCH CONTROLS (360° THUMBSTICK + TACTILE RUN)
        ========================================================================= */
     #touch-ui {
       position: absolute;
@@ -450,15 +431,6 @@
       border-color: var(--gold);
     }
 
-    #pose-btn {
-      width: clamp(54px, 12vmin, 70px);
-      height: clamp(54px, 12vmin, 70px);
-      font-size: clamp(7px, 1.5vmin, 10px);
-      background: radial-gradient(circle at 35% 30%, rgba(201, 68, 52, 0.84) 0%, rgba(126, 25, 25, 0.9) 100%);
-      border: 2px solid rgba(255, 210, 150, 0.82);
-      text-shadow: 0 2px 0 rgba(40, 10, 10, 0.85);
-    }
-
     #run-btn {
       width: clamp(66px, 14.5vmin, 86px);
       height: clamp(66px, 14.5vmin, 86px);
@@ -468,14 +440,18 @@
       text-shadow: 0 2px 0 rgba(18, 34, 12, 0.85);
     }
 
-    /* v0.15: RIDE / GET OFF button - round, same family as POSE / RUN, always visible (dimmed when the horse is out of reach) */
-    #ride-btn {
+    /* v0.66: ACTION BUTTONS - a button is on the screen only while it can be used (module ACTIONS). Fixed places around RUN so nothing
+       ever moves under the thumb: the horse left of RUN, the door (gate / coop) above RUN, the plow left of the horse. */
+    .act-btn {
+      --run: clamp(66px, 14.5vmin, 86px);
+      --act: clamp(60px, 13vmin, 78px);
+      --gap: clamp(10px, 2.5vmin, 16px);
+      --right: max(16px, env(safe-area-inset-right));
+      --bottom: max(18px, env(safe-area-inset-bottom));
       position: absolute;
       z-index: 25;
-      right: calc(max(16px, env(safe-area-inset-right)) + clamp(66px, 14.5vmin, 86px) + clamp(54px, 12vmin, 70px) + 2 * clamp(10px, 2.5vmin, 16px));
-      bottom: max(18px, env(safe-area-inset-bottom));
-      width: clamp(60px, 13vmin, 78px);
-      height: clamp(60px, 13vmin, 78px);
+      width: var(--act);
+      height: var(--act);
       padding: 0;
       font-size: clamp(8px, 1.6vmin, 10.5px);
       line-height: 1.15;
@@ -486,40 +462,24 @@
       pointer-events: auto;
       -webkit-user-select: none;
       user-select: none;
-      transition: opacity 0.15s ease, filter 0.15s ease, transform 0.06s ease;
+      display: none;
     }
-    #ride-btn.far { opacity: 0.5; filter: saturate(0.45) brightness(0.9); }
-    #ride-btn.pulse { animation: ridePulse 1.3s ease-in-out infinite; }
-    #ride-btn:active { transform: scale(0.92) translateY(2px); filter: brightness(1.25); }
+    .act-btn.show { display: flex; animation: actPop 0.22s cubic-bezier(0.2, 1.5, 0.4, 1); }
+    .act-btn.show.pulse { animation: actPop 0.22s cubic-bezier(0.2, 1.5, 0.4, 1), ridePulse 1.3s ease-in-out 0.22s infinite; }
+    .act-btn:active { transform: scale(0.92) translateY(2px); filter: brightness(1.25); }
+    #ride-btn { right: calc(var(--right) + var(--run) + var(--gap)); bottom: var(--bottom); }
+    #door-btn { right: calc(var(--right) + (var(--run) - var(--act)) / 2); bottom: calc(var(--bottom) + var(--run) + var(--gap)); }
+    #plow-btn {
+      right: calc(var(--right) + var(--run) + var(--act) + 2 * var(--gap)); bottom: var(--bottom);
+      background: radial-gradient(circle at 35% 30%, rgba(160, 118, 70, 0.92) 0%, rgba(92, 60, 32, 0.94) 100%);
+    }
+    @keyframes actPop { from { opacity: 0; transform: scale(0.55); } to { opacity: 1; transform: none; } }
     @keyframes ridePulse {
       0%, 100% { box-shadow: 0 5px 14px rgba(0, 0, 0, 0.5), inset 0 2px 0 rgba(255, 255, 255, 0.24), 0 0 0 0 rgba(255, 214, 120, 0.0); }
       50% { box-shadow: 0 5px 14px rgba(0, 0, 0, 0.5), inset 0 2px 0 rgba(255, 255, 255, 0.24), 0 0 0 7px rgba(255, 214, 120, 0.28); }
     }
-    @media (pointer: fine) {
-      #ride-btn { right: max(16px, env(safe-area-inset-right)); bottom: 26px; }
-    }
 
-    /* v0.39: PLOW button (left of RIDE) + marking layer + panel */
-    #plow-btn {
-      position: absolute;
-      z-index: 25;
-      right: calc(max(16px, env(safe-area-inset-right)) + clamp(66px, 14.5vmin, 86px) + clamp(54px, 12vmin, 70px) + clamp(60px, 13vmin, 78px) + 3 * clamp(10px, 2.5vmin, 16px));
-      bottom: max(18px, env(safe-area-inset-bottom));
-      width: clamp(60px, 13vmin, 78px);
-      height: clamp(60px, 13vmin, 78px);
-      padding: 0;
-      font-size: clamp(8px, 1.6vmin, 10.5px);
-      background: radial-gradient(circle at 35% 30%, rgba(160, 118, 70, 0.92) 0%, rgba(92, 60, 32, 0.94) 100%);
-      border: 2px solid rgba(255, 228, 168, 0.85);
-      text-shadow: 0 2px 0 rgba(40, 20, 5, 0.85);
-      pointer-events: auto;
-      -webkit-user-select: none;
-      user-select: none;
-    }
-    #plow-btn.active { border-color: var(--gold); box-shadow: 0 0 0 4px rgba(245, 200, 76, 0.35), 0 5px 14px rgba(0, 0, 0, 0.5); }
-    @media (pointer: fine) {
-      #plow-btn { right: calc(max(16px, env(safe-area-inset-right)) + clamp(60px, 13vmin, 78px) + 12px); bottom: 26px; }
-    }
+    /* v0.39: the plow's marking layer + panel */
     #plow-overlay { position: absolute; inset: 0; z-index: 26; display: none; touch-action: none; cursor: crosshair; }
     #erase-overlay { position: absolute; inset: 0; z-index: 26; display: none; touch-action: none; cursor: crosshair; }
     #erase-overlay.show { display: block; }
@@ -685,10 +645,9 @@
     <!-- COZY DARK-WOOD & GOLD PIXEL-ART HUD -->
     <div id="hud">
       <div class="hud-top-left">
-        <!-- Clickable 48x48 Pixel-Art Farmer Portrait Badge -->
-        <div id="portrait-frame" title="Tap to Strike Farmer Pose! (E)">
+        <!-- 48x48 Pixel-Art Farmer Portrait Badge -->
+        <div id="portrait-frame">
           <canvas id="portrait-canvas" width="48" height="48"></canvas>
-          <span class="portrait-tag">POSE</span>
         </div>
 
         <div class="hud-info-col">
@@ -742,7 +701,7 @@
     <!-- FLOATING ZONE BANNER TOAST -->
     <div id="zone-toast">FARM CLEARING</div>
 
-    <!-- MOBILE MULTI-TOUCH CONTROLS (360° THUMBSTICK + POSE & RUN) -->
+    <!-- MOBILE MULTI-TOUCH CONTROLS (360° THUMBSTICK + RUN) -->
     <div id="touch-ui">
       <div id="joy-zone">
         <div id="joy-base">
@@ -750,24 +709,22 @@
         </div>
       </div>
       <div class="touch-right-cluster">
-        <button id="pose-btn" class="touch-circle-btn" type="button" aria-label="Wave Pose">
-          <span>POSE</span>
-        </button>
         <button id="run-btn" class="touch-circle-btn" type="button" aria-label="Run">
           <span>RUN</span>
         </button>
       </div>
     </div>
 
-    <!-- v0.15: RIDE / GET OFF BUTTON (round, same family as POSE / RUN, always visible) -->
-    <button id="ride-btn" class="touch-circle-btn far" type="button" title="Ride / Get off (F)" aria-label="Ride or get off the horse"><span>RIDE</span></button>
+    <!-- v0.66: ACTION BUTTONS (only on the screen while they can be used) -->
+    <button id="ride-btn" class="touch-circle-btn act-btn" type="button" title="Ride / Get off (F)" aria-label="Ride or get off the horse"></button>
+    <button id="door-btn" class="touch-circle-btn act-btn" type="button" title="Gate / coop door (E)" aria-label="Open, close, enter or leave"></button>
 
     <!-- v0.39: PLOW - button, the drag layer to mark the land, and the small panel (BEDS / FULL, START, CANCEL / STOP) -->
     <div id="plow-overlay"></div>
     <!-- v0.42: ERASE tool (remove plowed land / haystacks) -->
     <div id="erase-overlay"></div>
     <div id="erase-panel"><div id="erase-hint">TAP A HAYSTACK, OR DRAG OVER PLOWED LAND</div><div class="plow-row"><button id="erase-done" class="plow-act" type="button">DONE</button></div></div>
-    <button id="plow-btn" class="touch-circle-btn" type="button" title="Plow (P)" aria-label="Plow the land"><span>PLOW</span></button>
+    <button id="plow-btn" class="touch-circle-btn act-btn" type="button" title="Plow (P)" aria-label="Plow the land"><span>PLOW</span></button>
     <div id="plow-panel">
       <div id="plow-hint">DRAG ON THE GROUND TO MARK THE LAND</div>
       <div class="plow-row">
@@ -1465,7 +1422,6 @@
         const isBack = (dir === 'up');
         const isRun = (mode === 'run');
         const isWalk = (mode === 'walk' || isRun);
-        const isEmote = (mode === 'emote');
 
         const bob = isWalk
           ? (frameIdx === 1 || frameIdx === 3 ? -1 : 0)
@@ -1530,29 +1486,7 @@
           g.fillRect(15, 27 + oy, 2, 3);
 
           // --- ARMS (RED-AND-WHITE PLAID ROLLED SLEEVES + TANNED FOREARMS & HANDS) ---
-          if (isEmote) {
-            // ICONIC REFERENCE POSE!
-            // Viewer's left arm extended out pointing warmly!
-            fillPlaidRect(g, 7, 19 + oy, 4, 5, false); // upper plaid sleeve
-            g.fillStyle = FP.plaidRD; g.fillRect(7, 23 + oy, 4, 1); // rolled cuff
-            // Extended tanned forearm & pointing hand
-            g.fillStyle = FP.skinMid; g.fillRect(5, 21 + oy, 3, 3);
-            g.fillStyle = FP.skinHi;  g.fillRect(5, 21 + oy, 3, 1);
-            g.fillStyle = FP.skinSh;  g.fillRect(6, 23 + oy, 2, 1);
-            // Pointing index finger + curled thumb/fist
-            g.fillStyle = FP.skinHi;  g.fillRect(2, 21 + oy, 3, 1); // finger!
-            g.fillStyle = FP.skinMid; g.fillRect(4, 20 + oy, 1, 1); // thumb up
-            g.fillStyle = FP.skinSh;  g.fillRect(4, 22 + oy, 2, 1); // curled fingers
-
-            // Viewer's right arm bent confidently with hand on hip!
-            fillPlaidRect(g, 21, 19 + oy, 5, 4, true); // shoulder/upper plaid sleeve
-            fillPlaidRect(g, 24, 21 + oy, 3, 3, true); // bent plaid elbow
-            g.fillStyle = FP.plaidRD; g.fillRect(23, 23 + oy, 3, 1); // cuff
-            // Tanned forearm angling back to hip
-            g.fillStyle = FP.skinHi;  g.fillRect(22, 24 + oy, 3, 1);
-            g.fillStyle = FP.skinMid; g.fillRect(21, 24 + oy, 3, 2);
-            g.fillStyle = FP.skinSh;  g.fillRect(21, 25 + oy, 2, 1);
-          } else {
+          {
             let armL = 0, armR = 0;
             if (isWalk) {
               const sw = isRun ? 2 : 1;
@@ -1822,7 +1756,7 @@
         g.restore();
       });
 
-      // Pre-render all 4 directions: idle (2 + blink), walk (4), run (4), plus Emote Pose!
+      // Pre-render all 4 directions: idle (2 + blink), walk (4), run (4)
       ['down', 'up'].forEach((dir) => {
         sprites[`farmer_${dir}_idle_0`] = makeFrontBack(dir, 'idle', 0, false);
         sprites[`farmer_${dir}_idle_1`] = makeFrontBack(dir, 'idle', 1, false);
@@ -1847,9 +1781,6 @@
         sprites[`farmer_right_run_${f}`]  = makeSideRight('run', f, false);
         sprites[`farmer_left_run_${f}`]   = mirrorCanvas(sprites[`farmer_right_run_${f}`]);
       }
-
-      // Iconic Greeting / Pointing Pose from the reference art!
-      sprites.farmer_emote = makeFrontBack('down', 'emote', 0, false);
     }
 
     // Build dedicated crisp 48x48 Pixel-Art HUD Portrait (normal + blink)
@@ -3750,9 +3681,27 @@
       return false;
     }
 
+    // v0.66: could somebody walk in a straight line from (x0, y0) to (x1, y1)? No fence, closed gate, tree, rock, wall, haystack or
+    // deep water between. skip = a collider to ignore (the horse itself).
+    function clearWalk(x0, y0, x1, y1, wade, skip) {
+      const d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(d / 2));
+      for (let i = 0; i <= n; i++) {
+        const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
+        const s = getSurfaceType(x, y);
+        if ((s === SURF.WATER || s === SURF.BANK) && getWaterDist(x, y) < -wade) return false;
+        for (const list of [colliders, extraColliders]) for (let k = 0; k < list.length; k++) {
+          const c = list[k];
+          if (c === skip || (c.gate && PEN.gateOpen)) continue;
+          if (x - 4 < c.x + c.w && x + 4 > c.x && y - 2 < c.y + c.h && y + 2 > c.y) return false;
+        }
+      }
+      return true;
+    }
+
     return {
       generate,
       isBlocked,
+      clearWalk,
       hitsStatic,
       addCollider: (c) => { extraColliders.push(c); },
       getSurfaceType,
@@ -4753,7 +4702,6 @@
       if (!ui.panel) return;
       ui.panel.classList.toggle('show', mode !== 'off');
       ui.overlay.classList.toggle('show', mode === 'mark');
-      ui.btn.classList.toggle('active', mode !== 'off');
       ui.beds.classList.toggle('on', beds); ui.full.classList.toggle('on', !beds);
       const marking = mode === 'mark';
       ui.beds.style.display = ui.full.style.display = ui.start.style.display = marking ? '' : 'none';
@@ -4769,7 +4717,7 @@
       const st = PLAYER.state;
       if (st.mountPhase !== 'none') return;
       if (st.mounted) { GAME.showToast('GET OFF THE HORSE FIRST'); return; }
-      if (Math.hypot(st.x - HORSE.x, st.y - HORSE.y) > 90) { GAME.showToast('BRING THE HORSE CLOSER TO HITCH THE PLOW'); return; }
+      if (!RIDE.near()) { GAME.showToast('BRING THE HORSE CLOSER TO HITCH THE PLOW'); return; }
       mode = 'mark'; rect = null; drag = null; preview = null; previewKey = '';
       refreshUI();
     }
@@ -5245,24 +5193,6 @@
       }
     }
 
-    function spawnEmoteSparkle(x, y) {
-      const colors = ['#fff0a8', '#f5c84c', '#ffffff'];
-      for (let i = 0; i < 6; i++) {
-        const ang = -Math.PI * 0.85 + Math.random() * Math.PI * 0.7;
-        const spd = 14 + Math.random() * 18;
-        bursts.push({
-          x: x - 11 + (Math.random() - 0.5) * 6,
-          y: y - 18 + (Math.random() - 0.5) * 5,
-          vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd,
-          life: 0.35 + Math.random() * 0.22,
-          maxLife: 0.55,
-          size: Math.random() > 0.45 ? 2 : 1,
-          color: colors[Math.floor(Math.random() * colors.length)]
-        });
-      }
-    }
-
     function update(dt, time) {
       for (let i = bursts.length - 1; i >= 0; i--) {
         const p = bursts[i];
@@ -5316,7 +5246,7 @@
     }
 
     return {
-      init, spawnDust, spawnLeafRustle, spawnChaff, spawnEmoteSparkle, update,
+      init, spawnDust, spawnLeafRustle, spawnChaff, update,
       bursts, butterflies, pollen, fireflies, clouds
     };
   })();
@@ -5337,7 +5267,7 @@
 
     let touchUiShown = isTouchLikely;
 
-    function init(onShortcut, onPoseTrigger) {
+    function init(onShortcut) {
       window.addEventListener('keydown', (e) => {
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
           e.preventDefault();
@@ -5364,7 +5294,6 @@
 
       bindVirtualJoystick();
       bindRunButton();
-      bindPoseButton(onPoseTrigger);
     }
 
     function resetJoystick() {
@@ -5453,19 +5382,6 @@
       };
       btn.addEventListener('pointerup', endRun);
       btn.addEventListener('pointercancel', endRun);
-    }
-
-    function bindPoseButton(onPoseTrigger) {
-      const btn = document.getElementById('pose-btn');
-      btn.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        AUDIO.unlock();
-        btn.classList.add('pressed');
-        if (onPoseTrigger) onPoseTrigger();
-      });
-      const clearPoseBtn = () => btn.classList.remove('pressed');
-      btn.addEventListener('pointerup', clearPoseBtn);
-      btn.addEventListener('pointercancel', clearPoseBtn);
     }
 
     function updateTouchVisibility(isPlaying) {
@@ -5824,7 +5740,7 @@
     function holdSprite() {
       if (!hold) return null;
       const st = PLAYER.state;
-      if (st.moving || st.mounted || st.mountPhase !== 'none' || st.dir !== hold.dir || PEN.gateOpen !== hold.open || st.emoteTimer > 0) { hold = null; return null; }
+      if (st.moving || st.mounted || st.mountPhase !== 'none' || st.dir !== hold.dir || PEN.gateOpen !== hold.open) { hold = null; return null; }
       return hold.spr || PIXEL_ATLAS.sprites[hold.key] || null;
     }
     // v0.57: from inside, the clip (farmer behind the gate) is drawn after the fence row, so its gate leaf lies in front
@@ -5849,8 +5765,8 @@
     const ready = () => { const S = PIXEL_ATLAS.sprites; return !!(S.coop_enter && S.coop_exit); };
     function near(st) {
       if (st.mounted || st.mountPhase !== 'none' || phase !== 'off') return false;
-      const sp = spot();
-      return Math.abs(st.x - sp.x) < 26 && st.y > sp.y - 5 && st.y < sp.y + 22;
+      // v0.66: the whole strip in front of the coop, wall to wall, not only beside the door
+      return st.x > x0() - 6 && st.x < x0() + COOP.w + 6 && st.y > COOP.y - 3 && st.y < COOP.y + 42 && PEN.inside(st.x, st.y);
     }
     function canUse(st) { return phase === 'inside' || (near(st) && ready()); }
     let fade = 0;   // v0.60: black over the farm (dithered) while going into / coming out of the room
@@ -5861,7 +5777,6 @@
       }
       if (phase !== 'off' || !near(st) || !ready()) return;
       AUDIO.loadSample('coop_enter', SND_ENTER); AUDIO.loadSample('coop_exit', SND_EXIT);
-      st.emoteTimer = 0;
       phase = 'walk'; t = 0; target = spot();
       GAME.showToast('GOING INTO THE COOP');
     }
@@ -5954,7 +5869,7 @@
     function enter(withFade) {
       on = true; rx = DOOR_X; ry = withFade ? 165 : 140; camInit = false;
       phase = withFade ? 'in' : 'free'; fade = withFade ? 1 : 0;
-      const s = st(); s.dir = 'up'; s.moving = false; s.running = false; s.emoteTimer = 0;
+      const s = st(); s.dir = 'up'; s.moving = false; s.running = false;
     }
     function leave() {
       if (!on || phase !== 'free') return false;
@@ -5986,7 +5901,6 @@
         const mag = Math.hypot(vx, vy);
         s.moving = mag > 0.05; s.running = s.moving && sprint;
         if (s.moving) {
-          s.emoteTimer = 0;
           PLAYER.face(vx, vy, dt);
           const sp = s.running ? CONFIG.PLAYER_RUN_SPEED : CONFIG.PLAYER_WALK_SPEED;
           const dx = vx * sp * dt, dy = vy * sp * dt;
@@ -5994,7 +5908,7 @@
           else { if (free(rx + dx, ry)) rx += dx; if (free(rx, ry + dy)) ry += dy; }
           s.animTimer += dt * (s.running ? 11.2 : 7.2);
           steps(dt, s.running);
-        } else { s.animTimer += dt * 1.85; if (s.emoteTimer > 0) s.emoteTimer -= dt; stepT = 0.08; }
+        } else { s.animTimer += dt * 1.85; stepT = 0.08; }
       } else if (phase === 'out') {
         // to the doorway, then down through it while the room fades to black
         if (ry < FRONT - 2 && Math.abs(rx - DOOR_X) > 1) walkTo(DOOR_X, Math.max(ry, FRONT - 8), dt, 70);
@@ -6219,7 +6133,6 @@
       animTimer: 0,
       stepTimer: 0,
       dustTimer: 0,
-      emoteTimer: 0,
       blinkCooldown: 3.4,
       blinkTimer: 0,
       // v0.14: riding
@@ -6228,14 +6141,6 @@
       mountT: 0,
       jumpFromX: 0, jumpFromY: 0, jumpToX: 0, jumpToY: 0
     };
-
-    function triggerEmote() {
-      if (state.moving || state.mounted || state.mountPhase !== 'none') return;
-      state.dir = 'down';
-      state.emoteTimer = 1.65;
-      AUDIO.playClothRustle();
-      PARTICLES.spawnEmoteSparkle(state.x, state.y);
-    }
 
     // v0.61: 8-way facing. state.dir keeps its 4 values (doors, horse, hay, saving); state.diag is the diagonal picture on top of it.
     // Anything that sets state.dir directly (gate, coop, mounting...) drops the diagonal by itself.
@@ -6329,7 +6234,6 @@
       state.running = state.moving && sprint;
 
       if (state.moving) {
-        state.emoteTimer = 0; // Cancel emote smoothly on movement
         face(vx, vy, dt);
 
         if (state.mounted) {
@@ -6371,7 +6275,6 @@
           }
         }
       } else {
-        if (state.emoteTimer > 0) state.emoteTimer -= dt;
         HORSE.gaitT = 0;
         state.animTimer += dt * 1.85;
         state.stepTimer = 0.08;
@@ -6403,9 +6306,6 @@
     }
 
     function getSprite() {
-      if (state.emoteTimer > 0) {
-        return PIXEL_ATLAS.sprites.farmer_emote;
-      }
       const way = state.diag || state.dir;   // v0.61: the diagonal picture when he faces one
       const walk8 = PIXEL_ATLAS.sprites[`farmer_${way}_walk8`] || null;
       if (state.moving) {
@@ -6430,7 +6330,7 @@
       return state.blinkTimer > 0;
     }
 
-    return { state, triggerEmote, update, updateBlink, getSprite, isBlinking, face };
+    return { state, update, updateBlink, getSprite, isBlinking, face };
   })();
 
   /* ===========================================================================
@@ -6438,61 +6338,52 @@
      =========================================================================== */
   const RIDE = (() => {
     const st = PLAYER.state;
-    const SHOW_R = 46, HIDE_R = 58;      // button shows within 46px of the horse, hides beyond 58px
+    const SHOW_R = 22, HIDE_R = 30;      // v0.66: px from the horse itself (its hooves' rectangle): close enough to touch it / too far again
     const SEAT_LIFT = 22;                // how high the farmer rises toward the saddle (px)
     const SEAT_DX = 7;                   // saddle is a little ahead of the horse's hoof centre
     const UP_SEC = 0.36, DOWN_SEC = 0.32;
-    let btn = null, near = false, lastLabel = '';
+    let near = false;
 
     const clamp01 = (v) => Math.max(0, Math.min(1, v));
     const smooth = (t) => t * t * (3 - 2 * t);
     const seatX = () => HORSE.x + (HORSE.facing === 'left' ? -SEAT_DX : ((HORSE.facing === 'down' || HORSE.facing === 'up') ? 0 : SEAT_DX));
-    const horseDist = () => Math.hypot(st.x - HORSE.x, st.y - (HORSE.y - 2));
-
-    function init() {
-      btn = document.getElementById('ride-btn');
-      if (!btn) return;
-      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); AUDIO.unlock(); toggle(); });
+    const horseHW = () => (HORSE.facing === 'down' || HORSE.facing === 'up') ? 15 : 24;
+    const horseDist = () => Math.hypot(Math.max(0, Math.abs(st.x - HORSE.x) - horseHW()), Math.max(0, st.y - HORSE.y, HORSE.y - 8 - st.y));
+    // v0.66: can he really get to it? Straight to where it stands AND straight to its nearest side, with nothing between
+    function horseReach() {
+      const hw = horseHW(), nx = clamp(st.x, HORSE.x - hw, HORSE.x + hw), L = WADE.LIM.horse;
+      return WORLD_GEN.clearWalk(st.x, st.y, HORSE.x, HORSE.y, L, HORSE.collider) && WORLD_GEN.clearWalk(st.x, st.y, nx, HORSE.y, L, HORSE.collider);
+    }
+    function trackNear() {
+      near = !st.mounted && st.mountPhase === 'none' && horseDist() < (near ? HIDE_R : SHOW_R) && horseReach();
     }
 
-    function canUse() {
-      if (st.mountPhase !== 'none') return false;
-      if (st.mounted) return true;
-      const d = horseDist();
-      near = near ? d < HIDE_R : d < SHOW_R;
-      return near;
-    }
-
-    // v0.34: the same button / F key opens and closes the pen gate when the farmer (on foot) stands at it
+    // v0.34: the farmer (on foot) opens and closes the pen gate when he stands at it
     const atGate = () => !st.mounted && st.mountPhase === 'none' && PEN.nearGate(st.x, st.y);
     function toggleGate() {
       if (PEN.gateOpen) {
         const gx = PEN.gateX + 8;
         if (st.x + 6 > gx && st.x - 6 < gx + 40 && st.y > PEN.yFront - 6 && st.y - 6 < PEN.yFront + 1) { GAME.showToast('STEP OUT OF THE GATEWAY'); return; }
+        if (HORSE.x + 24 > gx && HORSE.x - 24 < gx + 40 && HORSE.y > PEN.yFront - 8 && HORSE.y - 8 < PEN.yFront + 3) { GAME.showToast('THE HORSE IS IN THE GATEWAY'); return; }   // v0.66
       }
       if (GATE.busy() || GATECLIP.active()) return;   // v0.44: let the gate finish moving
-      if (GATECLIP.canStart(st)) { GATECLIP.start(st); GAME.showToast('OPENING THE GATE'); lastLabel = ''; return; }   // v0.45: he opens it himself
-      if (GATECLIP.canClose(st)) { GATECLIP.startClose(st); GAME.showToast('CLOSING THE GATE'); lastLabel = ''; return; }   // v0.49: and closes it himself
-      if (GATECLIP.canStartIn(st)) { GATECLIP.startIn(st, false); GAME.showToast('OPENING THE GATE'); lastLabel = ''; return; }   // v0.57: from inside
-      if (GATECLIP.canCloseIn(st)) { GATECLIP.startIn(st, true); GAME.showToast('CLOSING THE GATE'); lastLabel = ''; return; }
+      if (GATECLIP.canStart(st)) { GATECLIP.start(st); GAME.showToast('OPENING THE GATE'); return; }   // v0.45: he opens it himself
+      if (GATECLIP.canClose(st)) { GATECLIP.startClose(st); GAME.showToast('CLOSING THE GATE'); return; }   // v0.49: and closes it himself
+      if (GATECLIP.canStartIn(st)) { GATECLIP.startIn(st, false); GAME.showToast('OPENING THE GATE'); return; }   // v0.57: from inside
+      if (GATECLIP.canCloseIn(st)) { GATECLIP.startIn(st, true); GAME.showToast('CLOSING THE GATE'); return; }
       const wasOpen = PEN.gateOpen;
       GATE.start(!wasOpen);
       GAME.showToast(wasOpen ? 'GATE CLOSED' : 'GATE OPEN - THE CHICKENS CAN GO OUT');
-      lastLabel = '';
     }
-    function toggle() {
-      if (st.mountPhase !== 'none') return;
-      if (PLOW.active()) return;   // v0.39: not while marking / plowing
-      if (atGate()) { toggleGate(); return; }
-      if (COOPDOOR.canUse(st)) { COOPDOOR.toggle(st); lastLabel = ''; return; }   // v0.59: into / out of the coop
-      if (COOPDOOR.active()) return;
-      if (st.mounted) { dismount(); return; }
-      if (horseDist() < HIDE_R) mount();
-      else GAME.showToast('GET CLOSE TO THE HORSE');
+    function toggle() {   // v0.66: only the horse (the doors have their own button)
+      if (st.mountPhase !== 'none' || PLOW.active() || COOPDOOR.active() || GATECLIP.active()) return false;
+      if (st.mounted) { dismount(); return true; }
+      if (!near) return false;
+      mount(); return true;
     }
 
     function mount() {
-      st.moving = false; st.running = false; st.emoteTimer = 0;
+      st.moving = false; st.running = false;
       st.mountPhase = 'mounting'; st.mountT = 0;
       st.jumpFromX = st.x; st.jumpFromY = st.y;
       st.jumpToX = seatX(); st.jumpToY = HORSE.y;
@@ -6505,12 +6396,12 @@
     function dismount() {
       HORSE.setCollider(true);   // test landing spots against the horse's own hoof rectangle
       const spots = (HORSE.facing === 'down' || HORSE.facing === 'up')
-        ? [[-30, 4], [30, 4], [0, 16], [-34, 18], [34, 18], [0, 30], [0, -14], [-46, 4], [46, 4]]
-        : [[0, 14], [-32, 4], [32, 4], [0, 28], [-34, 18], [34, 18], [0, -14], [-46, 4], [46, 4]];
+        ? [[-30, 4], [30, 4], [0, 16], [-34, 18], [34, 18], [0, 30], [0, -14], [-46, 4], [46, 4], [-24, -4], [24, -4], [0, 10]]
+        : [[0, 14], [-32, 4], [32, 4], [0, 28], [-34, 18], [34, 18], [0, -14], [-46, 4], [46, 4], [-32, -4], [32, -4], [0, 10]];
       let spot = null;
       for (let i = 0; i < spots.length; i++) {
         const tx = HORSE.x + spots[i][0], ty = HORSE.y + spots[i][1];
-        if (!WORLD_GEN.isBlocked(tx - 6, ty - 3, 12, 6)) { spot = [tx, ty]; break; }
+        if (!WORLD_GEN.isBlocked(tx - 6, ty - 3, 12, 6) && WORLD_GEN.clearWalk(HORSE.x, HORSE.y, tx, ty, WADE.LIM.horse, HORSE.collider)) { spot = [tx, ty]; break; }   // v0.66: never over a fence
       }
       if (!spot) {
         HORSE.setCollider(false);
@@ -6544,23 +6435,6 @@
       st.mountPhase = 'none'; st.mountT = 0;
     }
 
-    function refreshButton() {
-      if (!btn) return;
-      const gate = atGate();
-      const coop = !gate && COOPDOOR.canUse(st) && (!COOPDOOR.inside() || COOPROOM.phase() === 'free');   // v0.59 / v0.60
-      const show = gate || coop || canUse();
-      const key = gate ? (PEN.gateOpen ? 'close' : 'open') : (coop ? (COOPDOOR.inside() ? 'exit' : 'enter') : (st.mounted ? 'off' : 'ride'));
-      if (key !== lastLabel) {
-        btn.innerHTML = gate ? (PEN.gateOpen ? '<span>CLOSE</span>' : '<span>OPEN</span>')
-          : coop ? (COOPDOOR.inside() ? '<span>EXIT</span>' : '<span>ENTER</span>')
-          : (st.mounted ? '<span>GET</span><span>OFF</span>' : '<span>RIDE</span>');
-        lastLabel = key;
-      }
-      // v0.15: always visible, like POSE / RUN - dimmed when the horse is out of reach, pulsing when it is near
-      btn.classList.toggle('far', !show);
-      btn.classList.toggle('pulse', show && (gate || coop || !st.mounted));
-    }
-
     function update(dt) {
       if (st.mountPhase !== 'none') {
         st.mountT += dt / (st.mountPhase === 'mounting' ? UP_SEC : DOWN_SEC);
@@ -6569,7 +6443,7 @@
         st.y = st.jumpFromY + (st.jumpToY - st.jumpFromY) * e;
         if (t >= 1) finish();
       }
-      refreshButton();
+      trackNear();
     }
 
     // 0..1 : how visible the "farmer on horse" sprite is (cross-fades with the jumping farmer)
@@ -6595,7 +6469,63 @@
       return 0;
     }
 
-    return { init, update, toggle, riderAlpha, farmerAlpha, lift };
+    return { update, toggle, atGate, toggleGate, remount: () => mount(), near: () => near, trackNear, riderAlpha, farmerAlpha, lift };
+  })();
+
+  /* v0.66: ACTIONS - the buttons that appear only while they can be used, so the screen stays clean and the player sees what he can do here
+     and now. Each action has a fixed place (see .act-btn) and a now() that gives its current state (a key of `labels`) or null = not on the
+     screen. A new action = one more entry here + its button.
+       ride : RIDE beside the horse (within reach, nothing between) / GET OFF while riding
+       plow : PLOW beside the horse, on foot
+       door : OPEN / CLOSE at the pen gate, ENTER anywhere in front of the coop, EXIT inside it */
+  const ACTIONS = (() => {
+    const st = PLAYER.state;
+    const busy = () => st.mountPhase !== 'none' || PLOW.active() || GATECLIP.active() || COOPDOOR.active();
+    const list = {
+      ride: {
+        id: 'ride-btn', labels: { ride: ['RIDE'], off: ['GET', 'OFF'] }, calm: 'off',
+        now: () => busy() ? null : (st.mounted ? 'off' : (RIDE.near() ? 'ride' : null)),
+        run: () => RIDE.toggle()
+      },
+      plow: {
+        id: 'plow-btn', labels: { plow: ['PLOW'] }, calm: 'plow',
+        now: () => !busy() && !st.mounted && RIDE.near() ? 'plow' : null,
+        run: null   // PLOW listens to its own button
+      },
+      door: {
+        id: 'door-btn', labels: { open: ['OPEN', 'GATE'], close: ['CLOSE', 'GATE'], enter: ['ENTER', 'COOP'], exit: ['EXIT'] }, calm: 'exit',
+        now: () => {
+          if (COOPDOOR.inside()) return COOPROOM.phase() === 'free' ? 'exit' : null;
+          if (busy() || st.mounted) return null;
+          if (RIDE.atGate()) return GATE.busy() ? null : (PEN.gateOpen ? 'close' : 'open');
+          return COOPDOOR.canUse(st) ? 'enter' : null;
+        },
+        run: (k) => { if (k === 'open' || k === 'close') RIDE.toggleGate(); else COOPDOOR.toggle(st); }
+      }
+    };
+    function init() {
+      for (const n in list) {
+        const a = list[n];
+        a.el = document.getElementById(a.id); a.key = null;
+        if (a.run) a.el.addEventListener('pointerdown', (e) => { e.preventDefault(); AUDIO.unlock(); use(n); });
+      }
+    }
+    function use(n) {   // true = something was done
+      const a = list[n], k = a.now();
+      if (!k || !a.run) return false;
+      a.run(k); return true;
+    }
+    function update() {
+      for (const n in list) {
+        const a = list[n], k = a.now();
+        if (k === a.key) continue;
+        a.key = k;
+        if (k) a.el.innerHTML = a.labels[k].map((w) => `<span>${w}</span>`).join('');
+        a.el.classList.toggle('pulse', !!k && k !== a.calm);
+        a.el.classList.toggle('show', !!k);
+      }
+    }
+    return { init, use, update };
   })();
 
   /* ===========================================================================
@@ -7206,7 +7136,7 @@
 
       if (SNAP) return;   // v0.55: the map snapshot ends here
 
-      // 5. Dust Puffs, Leaf Rustles & Emote Sparkles
+      // 5. Dust Puffs, Leaf Rustles
       for (const b of PARTICLES.bursts) {
         const sx = Math.round(b.x - cx);
         const sy = Math.round(b.y - cy);
@@ -7525,12 +7455,6 @@
       btn.classList.toggle('active', on);
     }
 
-    function triggerPose() {
-      AUDIO.unlock();
-      if (!started) return;
-      PLAYER.triggerEmote();
-    }
-
     function enterFarm() {
       if (started) return;
       started = true;
@@ -7538,8 +7462,6 @@
       document.getElementById('title-overlay').classList.add('hidden');
       document.getElementById('hud').classList.add('visible');
       INPUT.updateTouchVisibility(true);
-      // Greet the player with the iconic friendly pointing pose right as they enter!
-      PLAYER.triggerEmote();
       showZoneToast('WELCOME TO PIXEL FARM');
     }
 
@@ -7557,7 +7479,6 @@
         document.getElementById('btn-erase').addEventListener('click', () => setOpen(false));
         document.getElementById('game-canvas').addEventListener('pointerdown', () => setOpen(false));
       }
-      document.getElementById('portrait-frame').addEventListener('click', triggerPose);
 
       document.getElementById('minimap-wrap').classList.toggle('open', minimapOpen);
       document.getElementById('btn-map').classList.toggle('active', minimapOpen);
@@ -7577,8 +7498,8 @@
       else if (code === 'KeyM') RENDERER.MAP.setOpen(!RENDERER.MAP.isOpen());   // v0.55: M opens / closes the full map
       else if (code === 'Escape' && RENDERER.MAP.isOpen()) RENDERER.MAP.setOpen(false);
       else if (code === 'KeyZ') cycleZoom();
-      else if (code === 'KeyE') triggerPose();
-      else if (code === 'KeyF') RIDE.toggle();
+      else if (code === 'KeyE') ACTIONS.use('door');   // v0.66: E = gate / coop door, F = the horse (or the door when there is no horse)
+      else if (code === 'KeyF') { if (!ACTIONS.use('ride')) ACTIONS.use('door'); }
       else if (code === 'KeyP') PLOW.toggleMode();   // v0.39
       else if (code === 'KeyX') ERASE.toggle();      // v0.42
       else if (code === 'KeyH') { if (HAY.add(5)) saveGame(); }   // v0.40: TEST ONLY
@@ -7605,6 +7526,7 @@
         else if (PLOW.active()) PLOW.update(dt);   // v0.39: marking / plowing - the farmer does not walk by himself
         else PLAYER.update(dt);
         RIDE.update(dt);
+        ACTIONS.update();   // v0.66
         HAY.update(dt);   // v0.40
         WADE.track('farmer', PLAYER.state.x, PLAYER.state.y, PLAYER.state.mounted ? 'horse' : 'farmer', dt);   // v0.46
         WADE.track('horse', HORSE.x, HORSE.y, 'horse', dt);
@@ -7661,15 +7583,15 @@
       applySave(loadedSave);   // v0.29: clock, farmer, horse, chickens, zoom
       PARTICLES.init();
       RENDERER.setZoomIndex(zoomIndex);
-      INPUT.init(onKeyShortcut, triggerPose);
+      INPUT.init(onKeyShortcut);
       PLOW.init();   // v0.39
       ERASE.init();  // v0.42
       bindUI();
-      RIDE.init();
+      ACTIONS.init();   // v0.66
       if (loadedSave && loadedSave.player && loadedSave.player.mounted) {
         // he was riding when the game closed: back in the saddle (the horse is where it was saved)
         PLAYER.state.x = HORSE.x; PLAYER.state.y = HORSE.y + 2;
-        RIDE.toggle();
+        RIDE.remount();
       }
       document.addEventListener('visibilitychange', () => { if (document.hidden && started) saveGame(); });
       window.addEventListener('pagehide', () => { if (started) saveGame(); });
