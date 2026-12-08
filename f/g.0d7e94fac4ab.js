@@ -1449,29 +1449,30 @@
     const CUSTOM_HEN_FRONTDIAG_RUN_B64 = "@4:47";   // v0.95
     const CUSTOM_ROOSTER_FRONTDIAG_WALK_B64 = "@4:48";   // v0.96
     const CUSTOM_ROOSTER_FRONTDIAG_PECK_B64 = "@4:49";   // v0.97
-    const CUSTOM_HEN_B64 = "@7:0";
+    const CUSTOM_ROOSTER_FRONTDIAG_RUN_B64 = "@7:0";   // v0.100
+    const CUSTOM_HEN_B64 = "@7:1";
     // v0.26: rooster stand (1) + peck (16) + look around (10) frames, 32x27, from the rooster peck video (12 fps: every 2nd video frame)
-    const CUSTOM_ROOSTER_PECK_B64 = "@7:1";
+    const CUSTOM_ROOSTER_PECK_B64 = "@7:2";
     // v0.27: hen stand (1) + peck (11) + look around (8) frames, 24x23, from the hen peck video (12 fps)
-    const CUSTOM_HEN_PECK_B64 = "@7:2";
-    const CUSTOM_ROOSTER_B64 = "@7:3";
+    const CUSTOM_HEN_PECK_B64 = "@7:3";
+    const CUSTOM_ROOSTER_B64 = "@7:4";
     // v0.30: back-view chicken sheets (Gemini back stills -> in-place videos 1000144504/06 walk, 1000144509/10 peck)
-    const CUSTOM_HEN_BACK_WALK_B64 = "@7:4";
-    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@7:5";
-    const CUSTOM_HEN_BACK_PECK_B64 = "@7:6";
+    const CUSTOM_HEN_BACK_WALK_B64 = "@7:5";
+    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@7:6";
+    const CUSTOM_HEN_BACK_PECK_B64 = "@7:7";
     // v0.31: back-view RUN sheets (6 frames, videos 1000144609 hen / 1000144610 rooster)
-    const CUSTOM_HEN_BACK_RUN_B64 = "@7:7";
-    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@7:8";
+    const CUSTOM_HEN_BACK_RUN_B64 = "@7:8";
+    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@7:9";
     // v0.32: FRONT view (walking toward the camera) - hen only so far (videos 1000144620 walk, 1000144621/22 peck+look)
-    const CUSTOM_HEN_FRONT_WALK_B64 = "@7:9";
-    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@7:10";   // v0.74 (video 1000146458)
-    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@7:11";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
-    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@7:12";   // v0.76 (video 1000146460)
-    const CUSTOM_HEN_FRONT_RUN_B64 = "@7:13";   // v0.77 (video 1000146462)
-    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@7:14";   // v0.78: 8 walk + 1 standing (video 1000146464)
-    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@7:15";   // v0.93
-    const CUSTOM_HEN_FRONT_PECK_B64 = "@7:16";
-    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@7:17";
+    const CUSTOM_HEN_FRONT_WALK_B64 = "@7:10";
+    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@7:11";   // v0.74 (video 1000146458)
+    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@7:12";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
+    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@7:13";   // v0.76 (video 1000146460)
+    const CUSTOM_HEN_FRONT_RUN_B64 = "@7:14";   // v0.77 (video 1000146462)
+    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@7:15";   // v0.78: 8 walk + 1 standing (video 1000146464)
+    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@7:16";   // v0.93
+    const CUSTOM_HEN_FRONT_PECK_B64 = "@7:17";
+    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@7:18";
     function loadChickens() {
       const one = (b64, FW, FH, AX, AY, key) => {
         const img = new Image();
@@ -1535,8 +1536,9 @@
       backWalk(CUSTOM_HEN_FRONTDIAG_RUN_B64, 24, 23, 12, 21, 'hen_frontdiag', 12, '_run6', true);   // v0.95: run, wings flapping
       backWalk(CUSTOM_ROOSTER_FRONT_WALK_B64, 32, 27, 16, 25, 'rooster_front');   // v0.74
       backWalk(CUSTOM_ROOSTER_FRONTDIAG_WALK_B64, 32, 27, 16, 25, 'rooster_frontdiag', 8, '_walk8', true);   // v0.96: three-quarter front walk + standing frame
+      backWalk(CUSTOM_ROOSTER_FRONTDIAG_RUN_B64, 32, 27, 16, 25, 'rooster_frontdiag', 15, '_run6', true);   // v0.100: run, wings flapping
       backWalk(CUSTOM_ROOSTER_FRONT_RUN_B64, 32, 27, 16, 25, 'rooster_front', 6, '_run6');   // v0.76: run, wings flapping
-      acts(CUSTOM_ROOSTER_FRONT_PECK_B64, 32, 27, 16, 25, 'rooster_front', 28, 23, true);   // v0.75
+      acts(CUSTOM_ROOSTER_FRONT_PECK_B64, 32, 27, 16, 25, 'rooster_front', 36, 23, true);   // v0.98: a real front peck
       acts(CUSTOM_ROOSTER_FRONTDIAG_PECK_B64, 32, 27, 16, 25, 'rooster_frontdiag', 31, 20);   // v0.97: three-quarter front (mirrored for the right)
       acts(CUSTOM_HEN_FRONT_PECK_B64, 24, 23, 12, 21, 'hen_front', 18, 19, true);
       acts(CUSTOM_HEN_FRONTDIAG_PECK_B64, 24, 23, 12, 21, 'hen_frontdiag', 32, 20);   // v0.93: three-quarter front (mirrored for the right)
@@ -1578,7 +1580,7 @@
      =========================================================================== */
   const SKINS = (() => {
     const FW = 48, FH = 60;
-    const FARMER_PARTS_B64 = "@7:18";
+    const FARMER_PARTS_B64 = "@7:19";
     const FARMER_PARTS_B64_GATE = "@8:0";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
     const FARMER_PARTS_B64_COOP = "@8:1";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
     const FARMER_PARTS_B64_RIDER = "@8:2";   // v0.71: riding (side, back, front: standing then walking)
