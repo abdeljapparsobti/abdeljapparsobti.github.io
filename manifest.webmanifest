@@ -5,6 +5,7 @@
   "start_url": "/",
   "scope": "/",
   "display": "fullscreen",
+  "orientation": "landscape",
   "background_color": "#2a180d",
   "theme_color": "#2a180d",
   "icons": [
