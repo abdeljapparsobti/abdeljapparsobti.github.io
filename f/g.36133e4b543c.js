@@ -1,0 +1,6357 @@
+  'use strict';
+
+  /* v0.67: FAST START. On the published site (tools/make_public_site.py) the pictures and sounds are not base64 text inside the code but raw
+     bytes in pack files, the ground is already painted (world file), and window.PF (a few lines in index.html) fetches them; here they are
+     '@pack:n' references. In this single file PF does not exist and everything works as before. */
+  const PF = window.PF || null;
+  const IMG = (v) => v[0] === '@' ? PF.url(v) : 'data:image/png;base64,' + v;
+  function BYTES(v) {
+    if (v[0] === '@') return PF.bytes(v);
+    const bin = atob(v), arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr.buffer;
+  }
+  // work that is not needed for the first picture waits here and runs piece by piece once the game is on the screen
+  const LATER = (() => {
+    const q = []; let on = false;
+    const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 250 }) : (f) => setTimeout(f, 16);
+    const step = () => { const f = q.shift(); if (!f) { on = false; return; } try { f(); } catch (e) { console.error(e); } idle(step); };
+    return {
+      add(f) { q.push(f); },
+      go() { if (on) return; on = true; (PF ? PF.lazy : Promise.resolve()).then(() => idle(step), () => idle(step)); }
+    };
+  })();
+
+  /* ===========================================================================
+     SECTION 1: CONFIG — WORLD CONSTANTS, ZOOM MODES & TIME-OF-DAY PRESETS
+     =========================================================================== */
+  // v0.23: trees are drawn this many times bigger than their 48x56 / 38x56 base design (native pixels, not upscaled). 2.3 makes an oak ~129px tall: about 2.3x the farmer (56px) and ~1.75x the horse with its rider (74px)
+  const TREE_SCALE = 2.3;
+  // v0.24: the farmer's house (static picture for now; the door will be animated from a video later)
+  const FARMHOUSE = {
+    x: 470, y: 540,            // center of the bottom of the stone foundation (ground line, Y-sort key)
+    ax: 143, ay: 220,          // that point inside the sprite (287x244)
+    w: 287, h: 244,
+    wallL: 10, wallR: 277,     // walls inside the sprite (collision)
+    depth: 60,                 // collision depth behind the front wall
+    doorX: 144, doorTop: 137, doorBot: 197   // door inside the sprite (for the door video later)
+  };
+  // v0.33: chicken coop - across the north-south road from the house (the road runs between them), front facade facing the camera.
+  // Sprite = Gemini picture sampled 1:1 on its own pixel grid (tools/pixel_grid_sample.py), so every pixel stays crisp.
+  const COOP = {
+    x: 843, y: 476,            // v0.36: where Gemini put it - back-left inside the pen
+    ax: 71, ay: 126,           // that point inside the sprite (142x129)
+    w: 142, h: 129,
+    wallL: 7, wallR: 135,      // walls inside the sprite (collision)
+    depth: 40                  // collision depth behind the front wall
+  };
+  // v0.34: the chickens' fenced pen around the coop - wooden posts + chicken wire, gate in the front fence facing the road.
+  // Gate closed: the flock stays inside. Gate open: they wander out and spread over the whole farm.
+  const PEN = {
+    x0: 738, x1: 1098,         // v0.36: outer edges of the side columns (Gemini's full-pen proportions, 360 wide)
+    yBack: 412, yFront: 552,   // ground lines of the back and front fence rows
+    gateX: 887,                // left edge of the gate piece (its hinge post) in the front row; opening gateX+8 .. gateX+48
+    sideYs: [432, 552],        // corner posts; v0.35 sides = Gemini's top-down side run (stacked post segments), tiled
+    gateOpen: false,
+    inside(x, y) { return x > this.x0 + 6 && x < this.x1 - 6 && y > this.yBack + 2 && y < this.yFront - 1; },
+    gateIn() { return { x: this.gateX + 28, y: this.yFront - 12 }; },     // just inside the gate
+    gateOut() { return { x: this.gateX + 28, y: this.yFront + 22 }; },    // just outside (on the road)
+    nearGate(x, y) { return Math.abs(x - (this.gateX + 28)) < 34 && Math.abs(y - this.yFront) < 26; }
+  };
+
+  const CONFIG = {
+    TILE: 16,
+    COLS: 120,       // v0.53: the world grew 384 px east (room for the farm's animal quarter)
+    ROWS: 72,
+    WORLD_W: 120 * 16, // 1920 world pixels (v0.53: was 1536; the river, lake and east woods moved 384 px east)
+    WORLD_H: 72 * 16, // 1152 world pixels
+
+    PLAYER_WALK_SPEED: 74,
+    PLAYER_RUN_SPEED: 126,
+    CAMERA_LERP: 8.0,
+
+    // Three Crisp Zoom Presets (Start at 1.5x Classic so the custom farmer shines!)
+    ZOOMS: [
+      { label: '1.0x', name: 'Wide Valley',    baseShort: 360 },
+      { label: '1.5x', name: 'Classic',        baseShort: 240 },
+      { label: '2.2x', name: 'Hero Close-Up',  baseShort: 164 }
+    ],
+
+    // Exact 1-pixel surface IDs in WORLD_GEN.surfaceMap
+    SURF: {
+      GRASS: 0,
+      DIRT: 1,
+      WATER: 2,
+      BANK: 3,
+      BRIDGE: 4,
+      YARD: 5          // v0.51: the farm's trodden earth (bare dirt in the yard and the pen)
+    },
+
+    // Crafted Wooden Plank Bridge spanning the smooth curving river
+    BRIDGE: {
+      x: 1598,                 // v0.53: moved with the river +384 (v0.35: 1214)
+      y: 536,
+      w: 120,
+      h: 44,
+      walkYTop: 543,
+      walkYBot: 574
+    },
+
+    // Central welcoming Farm Clearing
+    YARD: {
+      cx: 672,
+      cy: 548,
+      rx: 58,
+      ry: 48
+    },
+
+    // Four Time-of-Day atmospheric lighting presets
+    TIMES: [
+      {
+        id: 'dawn',
+        label: 'DAWN',
+        dotColor: '#ff9e8a',
+        tint: [215, 118, 108],
+        tintAlpha: 0.17,
+        darkAlpha: 0.14,
+        lantern: 0.25,
+        fireflies: 0.35,
+        butterflies: 0.4,
+        cloudAlpha: 0.08
+      },
+      {
+        id: 'day',
+        label: 'DAY',
+        dotColor: '#f5c84c',
+        tint: [255, 245, 210],
+        tintAlpha: 0.0,
+        darkAlpha: 0.0,
+        lantern: 0.0,
+        fireflies: 0.0,
+        butterflies: 1.0,
+        cloudAlpha: 0.13
+      },
+      {
+        id: 'sunset',
+        label: 'SUNSET',
+        dotColor: '#f27c38',
+        tint: [212, 92, 34],
+        tintAlpha: 0.29,
+        darkAlpha: 0.24,
+        lantern: 0.65,
+        fireflies: 0.72,
+        butterflies: 0.15,
+        cloudAlpha: 0.08
+      },
+      {
+        id: 'night',
+        label: 'NIGHT',
+        dotColor: '#8cb8ff',
+        tint: [14, 24, 58],
+        tintAlpha: 0.0,
+        darkAlpha: 0.72,
+        lantern: 1.0,
+        fireflies: 1.0,
+        butterflies: 0.0,
+        cloudAlpha: 0.0
+      }
+    ]
+  };
+
+  function createRNG(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+  }
+
+  // Smooth minimum for organic river-to-lake and road-junction blending
+  function smin(a, b, k) {
+    const h = Math.max(k - Math.abs(a - b), 0) / k;
+    return Math.min(a, b) - h * h * k * 0.25;
+  }
+
+  // Deterministic 2D integer hash (0..255) for crisp pixel-art micro-texture
+  function hash2D(x, y) {
+    let h = (x * 374761393 + y * 668265263) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) & 255;
+  }
+
+  // 2x2 Bayer matrix (0..3) for ordered pixel-art dithering (zero blur!)
+  const BAYER2 = [0, 2, 3, 1];
+  function bayer2(x, y) {
+    return BAYER2[((y & 1) << 1) | (x & 1)];
+  }
+
+  // v0.51: smooth value noise (0..1, cell size s px) - organic patch shapes for the farmyard earth
+  function vnoise(x, y, s) {
+    const gx = x / s, gy = y / s, xi = Math.floor(gx), yi = Math.floor(gy);
+    let fx = gx - xi, fy = gy - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    const a = hash2D(xi * 31 + 7, yi * 17 + 3), b = hash2D(xi * 31 + 38, yi * 17 + 3);
+    const c = hash2D(xi * 31 + 7, yi * 17 + 20), d = hash2D(xi * 31 + 38, yi * 17 + 20);
+    const top = a + (b - a) * fx, bot = c + (d - c) * fx;
+    return (top + (bot - top) * fy) / 255;
+  }
+
+  /* ===========================================================================
+     SECTION 2: SPLINE MATH — CATMULL-ROM CURVES & SPATIAL DISTANCE FIELDS
+     =========================================================================== */
+  const SPLINE = (() => {
+    function catmullRom(p0, p1, p2, p3, t) {
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const evalAxis = (v0, v1, v2, v3) =>
+        0.5 * (
+          (2 * v1) +
+          (-v0 + v2) * t +
+          (2 * v0 - 5 * v1 + 4 * v2 - v3) * t2 +
+          (-v0 + 3 * v1 - 3 * v2 + v3) * t3
+        );
+      return {
+        x: evalAxis(p0[0], p1[0], p2[0], p3[0]),
+        y: evalAxis(p0[1], p1[1], p2[1], p3[1]),
+        r: evalAxis(p0[2], p1[2], p2[2], p3[2])
+      };
+    }
+
+    function sampleSpline(ctrlPts, stepsPerSpan = 14) {
+      const pts = [];
+      const n = ctrlPts.length;
+      for (let i = 0; i < n - 1; i++) {
+        const p0 = ctrlPts[Math.max(0, i - 1)];
+        const p1 = ctrlPts[i];
+        const p2 = ctrlPts[i + 1];
+        const p3 = ctrlPts[Math.min(n - 1, i + 2)];
+        for (let s = 0; s < stepsPerSpan; s++) {
+          pts.push(catmullRom(p0, p1, p2, p3, s / stepsPerSpan));
+        }
+      }
+      const last = ctrlPts[n - 1];
+      pts.push({ x: last[0], y: last[1], r: last[2] });
+
+      const segments = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const lenSq = dx * dx + dy * dy;
+        const len = Math.sqrt(lenSq) || 1;
+        segments.push({
+          ax: a.x, ay: a.y, ar: a.r,
+          bx: b.x, by: b.y, br: b.r,
+          dx, dy, lenSq: lenSq || 1,
+          tx: dx / len, ty: dy / len,
+          nx: -dy / len, ny: dx / len,
+          maxR: Math.max(a.r, b.r)
+        });
+      }
+      return { pts, segments };
+    }
+
+    function segSignedDist(px, py, s) {
+      let t = ((px - s.ax) * s.dx + (py - s.ay) * s.dy) / s.lenSq;
+      if (t < 0) t = 0;
+      else if (t > 1) t = 1;
+      const cx = s.ax + s.dx * t;
+      const cy = s.ay + s.dy * t;
+      const rad = s.ar + (s.br - s.ar) * t;
+      return Math.hypot(px - cx, py - cy) - rad;
+    }
+
+    function buildSpatialGrid(segments, worldW, worldH, cellSize, pad) {
+      const gw = Math.ceil(worldW / cellSize);
+      const gh = Math.ceil(worldH / cellSize);
+      const cells = new Array(gw * gh);
+
+      for (let i = 0; i < segments.length; i++) {
+        const s = segments[i];
+        const margin = s.maxR + pad;
+        const x0 = clamp(Math.floor((Math.min(s.ax, s.bx) - margin) / cellSize), 0, gw - 1);
+        const x1 = clamp(Math.floor((Math.max(s.ax, s.bx) + margin) / cellSize), 0, gw - 1);
+        const y0 = clamp(Math.floor((Math.min(s.ay, s.by) - margin) / cellSize), 0, gh - 1);
+        const y1 = clamp(Math.floor((Math.max(s.ay, s.by) + margin) / cellSize), 0, gh - 1);
+
+        for (let gy = y0; gy <= y1; gy++) {
+          const rowOff = gy * gw;
+          for (let gx = x0; gx <= x1; gx++) {
+            const cIdx = rowOff + gx;
+            let bucket = cells[cIdx];
+            if (!bucket) {
+              bucket = [];
+              cells[cIdx] = bucket;
+            }
+            bucket.push(s);
+          }
+        }
+      }
+      return { gw, gh, cellSize, cells };
+    }
+
+    return { sampleSpline, segSignedDist, buildSpatialGrid };
+  })();
+
+  /* ===========================================================================
+     SECTION 3: AUDIO — STRICTLY NATURAL FOLEY & AMBIENCE (ZERO MUSIC!)
+     =========================================================================== */
+  const AUDIO = (() => {
+    let ctx = null;
+    let masterGain = null;
+    let windGain = null;
+    let windFilter = null;
+    let waterGain = null;
+    let waterFilter = null;
+    let noiseBuf = null;
+    let enabled = true;
+    let initialized = false;
+
+    function buildNoiseBuffer(audioCtx) {
+      const len = audioCtx.sampleRate * 3;
+      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + w * 0.029;
+        b1 = 0.985 * b1 + w * 0.032;
+        b2 = 0.950 * b2 + w * 0.048;
+        b3 = 0.850 * b3 + w * 0.090;
+        data[i] = clamp((b0 + b1 + b2 + b3) * 0.45, -1, 1);
+      }
+      return buf;
+    }
+
+    function unlock() {
+      try {
+        if (!ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          ctx = new AC();
+          masterGain = ctx.createGain();
+          masterGain.gain.value = enabled ? 1.0 : 0.0;
+          masterGain.connect(ctx.destination);
+          noiseBuf = buildNoiseBuffer(ctx);
+        }
+        if (ctx.state === 'suspended') {
+          ctx.resume();
+        }
+        if (!initialized && ctx) {
+          initialized = true;
+          startAmbientLoops();
+        }
+      } catch (e) {}
+    }
+
+    function startAmbientLoops() {
+      if (!ctx || !noiseBuf) return;
+      try {
+        // Gentle meadow wind breeze (pure filtered noise)
+        const windSrc = ctx.createBufferSource();
+        windSrc.buffer = noiseBuf;
+        windSrc.loop = true;
+
+        windFilter = ctx.createBiquadFilter();
+        windFilter.type = 'bandpass';
+        windFilter.frequency.value = 300;
+        windFilter.Q.value = 0.72;
+
+        windGain = ctx.createGain();
+        windGain.gain.value = 0.042;
+
+        windSrc.connect(windFilter);
+        windFilter.connect(windGain);
+        windGain.connect(masterGain);
+        windSrc.start();
+
+        // Proximity-based river & lake water murmur (pure filtered noise)
+        const waterSrc = ctx.createBufferSource();
+        waterSrc.buffer = noiseBuf;
+        waterSrc.loop = true;
+
+        const waterHi = ctx.createBiquadFilter();
+        waterHi.type = 'highpass';
+        waterHi.frequency.value = 460;
+
+        waterFilter = ctx.createBiquadFilter();
+        waterFilter.type = 'bandpass';
+        waterFilter.frequency.value = 1100;
+        waterFilter.Q.value = 1.05;
+
+        waterGain = ctx.createGain();
+        waterGain.gain.value = 0.0;
+
+        waterSrc.connect(waterHi);
+        waterHi.connect(waterFilter);
+        waterFilter.connect(waterGain);
+        waterGain.connect(masterGain);
+        waterSrc.start();
+      } catch (e) {}
+    }
+
+    function updateAmbience(time, waterProximity) {
+      if (!ctx || !initialized) return;
+      const now = ctx.currentTime;
+      const gust = 0.5 + 0.5 * Math.sin(time * 0.27) * Math.cos(time * 0.13);
+      if (windFilter && windGain) {
+        windFilter.frequency.setTargetAtTime(240 + gust * 210, now, 0.25);
+        windGain.gain.setTargetAtTime(0.028 + gust * 0.032, now, 0.25);
+      }
+      if (waterGain && waterFilter) {
+        const babble = 0.86 + 0.14 * Math.sin(time * 3.2) * Math.sin(time * 1.65);
+        waterFilter.frequency.setTargetAtTime(950 + Math.sin(time * 2.1) * 240, now, 0.12);
+        waterGain.gain.setTargetAtTime(waterProximity * 0.145 * babble, now, 0.14);
+      }
+    }
+
+    function playNoiseBurst(dur, filterType, freqStart, freqEnd, q, peakVol) {
+      if (!ctx || !enabled || !noiseBuf) return;
+      try {
+        const now = ctx.currentTime;
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        const offset = Math.random() * 2.4;
+
+        const filt = ctx.createBiquadFilter();
+        filt.type = filterType;
+        filt.frequency.setValueAtTime(freqStart, now);
+        if (freqEnd !== freqStart) {
+          filt.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + dur);
+        }
+        filt.Q.value = q;
+
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(peakVol, now + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+        src.connect(filt);
+        filt.connect(g);
+        g.connect(masterGain);
+        src.start(now, offset, dur + 0.02);
+      } catch (e) {}
+    }
+
+    function playFootstep(surface, isRunning) {
+      if (!ctx || !enabled) return;
+      const v = isRunning ? 1.25 : 0.9;
+      if (surface === 'grass') {
+        playNoiseBurst(0.055, 'bandpass', 1550 + Math.random() * 450, 900, 1.2, 0.075 * v);
+        playNoiseBurst(0.04, 'lowpass', 190, 90, 0.8, 0.06 * v);
+      } else if (surface === 'dirt') {
+        playNoiseBurst(0.048, 'bandpass', 1120 + Math.random() * 480, 620, 1.4, 0.115 * v);
+        playNoiseBurst(0.032, 'highpass', 2200, 1400, 0.7, 0.05 * v);
+      } else if (surface === 'wood') {
+        playNoiseBurst(0.068, 'bandpass', 255 + Math.random() * 38, 165, 3.8, 0.23 * v);
+        playNoiseBurst(0.032, 'bandpass', 720 + Math.random() * 110, 480, 2.2, 0.095 * v);
+      } else if (surface === 'water') {   // v0.46: wading slosh
+        playNoiseBurst(0.16, 'bandpass', 700 + Math.random() * 260, 360, 1.1, 0.12 * v);
+        playNoiseBurst(0.09, 'highpass', 3200 + Math.random() * 600, 1800, 0.8, 0.045 * v);
+        playNoiseBurst(0.12, 'lowpass', 300, 140, 0.7, 0.07 * v);
+      }
+    }
+
+    function playGrassRustle() {
+      if (!ctx || !enabled) return;
+      playNoiseBurst(0.13, 'bandpass', 2400 + Math.random() * 400, 1150, 1.3, 0.11);
+    }
+
+    // Natural cloth/sleeve rustle when striking the friendly pose (zero musical tones)
+    function playClothRustle() {
+      if (!ctx || !enabled) return;
+      playNoiseBurst(0.11, 'bandpass', 1400, 720, 1.1, 0.08);
+    }
+
+    function toggle() {
+      enabled = !enabled;
+      if (masterGain && ctx) {
+        masterGain.gain.setTargetAtTime(enabled ? 1.0 : 0.0, ctx.currentTime, 0.04);
+      }
+      return enabled;
+    }
+
+    // v0.45: recorded sounds (the sound track of a Gemini clip): decoded once, played through the master volume (SFX button)
+    const sampleBufs = {}, samplePending = {};
+    function loadSample(key, b64) {
+      if (!ctx || sampleBufs[key] || samplePending[key]) return;
+      samplePending[key] = true;
+      try {
+        ctx.decodeAudioData(BYTES(b64), (buf) => { sampleBufs[key] = buf; }, () => {});
+      } catch (e) { samplePending[key] = false; /* no sound, the game goes on */ }
+    }
+    function playSample(key, b64, vol) {
+      if (!ctx || !enabled) return;
+      const buf = sampleBufs[key];
+      if (!buf) { loadSample(key, b64); return; }
+      const src = ctx.createBufferSource(), g = ctx.createGain();
+      src.buffer = buf; g.gain.value = vol || 0.9; src.connect(g); g.connect(masterGain); src.start();
+    }
+
+    return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, toggle, loadSample, playSample };
+  })();
+
+  /* ===========================================================================
+     SECTION 4: PIXEL_ATLAS — HIGH-DETAIL 32x42 CUSTOM FARMER + 48x48 PORTRAIT
+     =========================================================================== */
+  const PIXEL_ATLAS = (() => {
+    const sprites = {};
+
+    function make(w, h, fn) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      fn(g, w, h);
+      return c;
+    }
+
+    // Exact curated palette matching the custom reference farmer art
+    const FP = {
+      out:      '#19110D', // Crisp dark pixel outline
+      hatHi:    '#F2CA69', // Sunlit straw highlight
+      hatMid:   '#D9A14A', // Woven straw midtone
+      hatSh:    '#A56E2C', // Straw shade
+      hatDeep:  '#7D4F1E', // Brim underside shadow
+      bandHi:   '#C92E2A', // Crimson hat ribbon lit
+      bandMid:  '#B22A2A', // Crimson hat ribbon
+      bandSh:   '#7E1919', // Crimson ribbon shadow
+      hairHi:   '#693B25', // Hair sunlit sheen
+      hairMid:  '#4B281A', // Warm dark brown hair
+      hairDk:   '#31180E', // Deep hair shadow & eyebrows
+      skinHi:   '#F5B683', // Sunlit tan skin highlight
+      skinMid:  '#D88B59', // Warm tan skin midtone
+      skinSh:   '#A8613A', // Tan skin shadow
+      stubble:  '#8C583B', // Light brown jawline beard stubble
+      stache:   '#4E2A19', // Classic dark brown mustache
+      white:    '#FFFFFF', // Crisp eye glint
+      teeth:    '#FFF7F0', // Cheerful smile teeth
+      plaidR:   '#C92E2A', // Flannel bright red
+      plaidRD:  '#921A1B', // Flannel dark red
+      plaidW:   '#F6ECE6', // Flannel crisp white
+      plaidWS:  '#D6C3BA', // Flannel shaded white
+      denimHi:  '#70A1D4', // Denim highlight
+      denimMid: '#4D7EB5', // Classic indigo denim
+      denimSh:  '#366091', // Denim shade
+      denimDk:  '#25436B', // Deep denim folds & stitching
+      metalHi:  '#C8D2DC', // Metallic silver clasp buckle
+      metalSh:  '#6B7785', // Buckle shadow
+      brass:    '#D9A452', // Tiny pocket rivets
+      bootRim:  '#98714D', // Tan/ochre top boot rim
+      bootToe:  '#8D6646', // Worn leather toe highlight
+      bootMid:  '#6E4C36', // Dark brown leather midtone
+      bootSh:   '#4F3322', // Leather shade
+      bootDk:   '#352014'  // Deep boot shadow
+    };
+
+    // Authentic pixel-art red-and-white checkered plaid flannel shader
+    function plaidCol(x, y, shaded) {
+      const cx = (x & 1);
+      const cy = (y & 1);
+      if (cx === cy) {
+        return shaded ? FP.plaidRD : FP.plaidR;
+      }
+      if (cx === 0 && cy === 1) {
+        return shaded ? FP.plaidWS : FP.plaidW;
+      }
+      return shaded ? FP.plaidRD : FP.plaidWS;
+    }
+
+    function fillPlaidRect(g, x, y, w, h, shadeRightEdge = true) {
+      for (let py = y; py < y + h; py++) {
+        for (let px = x; px < x + w; px++) {
+          const shaded = shadeRightEdge && (px >= x + w - 1 || py >= y + h - 1);
+          g.fillStyle = plaidCol(px, py, shaded);
+          g.fillRect(px, py, 1, 1);
+        }
+      }
+    }
+
+    // Crisp automatic 1px #19110D exterior outline pass on a finished sprite canvas!
+    function applyCrispOutline(srcCanvas) {
+      const w = srcCanvas.width;
+      const h = srcCanvas.height;
+      const out = document.createElement('canvas');
+      out.width = w;
+      out.height = h;
+      const og = out.getContext('2d');
+      og.imageSmoothingEnabled = false;
+
+      const sg = srcCanvas.getContext('2d');
+      const data = sg.getImageData(0, 0, w, h).data;
+
+      og.fillStyle = FP.out;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const a = data[(y * w + x) * 4 + 3];
+          if (a > 0) continue;
+          // 4-connected outline check (clean classic pixel-art silhouette without blobby corners!)
+          const hasN = (y > 0 && data[((y - 1) * w + x) * 4 + 3] > 200);
+          const hasS = (y < h - 1 && data[((y + 1) * w + x) * 4 + 3] > 200);
+          const hasW = (x > 0 && data[(y * w + (x - 1)) * 4 + 3] > 200);
+          const hasE = (x < w - 1 && data[(y * w + (x + 1)) * 4 + 3] > 200);
+          if (hasN || hasS || hasW || hasE) {
+            og.fillRect(x, y, 1, 1);
+          }
+        }
+      }
+      og.drawImage(srcCanvas, 0, 0);
+      return out;
+    }
+
+    // Draw the wide-brimmed woven straw hat with crimson-red ribbon band (32x42 grid)
+    function drawStrawHat(g, ox, oy, viewDir) {
+      // Crown dome (y = 2..6)
+      for (let y = 2; y <= 6; y++) {
+        const halfW = y === 2 ? 3 : (y === 3 ? 4 : 5);
+        for (let x = ox - halfW; x <= ox + halfW - 1; x++) {
+          const rel = x - ox;
+          let col = FP.hatMid;
+          if (y <= 3 && rel <= 0) col = FP.hatHi;
+          else if (rel <= -2) col = FP.hatHi;
+          else if (rel >= 3) col = FP.hatSh;
+          else if (((x + y) & 3) === 0) col = FP.hatHi;
+          else if (((x + y) & 3) === 3) col = FP.hatSh;
+          g.fillStyle = col;
+          g.fillRect(x, oy + y, 1, 1);
+        }
+      }
+
+      // Crimson-red ribbon band wrapped around base of crown (y = 6..7)
+      for (let x = ox - 5; x <= ox + 4; x++) {
+        const rel = x - ox;
+        g.fillStyle = rel >= 2 ? FP.bandSh : (rel <= -2 ? FP.bandHi : FP.bandMid);
+        g.fillRect(x, oy + 6, 1, 1);
+        g.fillStyle = rel >= 1 ? FP.bandSh : FP.bandMid;
+        g.fillRect(x, oy + 7, 1, 1);
+      }
+
+      // Wide slightly curved straw brim (y = 7..11, width ~20px)
+      const brimLeft = viewDir === 'right' ? ox - 9 : ox - 10;
+      const brimRight = viewDir === 'right' ? ox + 10 : ox + 9;
+      for (let x = brimLeft; x <= brimRight; x++) {
+        const rel = x - ox;
+        const dist = Math.abs(rel);
+        // Gentle downward curve at outer tips
+        const tipDrop = dist >= 8 ? 2 : (dist >= 6 ? 1 : 0);
+        const yTop = oy + 7 + (dist >= 7 ? 1 : 0);
+        const yBot = oy + 9 + tipDrop;
+
+        for (let y = yTop; y <= yBot; y++) {
+          // Don't overwrite the middle of the red band
+          if (y === oy + 7 && dist <= 4) continue;
+          let col = FP.hatMid;
+          if (y === yBot && dist <= 5 && viewDir !== 'up') {
+            col = FP.hatDeep; // Underside shadow casting onto hair/forehead
+          } else if (y === yTop && rel < 2) {
+            col = FP.hatHi;
+          } else if (rel > 4 || y === yBot) {
+            col = FP.hatSh;
+          } else if (((x + y) & 3) === 0) {
+            col = FP.hatHi;
+          }
+          g.fillStyle = col;
+          g.fillRect(x, y, 1, 1);
+        }
+      }
+
+      // Crisp dark inner brim separation line above crown/brim seam
+      g.fillStyle = FP.out;
+      g.fillRect(ox - 5, oy + 7, 1, 1);
+      g.fillRect(ox + 4, oy + 7, 1, 1);
+      if (viewDir === 'up') {
+        // Complete smooth top brim ridge on back view
+        g.fillStyle = FP.hatHi;
+        g.fillRect(ox - 6, oy + 8, 9, 1);
+        g.fillStyle = FP.hatMid;
+        g.fillRect(ox + 3, oy + 8, 4, 1);
+      }
+    }
+
+    // Build dedicated crisp 48x48 Pixel-Art HUD Portrait (normal + blink)
+    function buildFarmerPortrait() {
+      const renderPortrait = (blink) => make(48, 48, (g) => {
+        // Warm sunlit Sunvale meadow & golden sky backdrop inside portrait badge
+        g.fillStyle = '#7ec4db'; g.fillRect(0, 0, 48, 22);
+        g.fillStyle = '#a7dce8'; g.fillRect(0, 14, 48, 12);
+        g.fillStyle = '#d9edc2'; g.fillRect(0, 24, 48, 8);
+        g.fillStyle = '#6db354'; g.fillRect(0, 30, 48, 18);
+        g.fillStyle = '#4e9140'; g.fillRect(0, 38, 48, 10);
+        // Distant sunlit cloud
+        g.fillStyle = '#f7f5e8';
+        g.fillRect(4, 6, 10, 3); g.fillRect(6, 4, 6, 2);
+        g.fillRect(34, 8, 9, 3);
+
+        // Draw crisp bust onto transparent buffer then add bold dark pixel outline
+        const bust = make(48, 48, (b) => {
+          // --- SHOULDERS: RED-AND-WHITE PLAID FLANNEL COLLAR & SHIRT ---
+          for (let y = 35; y < 48; y++) {
+            const halfW = y < 38 ? 11 + (y - 35) * 2 : 17;
+            for (let x = 24 - halfW; x < 24 + halfW; x++) {
+              // 2x2 pixel flannel plaid pattern for rich portrait crispness!
+              const gx = Math.floor(x / 2);
+              const gy = Math.floor(y / 2);
+              const shaded = x > 31;
+              b.fillStyle = plaidCol(gx, gy, shaded);
+              b.fillRect(x, y, 1, 1);
+            }
+          }
+
+          // Open V-collar neck & denim overall straps + silver clasps!
+          b.fillStyle = FP.skinMid; b.fillRect(19, 33, 10, 6);
+          b.fillStyle = FP.skinSh;  b.fillRect(19, 33, 10, 2);
+          b.fillStyle = FP.skinHi;  b.fillRect(21, 35, 5, 3);
+          // Collar flaps
+          b.fillStyle = FP.out;     b.fillRect(18, 35, 2, 3); b.fillRect(28, 35, 2, 3);
+          b.fillStyle = FP.plaidR;  b.fillRect(19, 38, 3, 2); b.fillRect(26, 38, 3, 2);
+          b.fillStyle = FP.plaidW;  b.fillRect(22, 39, 4, 2);
+
+          // Blue denim overall straps & top of bib
+          b.fillStyle = FP.denimDk;  b.fillRect(13, 36, 5, 12); b.fillRect(30, 36, 5, 12);
+          b.fillStyle = FP.denimMid; b.fillRect(14, 36, 3, 12); b.fillRect(31, 36, 3, 12);
+          b.fillStyle = FP.denimHi;  b.fillRect(14, 37, 1, 10); b.fillRect(31, 37, 1, 10);
+          b.fillStyle = FP.denimMid; b.fillRect(14, 43, 20, 5);
+          b.fillStyle = FP.denimHi;  b.fillRect(15, 43, 14, 2);
+          // Silver clasp buckles
+          b.fillStyle = FP.out;      b.fillRect(13, 42, 5, 4); b.fillRect(30, 42, 5, 4);
+          b.fillStyle = FP.metalHi;  b.fillRect(14, 43, 3, 1); b.fillRect(31, 43, 3, 1);
+          b.fillStyle = FP.metalSh;  b.fillRect(14, 44, 3, 1); b.fillRect(31, 44, 3, 1);
+
+          // --- HEAD & FACE (Expressive close-up!) ---
+          // Ears
+          b.fillStyle = FP.skinMid; b.fillRect(12, 22, 3, 5); b.fillRect(33, 22, 3, 5);
+          b.fillStyle = FP.skinSh;  b.fillRect(13, 24, 1, 2); b.fillRect(34, 24, 1, 2);
+
+          // Face contour
+          for (let y = 16; y <= 34; y++) {
+            const inset = y >= 31 ? (y - 30) : (y <= 17 ? 1 : 0);
+            for (let x = 14 + inset; x <= 33 - inset; x++) {
+              let col = FP.skinMid;
+              if (x < 25 && y < 27) col = FP.skinHi;
+              if (x >= 30 || y >= 32) col = FP.skinSh;
+              b.fillStyle = col;
+              b.fillRect(x, y, 1, 1);
+            }
+          }
+
+          // Warm dark brown hair & sideburns under hat brim
+          b.fillStyle = FP.hairMid; b.fillRect(14, 15, 20, 4);
+          b.fillStyle = FP.hairDk;  b.fillRect(14, 15, 20, 2);
+          b.fillStyle = FP.hairMid; b.fillRect(14, 19, 2, 5); b.fillRect(32, 19, 2, 5);
+          b.fillStyle = FP.hairHi;  b.fillRect(17, 17, 5, 1);
+          // Signature forehead hair tuft
+          b.fillStyle = FP.hairDk;  b.fillRect(20, 18, 4, 2);
+          b.fillStyle = FP.hairMid; b.fillRect(21, 18, 2, 1);
+
+          // Expressive dark eyebrows
+          b.fillStyle = FP.hairDk;
+          b.fillRect(17, 20, 5, 2);
+          b.fillRect(26, 20, 5, 2);
+
+          // Friendly eyes with crisp white glint
+          if (blink) {
+            b.fillStyle = FP.out;
+            b.fillRect(17, 24, 5, 1);
+            b.fillRect(26, 24, 5, 1);
+          } else {
+            b.fillStyle = FP.white; b.fillRect(17, 23, 4, 3); b.fillRect(27, 23, 4, 3);
+            b.fillStyle = FP.out;   b.fillRect(18, 23, 3, 3); b.fillRect(27, 23, 3, 3);
+            b.fillStyle = FP.white; b.fillRect(18, 23, 1, 1); b.fillRect(27, 23, 1, 1);
+          }
+
+          // Warm sculpted nose
+          b.fillStyle = FP.skinHi; b.fillRect(23, 23, 2, 4);
+          b.fillStyle = FP.skinSh; b.fillRect(23, 27, 3, 1);
+
+          // Light brown jawline stubble
+          b.fillStyle = FP.stubble;
+          b.fillRect(15, 28, 2, 4); b.fillRect(31, 28, 2, 4);
+          b.fillRect(16, 31, 16, 3);
+          b.fillStyle = FP.skinMid; b.fillRect(20, 32, 8, 2);
+
+          // Classic dark brown mustache!
+          b.fillStyle = FP.stache;
+          b.fillRect(19, 28, 10, 2);
+          b.fillRect(18, 29, 12, 1);
+          b.fillStyle = FP.hairDk;
+          b.fillRect(18, 29, 2, 2); b.fillRect(28, 29, 2, 2);
+
+          // Cheerful white-toothed smile!
+          b.fillStyle = FP.out;   b.fillRect(20, 30, 8, 2);
+          b.fillStyle = FP.teeth; b.fillRect(20, 30, 8, 1);
+          b.fillStyle = '#e8d4c5'; b.fillRect(21, 31, 6, 1);
+
+          // --- WIDE-BRIMMED STRAW HAT WITH CRIMSON RIBBON BAND ---
+          // Crown dome (y = 3..11)
+          for (let y = 3; y <= 11; y++) {
+            const halfW = y === 3 ? 6 : (y === 4 ? 8 : (y === 5 ? 9 : 10));
+            for (let x = 24 - halfW; x < 24 + halfW; x++) {
+              let col = FP.hatMid;
+              if (x < 23 && y < 9) col = FP.hatHi;
+              else if (x > 29) col = FP.hatSh;
+              else if (((x + y) & 3) === 0) col = FP.hatHi;
+              b.fillStyle = col;
+              b.fillRect(x, y, 1, 1);
+            }
+          }
+          // Crimson-red ribbon band (y = 10..12)
+          for (let x = 14; x < 34; x++) {
+            b.fillStyle = x > 28 ? FP.bandSh : (x < 21 ? FP.bandHi : FP.bandMid);
+            b.fillRect(x, 10, 1, 2);
+            b.fillStyle = x > 26 ? FP.bandSh : FP.bandMid;
+            b.fillRect(x, 12, 1, 1);
+          }
+          // Wide curved straw brim (x = 4..44, y = 12..18)
+          for (let x = 4; x <= 43; x++) {
+            const dist = Math.abs(x - 23.5);
+            const drop = dist > 16 ? 3 : (dist > 12 ? 2 : (dist > 8 ? 1 : 0));
+            const yTop = 12 + (dist > 13 ? 1 : 0);
+            const yBot = 15 + drop;
+            for (let y = yTop; y <= yBot; y++) {
+              if (y === 12 && dist < 9.5) continue;
+              let col = FP.hatMid;
+              if (y === yBot && dist < 11) col = FP.hatDeep;
+              else if (y === yTop && x < 27) col = FP.hatHi;
+              else if (x > 31 || y === yBot) col = FP.hatSh;
+              else if (((x + y) & 3) === 0) col = FP.hatHi;
+              b.fillStyle = col;
+              b.fillRect(x, y, 1, 1);
+            }
+          }
+        });
+
+        g.drawImage(applyCrispOutline(bust), 0, 0);
+      });
+
+      sprites.portrait_open = renderPortrait(false);
+      sprites.portrait_blink = renderPortrait(true);
+    }
+
+    // --- WORLD PROPS: WILDFLOWERS (YELLOW, WHITE, LAVENDER, RED), BRIDGE, TREES, BOULDERS ---
+    function buildWildflowers() {
+      // 4 distinct meadow wildflower species: Yellow, White, Lavender, Red
+      const palettes = [
+        { petal: '#ffdf6b', center: '#d97b29', hi: '#fff8cc' }, // Yellow buttercup
+        { petal: '#f2f6fa', center: '#f5c84c', hi: '#ffffff' }, // White daisy
+        { petal: '#c49eff', center: '#ffe575', hi: '#ece0ff' }, // Lavender bloom
+        { petal: '#e85858', center: '#ffe375', hi: '#ffb3b3' }  // Red poppy
+      ];
+      palettes.forEach((p, idx) => {
+        for (let f = 0; f < 2; f++) {
+          sprites[`flower_${idx}_${f}`] = make(16, 16, (g) => {
+            const s = f === 1 ? 1 : 0;
+            const spots = [[4, 6], [11, 11]];
+            for (const [bx, by] of spots) {
+              g.fillStyle = '#36692f';
+              g.fillRect(bx, by + 2, 1, 2);
+              g.fillRect(bx + 1, by + 3, 1, 1);
+              g.fillStyle = p.petal;
+              g.fillRect(bx - 1 + s, by, 3, 2);
+              g.fillRect(bx + s, by - 1, 1, 3);
+              g.fillStyle = p.hi;
+              g.fillRect(bx + s, by - 1, 1, 1);
+              g.fillStyle = p.center;
+              g.fillRect(bx + s, by, 1, 1);
+            }
+          });
+        }
+      });
+    }
+
+    function buildBridgeSprite() {
+      const bw = CONFIG.BRIDGE.w;
+      const bh = CONFIG.BRIDGE.h;
+      sprites.bridge_deck = make(bw, bh + 14, (g) => {
+        g.fillStyle = 'rgba(13, 35, 50, 0.42)';
+        g.fillRect(6, bh - 1, bw - 12, 10);
+
+        const postXs = [16, 44, 72, 100];
+        for (const px of postXs) {
+          g.fillStyle = '#261409'; g.fillRect(px, bh - 2, 6, 12);
+          g.fillStyle = '#633c20'; g.fillRect(px + 1, bh - 2, 4, 11);
+          g.fillStyle = '#87542e'; g.fillRect(px + 1, bh - 2, 2, 9);
+          g.fillStyle = '#3d2515'; g.fillRect(px + 1, bh + 6, 4, 3);
+        }
+
+        for (let x = 2; x < bw - 2; x += 6) {
+          const plankW = Math.min(5, bw - 3 - x);
+          const shade = ((x / 6) | 0) % 3;
+          g.fillStyle = '#3d2413'; g.fillRect(x - 1, 6, 1, bh - 10);
+          g.fillStyle = shade === 0 ? '#b8824e' : (shade === 1 ? '#ab7644' : '#c28d57');
+          g.fillRect(x, 7, plankW, bh - 12);
+          g.fillStyle = '#d4a16a'; g.fillRect(x, 7, plankW, 2);
+          g.fillStyle = '#8c5c33'; g.fillRect(x + 1, 14 + (shade * 4), 1, 12);
+          g.fillStyle = '#7d502b'; g.fillRect(x, bh - 7, plankW, 2);
+          g.fillStyle = '#3b2416';
+          g.fillRect(x + 2, 10, 1, 1);
+          g.fillRect(x + 2, bh - 10, 1, 1);
+        }
+
+        g.fillStyle = '#382011'; g.fillRect(0, 6, 3, bh - 11); g.fillRect(bw - 3, 6, 3, bh - 11);
+        g.fillStyle = '#996436'; g.fillRect(1, 7, 2, bh - 13); g.fillRect(bw - 3, 7, 2, bh - 13);
+
+        g.fillStyle = '#301b0e'; g.fillRect(0, 1, bw, 6);
+        g.fillStyle = '#c9935b'; g.fillRect(1, 2, bw - 2, 2);
+        g.fillStyle = '#966335'; g.fillRect(1, 4, bw - 2, 2);
+        const railPosts = [2, 24, 48, 72, 96, bw - 7];
+        for (const rx of railPosts) {
+          g.fillStyle = '#2e190c'; g.fillRect(rx, 0, 5, 9);
+          g.fillStyle = '#deb078'; g.fillRect(rx + 1, 1, 3, 2);
+          g.fillStyle = '#8c5a30'; g.fillRect(rx + 1, 3, 3, 5);
+        }
+      });
+
+      sprites.bridge_bot_rail = make(bw, 11, (g) => {
+        g.fillStyle = '#301b0e'; g.fillRect(0, 2, bw, 6);
+        g.fillStyle = '#c9935b'; g.fillRect(1, 3, bw - 2, 2);
+        g.fillStyle = '#8f5d32'; g.fillRect(1, 5, bw - 2, 2);
+        const railPosts = [2, 24, 48, 72, 96, bw - 7];
+        for (const rx of railPosts) {
+          g.fillStyle = '#2e190c'; g.fillRect(rx, 1, 5, 9);
+          g.fillStyle = '#deb078'; g.fillRect(rx + 1, 2, 3, 2);
+          g.fillStyle = '#8c5a30'; g.fillRect(rx + 1, 4, 3, 5);
+        }
+      });
+    }
+
+    function buildTreesAndProps() {
+      // Weathered Northern Split-Rail Wooden Fence + Gate Posts
+      const makeFence = (connL, connR) => make(16, 18, (g) => {
+        g.fillStyle = 'rgba(20, 38, 18, 0.3)'; g.fillRect(4, 15, 8, 2);
+        if (connL) {
+          g.fillStyle = '#382214'; g.fillRect(0, 5, 7, 4); g.fillRect(0, 10, 7, 4);
+          g.fillStyle = '#9e6b3f'; g.fillRect(0, 6, 7, 2); g.fillRect(0, 11, 7, 2);
+          g.fillStyle = '#bf8c5a'; g.fillRect(0, 6, 7, 1); g.fillRect(0, 11, 7, 1);
+        }
+        if (connR) {
+          g.fillStyle = '#382214'; g.fillRect(9, 5, 7, 4); g.fillRect(9, 10, 7, 4);
+          g.fillStyle = '#9e6b3f'; g.fillRect(9, 6, 7, 2); g.fillRect(9, 11, 7, 2);
+          g.fillStyle = '#bf8c5a'; g.fillRect(9, 6, 7, 1); g.fillRect(9, 11, 7, 1);
+        }
+        g.fillStyle = '#331e10'; g.fillRect(5, 2, 6, 14);
+        g.fillStyle = '#8c5b33'; g.fillRect(6, 3, 4, 12);
+        g.fillStyle = '#c4915e'; g.fillRect(6, 3, 4, 2);
+        g.fillStyle = '#a87444'; g.fillRect(6, 5, 2, 10);
+        g.fillStyle = '#6e4524'; g.fillRect(9, 5, 1, 10);
+      });
+      sprites.fence_00 = makeFence(false, false);
+      sprites.fence_10 = makeFence(true, false);
+      sprites.fence_01 = makeFence(false, true);
+      sprites.fence_11 = makeFence(true, true);
+
+      sprites.arch_post = make(12, 34, (g) => {
+        g.fillStyle = 'rgba(20, 38, 18, 0.34)'; g.fillRect(2, 30, 8, 3);
+        g.fillStyle = '#2b170b'; g.fillRect(2, 2, 8, 29);
+        g.fillStyle = '#8a572e'; g.fillRect(3, 3, 6, 27);
+        g.fillStyle = '#c9945d'; g.fillRect(3, 3, 6, 2); g.fillRect(3, 5, 2, 25);
+        g.fillStyle = '#663d1e'; g.fillRect(7, 5, 2, 25);
+        g.fillStyle = '#332822'; g.fillRect(1, 0, 10, 3);
+        g.fillStyle = '#d4a36a'; g.fillRect(2, 1, 8, 1);
+      });
+
+      // Pond Water Lilies & Blossoms
+      sprites.lily_0 = make(14, 12, (g) => {
+        g.fillStyle = 'rgba(15, 48, 66, 0.45)'; g.fillRect(2, 4, 10, 6);
+        g.fillStyle = '#245932'; g.fillRect(2, 3, 10, 6); g.fillRect(3, 2, 8, 8);
+        g.fillStyle = '#479444'; g.fillRect(3, 3, 8, 5);
+        g.fillStyle = '#6ec255'; g.fillRect(4, 3, 4, 2);
+        g.fillStyle = '#2d7a9c'; g.fillRect(9, 5, 3, 2);
+      });
+      sprites.lily_pink = make(14, 12, (g) => {
+        g.drawImage(sprites.lily_0, 0, 0);
+        g.fillStyle = '#e87ca3'; g.fillRect(4, 2, 5, 3); g.fillRect(5, 1, 3, 4);
+        g.fillStyle = '#ffd1e3'; g.fillRect(5, 2, 3, 2);
+        g.fillStyle = '#ffe36e'; g.fillRect(6, 2, 1, 1);
+      });
+      sprites.lily_white = make(14, 12, (g) => {
+        g.drawImage(sprites.lily_0, 0, 0);
+        g.fillStyle = '#d9e8f2'; g.fillRect(4, 2, 5, 3); g.fillRect(5, 1, 3, 4);
+        g.fillStyle = '#ffffff'; g.fillRect(5, 2, 3, 2);
+        g.fillStyle = '#ffd859'; g.fillRect(6, 2, 1, 1);
+      });
+    }
+
+    // ---- v0.4: real pixel-art side-walk frames (8 frames, 48x60) generated from the reference farmer ----
+    const CUSTOM_WALK_B64 = "@0:0";
+    function loadCustomWalk() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 48, FH = 60, N = 8;
+        const right = [], left = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 24; c._ay = 56;
+          const m = make(FW, FH, (g) => { g.translate(FW, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); });
+          m._ax = 24; m._ay = 56;
+          right.push(c); left.push(m);
+        }
+        sprites.farmer_right_walk8 = right;
+        sprites.farmer_left_walk8 = left;
+      };
+      img.src = IMG(CUSTOM_WALK_B64);
+    }
+
+    // ---- v0.8: real FRONT and BACK idle (breathing) frames (6 frames each, 48x60) ----
+    const CUSTOM_FRONT_IDLE_B64 = "@0:1";
+    const CUSTOM_BACK_IDLE_B64 = "@0:2";
+    function loadCustomFrontBackIdle() {
+      const load = (b64, key, ms) => {
+        const img = new Image();
+        img.onload = () => {
+          const FW = 48, FH = 60, N = 6;
+          const arr = [];
+          for (let k = 0; k < N; k++) {
+            const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+            c._ax = 24; c._ay = 56;
+            arr.push(c);
+          }
+          arr.ms = ms;
+          sprites[key] = arr;
+        };
+        img.src = IMG(b64);
+      };
+      load(CUSTOM_FRONT_IDLE_B64, 'farmer_down_idle6', 312);
+      load(CUSTOM_BACK_IDLE_B64, 'farmer_up_idle6', 333);
+    }
+
+    // ---- v0.7: real SIDE idle (breathing) frames (6 frames, 48x60) ----
+    const CUSTOM_SIDE_IDLE_B64 = "@0:3";
+    function loadCustomSideIdle() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 48, FH = 60, N = 6;
+        const right = [], left = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 24; c._ay = 56;
+          const m = make(FW, FH, (g) => { g.translate(FW, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); });
+          m._ax = 24; m._ay = 56;
+          right.push(c); left.push(m);
+        }
+        sprites.farmer_right_idle6 = right;
+        sprites.farmer_left_idle6 = left;
+      };
+      img.src = IMG(CUSTOM_SIDE_IDLE_B64);
+    }
+
+    // ---- v0.5: real pixel-art FRONT-walk frames (8 frames, 48x60) ----
+    const CUSTOM_FRONT_WALK_B64 = "@0:4";
+    function loadCustomFront() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 48, FH = 60, N = 8, arr = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 24; c._ay = 56;
+          arr.push(c);
+        }
+        sprites.farmer_down_walk8 = arr;
+      };
+      img.src = IMG(CUSTOM_FRONT_WALK_B64);
+    }
+
+    // ---- v0.6: real pixel-art BACK-walk frames (8 frames, 48x60) ----
+    const CUSTOM_BACK_WALK_B64 = "@0:5";
+    // v0.61: the farmer's diagonal directions (up-right, v0.63 down-right; the left ones are their mirrors). Same 48x60 frames and feet anchor as the straight ones.
+    const FARMER_UPRIGHT_WALK_B64 = "@0:6";
+    const FARMER_UPRIGHT_IDLE_B64 = "@0:7";
+    const FARMER_DOWNRIGHT_WALK_B64 = "@0:8";
+    const FARMER_DOWNRIGHT_IDLE_B64 = "@0:9";
+    function loadFarmerDiag() {
+      const sheet = (b64, right, left, ms) => {
+        const img = new Image();
+        img.onload = () => {
+          const FW = 48, FH = 60, N = Math.round(img.width / FW), R = [], L = [];
+          for (let k = 0; k < N; k++) {
+            const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+            const m = make(FW, FH, (g) => { g.translate(FW, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); });
+            c._ax = m._ax = 24; c._ay = m._ay = 56;
+            R.push(c); L.push(m);
+          }
+          R.ms = L.ms = ms;
+          sprites[right] = R; sprites[left] = L;
+        };
+        img.src = IMG(b64);
+      };
+      sheet(FARMER_UPRIGHT_WALK_B64, 'farmer_up_right_walk8', 'farmer_up_left_walk8', 0);
+      sheet(FARMER_UPRIGHT_IDLE_B64, 'farmer_up_right_idle6', 'farmer_up_left_idle6', 333);
+      sheet(FARMER_DOWNRIGHT_WALK_B64, 'farmer_down_right_walk8', 'farmer_down_left_walk8', 0);
+      sheet(FARMER_DOWNRIGHT_IDLE_B64, 'farmer_down_right_idle6', 'farmer_down_left_idle6', 333);
+    }
+    function loadCustomBack() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 48, FH = 60, N = 8, arr = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 24; c._ay = 56;
+          arr.push(c);
+        }
+        sprites.farmer_up_walk8 = arr;
+      };
+      img.src = IMG(CUSTOM_BACK_WALK_B64);
+    }
+
+    // ---- v0.12: breathing HORSE idle (side view, facing right) - 12 frames, 90x74, seamless 2.5s loop ----
+    const CUSTOM_HORSE_IDLE_B64 = "@0:10";
+    function loadHorseIdle() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 90, FH = 74, N = 12;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 45; c._ay = 70; // anchor = ground contact between the hooves
+          frames.push(c);
+        }
+        sprites.horse_idle12 = frames;
+      };
+      img.src = IMG(CUSTOM_HORSE_IDLE_B64);
+    }
+
+    // ---- v0.14: farmer RIDING the horse (side view, facing right) - 12 frames, 90x74, seamless 2.0s breathing loop ----
+    const CUSTOM_RIDER_IDLE_B64 = "@1:0";
+    function loadRiderIdle() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 90, FH = 74, N = 12;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 46; c._ay = 70; // hooves line up with the unmounted horse sprite
+          frames.push(c);
+        }
+        sprites.rider_idle12 = frames;
+      };
+      img.src = IMG(CUSTOM_RIDER_IDLE_B64);
+    }
+
+    // ---- v0.14: farmer RIDING the horse WALKING (side view, facing right) - 14 frames, 90x74, seamless gait loop ----
+    const CUSTOM_RIDER_WALK_B64 = "@1:1";
+    function loadRiderWalk() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 90, FH = 74, N = 14;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 46; c._ay = 70; // same anchor as the standing rider sheet
+          frames.push(c);
+        }
+        sprites.rider_walk14 = frames;
+      };
+      img.src = IMG(CUSTOM_RIDER_WALK_B64);
+    }
+
+    // ---- v0.15: HORSE alone, FRONT view (facing the camera) - 12 frames, 56x74, seamless 2.0s breathing loop ----
+    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@1:2";
+    function loadHorseFront() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 56, FH = 74, N = 12;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 28; c._ay = 70; // ground contact, centred between the hooves
+          frames.push(c);
+        }
+        sprites.horse_front_idle12 = frames;
+      };
+      img.src = IMG(CUSTOM_HORSE_FRONT_IDLE_B64);
+    }
+
+    // ---- v0.18: HORSE alone, BACK view (tail toward the camera) - 12 frames, 56x74, seamless 2.25s breathing loop. Loaded but NOT drawn yet: it goes live together with the rider-from-behind sheets ----
+    const CUSTOM_HORSE_BACK_IDLE_B64 = "@2:0";
+    function loadHorseBack() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 56, FH = 74, N = 12;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 28; c._ay = 70; // same anchor and size as the front horse, so switching views never jumps
+          frames.push(c);
+        }
+        sprites.horse_back_idle12 = frames;
+      };
+      img.src = IMG(CUSTOM_HORSE_BACK_IDLE_B64);
+    }
+
+    // ---- v0.19: farmer RIDING the horse, BACK view (facing away from the camera) - 12 frames, 56x78 (taller than the front: the hat reaches higher), seamless 2.67s breathing loop ----
+    const CUSTOM_RIDER_BACK_IDLE_B64 = "@2:1";
+    function loadRiderBack() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 56, FH = 78, N = 12;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 28; c._ay = 74; // hooves line up with the unmounted back horse sprite (ground row 70 there, 74 here because the frame is 4px taller)
+          frames.push(c);
+        }
+        sprites.rider_back_idle12 = frames;
+      };
+      img.src = IMG(CUSTOM_RIDER_BACK_IDLE_B64);
+    }
+
+    // ---- v0.20: farmer RIDING the horse WALKING, BACK view - 26 frames, 56x78, seamless gait loop (26 video frames = 1.08s at source speed) ----
+    const CUSTOM_RIDER_BACK_WALK_B64 = "@2:2";
+    const CUSTOM_HOUSE_B64 = "@0:11";
+    // v0.33: chicken coop (static picture), 142x129, 1 game pixel per Gemini pixel-art block
+    const CUSTOM_COOP_B64 = "@0:12";
+    // v0.40: HAYSTACK - 6 stages (stage 0 = thinnest straw from Gemini try 1, 1..5 = try 3), 1 game px per Gemini block,
+    // tools/build_haystack.py. _ax/_ay = centre / bottom row of the pile body (loose straws may lie below it), _bw = body width there.
+    const HAY_B64 = [
+      "@3:0",
+      "@3:1",
+      "@3:2",
+      "@3:3",
+      "@3:4",
+      "@3:5"
+    ];
+    const HAY_ANCH = [[18, 4, 32], [11, 9, 19], [18, 19, 26], [23, 24, 33], [24, 38, 38], [44, 61, 52]];
+    function loadHay() {
+      sprites.hay = [];
+      HAY_B64.forEach((b, k) => {
+        const img = new Image();
+        img.onload = () => {
+          const c = make(img.width, img.height, (g) => { g.drawImage(img, 0, 0); });
+          c._ax = HAY_ANCH[k][0]; c._ay = HAY_ANCH[k][1]; c._bw = HAY_ANCH[k][2];
+          // a few straws on the top edge that sway in the wind (top-most pixel of 4 columns spread over the crown)
+          const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, tops = [];
+          for (let x = 0; x < c.width; x++) { for (let y = 0; y < c.height; y++) if (d[(y * c.width + x) * 4 + 3] > 0) { tops.push([x, y]); break; } }
+          tops.sort((a, b) => a[1] - b[1]);
+          c._tips = [];
+          for (const t of tops) { if (c._tips.length >= 4) break; if (c._tips.every(q => Math.abs(q[0] - t[0]) > 3)) c._tips.push(t); }
+          sprites.hay[k] = c;
+        };
+        img.src = IMG(b);
+      });
+    }
+    // v0.41: FOREST - Gemini trees / plants / rocks, 1 game px per Gemini block (tools/build_flora_js.py): name -> [png, ax, ay, tw, w, h]
+    // (ax, ay) = the point standing on the ground, tw = trunk / base width. Loaded into sprites['fl_' + name].
+    const FLORA_B64 = {"oak_try1":["@3:6",86,128,42,163,129],"oak_young_try1":["@3:7",38,128,25,91,129],"oak_small1":["@3:8",43,87,10,86,88],"oak_small2":["@3:9",22,94,5,46,95],"oak_small3":["@3:10",17,95,6,60,96],"pine1":["@3:11",42,129,41,83,130],"pine2":["@3:12",34,109,20,68,110],"pine3":["@3:13",24,75,25,50,76],"birch1":["@3:14",38,128,10,79,129],"birch2":["@3:15",26,99,7,64,100],"birch3":["@3:16",16,60,4,35,61],"maple1":["@3:17",41,126,9,84,127],"maple2":["@3:18",48,97,14,97,98],"maple3":["@4:0",20,63,4,42,64],"willow1":["@4:1",53,125,53,106,126],"willow2":["@4:2",25,95,15,71,96],"willow3":["@4:3",20,61,6,45,62],"sapling_oak":["@4:4",8,39,18,18,40],"sapling_spruce":["@4:5",8,32,18,18,33],"sapling_birch":["@4:6",8,41,17,17,42],"sapling_maple":["@4:7",8,38,18,18,39],"sapling_willow":["@4:8",8,33,17,17,34],"berry_bush":["@4:9",20,35,42,42,36],"flower_bush":["@4:10",20,35,42,42,36],"fern":["@4:11",20,35,41,41,36],"stump":["@4:12",21,26,43,43,27],"mush_brown":["@4:13",4,7,10,10,8],"mush_red":["@4:14",5,9,11,11,10],"rock_moss":["@4:15",6,8,13,13,9],"pebbles":["@4:16",4,7,10,10,8],"flowers_yellow":["@4:17",6,8,12,12,9],"flowers_purple":["@4:18",6,8,12,12,9],"grass_tuft":["@4:19",6,10,12,12,11],"branch":["@4:20",6,10,12,12,11],"log_mossy":["@4:21",14,18,28,28,19],"log_hollow":["@4:22",12,18,25,25,19],"stump_broken":["@4:23",12,27,25,25,28],"root_upturned":["@4:24",16,31,32,32,32],"rock_big1":["@4:25",16,27,33,33,28],"rock_big2":["@4:26",14,29,30,30,30],"rock_big3":["@4:27",20,15,42,42,16],"rock_big4":["@4:28",18,26,36,36,27],"rock_big5":["@4:29",16,24,33,33,25],"rock_big6":["@4:30",18,28,37,37,29],"rock_round":["@4:31",4,6,8,8,7],"rock_flat":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAFCAYAAAB4ka1VAAAAkklEQVR4Xi2NQQqCQABF34wJRYusuUUrbxHerkVBumkXdJVaFBijIigRgdE2EGNyQust/ubB+4I/QbCwSEHT1FTVE33RolP9hNHKmrcB0SKtBUeisytRvEGEy7UdTYfoJMObjJHOgCQtcF2XvCyR2/2Ow/GEUgpvprjdH6R5wYeWV938Ljrmvm9NbcChr6TxuXdfYYM4Bo8+AOUAAAAASUVORK5CYII=",4,4,8,8,5],"rock_cracked":["@4:32",6,10,13,13,11],"rock_mossy":["@4:33",4,5,9,9,6],"rock_mossy_fern":["@4:34",6,9,13,13,10],"rock_sandy":["@4:35",4,6,9,9,7],"rock_pebbles4":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAYAAAD+Bd/7AAAAoUlEQVR4XmNgYGBgYOXk/C8eJvsfxEYHLIxsTP8z8ksYXrx7x7CaYSqDQYH2/4nMZgyXLjxk6Pt2mYERpIOZgen/X6Z/DAz/GBjVOTn+Z9hYMHz9zcIw/fNRBkbNdPX/tVJeDHvPv2DY/HUfw6vdLxkZRBkg1r1mYGR6dPsWw53nnxkevn/DwP2LEyy+qzGbodbbEZuTICDESeu/o5E62BQACPs14QD7giYAAAAASUVORK5CYII=",4,5,8,8,6],"rock_wet_dark":["@4:36",5,7,11,11,8],"rock_pointed":["@4:37",4,6,8,8,7],"rock_pair_grass":["@4:38",4,7,10,10,8]};
+    function loadFlora() {
+      for (const name in FLORA_B64) {
+        const f = FLORA_B64[name], img = new Image();
+        img.onload = () => {
+          const c = make(img.width, img.height, (g) => {
+            g.drawImage(img, 0, 0);
+            if (name.startsWith('birch')) {   // Gemini's birch leaves are very bright lime: tone the leaves (not the white bark) down a little
+              const id = g.getImageData(0, 0, img.width, img.height), d = id.data;
+              for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i + 1] > d[i + 2] + 25) { d[i] *= 0.82; d[i + 1] *= 0.86; d[i + 2] *= 0.8; }
+              g.putImageData(id, 0, 0);
+            }
+          });
+          c._ax = f[1]; c._ay = f[2]; sprites['fl_' + name] = c;
+        };
+        img.src = IMG(f[0]);
+      }
+    }
+    // v0.44: pen gate opening / closing (Gemini Neon video, 1:1 on the Gemini pixel grid, tools/build_gate.py): 23 frames 58x54,
+    // 0 closed, 1-3 latch up, 4-11 swing OUT (toward the camera, strap hinges on the left), 12 open, 13-20 swing back, 21-22 latch down.
+    const GATE_ANIM_B64 = "@2:3";
+    function loadGateAnim() {
+      const img = new Image();
+      img.onload = () => { const W = 58, H = img.height; sprites.gate_anim = []; for (let k = 0; k < 23; k++) sprites.gate_anim.push(make(W, H, (g) => { g.drawImage(img, k * W, 0, W, H, 0, 0, W, H); })); };
+      img.src = IMG(GATE_ANIM_B64);
+    }
+    // v0.48: the farmer opening the pen gate from outside WITHOUT stepping (Gemini 1000144998, frames 18-118, one game px per
+    // Gemini block, tools/build_gate_farmer2.py + tools/fix_gate_clip2.py: his colours mapped to the game's back-view palette and
+    // the game's dark outline added, so he looks exactly like the game farmer): 51 frames 59x65 at 12 fps; the gate in it lines
+    // up with the gate sheet at x+2; gate_open_flat = the open gate alone (door edge-on at its left post); farmer_hold = him
+    // alone in the last frame (shown, standing, until the player moves - no jump at the hand-over).
+    const GATE_CLIP_B64 = "@2:4";
+    const GATE_OPEN_FLAT_B64 = "@2:5";
+    const FARMER_HOLD0_B64 = "@2:6";
+    // v0.58: the gate from INSIDE the pen (tools/build_gate_inside2.py): the gate leaf drawn from the game's own gate picture,
+    // the farmer = the game sprite with one arm from Gemini 1000145088 (him alone): opening = his arm pushes, closing = it pulls
+    const GATE_IN_OPEN_B64 = "@2:7";
+    const GATE_IN_CLOSE_B64 = "@2:8";
+    const FARMER_HOLD_B64 = "@5:0";
+    function loadGateClip() {
+      const img = new Image();
+      img.onload = () => { const W = 59, H = img.height; sprites.gate_clip = []; for (let k = 0; k < 51; k++) sprites.gate_clip.push(make(W, H, (g) => { g.drawImage(img, k * W, 0, W, H, 0, 0, W, H); })); };
+      img.src = IMG(GATE_CLIP_B64);
+      const im2 = new Image();
+      im2.onload = () => { sprites.gate_open_flat = make(im2.width, im2.height, (g) => { g.drawImage(im2, 0, 0); }); };
+      im2.src = IMG(GATE_OPEN_FLAT_B64);
+      const im3 = new Image();
+      im3.onload = () => { sprites.farmer_hold = make(im3.width, im3.height, (g) => { g.drawImage(im3, 0, 0); }); sprites.farmer_hold._ax = 11; sprites.farmer_hold._ay = 54; };
+      im3.src = IMG(FARMER_HOLD_B64);
+      const im4 = new Image();   // v0.49: him in the first frame = after the reversed (closing) clip
+      im4.onload = () => { sprites.farmer_hold0 = make(im4.width, im4.height, (g) => { g.drawImage(im4, 0, 0); }); sprites.farmer_hold0._ax = 11; sprites.farmer_hold0._ay = 54; };
+      im4.src = IMG(FARMER_HOLD0_B64);
+      for (const [key, src] of [['gate_in_open', GATE_IN_OPEN_B64], ['gate_in_close', GATE_IN_CLOSE_B64]]) {   // v0.58: 61x74 frames
+        const im = new Image();
+        im.onload = () => { const W = 61, H = im.height; const a = []; for (let k = 0; k < im.width / W; k++) a.push(make(W, H, (g) => { g.drawImage(im, k * W, 0, W, H, 0, 0, W, H); })); sprites[key] = a; };
+        im.src = IMG(src);
+      }
+    }
+    // v0.59: the farmer going into / coming out of the coop (tools/build_coop_door.py): 88x77 frames over the coop picture
+    // (pixels equal to the coop are transparent), 12 fps; enter 108 frames, exit 84 frames
+    const COOP_ENTER_B64 = "@5:1";
+    const COOP_EXIT_B64 = "@5:2";
+    // v0.60: the inside of the coop (Gemini, tools/clean_coop_interior.py + tools/coop_interior_to_game.py): 301x168 game pixels
+    // (v0.60b: sampled 0.55x so the crates and nests fit the farmer's size; same pixel size as the farm)
+    const COOP_ROOM_B64 = "@5:3";
+    function loadCoopDoor() {
+      { const im = new Image(); im.onload = () => { sprites.coop_room = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); }; im.src = IMG(COOP_ROOM_B64); }
+      for (const [key, src] of [['coop_enter', COOP_ENTER_B64], ['coop_exit', COOP_EXIT_B64]]) {
+        const im = new Image();
+        im.onload = () => { const W = 88, H = im.height, a = []; for (let k = 0; k < im.width / W; k++) a.push(make(W, H, (g) => { g.drawImage(im, k * W, 0, W, H, 0, 0, W, H); })); sprites[key] = a; };
+        im.src = IMG(src);
+      }
+    }
+    function loadCoop() {
+      const img = new Image();
+      img.onload = () => { sprites.coop = make(COOP.w, COOP.h, (g) => { g.drawImage(img, 0, 0); }); };
+      img.src = IMG(CUSTOM_COOP_B64);
+    }
+    // v0.34: pen fence pieces (from the Gemini fence picture, 1:1 pixel grid, shortened to 38px by removing rows - tools/build_fence.py)
+    const FENCE_B64 = {
+      back: "@4:39",
+      front: "@4:40",
+      frontOpen: "@4:41",
+      sideLt: "@4:42",
+      sideLb: "@4:43",
+      sideRt: "@4:44",
+      sideRb: "@4:45"
+    };
+    function loadFence() {
+      for (const k in FENCE_B64) {
+        const img = new Image();
+        img.onload = () => { sprites['fence_' + k] = make(img.width, img.height, (g) => { g.drawImage(img, 0, 0); }); };
+        img.src = IMG(FENCE_B64[k]);
+      }
+    }
+    function loadHouse() {
+      const img = new Image();
+      img.onload = () => {
+        const c = make(FARMHOUSE.w, FARMHOUSE.h, (g) => { g.drawImage(img, 0, 0); });
+        sprites.farmhouse = c;
+      };
+      img.src = IMG(CUSTOM_HOUSE_B64);
+    }
+    function loadRiderBackWalk() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 56, FH = 78, N = 26;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 28; c._ay = 74; // same anchor as the standing back rider, so stop/start never jumps
+          frames.push(c);
+        }
+        sprites.rider_back_walk26 = frames;
+      };
+      img.src = IMG(CUSTOM_RIDER_BACK_WALK_B64);
+    }
+
+    // ---- v0.15: farmer RIDING the horse, FRONT view - 12 frames, 56x74, seamless 1.46s breathing loop ----
+    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@6:0";
+    // v0.16: farmer RIDING the horse WALKING, FRONT view (facing the camera) - 28 frames, 56x74, seamless gait loop (28 video frames = 1.17s at source speed)
+    const CUSTOM_RIDER_FRONT_WALK_B64 = "@6:1";
+    function loadRiderFrontWalk() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 56, FH = 74, N = 28;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 28; c._ay = 70; // same anchor as the standing front rider, so stop/start never jumps
+          frames.push(c);
+        }
+        sprites.rider_front_walk28 = frames;
+      };
+      img.src = IMG(CUSTOM_RIDER_FRONT_WALK_B64);
+    }
+
+    function loadRiderFront() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 56, FH = 74, N = 12;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 28; c._ay = 70; // hooves line up with the unmounted front horse sprite
+          frames.push(c);
+        }
+        sprites.rider_front_idle12 = frames;
+      };
+      img.src = IMG(CUSTOM_RIDER_FRONT_IDLE_B64);
+    }
+
+    // ---- v0.25: chickens (hen and rooster) - side view facing LEFT (right = mirrored), from Gemini in-place videos ----
+    // each sheet = 8 walk frames + 6 run frames in one row; frame 0 = standing pose until the peck videos arrive
+    const CUSTOM_HEN_B64 = "@4:46";
+    // v0.26: rooster stand (1) + peck (16) + look around (10) frames, 32x27, from the rooster peck video (12 fps: every 2nd video frame)
+    const CUSTOM_ROOSTER_PECK_B64 = "@4:47";
+    // v0.27: hen stand (1) + peck (11) + look around (8) frames, 24x23, from the hen peck video (12 fps)
+    const CUSTOM_HEN_PECK_B64 = "@4:48";
+    const CUSTOM_ROOSTER_B64 = "@4:49";
+    // v0.30: back-view chicken sheets (Gemini back stills -> in-place videos 1000144504/06 walk, 1000144509/10 peck)
+    const CUSTOM_HEN_BACK_WALK_B64 = "@4:50";
+    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@4:51";
+    const CUSTOM_HEN_BACK_PECK_B64 = "@7:0";
+    // v0.31: back-view RUN sheets (6 frames, videos 1000144609 hen / 1000144610 rooster)
+    const CUSTOM_HEN_BACK_RUN_B64 = "@7:1";
+    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@7:2";
+    // v0.32: FRONT view (walking toward the camera) - hen only so far (videos 1000144620 walk, 1000144621/22 peck+look)
+    const CUSTOM_HEN_FRONT_WALK_B64 = "@7:3";
+    const CUSTOM_HEN_FRONT_PECK_B64 = "@7:4";
+    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@7:5";
+    function loadChickens() {
+      const one = (b64, FW, FH, AX, AY, key) => {
+        const img = new Image();
+        img.onload = () => {
+          const walk = [], run = [];
+          for (let k = 0; k < 14; k++) {
+            const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+            c._ax = AX; c._ay = AY;   // feet center (mirror-safe: AX is the exact middle)
+            (k < 8 ? walk : run).push(c);
+          }
+          sprites[key + '_walk8'] = walk;
+          sprites[key + '_run6'] = run;
+        };
+        img.src = IMG(b64);
+      };
+      one(CUSTOM_HEN_B64, 24, 23, 12, 21, 'hen');
+      one(CUSTOM_ROOSTER_B64, 32, 27, 16, 25, 'rooster');
+      // v0.26: stand + peck + look-around clips (same frame size / anchor as the walk sheet of that bird)
+      const acts = (b64, FW, FH, AX, AY, key, nPeck, nLook, noFlip) => {
+        const img = new Image();
+        img.onload = () => {
+          const all = [];
+          for (let k = 0; k < 1 + nPeck + nLook; k++) {
+            const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+            c._ax = AX; c._ay = AY; if (noFlip) c._noFlip = true; all.push(c);
+          }
+          sprites[key + '_stand'] = all[0];
+          sprites[key + '_peck'] = all.slice(1, 1 + nPeck);
+          sprites[key + '_look'] = all.slice(1 + nPeck);
+        };
+        img.src = IMG(b64);
+      };
+      acts(CUSTOM_ROOSTER_PECK_B64, 32, 27, 16, 25, 'rooster', 16, 10);
+      acts(CUSTOM_HEN_PECK_B64, 24, 23, 12, 21, 'hen', 11, 8);
+      // v0.30: BACK view (walking away from the camera) - walk 8 + stand/peck/look, same frame, anchor and scale as the side sheets.
+      // Back sprites are never mirrored (_noFlip): the bird is seen from behind, left/right flipping would only make the legs jump.
+      const backWalk = (b64, FW, FH, AX, AY, key, n = 8, name = '_walk8') => {
+        const img = new Image();
+        img.onload = () => {
+          const walk = [];
+          for (let k = 0; k < n; k++) {
+            const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+            c._ax = AX; c._ay = AY; c._noFlip = true; walk.push(c);
+          }
+          sprites[key + name] = walk;
+        };
+        img.src = IMG(b64);
+      };
+      backWalk(CUSTOM_HEN_BACK_WALK_B64, 24, 23, 12, 21, 'hen_back');
+      backWalk(CUSTOM_ROOSTER_BACK_WALK_B64, 32, 27, 16, 25, 'rooster_back');
+      backWalk(CUSTOM_HEN_BACK_RUN_B64, 24, 23, 12, 21, 'hen_back', 6, '_run6');          // v0.31: real back run
+      backWalk(CUSTOM_ROOSTER_BACK_RUN_B64, 32, 27, 16, 25, 'rooster_back', 6, '_run6');
+      backWalk(CUSTOM_HEN_FRONT_WALK_B64, 24, 23, 12, 21, 'hen_front');                   // v0.32: front view (never mirrored either)
+      acts(CUSTOM_HEN_FRONT_PECK_B64, 24, 23, 12, 21, 'hen_front', 18, 19, true);
+      acts(CUSTOM_HEN_BACK_PECK_B64, 24, 23, 12, 21, 'hen_back', 20, 18, true);
+      acts(CUSTOM_ROOSTER_BACK_PECK_B64, 32, 27, 16, 25, 'rooster_back', 13, 14, true);
+    }
+
+    function init() {
+      buildWildflowers();
+      buildBridgeSprite();
+      buildTreesAndProps();
+      buildFarmerPortrait();
+      // what the first picture and the first steps need
+      loadCustomFrontBackIdle();
+      loadCustomSideIdle();
+      loadCustomWalk();
+      loadCustomFront();
+      loadCustomBack();
+      loadFarmerDiag();
+      loadHouse();
+      loadCoop();
+      loadFence();
+      loadFlora();   // v0.41
+      loadHorseIdle();
+      loadChickens();
+      loadHay();     // v0.40
+      // v0.67: the rest right after it, one at a time
+      for (const f of [loadRiderIdle, loadRiderWalk, loadHorseFront,
+        loadHorseBack, loadRiderFront, loadRiderBack, loadRiderFrontWalk, loadRiderBackWalk, loadGateAnim, loadGateClip, loadCoopDoor]) LATER.add(f);
+    }
+
+    return { init, sprites, FLORA: FLORA_B64 };
+  })();
+
+  /* ===========================================================================
+     SECTION 5: WORLD_GEN — SMOOTH 1-PIXEL SPLINE DISTANCE FIELDS & 2.5D VALLEY
+     =========================================================================== */
+  const WORLD_GEN = (() => {
+    const W = CONFIG.WORLD_W; // 1536
+    const H = CONFIG.WORLD_H; // 1152
+    const SURF = CONFIG.SURF;
+
+    let surfaceMap = null, surfaceKeys = null;   // v0.67: surfaceKeys = the map holds ready-made pixel keys, this table gives their surface
+    let waterDistHalf = null;
+    let roadDistHalf = null;
+    let waterProxGrid = null;
+
+    let terrainCanvas = null;
+    let minimapBase = null;
+
+    let foamPoints = [];
+    let currentStreams = [];
+    let pondRipples = [];
+    let flowers = [];
+    let props = [];
+    let colliders = [];
+    let extraColliders = []; // v0.10: dynamic colliders that survive generate()
+
+    let mainRiverSpline = null;
+    let streamSpline = null;
+
+    const POND_A = { cx: 1376, cy: 852, rx: 108, ry: 74 };
+    const POND_B = { cx: 1476, cy: 878, rx: 86, ry: 66 };
+
+    function evalPondDist(x, y) {
+      const ax = (x - POND_A.cx) / POND_A.rx;
+      const ay = (y - POND_A.cy) / POND_A.ry;
+      const da = (Math.hypot(ax, ay) - 1.0) * 86;
+
+      const bx = (x - POND_B.cx) / POND_B.rx;
+      const by = (y - POND_B.cy) / POND_B.ry;
+      const db = (Math.hypot(bx, by) - 1.0) * 74;
+
+      return smin(da, db, 38);
+    }
+
+    function evalYardDist(x, y) {
+      const dx = (x - CONFIG.YARD.cx) / CONFIG.YARD.rx;
+      const dy = (y - CONFIG.YARD.cy) / CONFIG.YARD.ry;
+      return (Math.hypot(dx, dy) - 1.0) * 50;
+    }
+
+    function bankWobble(x, y) {
+      return Math.sin(x * 0.045 + y * 0.032) * 2.4 + Math.cos(x * 0.024 - y * 0.052) * 1.8;
+    }
+
+    function roadWobble(x, y) {
+      return Math.sin(x * 0.065 - y * 0.055) * 1.35 + Math.cos(x * 0.042 + y * 0.072) * 0.95;
+    }
+
+    /* v0.51: the farm's ground is trodden earth, not the wild meadow: 0 = meadow ... 1 = bare earth.
+       Bare in the chicken pen (they scratch it bare; tufts survive along the fence foot), in front of the house door and the
+       pen gate; earth with thin grass around the house, the pen, the road junction and the wheat field; fades into the
+       meadow over ~90 px and never reaches the river banks. */
+    const sdBox = (x, y, x0, y0, x1, y1) => {
+      const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1);
+      return (dx > 0 || dy > 0) ? Math.hypot(dx, dy) : -Math.min(x - x0, x1 - x, y - y0, y1 - y);
+    };
+    const sstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    function farmArea(x, y) {   // v0.54: the farm clearing itself (1 inside), without the grass patches
+      if (x < 220 || x > 1574 || y < 190 || y > 930) return 0;
+      const warp = (vnoise(x + 300, y + 500, 70) - 0.5) * 56 + (vnoise(x + 90, y + 40, 24) - 0.5) * 22;
+      return 1 - sstep(-30, 4, sdBox(x, y, 362, 298, 1432, 812) - 70 + warp);
+    }
+    function yardWeight(x, y) {
+      // v0.52 (user: "everything inside the farm the same colour, like the road"): the whole farm clearing - between the
+      // north fence, the west and south woods and the river - is trodden earth; it fades into the meadow at its edge
+      if (x < 220 || x > 1574 || y < 190 || y > 930) return 0;
+      const warp = (vnoise(x + 300, y + 500, 70) - 0.5) * 56 + (vnoise(x + 90, y + 40, 24) - 0.5) * 22;   // organic edge
+      let w = 1 - sstep(-30, 4, sdBox(x, y, 362, 298, 1432, 812) - 70 + warp);   // v0.53: east edge +384   // rounded corners (r 70)
+      const dw = waterDistHalf[y * W + x] * 0.5;
+      if (dw < 26) w *= clamp((dw - 9) / 17, 0, 1);                                           // green river banks
+      if (w <= 0.02) return w;
+      // v0.54 (user: "some places with grass, professionally"): grass survives where nobody walks - in patches away from
+      // the roads, the buildings and the field, in the shade under the old oaks and at the foot of the pen fence
+      const HX0 = FARMHOUSE.x - FARMHOUSE.ax;
+      const busy = Math.min(
+        sdBox(x, y, HX0 - 10, FARMHOUSE.y - 160, HX0 + FARMHOUSE.w + 10, FARMHOUSE.y + 40),
+        sdBox(x, y, PEN.x0, PEN.yBack - 40, PEN.x1, PEN.yFront + 34),
+        sdBox(x, y, 452, 714, 768, 836));
+      const rd = roadDistHalf[y * W + x] * 0.5;
+      const free = sstep(16, 60, rd) * sstep(14, 64, busy);
+      const blob = vnoise(x + 517, y + 913, 52) * 0.75 + vnoise(x + 71, y + 233, 17) * 0.25;
+      let g = free * sstep(0.44, 0.72, blob + (vnoise(x + 3, y + 7, 7) - 0.5) * 0.16);
+      for (const [ox, oy] of [[285, 290], [330, 825], [890, 315]]) {                            // shade of the old oaks
+        const d = Math.hypot(x - ox, (y - oy + 6) * 1.5);
+        g = Math.max(g, 1 - sstep(22, 50, d + (vnoise(x, y, 9) - 0.5) * 14));
+      }
+      const fo = Math.min(Math.abs(x - PEN.x0), Math.abs(x - PEN.x1), Math.abs(y - PEN.yFront), Math.abs(y - PEN.yBack));
+      if (fo < 5 && x > PEN.x0 - 5 && x < PEN.x1 + 5 && y > PEN.yBack - 5 && y < PEN.yFront + 5) g = Math.max(g, 0.55 * (1 - fo / 5));   // fence foot
+      return w * (1 - 0.82 * g);
+    }
+    const inFarm = (x, y) => farmArea(x, y) > 0.5;
+
+    function generate() {
+      const rng = createRNG(20260303);
+
+      foamPoints = [];
+      currentStreams = [];
+      pondRipples = [];
+      flowers = [];
+      props = [];
+      colliders = [];
+
+      // 1. Smooth Catmull-Rom Splines (Winding River, Tributary & Dirt Roads)
+      mainRiverSpline = SPLINE.sampleSpline([
+        // v0.53: the whole river, its tributary and the lake moved 384 px east (room for stables and barns beside the chickens)
+        [1714, -40, 36],
+        [1664, 90,  36],
+        [1574, 210, 38],
+        [1542, 325, 37],
+        [1619, 445, 38],
+        [1658, 520, 36],
+        [1658, 596, 36],
+        [1554, 705, 40],
+        [1414, 825, 44],
+        [1456, 955, 40],
+        [1529, 1075, 38],
+        [1589, 1195, 38]
+      ], 14);
+
+      streamSpline = SPLINE.sampleSpline([
+        [2084, 200, 17],
+        [1944, 240, 18],
+        [1834, 295, 19],
+        [1734, 368, 21],
+        [1629, 435, 25]
+      ], 14);
+
+      const mainRoadSpline = SPLINE.sampleSpline([
+        [660,  -30, 21],
+        [660,  110, 21],
+        [660,  215, 21],
+        [642,  330, 21],
+        [652,  445, 22],
+        [672,  548, 24],
+        [775,  596, 21],
+        [900,  584, 21],
+        [1015, 590, 20],      // v0.35: kept clear of the pen's front fence (y 552), then up to the moved bridge
+        [1140, 586, 20],      // v0.53: on across the new animal quarter to the bridge (+384)
+        [1270, 588, 20],
+        [1400, 585, 20],
+        [1514, 584, 20],
+        [1598, 562, 19],
+        [1658, 558, 19],
+        [1724, 556, 20],
+        [1804, 520, 20],
+        [1864, 465, 19],
+        [1889, 415, 18]
+      ], 14);
+
+      // v0.54 (user: "what use is the road to the woods in front of the house? the road must go to the door"):
+      // the old west path is gone; a short path leaves the main road and ends at the house steps
+      const westPathSpline = SPLINE.sampleSpline([
+        [664, 556, 14],
+        [612, 574, 13],
+        [548, 582, 13],
+        [492, 578, 14],
+        [471, 572, 15]
+      ], 14);
+
+      const lakeSpurSpline = SPLINE.sampleSpline([   // v0.53: follows the lake east (was 790,594 -> 852,822)
+        [1250, 592, 13],
+        [1262, 660, 12],
+        [1276, 730, 12],
+        [1296, 790, 13]
+      ], 12);
+
+      terrainCanvas = document.createElement('canvas');
+      terrainCanvas.width = W;
+      terrainCanvas.height = H;
+      const g = terrainCanvas.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      const imgData = g.createImageData(W, H);
+      const baked = PF && PF.world && PF.world.W === W && PF.world.H === H ? PF.world : null;
+      if (baked) {   // v0.67: made once when the site was published (tools/bake_world.py): the same ground, maps and things, without the work
+        const px32 = new Uint32Array(imgData.data.buffer), k = baked.key, col = baked.col, N = W * H;
+        for (let i = 0; i < N; i++) px32[i] = col[k[i]];
+        g.putImageData(imgData, 0, 0);
+        surfaceMap = k; surfaceKeys = baked.srf;
+        waterDistHalf = baked.water; roadDistHalf = baked.road;
+        const t = baked.things;
+        foamPoints = t.foam; flowers = t.flowers; pondRipples = t.ripples; props = t.props;
+        currentStreams = t.streams.map((q) => Object.assign(q, { spline: q.spline ? streamSpline : mainRiverSpline }));
+        colliders = t.colliders.map((c) => c.gate ? gateCollider : c);
+        waterProxGrid = Float32Array.from(t.prox);
+      } else {
+      surfaceMap = new Uint8Array(W * H);
+      waterDistHalf = new Int8Array(W * H);
+      roadDistHalf = new Int8Array(W * H);
+      waterDistHalf.fill(120);
+      roadDistHalf.fill(120);
+      // 2. Spatial Grids for Instant Per-Pixel Distance Field Evaluation
+      const CELL = 8;
+      const allWaterSegs = [...mainRiverSpline.segments, ...streamSpline.segments];
+      const allRoadSegs = [...mainRoadSpline.segments, ...westPathSpline.segments, ...lakeSpurSpline.segments];
+
+      const waterGrid = SPLINE.buildSpatialGrid(allWaterSegs, W, H, CELL, 22);
+      const roadGrid = SPLINE.buildSpatialGrid(allRoadSegs, W, H, CELL, 18);
+
+      const pondX0 = Math.floor((POND_A.cx - POND_A.rx - 44) / CELL);
+      const pondX1 = Math.ceil((POND_B.cx + POND_B.rx + 44) / CELL);
+      const pondY0 = Math.floor((POND_A.cy - POND_A.ry - 44) / CELL);
+      const pondY1 = Math.ceil((POND_B.cy + POND_B.ry + 44) / CELL);
+
+      const yardX0 = Math.floor((CONFIG.YARD.cx - CONFIG.YARD.rx - 32) / CELL);
+      const yardX1 = Math.ceil((CONFIG.YARD.cx + CONFIG.YARD.rx + 32) / CELL);
+      const yardY0 = Math.floor((CONFIG.YARD.cy - CONFIG.YARD.ry - 32) / CELL);
+      const yardY1 = Math.ceil((CONFIG.YARD.cy + CONFIG.YARD.ry + 32) / CELL);
+
+      // 3. Pass 1: 1-Pixel Distance Fields
+      const gw = waterGrid.gw;
+      const gh = waterGrid.gh;
+      for (let gy = 0; gy < gh; gy++) {
+        const yStart = gy * CELL;
+        const yEnd = Math.min(H, yStart + CELL);
+        const inPondY = (gy >= pondY0 && gy <= pondY1);
+        const inYardY = (gy >= yardY0 && gy <= yardY1);
+
+        for (let gx = 0; gx < gw; gx++) {
+          const cIdx = gy * gw + gx;
+          const wBucket = waterGrid.cells[cIdx];
+          const rBucket = roadGrid.cells[cIdx];
+          const inPond = inPondY && gx >= pondX0 && gx <= pondX1;
+          const inYard = inYardY && gx >= yardX0 && gx <= yardX1;
+
+          const xStart = gx * CELL;
+          const xEnd = Math.min(W, xStart + CELL);
+
+          if (wBucket || inPond) {
+            for (let y = yStart; y < yEnd; y++) {
+              const rowOff = y * W;
+              for (let x = xStart; x < xEnd; x++) {
+                let dMain = 999;
+                if (wBucket) {
+                  for (let i = 0; i < wBucket.length; i++) {
+                    const ds = SPLINE.segSignedDist(x, y, wBucket[i]);
+                    if (ds < dMain) dMain = ds;
+                  }
+                }
+                if (inPond) {
+                  dMain = smin(dMain, evalPondDist(x, y), 34);
+                }
+                dMain += bankWobble(x, y);
+                waterDistHalf[rowOff + x] = clamp(Math.round(dMain * 2), -120, 120);
+              }
+            }
+          }
+
+          if (rBucket || inYard) {
+            for (let y = yStart; y < yEnd; y++) {
+              const rowOff = y * W;
+              for (let x = xStart; x < xEnd; x++) {
+                let dRoad = 999;
+                if (rBucket) {
+                  for (let i = 0; i < rBucket.length; i++) {
+                    const ds = SPLINE.segSignedDist(x, y, rBucket[i]);
+                    dRoad = i === 0 ? ds : smin(dRoad, ds, 12);
+                  }
+                }
+                if (inYard) {
+                  dRoad = smin(dRoad, evalYardDist(x, y), 22);
+                }
+                dRoad += roadWobble(x, y);
+                roadDistHalf[rowOff + x] = clamp(Math.round(dRoad * 2), -120, 120);
+              }
+            }
+          }
+        }
+      }
+
+      // 4. Pass 2: 2.5D Crisp Pixel-Art Terrain Rasterization (Zero Anti-Aliasing Blur!)
+      const px = imgData.data;
+
+      const C = {
+        grassSun:   [108, 179, 82],
+        grassMid:   [92,  163, 73],
+        grassRich:  [82,  150, 66],
+        grassShade: [71,  135, 58],
+        grassLip:   [62,  123, 59], // #3E7B3B
+        grassRim:   [52,  104, 48],
+
+        bankTop:    [152, 108, 72],
+        bankMid:    [124, 88,  59], // #7C583B
+        bankDeep:   [89,  59,  37], // #593B25
+        bankWet:    [64,  43,  27],
+
+        waterFoam:  [158, 228, 236],
+        waterShal:  [76,  181, 195], // #4CB5C3
+        waterMid1:  [58,  156, 180],
+        waterMid2:  [46,  136, 168], // #2E88A8
+        waterDeep:  [36,  112, 146],
+        waterCore:  [31,  98,  134], // #1F6286
+
+        roadRim:    [68,  120, 56],
+        roadEdge:   [142, 98,  59],  // #8E623B
+        roadMid:    [178, 130, 82],  // #B28252
+        roadWarm:   [194, 148, 96],
+        roadSun:    [201, 157, 107], // #C99D6B
+        pebbleDk:   [114, 78,  46],
+        pebbleHi:   [228, 198, 152],
+
+        // v0.51: farmyard earth (duller and greyer than the road, lighter than plowed soil) and dry trodden grass
+        yardHi:     [192, 170, 130],
+        yardLt:     [172, 149, 110],
+        yardMid:    [157, 133, 96],
+        yardDk:     [140, 116, 82],
+        yardEdge:   [117, 94,  64],
+        dryHi:      [138, 172, 84],
+        dryMid:     [120, 157, 74],
+        dryDk:      [104, 142, 66]
+      };
+
+      for (let y = 0; y < H; y++) {
+        const rowOff = y * W;
+        for (let x = 0; x < W; x++) {
+          const i = rowOff + x;
+          const p4 = i << 2;
+          const dw = waterDistHalf[i] * 0.5;
+          const h = hash2D(x, y);
+          const b2 = bayer2(x, y);
+          let col;
+
+          if (dw < 0) {
+            let bankDepth = 0;
+            for (let dy = 1; dy <= 7; dy++) {
+              if (y - dy >= 0 && waterDistHalf[(y - dy) * W + x] >= 0) {
+                bankDepth = dy;
+                break;
+              }
+            }
+
+            if (bankDepth > 0 && bankDepth <= 5) {
+              surfaceMap[i] = SURF.BANK;
+              const tuftHang = (h < 70 && bankDepth === 2);
+              if (bankDepth === 1 || tuftHang) {
+                col = (h > 140) ? C.grassLip : C.grassRim;
+              } else if (bankDepth === 2) {
+                col = (h > 175) ? C.bankMid : C.bankTop;
+              } else if (bankDepth === 3) {
+                col = (h < 45) ? C.bankTop : ((h > 195) ? C.bankDeep : C.bankMid);
+              } else if (bankDepth === 4) {
+                col = (h < 45) ? C.bankMid : C.bankDeep;
+              } else {
+                col = C.bankWet;
+              }
+              if (bankDepth === 3 && h === 99) col = C.pebbleHi;
+            } else {
+              surfaceMap[i] = SURF.WATER;
+              const depth = -dw;
+              const dither = (b2 - 1.5) * 0.55;
+
+              if (bankDepth === 6 || (bankDepth === 0 && depth < 1.8)) {
+                col = (h > 110) ? C.waterShal : C.waterFoam;
+                if (((x + y) % 5 === 0) && h > 165) {
+                  foamPoints.push({ x, y, phase: (x * 0.08 + y * 0.07) % 6.28 });
+                }
+              } else if (depth + dither < 6.5 || bankDepth === 7) {
+                col = C.waterShal;
+              } else if (depth + dither < 12.5) {
+                col = C.waterMid1;
+              } else if (depth + dither < 20.5) {
+                col = C.waterMid2;
+              } else if (depth + dither < 32.0) {
+                col = C.waterDeep;
+              } else {
+                col = C.waterCore;
+              }
+            }
+          } else {
+            const dr = roadDistHalf[i] * 0.5;
+            const dither = (b2 - 1.5) * 0.45;
+
+            if (dw < 1.9) {
+              surfaceMap[i] = SURF.GRASS;
+              col = (dw < 1.0) ? C.grassRim : C.grassLip;
+            } else if (dr < 0 && inFarm(x, y)) {
+              // v0.52: inside the farm the road runs over the yard earth, without its grass rim
+              surfaceMap[i] = SURF.DIRT;
+              const inset = -dr;
+              // v0.54: the same colours as the road in the woods (the user saw the difference): dark edge, warm band,
+              // sunny crown - only its green grass rim is replaced by a soft, broken edge into the yard earth
+              if (inset + dither < 2.6) col = (h < 35 && inset < 1.2) ? C.roadWarm : ((h < 120 || inset > 1.4) ? C.roadEdge : C.roadMid);
+              else if (inset + dither < 9.5) col = (h < 42) ? C.roadWarm : ((h > 222) ? C.roadEdge : C.roadMid);
+              else col = (h < 105) ? C.roadSun : ((h > 225) ? C.roadMid : C.roadWarm);
+              if (inset > 3.5 && h === 17) col = C.pebbleHi;
+              else if (inset > 3.5 && hash2D(x, y - 1) === 17) col = C.pebbleDk;
+            } else if (dr < 1.6 && !(dr < 3.2 && inFarm(x, y))) {
+              if (dr >= 0) {
+                surfaceMap[i] = SURF.GRASS;
+                col = (h < 70 && dr > 0.7) ? C.grassMid : C.roadRim;
+              } else {
+                surfaceMap[i] = SURF.DIRT;
+                const inset = -dr;
+                if (inset + dither < 2.6) {
+                  col = (h < 35 && inset < 1.2) ? C.roadRim : C.roadEdge;
+                } else if (inset + dither < 9.5) {
+                  col = (h < 42) ? C.roadWarm : ((h > 222) ? C.roadEdge : C.roadMid);
+                } else {
+                  col = (h < 105) ? C.roadSun : ((h > 225) ? C.roadMid : C.roadWarm);
+                }
+                if (inset > 3.5 && h === 17) col = C.pebbleHi;
+                else if (inset > 3.5 && hash2D(x, y - 1) === 17) col = C.pebbleDk;
+              }
+            } else {
+              surfaceMap[i] = SURF.GRASS;
+              const patch =
+                Math.sin(x * 0.017 + y * 0.012) * 0.55 +
+                Math.cos(x * 0.025 - y * 0.022) * 0.45;
+              const pVal = patch + (b2 - 1.5) * 0.14;
+
+              if (pVal > 0.42) col = C.grassSun;
+              else if (pVal > -0.10) col = C.grassMid;
+              else if (pVal > -0.52) col = C.grassRich;
+              else col = C.grassShade;
+
+              if (h < 18) col = C.grassSun;
+              else if (h > 240) col = C.grassShade;
+              else if (h === 120) col = C.grassLip;
+
+              // v0.51: the farmyard - bare earth where it is trodden, dry thin grass around it
+              const yw = yardWeight(x, y);
+              if (yw > 0.03) {
+                const n = vnoise(x, y, 30) * 0.62 + vnoise(x + 71, y + 19, 9) * 0.38;
+                const v = yw + (0.5 - n) * 0.22;
+                // v0.56 (user: "the grass must not show its border - it should fade"): no edge line any more. Between grass and
+                // earth there is a wide band where the earth takes over gradually: clumps of 2x2 px decide grass or earth
+                // (hash + small clumping noise), the grass there is drier, the earth thinner - a soft, natural fade
+                const t = (v - 0.22) / 0.62;
+                const earth = t >= 1 || (t > 0 && t > hash2D(x >> 1, y >> 1) / 255 * 0.62 + vnoise(x + 11, y + 5, 3) * 0.38);
+                if (earth) {
+                  surfaceMap[i] = SURF.YARD;
+                  // the same earth as the road, loose and dusty: broad light/dark patches, pebbles
+                  const sub = vnoise(x + 13, y + 41, 20) * 0.75 + vnoise(x + 5, y + 77, 6) * 0.25 + (b2 - 1.5) * 0.07;
+                  col = sub > 0.64 ? C.roadSun : (sub > 0.24 ? C.roadWarm : C.roadMid);
+                  if (t < 0.7 && sub > 0.24) col = (h & 1) ? C.roadWarm : C.roadMid;      // thin soil among the grass
+                  if (h < 6) col = C.pebbleHi;                                            // pebbles
+                  else if (h > 250) col = C.pebbleDk;
+                  else if (h > 246 && sub < 0.45) col = C.roadEdge;                       // specks
+                  if (PEN.inside(x, y) && hash2D(x >> 2, y) < 8 && ((x + (y >> 1)) & 3) !== 0) col = C.roadEdge;   // scratch marks
+                } else if (t > 0.15) {
+                  col = t > 0.55 ? (pVal > 0.1 ? C.dryHi : C.dryMid) : (pVal > 0.2 ? C.grassSun : C.dryHi);   // drier towards the earth
+                  if (h > 246) col = C.dryDk;
+                }
+              }
+            }
+          }
+
+          px[p4]     = col[0];
+          px[p4 + 1] = col[1];
+          px[p4 + 2] = col[2];
+          px[p4 + 3] = 255;
+        }
+      }
+
+      g.putImageData(imgData, 0, 0);
+
+      // Subtle crisp pixel grass tufts & clovers
+      for (let i = 0; i < 650; i++) {
+        const tx = 18 + Math.floor(rng() * (W - 36));
+        const ty = 18 + Math.floor(rng() * (H - 36));
+        if (surfaceMap[ty * W + tx] !== SURF.GRASS) continue;
+        if (waterDistHalf[ty * W + tx] < 10 || roadDistHalf[ty * W + tx] < 8) continue;
+
+        if (i % 3 === 0) {
+          g.fillStyle = '#3c7333'; g.fillRect(tx, ty + 1, 3, 1);
+          g.fillStyle = '#7ac756'; g.fillRect(tx, ty, 1, 1); g.fillRect(tx + 1, ty - 1, 1, 1); g.fillRect(tx + 2, ty, 1, 1);
+        } else {
+          g.fillStyle = '#407a35'; g.fillRect(tx, ty + 1, 3, 1);
+          g.fillStyle = '#7ec95b'; g.fillRect(tx, ty, 1, 1); g.fillRect(tx + 2, ty - 1, 1, 2);
+        }
+      }
+
+      // 5. Wooden Plank Bridge
+      const B = CONFIG.BRIDGE;
+      g.drawImage(PIXEL_ATLAS.sprites.bridge_deck, B.x, B.y);
+      for (let y = B.walkYTop; y <= B.walkYBot; y++) {
+        const rowOff = y * W;
+        for (let x = B.x; x < B.x + B.w; x++) {
+          surfaceMap[rowOff + x] = SURF.BRIDGE;
+        }
+      }
+      colliders.push({ x: B.x + 2, y: B.y, w: B.w - 4, h: 7 });
+      colliders.push({ x: B.x + 2, y: B.y + B.h - 6, w: B.w - 4, h: 6 });
+
+      props.push({
+        type: 'bridge_rail',
+        spriteKey: 'bridge_bot_rail',
+        x: B.x,
+        y: B.y + B.h - 9,
+        sortY: B.y + B.h - 2
+      });
+
+      // 6. Animated River Current Ripples Following Exact Spline Tangents
+      const addCurrents = (spline, count, maxSpread, speedBase) => {
+        const segCount = spline.segments.length;
+        for (let i = 0; i < count; i++) {
+          currentStreams.push({
+            spline,
+            segFloat: rng() * (segCount - 0.01),
+            lateral: (rng() - 0.5) * 2 * maxSpread,
+            speed: speedBase * (0.75 + rng() * 0.5),
+            len: 4 + Math.floor(rng() * 4),
+            phase: rng() * Math.PI * 2
+          });
+        }
+      };
+      addCurrents(mainRiverSpline, 95, 0.62, 1.35);
+      addCurrents(streamSpline, 26, 0.5, 1.55);
+
+      for (let i = 0; i < 24; i++) {
+        const rx = POND_A.cx - 80 + rng() * 235;
+        const ry = POND_A.cy - 55 + rng() * 135;
+        if (getWaterDist(rx, ry) < -12) {
+          pondRipples.push({ x: rx, y: ry, phase: rng() * Math.PI * 2, w: 4 + Math.floor(rng() * 4) });
+        }
+      }
+
+      // 7. Water Proximity Grid for Realistic River & Lake Murmur
+      waterProxGrid = new Float32Array(CONFIG.COLS * CONFIG.ROWS);
+      for (let ty = 0; ty < CONFIG.ROWS; ty++) {
+        for (let tx = 0; tx < CONFIG.COLS; tx++) {
+          const cx = tx * 16 + 8;
+          const cy = ty * 16 + 8;
+          let minD = 160;
+          if (getWaterDist(cx, cy) <= 0) {
+            minD = 0;
+          } else {
+            for (let dy = -9; dy <= 9; dy++) {
+              for (let dx = -9; dx <= 9; dx++) {
+                const sx = cx + dx * 16;
+                const sy = cy + dy * 16;
+                if (sx >= 0 && sx < W && sy >= 0 && sy < H && waterDistHalf[sy * W + sx] < 0) {
+                  const d = Math.hypot(dx * 16, dy * 16);
+                  if (d < minD) minD = d;
+                }
+              }
+            }
+          }
+          waterProxGrid[ty * CONFIG.COLS + tx] = clamp(1 - minD / 148, 0, 1);
+        }
+      }
+
+      // 8. Northern Split-Rail Wooden Fence & Open Gate
+      const fenceY = 192;
+      const fenceTiles = [];
+      for (let tx = 18; tx <= 58; tx++) {
+        const fx = tx * 16;
+        if (fx >= 618 && fx <= 688) continue;
+        if (getWaterDist(fx + 8, fenceY + 8) < 22) continue;
+        fenceTiles.push(tx);
+      }
+      const fenceSet = new Set(fenceTiles);
+      for (const tx of fenceTiles) {
+        const hasL = fenceSet.has(tx - 1);
+        const hasR = fenceSet.has(tx + 1);
+        props.push({
+          type: 'fence',
+          spriteKey: `fence_${hasL ? 1 : 0}${hasR ? 1 : 0}`,
+          x: tx * 16,
+          y: fenceY - 2,
+          sortY: fenceY + 13
+        });
+        colliders.push({ x: tx * 16 + 2, y: fenceY + 6, w: 12, h: 8 });
+      }
+      for (const ax of [624, 686]) {
+        props.push({ type: 'prop', spriteKey: 'arch_post', x: ax, y: fenceY - 18, sortY: fenceY + 13 });
+        colliders.push({ x: ax + 2, y: fenceY + 5, w: 8, h: 8 });
+      }
+
+      // 9. Perimeter Oak & Pine Forest Framing the Vast Open Farm Meadow
+      const treePoints = [];
+      const canPlaceTree = (px, py) => {
+        if (px < 26 || px > W - 26 || py < 36 || py > H - 24) return false;
+        if (px > 235 && px < 940 && py > 225 && py < 905) return false;
+        if (px > 1589 && px < 1829 && py > 375 && py < 615) return false;
+        if (getWaterDist(px, py) < 28) return false;
+        if (getRoadDist(px, py) < 26) return false;
+        if (py > 168 && py < 220 && px > 270 && px < 940) return false;
+        for (let i = 0; i < treePoints.length; i++) {
+          if (Math.hypot(px - treePoints[i][0], py - treePoints[i][1]) < 38 * 1.7) return false;   // v0.23: wider spacing for the bigger trees
+        }
+        return true;
+      };
+
+      for (let gy = 3; gy < CONFIG.ROWS - 1; gy += 2) {
+        for (let gx = 2; gx < CONFIG.COLS - 1; gx += 2) {
+          const px = gx * 16 + Math.round((rng() - 0.5) * 20);
+          const py = gy * 16 + Math.round((rng() - 0.5) * 20);
+          if (!canPlaceTree(px, py)) continue;
+          const borderDist = Math.min(px, W - px, py, H - py);
+          const chance = borderDist < 120 ? 0.78 : (borderDist < 220 ? 0.46 : 0.24);
+          if (rng() < chance) {
+            treePoints.push([px, py]);
+            const isPine = (py < 240 || px < 170) ? rng() < 0.55 : rng() < 0.34;
+            const sprKey = isPine ? 'tree_pine' : (rng() < 0.5 ? 'tree_oak_0' : 'tree_oak_1');
+            props.push({
+              type: 'tree',
+              spriteKey: sprKey,
+              x: px - Math.round((isPine ? 19 : 24) * TREE_SCALE),
+              y: py - Math.round(50 * TREE_SCALE),
+              h: Math.round(56 * TREE_SCALE),
+              cx: px,
+              cy: py,
+              canopyW: Math.round((isPine ? 34 : 44) * TREE_SCALE),
+              canopyH: Math.round(38 * TREE_SCALE),
+              sortY: py
+            });
+            colliders.push({ x: px - 10, y: py - 8, w: 20, h: 9, tree: true });   // v0.23: wider trunk (v0.41: replaced by the new forest)
+          }
+        }
+      }
+
+      const scenicTrees = [
+        [285, 290, 'tree_oak_0'],
+        [330, 825, 'tree_oak_1'],
+        [890, 315, 'tree_oak_0'],
+        [1659, 650, 'tree_oak_1']
+      ];
+      for (const [px, py, key] of scenicTrees) {
+        if (getWaterDist(px, py) > 30 && getRoadDist(px, py) > 30) {
+          props.push({
+            type: 'tree', spriteKey: key,
+            x: px - Math.round(24 * TREE_SCALE), y: py - Math.round(50 * TREE_SCALE), h: Math.round(56 * TREE_SCALE), cx: px, cy: py,
+            canopyW: Math.round(44 * TREE_SCALE), canopyH: Math.round(38 * TREE_SCALE), sortY: py
+          });
+          colliders.push({ x: px - 10, y: py - 8, w: 20, h: 9, tree: true });
+        }
+      }
+
+      // Mossy Boulders
+      const boulders = [
+        [270, 460], [420, 260], [875, 265], [885, 745], [790, 880],
+        [1624, 445], [1604, 775], [470, 875], [250, 730]
+      ];
+      for (const [bx, by] of boulders) {
+        if (getWaterDist(bx, by) > 16 && getRoadDist(bx, by) > 20) {
+          props.push({ type: 'prop', spriteKey: 'boulder', x: bx - 11, y: by - 14, sortY: by });
+          colliders.push({ x: bx - 8, y: by - 7, w: 16, h: 8, rock: true });
+        }
+      }
+
+      // Swaying Meadow Wildflowers (4 colors: yellow, white, lavender, red)
+      for (let i = 0; i < 165; i++) {
+        const fx = 180 + Math.floor(rng() * (W - 320));
+        const fy = 225 + Math.floor(rng() * (H - 360));
+        if (surfaceMap[fy * W + fx] === SURF.GRASS && getWaterDist(fx, fy) > 14 && getRoadDist(fx, fy) > 12) {
+          flowers.push({ x: fx - 8, y: fy - 8, kind: Math.floor(rng() * 4), phase: rng() * Math.PI * 2 });
+        }
+      }
+
+      // Interactive Tall Meadow Grass Patches
+      const tallGrassCenters = [
+        [335, 395], [465, 320], [785, 360], [905, 455], [530, 760],
+        [720, 795], [845, 710], [1649, 585], [1699, 415], [385, 555], [590, 425]
+      ];
+      for (const [cx, cy] of tallGrassCenters) {
+        const count = 3 + Math.floor(rng() * 3);
+        for (let k = 0; k < count; k++) {
+          const gx = Math.round(cx + (rng() - 0.5) * 34);
+          const gy = Math.round(cy + (rng() - 0.5) * 28);
+          if (gx > 20 && gx < W - 20 && gy > 20 && gy < H - 20 &&
+              surfaceMap[gy * W + gx] === SURF.GRASS && getWaterDist(gx, gy) > 12 && getRoadDist(gx, gy) > 10) {
+            props.push({
+              type: 'tallgrass',
+              x: gx - 8,
+              y: gy - 10,
+              cx: gx,
+              cy: gy,
+              sortY: gy + 3,
+              bend: 0,
+              bendVel: 0,
+              rustleCooldown: 0,
+              phase: rng() * Math.PI * 2
+            });
+          }
+        }
+      }
+
+      // Swaying Cattail Reeds along Curved Banks
+      for (let i = 0; i < 240; i++) {
+        const rx = 860 + Math.floor(rng() * 640);
+        const ry = 40 + Math.floor(rng() * (H - 80));
+        if (rx > B.x - 16 && rx < B.x + B.w + 16 && ry > B.y - 16 && ry < B.y + B.h + 22) continue;
+        const dw = getWaterDist(rx, ry);
+        if (dw > -3.5 && dw < 1.2) {
+          props.push({
+            type: 'reed',
+            x: rx - 3,
+            y: ry - 6,
+            sortY: ry + 2,
+            phase: rng() * Math.PI * 2
+          });
+        }
+      }
+
+      // Floating Water Lilies & Blossoms in the Lake
+      const lilySpots = [];
+      for (let i = 0; i < 160 && lilySpots.length < 18; i++) {
+        const lx = POND_A.cx - 95 + rng() * 255;
+        const ly = POND_A.cy - 65 + rng() * 140;
+        if (getWaterDist(lx, ly) < -13) {
+          let ok = true;
+          for (const [ox, oy] of lilySpots) {
+            if (Math.hypot(lx - ox, ly - oy) < 20) { ok = false; break; }
+          }
+          if (ok) {
+            lilySpots.push([lx, ly]);
+            const r = rng();
+            const key = r < 0.35 ? 'lily_pink' : (r < 0.6 ? 'lily_white' : 'lily_0');
+            props.push({
+              type: 'lily',
+              spriteKey: key,
+              x: Math.round(lx - 7),
+              y: Math.round(ly - 6),
+              sortY: Math.round(ly - 14),
+              phase: rng() * Math.PI * 2
+            });
+          }
+        }
+      }
+
+      // v0.24: farmer's house
+      const HX0 = FARMHOUSE.x - FARMHOUSE.ax, HY0 = FARMHOUSE.y - FARMHOUSE.ay;
+      const inHouse = (x, y) => x > HX0 - 8 && x < HX0 + FARMHOUSE.w + 8 && y > HY0 - 4 && y < HY0 + FARMHOUSE.h + 6;
+      props = props.filter(q => !((q.type === 'tallgrass' || q.spriteKey === 'boulder') && inHouse(q.x + 8, q.y + 10)));
+      flowers = flowers.filter(f => !inHouse(f.x + 8, f.y + 8));
+      props.push({ type: 'house', spriteKey: 'farmhouse', x: HX0, y: HY0, w: FARMHOUSE.w, h: FARMHOUSE.h, sortY: FARMHOUSE.y });
+      colliders.push({ x: HX0 + FARMHOUSE.wallL, y: FARMHOUSE.y - FARMHOUSE.depth, w: FARMHOUSE.wallR - FARMHOUSE.wallL, h: FARMHOUSE.depth - 2 });
+
+      // v0.33: chicken coop (same treatment as the house: clear grass / boulders / flowers under it, Y-sorted prop, wall collider)
+      const CX0 = COOP.x - COOP.ax, CY0 = COOP.y - COOP.ay;
+      const inCoop = (x, y) => x > CX0 - 6 && x < CX0 + COOP.w + 6 && y > CY0 - 4 && y < CY0 + COOP.h + 4;
+      props = props.filter(q => !((q.type === 'tallgrass' || q.spriteKey === 'boulder') && inCoop(q.x + 8, q.y + 10)));
+      flowers = flowers.filter(f => !inCoop(f.x + 8, f.y + 8));
+      props.push({ type: 'coop', spriteKey: 'coop', x: CX0, y: CY0, w: COOP.w, h: COOP.h, sortY: COOP.y });
+      colliders.push({ x: CX0 + COOP.wallL, y: COOP.y - COOP.depth, w: COOP.wallR - COOP.wallL, h: COOP.depth - 2 });
+
+      // v0.36: the pen exactly as Gemini drew it (pen_full_try1.jpg): 2 side columns cut 1:1 from that picture (with their
+      // corner posts), and front / back rows built from the same fence pieces at Gemini's proportions (fence 53px,
+      // wide panels, gate 2nd-3rd bay). Every part is a Y-sorted prop whose bottom row sits on its ground line.
+      const P = PEN, FH = 53;
+      const inPenArea = (x, y) => x > P.x0 - 8 && x < P.x1 + 8 && y > P.yBack - FH - 4 && y < P.yFront + 4;
+      props = props.filter(q => !((q.type === 'tallgrass' || q.spriteKey === 'boulder') && inPenArea(q.x + 8, q.y + 10)));
+      props = props.filter(q => !(q.type === 'tree' && q.cx > P.x0 - 20 && q.cx < P.x1 + 20 && q.cy > P.yBack - 12 && q.cy < P.yFront + 24));
+      flowers = flowers.filter(f => !inPenArea(f.x + 8, f.y + 8) || P.inside(f.x + 8, f.y + 8));
+      // v0.36b: columns 2px lower so the front corner posts stand on the ground line like the rows; rows start at x0+13 and are
+      // 333 wide so they touch both corner posts (Gemini's rail stubs on the corners were removed - they caused the "break")
+      const colTop = P.yFront - 192;   // the side columns are 15 wide: rows 0-138 = back corner + side run, 139+ = front corner post
+      props.push({ type: 'penpiece', spriteKey: 'fence_back', x: P.x0 + 13, y: P.yBack - FH, w: 333, h: FH, sortY: P.yBack });
+      props.push({ type: 'penpiece', spriteKey: 'fence_sideLt', x: P.x0, y: colTop, w: 15, h: 139, sortY: P.yBack + 0.5 });
+      props.push({ type: 'penpiece', spriteKey: 'fence_sideRt', x: P.x1 - 15, y: colTop, w: 15, h: 139, sortY: P.yBack + 0.5 });
+      props.push({ type: 'penpiece', spriteKey: 'fence_sideLb', x: P.x0, y: colTop + 139, w: 15, h: 55, sortY: P.yFront + 0.5 });
+      props.push({ type: 'penpiece', spriteKey: 'fence_sideRb', x: P.x1 - 15, y: colTop + 139, w: 15, h: 55, sortY: P.yFront + 0.5 });
+      props.push({ type: 'pengate', x: P.x0 + 13, y: P.yFront - FH, w: 333, h: FH, sortY: P.yFront });
+      // colliders: thin walls on the ground lines; the gate part is a separate, switchable collider
+      colliders.push({ x: P.x0, y: P.yBack - 3, w: P.x1 - P.x0, h: 4 });
+      colliders.push({ x: P.x0, y: P.yFront - 3, w: P.gateX + 8 - P.x0, h: 4 });
+      colliders.push({ x: P.gateX + 48, y: P.yFront - 3, w: P.x1 - P.gateX - 48, h: 4 });
+      colliders.push({ x: P.x0 + 3, y: P.yBack - 3, w: 9, h: P.yFront - P.yBack + 1 });
+      colliders.push({ x: P.x1 - 12, y: P.yBack - 3, w: 9, h: P.yFront - P.yBack + 1 });
+      colliders.push(gateCollider);
+
+      // v0.38: the wheat fields south of the yard (clear grass / rocks / flowers off the plots, and the trees whose crowns would hide them)
+      const WF = WHEAT.AREA;
+      const inWheat = (x, y) => x > WF.x0 - 10 && x < WF.x1 + 10 && y > WF.y0 - 30 && y < WF.y1 + 10;
+      props = props.filter(q => !((q.type === 'tallgrass' || q.spriteKey === 'boulder') && inWheat(q.x + 8, q.y + 10)));
+      props = props.filter(q => !(q.type === 'tree' && q.cx > WF.x0 - 40 && q.cx < WF.x1 + 40 && q.cy > WF.y0 - 10 && q.cy < WF.y1 + 95));
+      flowers = flowers.filter(f => !inWheat(f.x + 8, f.y + 8));
+      // v0.41: THE NEW FOREST. The old procedural trees and boulders are replaced (their RNG calls above are kept so the
+      // rest of the map - flowers, grass, lilies - stays exactly the same). Own RNG = the same forest every time.
+      props = props.filter(q => q.type !== 'tree' && q.spriteKey !== 'boulder');
+      colliders = colliders.filter(c => !c.tree && !c.rock);
+      FOREST.build(props, colliders, {
+        W, H, surfaceMap, SURF, getWaterDist, getRoadDist,
+        blockedArea: (x, y) =>
+          (x > FARMHOUSE.x - 160 && x < FARMHOUSE.x + 160 && y > FARMHOUSE.y - 235 && y < FARMHOUSE.y + 30) ||
+          (x > P.x0 - 34 && x < P.x1 + 34 && y > P.yBack - 70 && y < P.yFront + 26) ||
+          (x > WF.x0 - 24 && x < WF.x1 + 24 && y > WF.y0 - 30 && y < WF.y1 + 20) ||
+          (Math.abs(x - (CONFIG.BRIDGE.x + CONFIG.BRIDGE.w / 2)) < 95 && Math.abs(y - (CONFIG.BRIDGE.y + CONFIG.BRIDGE.h / 2)) < 60)
+      });
+      if (window.PF_BAKE) window.PF_BAKE({ W, H, ground: terrainCanvas, surfaceMap, waterDistHalf, roadDistHalf, things: JSON.stringify({ foam: foamPoints, flowers, ripples: pondRipples,
+        props, colliders, streams: currentStreams.map((q) => Object.assign({}, q, { spline: q.spline === mainRiverSpline ? 0 : 1 })), prox: Array.from(waterProxGrid) }) });
+      }
+      WHEAT.generate(props);
+
+      bakeMinimap();
+    }
+
+    function bakeMinimap() {
+      const mw = 192;
+      const mh = 144;
+      minimapBase = document.createElement('canvas');
+      minimapBase.width = mw;
+      minimapBase.height = mh;
+      const mg = minimapBase.getContext('2d');
+      mg.imageSmoothingEnabled = false;
+      const mImg = mg.createImageData(mw, mh);
+      const d = mImg.data;
+
+      for (let my = 0; my < mh; my++) {
+        const wy = Math.min(H - 1, my * 8 + 4);
+        const rowOff = wy * W;
+        for (let mx = 0; mx < mw; mx++) {
+          const wx = Math.min(W - 1, mx * 8 + 4);
+          const surf = surfaceKeys ? surfaceKeys[surfaceMap[rowOff + wx]] : surfaceMap[rowOff + wx];
+          let col;
+          if (surf === SURF.WATER) col = [52, 148, 178];
+          else if (surf === SURF.BANK) col = [118, 82, 50];
+          else if (surf === SURF.BRIDGE) col = [171, 118, 68];
+          else if (surf === SURF.DIRT) col = [196, 150, 98];
+          else if (surf === SURF.YARD) col = [176, 146, 104];
+          else col = [94, 166, 75];
+
+          const idx4 = (my * mw + mx) << 2;
+          d[idx4] = col[0]; d[idx4 + 1] = col[1]; d[idx4 + 2] = col[2]; d[idx4 + 3] = 255;
+        }
+      }
+      mg.putImageData(mImg, 0, 0);
+
+      for (const p of props) {
+        if (p.type === 'tree') {
+          mg.fillStyle = '#25542d';
+          mg.fillRect(Math.floor(p.cx / 8) - 1, Math.floor(p.cy / 8) - 1, 3, 3);
+          mg.fillStyle = '#38753b';
+          mg.fillRect(Math.floor(p.cx / 8), Math.floor(p.cy / 8) - 1, 2, 2);
+        } else if (p.type === 'house') {
+          mg.fillStyle = '#7a4a2a';
+          mg.fillRect(Math.floor((p.x + FARMHOUSE.wallL) / 8), Math.floor((FARMHOUSE.y - FARMHOUSE.depth) / 8), Math.ceil((FARMHOUSE.wallR - FARMHOUSE.wallL) / 8), Math.ceil(FARMHOUSE.depth / 8));
+          mg.fillStyle = '#b4552f';
+          mg.fillRect(Math.floor((p.x + FARMHOUSE.wallL) / 8), Math.floor((FARMHOUSE.y - FARMHOUSE.depth) / 8), Math.ceil((FARMHOUSE.wallR - FARMHOUSE.wallL) / 8), 4);
+        } else if (p.type === 'coop') {
+          mg.fillStyle = '#6e5238';
+          mg.fillRect(Math.floor((p.x + COOP.wallL) / 8), Math.floor((COOP.y - COOP.depth) / 8), Math.ceil((COOP.wallR - COOP.wallL) / 8), Math.ceil(COOP.depth / 8));
+          mg.fillStyle = '#b4552f';
+          mg.fillRect(Math.floor((p.x + COOP.wallL) / 8), Math.floor((COOP.y - COOP.depth) / 8), Math.ceil((COOP.wallR - COOP.wallL) / 8), 2);
+        } else if (p.type === 'wheatrow') {
+          mg.fillStyle = '#b08a4a';
+          mg.fillRect(Math.floor(p.plot.x0 / 8), Math.floor(p.sortY / 8), Math.ceil((p.plot.x1 - p.plot.x0) / 8), 1);
+        } else if (p.type === 'pengate') {
+          mg.strokeStyle = '#8a7a66'; mg.lineWidth = 1;
+          mg.strokeRect(Math.floor(PEN.x0 / 8) + 0.5, Math.floor((PEN.yBack - 6) / 8) + 0.5, Math.ceil((PEN.x1 - PEN.x0) / 8) - 1, Math.ceil((PEN.yFront - PEN.yBack + 6) / 8) - 1);
+        } else if (p.type === 'fence') {
+          mg.fillStyle = '#754929';
+          mg.fillRect(Math.floor((p.x + 8) / 8), Math.floor((p.y + 8) / 8), 2, 1);
+        }
+      }
+    }
+
+    function getWaterDist(wx, wy) {
+      const x = clamp(Math.round(wx), 0, W - 1);
+      const y = clamp(Math.round(wy), 0, H - 1);
+      return waterDistHalf[y * W + x] * 0.5;
+    }
+
+    function getRoadDist(wx, wy) {
+      const x = clamp(Math.round(wx), 0, W - 1);
+      const y = clamp(Math.round(wy), 0, H - 1);
+      return roadDistHalf[y * W + x] * 0.5;
+    }
+
+    function getSurfaceType(wx, wy) {
+      const x = clamp(Math.round(wx), 0, W - 1);
+      const y = clamp(Math.round(wy), 0, H - 1);
+      const v = surfaceMap[y * W + x];
+      return surfaceKeys ? surfaceKeys[v] : v;
+    }
+
+    function getSurfaceAudioName(wx, wy) {
+      const s = getSurfaceType(wx, wy);
+      if (s === SURF.BRIDGE) return 'wood';
+      if (s === SURF.DIRT || s === SURF.YARD) return 'dirt';
+      if (s === SURF.WATER) return 'water';   // v0.46: wading
+      return 'grass';
+    }
+
+    function getWaterProximity(wx, wy) {
+      const tx = clamp(Math.floor(wx / 16), 0, CONFIG.COLS - 1);
+      const ty = clamp(Math.floor(wy / 16), 0, CONFIG.ROWS - 1);
+      return waterProxGrid[ty * CONFIG.COLS + tx];
+    }
+
+    function getZoneName(wx, wy) {
+      const s = getSurfaceType(wx, wy);
+      if (s === SURF.BRIDGE) return 'OLD WOODEN BRIDGE';
+      if (evalYardDist(wx, wy) < 12) return 'FARM CLEARING';
+      if (wy < 225 && wx > 580 && wx < 740) return 'NORTHERN GATE';
+      if (getWaterProximity(wx, wy) > 0.65) {
+        return (wy > 730 && wy < 980 && wx > 1224) ? 'LAKESHORE' : 'WINDING RIVERBANK';
+      }
+      if (WHEAT.inside(wx, wy)) return 'WHEAT FIELDS';
+      if (wx > 1554) return 'EASTERN MEADOW';
+      if (wx < 470 && wy > 360 && wy < 820) return 'WESTERN GLADE';
+      if (wx < 220 || wx > W - 180 || wy < 210 || wy > H - 200) return 'FOREST EDGE';
+      return 'CENTRAL MEADOW';
+    }
+
+    // v0.34: the pen gate's collider - only blocks while the gate is closed
+    const gateCollider = { x: PEN.gateX + 8, y: PEN.yFront - 3, w: 40, h: 4, gate: true };
+    // v0.46: wade = deepest water (px from the shore) the mover may step into; 0/undefined = no water at all
+    function isBlocked(x, y, w, h, wade) {
+      if (x < 14 || y < 22 || x + w > W - 14 || y + h > H - 14) return true;
+
+      const pts = [
+        [x + 1, y + 1],
+        [x + w * 0.5, y + 1],
+        [x + w - 1, y + 1],
+        [x + 1, y + h - 1],
+        [x + w * 0.5, y + h - 1],
+        [x + w - 1, y + h - 1]
+      ];
+      for (let i = 0; i < pts.length; i++) {
+        const s = getSurfaceType(pts[i][0], pts[i][1]);
+        if ((s === SURF.WATER || s === SURF.BANK) && !(wade > 0 && getWaterDist(pts[i][0], pts[i][1]) >= -wade)) return true;
+      }
+
+      for (let i = 0; i < colliders.length; i++) {
+        const c = colliders[i];
+        if (c.gate && PEN.gateOpen) continue;
+        if (x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y) return true;
+      }
+      for (let i = 0; i < extraColliders.length; i++) {
+        const c = extraColliders[i];
+        if (x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y) return true;
+      }
+      return false;
+    }
+
+    // v0.39: static colliders only (house, pen, coop, trees, rocks...), not the horse - used to know where the plow may go
+    function hitsStatic(x, y, w, h) {
+      for (let i = 0; i < colliders.length; i++) {
+        const c = colliders[i];
+        if (x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y) return true;
+      }
+      return false;
+    }
+
+    // v0.66: could somebody walk in a straight line from (x0, y0) to (x1, y1)? No fence, closed gate, tree, rock, wall, haystack or
+    // deep water between. skip = a collider to ignore (the horse itself).
+    function clearWalk(x0, y0, x1, y1, wade, skip) {
+      const d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(d / 2));
+      for (let i = 0; i <= n; i++) {
+        const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
+        const s = getSurfaceType(x, y);
+        if ((s === SURF.WATER || s === SURF.BANK) && getWaterDist(x, y) < -wade) return false;
+        for (const list of [colliders, extraColliders]) for (let k = 0; k < list.length; k++) {
+          const c = list[k];
+          if (c === skip || (c.gate && PEN.gateOpen)) continue;
+          if (x - 4 < c.x + c.w && x + 4 > c.x && y - 2 < c.y + c.h && y + 2 > c.y) return false;
+        }
+      }
+      return true;
+    }
+
+    return {
+      generate,
+      isBlocked,
+      clearWalk,
+      hitsStatic,
+      addCollider: (c) => { extraColliders.push(c); },
+      getSurfaceType,
+      getSurfaceAudioName,
+      getWaterDist,
+      getRoadDist,
+      getWaterProximity,
+      getZoneName,
+      getTerrainCanvas: () => terrainCanvas,
+      getMinimapBase: () => minimapBase,
+      getProps: () => props,
+      getFlowers: () => flowers,
+      getFoamPoints: () => foamPoints,
+      getCurrentStreams: () => currentStreams,
+      getPondRipples: () => pondRipples
+    };
+  })();
+
+  /* v0.46: WADING - the farmer and the horse may step into SHALLOW water near the banks, never into the deep middle
+     (the river is ~80 px wide and ~38 px deep at its middle). In the water they sink a little (smoothly), move slower,
+     splash at each step, and a ripple ring sits on the waterline. */
+  const WADE = (() => {
+    const LIM = { farmer: 26, horse: 18 };   // deepest wadeable water, px from the shore line (the river is ~38 deep in its middle)
+    const SINK = { farmer: 10, horse: 12 };  // how deep the body sinks at most
+    const cur = {};                          // smoothed sink per actor
+    function depth(x, y) {
+      if (WORLD_GEN.getSurfaceType(x, y) === CONFIG.SURF.BRIDGE) return 0;   // the bridge is dry
+      const d = WORLD_GEN.getWaterDist(x, y); return d < 0 ? -d : 0;
+    }
+    function wet(x, y) { return WORLD_GEN.getSurfaceType(x, y) === CONFIG.SURF.WATER; }
+    function ok(x, y, who) { return depth(x, y) <= LIM[who]; }
+    function target(x, y, who) { return wet(x, y) ? Math.min(SINK[who], depth(x, y) * 0.9) : 0; }
+    function slow(x, y, who) { const d = depth(x, y); return d <= 0 ? 1 : 1 - 0.5 * Math.min(1, d / LIM[who]); }
+    function track(key, x, y, who, dt) {
+      const t = target(x, y, who), c = cur[key] || 0;
+      let n = c + (t - c) * Math.min(1, dt * 7);
+      if (Math.abs(n - t) < 0.05) n = t;
+      cur[key] = n; return n;
+    }
+    function sinkOf(key) { return Math.round(cur[key] || 0); }
+    function sinkAt(x, y, who) { return Math.round(target(x, y, who)); }
+    // nearest free spot (dry land first, then shallow water) - used if anything ever leaves an actor stuck
+    function rescue(x, y, w, h, lim) {
+      for (const L of [0, lim]) {
+        for (let r = 0; r <= 220; r += 3) {
+          const n = Math.max(1, Math.round(r * 0.6));
+          for (let k = 0; k < n; k++) {
+            const a = (k / n) * Math.PI * 2, nx = x + Math.cos(a) * r, ny = y + Math.sin(a) * r;
+            if (!WORLD_GEN.isBlocked(nx - w / 2, ny - h / 2, w, h, L)) return [nx, ny];
+          }
+        }
+      }
+      return null;
+    }
+    // ripple ring on the waterline: a bright line across the legs and the front half of an expanding ring
+    function ripple(g, cx, wy, hw, time, moving) {
+      cx = Math.round(cx);
+      // broken foam hugging the legs (drifts a little), a soft dark line under it
+      const sh = Math.floor(time * (moving ? 12 : 4));
+      for (let x = -hw; x < hw; x++) {
+        const n = (((x + sh) * 7) % 5 + 5) % 5;
+        if (n > 2) continue;
+        g.fillStyle = n === 0 ? 'rgba(242, 251, 255, 0.85)' : 'rgba(200, 232, 248, 0.5)';
+        g.fillRect(cx + x, wy, 1, 1);
+      }
+      g.fillStyle = 'rgba(25, 70, 100, 0.22)';
+      g.fillRect(cx - hw + 1, wy + 1, hw * 2 - 2, 1);
+      for (let ring = 0; ring < 2; ring++) {
+        const ph = (time * (moving ? 1.9 : 0.8) + ring * 0.5) % 1;
+        const rx = hw + 2 + ph * (moving ? 9 : 5), ry = Math.max(2, rx * 0.28);
+        g.globalAlpha = 0.45 * (1 - ph);
+        g.fillStyle = '#e8f7ff';
+        for (let i = 0; i <= 14; i++) {
+          const a = (i / 14) * Math.PI;
+          g.fillRect(Math.round(cx + Math.cos(a) * rx), Math.round(wy + Math.sin(a) * ry), 1, 1);
+        }
+      }
+      g.globalAlpha = 1;
+    }
+    // draw fn(dy) sunk by s px and cut at the waterline wy (screen y); the legs stay faintly visible just under the surface.
+    // x0..x1 limit the cut to a part of the picture (the plow team sinks the farmer and the horse separately)
+    // s may also be a slope {a, b, xa, xb}: sink a at screen x xa sliding to b at xb, drawn in 2-px strips, so a horse
+    // with its front legs in the water and its hind legs still on the bank tilts down smoothly (no seam through the body)
+    function drawSunk(g, s, wy, x0, x1, fn, rcx, hw, time, moving) {
+      const slope = typeof s === 'object';
+      const whole = x0 <= -4000 && x1 >= 8000;
+      if (!slope && s <= 0) {
+        if (whole) fn(0);
+        else { g.save(); g.beginPath(); g.rect(x0, wy - 4000, x1 - x0, 8000); g.clip(); fn(0); g.restore(); }
+        return;
+      }
+      const a = g.globalAlpha;
+      if (!slope) {
+        g.save(); g.beginPath(); g.rect(x0, wy - 4000, x1 - x0, 4000); g.clip(); fn(s); g.restore();
+        g.save(); g.beginPath(); g.rect(x0, wy, x1 - x0, 3); g.clip(); g.globalAlpha = a * 0.22; fn(s); g.restore();
+      } else {
+        for (let x = Math.floor(x0); x < x1; x += 2) {
+          const t = clamp((x + 1 - s.xa) / ((s.xb - s.xa) || 1), 0, 1), k = Math.round(s.a + (s.b - s.a) * t);
+          g.save(); g.beginPath(); g.rect(x, wy - 4000, 2, k > 0 ? 4000 : 8000); g.clip(); fn(k); g.restore();
+          if (k > 0) { g.save(); g.beginPath(); g.rect(x, wy, 2, 3); g.clip(); g.globalAlpha = a * 0.22; fn(k); g.restore(); }
+        }
+      }
+      g.globalAlpha = a;
+      if (hw > 0) ripple(g, rcx, wy, hw, time, moving);
+    }
+    return { LIM, SINK, depth, wet, ok, slow, track, sinkOf, sinkAt, rescue, drawSunk, ripple };
+  })();
+
+  /* v0.12: the horse - stands near the farm clearing and breathes (idle only, no riding yet) */
+  const HORSE = {
+    x: CONFIG.YARD.cx - 20,     // v0.33: moved off the coop's ramp (was cx + 64, right in front of the coop's chicken door)
+    y: CONFIG.YARD.cy + 52,     // ground line (hooves) - also the Y-sort key; now on the road junction south of house and coop
+    frameMs: 208,               // 12 frames x 208ms = 2.5s seamless breathing loop
+    riderFrameMs: 167,          // v0.14: rider sheet, 12 frames x 167ms = 2.0s loop
+    walkMs: 62,                 // v0.14: walk cycle, 14 frames x 62ms = 0.87s per gait cycle (legs match 108px/s)
+    runMs: 40,                  // gallop: the same cycle played faster (0.56s)
+    walkStart: 3,               // walk frame whose legs look most like the standing pose
+    gaitT: 0,                   // seconds spent moving since the last stop
+    frontMs: 167,               // v0.15: front horse alone, 12 frames x 167ms = 2.0s breathing loop
+    riderFrontMs: 122,          // v0.15: front rider, 12 frames x 122ms = 1.46s breathing loop
+    backMs: 187,                // v0.19: back horse alone, 12 frames x 187ms = 2.25s breathing loop
+    backWalkMs: 38,             // v0.20: back walk, 26 frames x 38ms = 0.99s per gait cycle (source speed is 1.08s)
+    backRunMs: 24,              // v0.20: gallop = the same back cycle played faster (0.62s)
+    backWalkStart: 4,           // v0.20: back walk frame whose legs look most like the standing pose
+    riderBackMs: 222,           // v0.19: back rider, 12 frames x 222ms = 2.67s breathing loop
+    frontWalkMs: 36,            // v0.16: front walk, 28 frames x 36ms = 1.0s per gait cycle
+    frontRunMs: 23,             // v0.16: gallop = the same front cycle played faster (0.64s)
+    frontWalkStart: 3,          // v0.16: front walk frame whose legs look most like the standing pose
+    side: 'right',              // v0.15: last horizontal facing (used if facing is 'down' but the front sheets are missing)
+    facing: 'right'             // 'right' | 'left' (sprites face right; left = mirrored) | 'down' (v0.15: front view, facing the camera)
+  };
+  // v0.14: riding speeds (px/s) - the farmer's own speeds are 74 walk / 126 run
+  const HORSE_SPEED = { walk: 108, run: 184 };
+  // Hoof-level blocking rectangle so the farmer walks around the horse; switched off while riding
+  HORSE.collider = { x: HORSE.x - 24, y: HORSE.y - 8, w: 48, h: 8 };
+  HORSE.setCollider = (on) => {
+    const c = HORSE.collider;
+    const hw = (HORSE.facing === 'down' || HORSE.facing === 'up') ? 15 : 24;   // v0.15: narrower when seen from the front
+    if (on) { c.x = HORSE.x - hw; c.y = HORSE.y - 8; c.w = hw * 2; c.h = 8; }
+    else { c.x = -1000; c.y = -1000; c.w = 0; c.h = 0; }
+  };
+  WORLD_GEN.addCollider(HORSE.collider);
+
+  /* v0.28: CHICKENS - 4 hens + 1 rooster with natural farm behaviour (rewritten from v0.25).
+     - ZONE: an ellipse in front of the farmhouse they forage in (the coop fence will replace it later: gate closed = fence,
+       gate open = a bigger grazing zone). They may be chased a little past it (HARD = ZONE x1.35) and drift back slowly.
+     - NO_GO: the whole house footprint incl. its steps and everything behind it (chickens only; the farmer is not affected).
+     - every walk is checked along its whole path before starting; a blocked bird stops, looks around and picks another way.
+     - fear: farmer standing very close -> step away; walking nearby -> watch him and walk away if he comes closer;
+       walking right past -> startle (short real run); running or riding nearby -> real flee, then alert, then calm.
+     - escape = best of 16 directions (away from the farmer AND open ground ahead), re-chosen when blocked.
+     - forage rhythm: mostly standing + pecking, short stop-and-go walks, loose flock (hens drift toward the group / rooster). */
+  const CHICKENS = (() => {
+    // v0.34: zones. ZONE is the zone of the bird being updated (copied from PEN_ZONE or FARM_ZONE each step):
+    // inside the closed pen -> the pen; gate open, or already outside -> the whole farm (they spread at random).
+    const PEN_ZONE = { cx: 920, cy: 494, rx: 180, ry: 74 };   // v0.36: the yard in front of and east of the coop
+    const FARM_ZONE = { cx: 700, cy: 600, rx: 520, ry: 380 };
+    const ZONE = { cx: 920, cy: 494, rx: 180, ry: 74 };
+    const outsideLife = (c) => PEN.gateOpen || !PEN.inside(c.x, c.y);
+    function useZone(c) { Object.assign(ZONE, outsideLife(c) ? FARM_ZONE : PEN_ZONE); }
+    const HARD = 1.35;                       // how far past ZONE a chased bird may go
+    const NO_GO = [                          // farmhouse footprint (feet may not enter), measured from the house sprite + 3px
+      { x0: 326, x1: 616, y0: 290, y1: 542 },   // walls and everything behind them
+      { x0: 404, x1: 536, y0: 290, y1: 556 },   // lower steps
+      { x0: 432, x1: 510, y0: 290, y1: 564 },   // upper steps (front)
+      { x0: COOP.x - COOP.ax + COOP.wallL - 3, x1: COOP.x - COOP.ax + COOP.wallR + 3, y0: COOP.y - COOP.ay, y1: COOP.y + 1 },  // v0.33: coop
+      // v0.35: inside the pen, the strip behind the coop and the narrow gap at its left are off limits (hidden / dead end)
+      { x0: PEN.x0, x1: COOP.x - COOP.ax + COOP.wallR + 3, y0: PEN.yBack - 40, y1: COOP.y - 26 }
+    ];
+    const T = {
+      hen:     { walk: 15, run: 60, walkMs: 125, runMs: 70, actMs: 83, peck: 0.9,
+                 near: 13, watch: 46, startle: 22, flee: 78, calm: 105 },
+      rooster: { walk: 17, run: 58, walkMs: 135, runMs: 80, actMs: 83, peck: 0.55,
+                 near: 10, watch: 34, startle: 16, flee: 58, calm: 85 }      // braver: reacts later, calms sooner
+    };
+    const FOOT_W = 8, FOOT_H = 3;
+    const list = [];
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const zoneD = (x, y) => Math.hypot((x - ZONE.cx) / ZONE.rx, (y - ZONE.cy) / ZONE.ry);   // 1 = zone edge
+
+    function noGo(x, y) {
+      for (let i = 0; i < NO_GO.length; i++) {
+        const r = NO_GO[i];
+        if (x + FOOT_W / 2 > r.x0 && x - FOOT_W / 2 < r.x1 && y > r.y0 && y - FOOT_H < r.y1) return true;
+      }
+      return false;
+    }
+    // can a chicken's feet stand here?
+    function ok(x, y, limit) {
+      if (zoneD(x, y) > (limit || HARD)) return false;
+      if (noGo(x, y)) return false;
+      return !WORLD_GEN.isBlocked(x - FOOT_W / 2, y - FOOT_H, FOOT_W, FOOT_H);
+    }
+    // is the straight path clear? (sampled every 3px)
+    function pathOk(x0, y0, x1, y1, limit) {
+      const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(L / 3));
+      for (let k = 1; k <= n; k++) if (!ok(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, limit)) return false;
+      return true;
+    }
+    // how far can it go in direction (ux,uy), up to maxL
+    function clearLen(x, y, ux, uy, maxL, limit) {
+      for (let d = 4; d <= maxL; d += 4) if (!ok(x + ux * d, y + uy * d, limit)) return d - 4;
+      return maxL;
+    }
+
+    function spawn(kind, i, n) {
+      for (let tries = 0; tries < 80; tries++) {
+        const a = (i / n) * Math.PI * 2 + rnd(-0.5, 0.5), d = rnd(0.1, 0.6);
+        const x = ZONE.cx + Math.cos(a) * ZONE.rx * d, y = ZONE.cy + Math.sin(a) * ZONE.ry * d;
+        if (ok(x, y, 1) && PEN.inside(x, y)) {
+          list.push({ kind, x, y, face: Math.random() < 0.5 ? 'left' : 'right', mode: 'idle', t: rnd(0.3, 2.5),
+            tx: x, ty: y, anim: rnd(0, 8), act: null, actT: 0, moving: false, ux: 0, uy: 0, panic: 0,
+            pace: rnd(0.85, 1.15), stuckT: 0, lastD: 0, rethink: 0, walkLeft: 0, view: 'side' });
+          return;
+        }
+      }
+    }
+    function init() {
+      for (let i = 0; i < 4; i++) spawn('hen', i, 5);
+      spawn('rooster', 4, 5);
+    }
+
+    function flockCenter(skip) {
+      let sx = 0, sy = 0, n = 0;
+      for (let i = 0; i < list.length; i++) if (list[i] !== skip) { sx += list[i].x; sy += list[i].y; n++; }
+      return n ? { x: sx / n, y: sy / n } : { x: ZONE.cx, y: ZONE.cy };
+    }
+
+    // a short foraging walk: best of 10 candidates (clear path, inside the zone, near the flock, not onto another bird)
+    function pickForage(c) {
+      // v0.34: gate open and still in the pen -> often head for the gate, then step out through it
+      if (PEN.gateOpen && PEN.inside(c.x, c.y) && Math.random() < 0.55) {
+        const gi = PEN.gateIn(), go = PEN.gateOut(), dIn = Math.hypot(c.x - gi.x, c.y - gi.y);
+        if (dIn < 14) {
+          const ox = go.x + rnd(-6, 6), oy = go.y + rnd(0, 10);
+          if (pathOk(c.x, c.y, ox, oy, HARD)) { c.tx = ox; c.ty = oy; return true; }
+        } else {
+          const L = Math.min(dIn, rnd(15, 35)), tx = c.x + (gi.x - c.x) / dIn * L, ty = c.y + (gi.y - c.y) / dIn * L;
+          if (pathOk(c.x, c.y, tx, ty, HARD)) { c.tx = tx; c.ty = ty; return true; }
+        }
+      }
+      const roam = !PEN.inside(c.x, c.y);              // out on the farm: longer walks, loose flock -> they spread out
+      const fc = flockCenter(c);
+      const z = zoneD(c.x, c.y);
+      let best = null, bestS = -1e9;
+      for (let k = 0; k < 10; k++) {
+        const a = rnd(0, Math.PI * 2), d = roam ? rnd(12, 50) : rnd(8, 30);
+        const tx = c.x + Math.cos(a) * d, ty = c.y + Math.sin(a) * d * 0.65;
+        if (!pathOk(c.x, c.y, tx, ty, z > 1 ? HARD : 1)) continue;
+        let sc = Math.random() * 0.6;
+        // outside the zone (after a chase): prefer steps that lead back in - gently, not a straight march
+        if (z > 1) sc += (z - zoneD(tx, ty)) * 6;
+        const df = Math.hypot(tx - fc.x, ty - fc.y), d0 = Math.hypot(c.x - fc.x, c.y - fc.y);
+        if (d0 > (roam ? 150 : 70)) sc += (d0 - df) / 16;         // v0.34b: only a far-drifted bird drifts back (each forages on its own)
+        // v0.34b: hens no longer steer toward the rooster (they all ended up trailing him)
+        for (let i = 0; i < list.length; i++) { const o = list[i]; if (o === c) continue; const dd = Math.hypot(o.x - tx, o.y - ty); if (dd < 11) sc -= 1.5; else if (dd < 22) sc -= 0.4; }   // spread out
+        if (sc > bestS) { bestS = sc; best = { tx, ty }; }
+      }
+      if (!best) return false;
+      c.tx = best.tx; c.ty = best.ty; return true;
+    }
+
+    // best escape direction: away from (fx,fy) and with open ground ahead
+    function pickEscape(c, fx, fy) {
+      let ax = c.x - fx, ay = c.y - fy; const an = Math.hypot(ax, ay) || 1; ax /= an; ay /= an;
+      let best = null, bestS = -1e9;
+      for (let k = 0; k < 16; k++) {
+        const a = k * Math.PI / 8, ux = Math.cos(a), uy = Math.sin(a);
+        const room = clearLen(c.x, c.y, ux, uy, 48, HARD);
+        if (room < 6) continue;
+        let sc = (ux * ax + uy * ay) * 1.6 + (room / 48) * 1.1 + Math.random() * 0.15;
+        if (c.ux || c.uy) sc += (ux * c.ux + uy * c.uy) * 0.35;   // keep the current way (no jitter)
+        if (sc > bestS) { bestS = sc; best = { ux, uy }; }
+      }
+      if (!best) { c.ux = 0; c.uy = 0; return false; }
+      c.ux = best.ux; c.uy = best.uy; return true;
+    }
+
+    // advance a running peck/look clip; clears it when finished (or if its frames are not loaded)
+    // v0.30/v0.32: which drawn view a bird uses: 'side' (left / right by c.face), 'back' (walking away from the camera)
+    // or 'front' (walking toward it). Back / front only when the direction is mostly up / down; hysteresis
+    // (enter > 50 deg, leave < 40 deg from horizontal) so a bird heading ~45 deg does not flicker.
+    // A view is only used if that bird kind has its walk sheet (v0.32: front exists for the hen only, the rooster stays side).
+    // Diagonals come with their videos.
+    function setView(c, dx, dy) {
+      if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
+      const up = Math.atan2(-dy, Math.abs(dx)) * 180 / Math.PI;     // 90 = straight up, 0 = sideways, -90 = straight down
+      const SP = PIXEL_ATLAS.sprites;
+      let v = 'side';
+      if (up > (c.view === 'back' ? 40 : 50)) v = 'back';
+      else if (up < -(c.view === 'front' ? 40 : 50)) v = 'front';
+      c.view = (v !== 'side' && !SP[c.kind + '_' + v + '_walk8']) ? 'side' : v;
+    }
+    // sprite key for the bird's current view (falls back to the side sheet if that view has no such clip)
+    function vkey(c, what) {
+      const SP = PIXEL_ATLAS.sprites;
+      if (c.view !== 'side' && SP[c.kind + '_' + c.view + '_' + what]) return c.kind + '_' + c.view + '_' + what;
+      return c.kind + '_' + what;
+    }
+    function stepAct(c, P, dt) {
+      if (!c.act) return;
+      c.actT += dt * 1000 / P.actMs;
+      const clip = PIXEL_ATLAS.sprites[vkey(c, c.act)];
+      if (!clip || c.actT >= clip.length) c.act = null;
+    }
+
+    function setMode(c, m, t) { c.mode = m; c.t = t; c.act = null; c.stuckT = 0; c.rethink = 0; }
+
+    function update(dt) {
+      const p = COOPDOOR.inside() ? { x: -9999, y: -9999, moving: false, mounted: false, running: false } : PLAYER.state, fast = p.mounted || p.running;   // v0.59: hidden in the coop
+      for (let i = 0; i < list.length; i++) {
+        const c = list[i], P = T[c.kind];
+        useZone(c);                                   // v0.34: pen or whole farm, for this bird
+        const dist = Math.hypot(c.x - p.x, (c.y - p.y) * 1.2);
+        const closing = dist < c.lastD - 0.05;      // the farmer is coming closer
+        c.lastD = dist;
+
+        // ---- 1. fear (strongest reaction wins; never downgrades a running flee) ----
+        if (fast && dist < P.flee) {
+          if (c.mode !== 'flee') { setMode(c, 'flee', 0); pickEscape(c, p.x, p.y); }
+          c.panic = rnd(0.7, 1.2);
+        } else if (p.moving && dist < P.startle && c.mode !== 'flee' && c.mode !== 'startle') {
+          setMode(c, 'startle', rnd(0.45, 0.75)); pickEscape(c, p.x, p.y);
+        } else if (c.mode !== 'flee' && c.mode !== 'startle' && c.mode !== 'away') {
+          if ((p.moving && closing && dist < P.watch) || dist < P.near) {
+            setMode(c, 'away', rnd(0.8, 1.4)); pickEscape(c, p.x, p.y);
+          } else if (p.moving && dist < P.watch * 1.25 && c.mode !== 'alert' && c.mode !== 'watch') {
+            setMode(c, 'watch', rnd(0.8, 1.6));     // stop and keep an eye on the farmer
+          }
+        }
+
+        // a ridden horse can be left standing on top of a bird: walk out from under it
+        if (c.mode === 'idle' && !ok(c.x, c.y, HARD + 0.5)) { setMode(c, 'away', 0.6); pickEscape(c, HORSE.x, HORSE.y); }
+
+        // ---- 2. behaviour ----
+        let vx = 0, vy = 0, speed = 0, running = false;
+        if (c.mode === 'flee' || c.mode === 'startle' || c.mode === 'away') {
+          running = c.mode !== 'away';
+          c.rethink -= dt;
+          if (c.rethink <= 0) { c.rethink = 0.25; pickEscape(c, p.x, p.y); }
+          vx = c.ux; vy = c.uy;
+          speed = (running ? P.run : P.walk * 1.5) * c.pace;
+          if (c.mode === 'flee') {
+            if (!(fast && dist < P.calm)) c.panic -= dt;
+            if (c.panic <= 0) setMode(c, 'alert', rnd(1.2, 2.2));
+          } else {
+            c.t -= dt;
+            if (c.t <= 0) setMode(c, c.mode === 'startle' ? 'alert' : 'watch', rnd(0.8, 1.6));
+          }
+        } else if (c.mode === 'alert' || c.mode === 'watch') {
+          // stand still, face the farmer, look around now and then
+          c.face = p.x < c.x ? 'left' : 'right';
+          if (!c.act) setView(c, p.x - c.x, p.y - c.y);   // turn toward the farmer (back view if he is above), not mid-clip
+          stepAct(c, P, dt);
+          if (!c.act && c.mode === 'alert' && Math.random() < dt * 0.9) { c.act = 'look'; c.actT = 0; }
+          c.t -= dt;
+          if (c.t <= 0 && !c.act) setMode(c, 'idle', rnd(0.5, 1.5));
+        } else if (c.mode === 'walk') {
+          const ex = c.tx - c.x, ey = c.ty - c.y, L = Math.hypot(ex, ey);
+          c.walkLeft -= dt;
+          if (L < 1.2 || c.walkLeft <= 0) setMode(c, 'idle', rnd(1.2, 4.5) * (c.kind === 'rooster' ? 1.3 : 1));
+          else { vx = ex / L; vy = ey / L; speed = P.walk * c.pace; }
+        } else { // idle: forage on the spot (peck / look), then a short walk
+          const SP = PIXEL_ATLAS.sprites;
+          if (c.act) stepAct(c, P, dt);
+          else if (SP[c.kind + '_peck'] && Math.random() < dt * P.peck) {
+            c.act = Math.random() < 0.78 ? 'peck' : 'look'; c.actT = 0;
+          }
+          if (!c.act) c.t -= dt;            // a started clip always finishes first
+          if (c.t <= 0 && !c.act) {
+            if (pickForage(c)) { setMode(c, 'walk', 0); c.walkLeft = 3; }
+            else c.t = rnd(0.4, 1.0);
+          }
+        }
+
+        // ---- 3. move: whole step must be allowed; slide along an obstacle if possible, otherwise stop & rethink ----
+        c.moving = false;
+        if (speed > 0 && (vx || vy)) {
+          const lim = (c.mode === 'walk' && zoneD(c.x, c.y) <= 1) ? 1 : HARD;
+          const sx = vx * speed * dt, sy = vy * speed * dt;
+          let mx = 0, my = 0;
+          if (!ok(c.x, c.y, HARD + 0.5)) { mx = sx; my = sy; }   // standing on bad ground (e.g. the horse was left on top of it): just walk out
+          else if (ok(c.x + sx, c.y + sy, lim)) { mx = sx; my = sy; }
+          else if (ok(c.x + sx, c.y, lim) && Math.abs(vx) > 0.35) mx = sx;
+          else if (ok(c.x, c.y + sy, lim) && Math.abs(vy) > 0.35) my = sy;
+          if (mx || my) {
+            c.x += mx; c.y += my; c.moving = true;
+            if (Math.abs(vx) > 0.2) c.face = vx < 0 ? 'left' : 'right';
+            setView(c, vx, vy);
+            c.anim += dt * 1000 / (running ? P.runMs : P.walkMs);
+            c.stuckT = 0;
+          } else {
+            c.stuckT += dt;
+            if (c.mode === 'walk') { setMode(c, 'idle', rnd(0.3, 0.8)); c.act = 'look'; c.actT = 0; }   // bumped: stop, look, rethink
+            else if (c.stuckT > 0.15) { pickEscape(c, p.x, p.y); c.rethink = 0.25; }
+          }
+        }
+      }
+
+      // ---- 4. personal space between birds (only onto allowed ground; the fence colliders still hold) ----
+      Object.assign(ZONE, FARM_ZONE);
+      for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
+        const A = list[a], B = list[b], ex = B.x - A.x, ey = B.y - A.y, L = Math.hypot(ex, ey);
+        if (L > 0.01 && L < 12) {
+          const push = (12 - L) * 0.3, ux = ex / L * push, uy = ey / L * push;
+          if (ok(A.x - ux, A.y - uy)) { A.x -= ux; A.y -= uy; }
+          if (ok(B.x + ux, B.y + uy)) { B.x += ux; B.y += uy; }
+        }
+      }
+    }
+
+    // sprite for one bird (null until the sheet has loaded)
+    function sprite(c) {
+      const SP = PIXEL_ATLAS.sprites;
+      if (!SP[c.kind + '_walk8']) return null;
+      const walk = SP[vkey(c, 'walk8')];
+      // run: a view without its own run sheet (v0.32: hen front) uses its walk frames at run speed (c.anim advances by runMs)
+      const run = SP[vkey(c, 'run6')];
+      const running = c.mode === 'flee' || c.mode === 'startle';
+      if (c.moving && running && run && (c.view === 'side' || run !== SP[c.kind + '_run6'])) return run[Math.floor(c.anim) % run.length];
+      if (c.moving) return walk[Math.floor(c.anim) % walk.length];
+      const ak = c.act ? vkey(c, c.act) : null;
+      if (ak && SP[ak]) { const clip = SP[ak]; return clip[Math.min(clip.length - 1, Math.floor(c.actT))]; }
+      return SP[vkey(c, 'stand')] || walk[0];
+    }
+
+    // v0.29: save / load (positions for now; the full life record comes with the animal framework in 0b)
+    function serialize() { return list.map(c => ({ kind: c.kind, x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10, face: c.face, pace: c.pace, view: c.view })); }
+    // v0.34: saves from before the pen (no `pen` in the save) keep the birds' fresh spawn inside the pen
+    function restore(arr, penSave) {
+      if (!Array.isArray(arr) || !penSave) return;
+      Object.assign(ZONE, FARM_ZONE);                 // out on the farm is a valid saved place too
+      for (let i = 0; i < list.length && i < arr.length; i++) {
+        const c = list[i], d = arr[i];
+        if (!d || d.kind !== c.kind || !isFinite(d.x) || !isFinite(d.y) || !ok(d.x, d.y, HARD)) continue;
+        c.x = d.x; c.y = d.y; c.tx = d.x; c.ty = d.y;
+        if (d.face === 'left' || d.face === 'right') c.face = d.face;
+        if (isFinite(d.pace)) c.pace = d.pace;
+        if (d.view === 'side' || d.view === 'back' || d.view === 'front') c.view = d.view;
+      }
+    }
+
+    return { init, update, sprite, list, ZONE, NO_GO, ok, serialize, restore };
+  })();
+
+  /* ===========================================================================
+     SECTION 6: PARTICLES — DUST, LEAVES, BUTTERFLIES, POLLEN & FIREFLIES
+     =========================================================================== */
+  // v0.38: WHEAT FIELDS - the farm's dedicated wheat land south of the yard: 8 plots (4 x 2) separated by grass paths.
+  // Each plot has its own sowing time and grows one stage per game day (24 real minutes, the TIME button skips 3h):
+  //   -1 plowed, 0 sown, 1 sprouts, 2 tillering, 3 jointing (stems + leaves), 4 heading (green ears), 5 ripening, 6 ripe.
+  // Every clump (5-7 stalks / leaves from one root) is a little pixel sprite drawn here in code, cached per
+  // stage / variant / bend (-8..+8) / gust-lit, so moving costs one drawImage. Rows are Y-sorted props: tall wheat in
+  // front of the farmer / horse / chickens hides their lower body. Each clump is a spring: wind + gust waves sway it,
+  // bodies push it aside (young plants barely move), then it springs back.
+  const WHEAT = (() => {
+    const PW = 70, PH = 52, GX = 12, GY = 18;   // plots and the grass paths between them
+    const AREA = { x0: 452, y0: 714, x1: 452 + 4 * PW + 3 * GX, y1: 714 + 2 * PH + GY };
+    const plots = [];
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
+      const x0 = AREA.x0 + c * (PW + GX), y0 = AREA.y0 + r * (PH + GY);
+      plots.push({ x0, y0, x1: x0 + PW, y1: y0 + PH, sown: undefined, stage: -1 });
+    }
+    const STAGE_MIN = 1440;                         // one game day per stage
+    const FLEX = { 1: 0.12, 2: 0.4, 3: 0.7, 4: 1, 5: 1, 6: 1 };
+    const VARIANTS = 10, SW = 34, AX = 16, SH = 27, ROW_GAP = 6, BMAX = 8;
+
+    const RIPE = { ol: '#6a4718', sd: '#8a6220', st: '#ad832d', sl: '#cca241', lf: '#a9853a', lf2: '#c9a24a',
+      es: '#b0711a', em: '#d99a2c', el: '#f0c24e', eh: '#fcdf86', aw: '#f4d98a', core: '#4e3816' };
+    const RIPENING = { ol: '#5b5418', sd: '#7c7a2a', st: '#9c973a', sl: '#bbb24e', lf: '#8e9a3c', lf2: '#aab04a',
+      es: '#a3841f', em: '#c9ad3b', el: '#e2cb58', eh: '#f2e086', aw: '#ebe0a0', core: '#3f3a14' };
+    const HEADING = { ol: '#2a5021', sd: '#3a722d', st: '#478a36', sl: '#5a9d41', lf: '#437f33', lf2: '#5e9f44',
+      es: '#4b8131', em: '#68a243', el: '#86bb55', eh: '#a8d273', aw: '#b6d68c', core: '#213d1a' };
+    const GREEN = { d: '#2f6a2a', m: '#4c933a', l: '#6fb94c', t: '#92d562', core: '#24461e' };
+
+    let defs = null, soil = null, seeds = null;
+    const cache = new Map();
+    const rows = [];
+    let rustleCd = 0, gustT = 0;
+
+    function mkRnd(seed) { return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
+    function lighten(hex, k) {
+      const n = parseInt(hex.slice(1), 16);
+      const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+      const m = (c, t) => Math.round(c + (t - c) * k);
+      return `rgb(${m(r, 255)},${m(g, 240)},${m(b, 185)})`;
+    }
+
+    // one clump = 5-7 tillers fanning out of one root, like a real wheat plant
+    function makeDefs() {
+      const rnd = mkRnd(777), out = [];
+      for (let v = 0; v < VARIANTS; v++) {
+        const n = 5 + Math.floor(rnd() * 3), st = [];
+        for (let i = 0; i < n; i++) {
+          const f = i / (n - 1) - 0.5;
+          st.push({ fan: Math.round(f * 9 + (rnd() - 0.5) * 2), hf: rnd(), af: Math.abs(f),
+            e: 5 + Math.floor(rnd() * 2), awn: rnd() < 0.6, leaf: rnd() < 0.45 ? (rnd() < 0.5 ? -1 : 1) : 0, g: rnd() });
+        }
+        st.sort((a, b) => Math.abs(b.fan) - Math.abs(a.fan));   // outer stalks first, middle ones on top
+        out.push(st);
+      }
+      return out;
+    }
+
+    function drawPlant(g, stage, def, bend, lit) {
+      const base = SH - 2;
+      const px = (x, y, c) => { g.fillStyle = c; g.fillRect(x, y, 1, 1); };
+      const L = (c) => lit ? lighten(c, 0.2) : c;
+      if (stage === 1) {            // sprouts: 2-3 tiny shoots in the furrow
+        for (let i = 0; i < 3; i++) {
+          const s = def[def.length - 1 - i], h = 2 + (s.hf > 0.45 ? 1 : 0) + (i === 0 ? 1 : 0);
+          const x0 = AX + Math.round(s.fan * 0.25);
+          for (let k = 0; k < h; k++) px(x0 + (k === h - 1 && bend > 1 ? 1 : (k === h - 1 && bend < -1 ? -1 : 0)), base - k, k === h - 1 ? GREEN.t : (k === 0 ? GREEN.m : GREEN.l));
+        }
+        return;
+      }
+      if (stage === 2 || stage === 3) {   // tillering: a rosette of leaf blades / jointing: stems + leaves
+        px(AX, base, GREEN.core); px(AX - 1, base, GREEN.core); px(AX + 1, base, GREEN.core);
+        for (const s of def) {
+          const h = stage === 2 ? 5 + Math.round(s.hf * 3) - Math.round(s.af * 2) : 8 + Math.round(s.hf * 3) - Math.round(s.af * 3);
+          const xAt = (k) => AX + Math.round(s.fan * (stage === 2 ? 1.1 : 0.8) * Math.pow(k / h, 1.15) + bend * Math.pow(k / h, 1.6));
+          for (let k = 0; k <= h; k++) px(xAt(k), base - k, k < h * 0.35 ? GREEN.d : (k < h * 0.75 ? GREEN.m : GREEN.l));
+          const tip = xAt(h), dir = s.fan === 0 ? (s.g < 0.5 ? -1 : 1) : Math.sign(s.fan);
+          px(tip + dir, base - h, L(GREEN.t));                       // blade tip curling outward
+          if (s.af > 0.3) px(tip + 2 * dir, base - h + 1, L(GREEN.l));  // outer blades droop
+        }
+        if (stage === 3) {               // 2-3 upright stems with a flag leaf above the rosette
+          for (let i = 0; i < 3; i++) {
+            const s = def[def.length - 1 - i], h = 12 + Math.round(s.hf * 3);
+            const xAt = (k) => AX + Math.round(s.fan * 0.35 * (k / h) + bend * Math.pow(k / h, 1.7));
+            for (let k = 0; k <= h; k++) px(xAt(k), base - k, k < h * 0.5 ? GREEN.m : GREEN.l);
+            const d = i % 2 ? 1 : -1, nk = Math.round(h * 0.6);
+            px(xAt(nk) + d, base - nk, GREEN.l); px(xAt(nk) + 2 * d, base - nk, GREEN.l); px(xAt(nk) + 3 * d, base - nk + 1, GREEN.m);
+            px(xAt(h), base - h - 1, L(GREEN.t));
+          }
+        }
+        return;
+      }
+      // heading / ripening / ripe: tall stalks with ears; ripe ears are heavy and nod
+      const P0 = stage === 4 ? HEADING : (stage === 5 ? RIPENING : RIPE);
+      px(AX - 2, base, P0.core); px(AX + 2, base, P0.core); g.fillStyle = P0.core; g.fillRect(AX - 1, base - 1, 3, 2);
+      for (const s of def) {
+        const P = (stage === 5 && s.g < 0.3) ? HEADING : P0;   // some tillers of a ripening plant are still green
+        const h0 = 16 + Math.floor(s.hf * 5) - Math.round(s.af * 3) - (stage === 4 ? 1 : 0);
+        const drop = Math.round(bend * bend / (h0 * 1.1));
+        const top = h0 - drop, nod = stage === 6 ? (s.fan >= 0 ? 1 : -1) : 0;
+        const xAt = (k) => AX + Math.round(s.fan * Math.pow(k / top, 1.3) + bend * Math.pow(k / top, 1.7));
+        const stemTop = top - s.e;
+        for (let k = 0; k <= stemTop; k++) px(xAt(k), base - k, k < stemTop * 0.4 ? P.sd : (k < stemTop * 0.8 ? P.st : P.sl));
+        if (s.leaf) {
+          const lk = Math.max(3, Math.round(stemTop * 0.5)), lx = xAt(lk), ly = base - lk, d = s.leaf;
+          px(lx + d, ly, P.lf2); px(lx + 2 * d, ly, P.lf); px(lx + 3 * d, ly + 1, P.lf); px(lx + 4 * d, ly + 2, P.sd);
+        }
+        for (let j = 0; j < s.e; j++) {   // ear: 2px braided spike, light left / shaded right, dark outline right
+          const k = stemTop + 1 + j, x = xAt(k) + Math.round(nod * j / s.e), y = base - k;
+          if (j === s.e - 1) { px(x, y, L(P.eh)); px(x + 1, y, P.ol); break; }
+          const odd = j % 2 === 1;
+          px(x, y, L(odd ? P.em : P.el));
+          px(x + 1, y, L(odd ? P.es : P.em));
+          if (j === s.e - 2) px(x, y, L(P.eh));
+          px(x + 2, y, P.ol);
+          if (!odd && j > 0) px(x - 1, y, L(P.em));
+        }
+        px(xAt(stemTop + 1) + 1, base - stemTop, P.ol);
+        if (s.awn) {
+          const tx = xAt(top) + nod, ty = base - top, lean = bend > 2 ? 1 : (bend < -2 ? -1 : 0);
+          px(tx + lean, ty - 1, L(P.aw)); px(tx + lean + (s.fan < 0 ? -1 : 1), ty - 2, L(P.aw));
+        }
+      }
+    }
+
+    function sprite(stage, v, b, lit) {
+      const key = ((stage * VARIANTS + v) * 17 + b + BMAX) * 2 + (lit ? 1 : 0);
+      let c = cache.get(key);
+      if (!c) {
+        c = document.createElement('canvas'); c.width = SW; c.height = SH;
+        drawPlant(c.getContext('2d'), stage, defs[v], b, lit);
+        cache.set(key, c);
+      }
+      return c;
+    }
+
+    function build() {
+      defs = makeDefs();
+      // plowed soil: a ridge under every plant row, dark furrows between, ragged edges (same for every plot)
+      const w = PW + 4, h = PH + 9, top = 6;
+      soil = document.createElement('canvas'); soil.width = w; soil.height = h;
+      seeds = document.createElement('canvas'); seeds.width = w; seeds.height = h;
+      const g = soil.getContext('2d'), sg = seeds.getContext('2d');
+      const rnd = mkRnd(4242);
+      const shade = ['#93704a', '#7d5b3c', '#6b4c31', '#5a3d26', '#5a3d26', '#6b4c31'];   // offset from a row line: -1, 0, +1..+4
+      for (let y = 0; y < h; y++) {
+        const cut = (y < 2 || y > h - 3) ? 2 + Math.floor(rnd() * 2) : Math.floor(rnd() * 2);
+        const o = (((y - top + 1) % ROW_GAP) + ROW_GAP) % ROW_GAP;
+        for (let x = cut; x < w - cut; x++) {
+          const r = rnd();
+          g.fillStyle = r < 0.1 ? '#8c6643' : (r < 0.17 ? '#523823' : shade[o]);
+          g.fillRect(x, y, 1, 1);
+          if (o === 1 && x > 3 && x < w - 4 && rnd() < 0.22) { sg.fillStyle = rnd() < 0.5 ? '#e0cc90' : '#c9ad6a'; sg.fillRect(x, y, 1, 1); }
+        }
+      }
+    }
+
+    function generate(props) {
+      rows.length = 0;
+      const rnd = mkRnd(9137);
+      for (const p of plots) {
+        for (let y = p.y0, r = 0; y <= p.y1; y += ROW_GAP, r++) {
+          const row = { type: 'wheatrow', plot: p, stalks: [], x: p.x0 - AX - 4, y: y - SH, w: PW + SW + 8, h: SH + 2, sortY: y };
+          let x = p.x0 + 2 + (r % 2) * 3.5 + rnd() * 2;
+          const xEnd = p.x1 - 2 - rnd() * 2;
+          while (x <= xEnd) {
+            row.stalks.push({ x: Math.round(x), y, v: Math.floor(rnd() * VARIANTS), b: 0, bv: 0, lit: false });
+            x += 6.2 + rnd() * 1.6;
+          }
+          rows.push(row);
+          props.push(row);
+        }
+      }
+    }
+
+    // a new farm: the 8 plots show the whole cycle, plowed .. ripe, and keep growing from there
+    function ensureSown() {
+      if (plots[0].sown !== undefined) return;
+      const now = CLOCK.now();
+      plots.forEach((p, i) => { p.sown = i === 0 ? null : now - (i - 1) * STAGE_MIN - 60; });
+    }
+    function refreshStages() {
+      ensureSown();
+      const now = CLOCK.now();
+      for (const p of plots) p.stage = p.sown === null ? -1 : Math.min(6, Math.max(0, Math.floor((now - p.sown) / STAGE_MIN)));
+    }
+    function serialize() { ensureSown(); return plots.map(p => p.sown === null ? null : Math.round(p.sown)); }
+    function restore(arr) {
+      if (!Array.isArray(arr) || arr.length !== plots.length) return;
+      arr.forEach((v, i) => { plots[i].sown = (v === null || !isFinite(v)) ? null : v; });
+    }
+
+    function inside(x, y) { return x > AREA.x0 - 3 && x < AREA.x1 + 3 && y > AREA.y0 - 4 && y < AREA.y1 + 4; }
+    function plotAt(x, y) { return plots.find(p => x > p.x0 - 2 && x < p.x1 + 2 && y > p.y0 - 3 && y < p.y1 + 3) || null; }
+
+    function update(dt, time, bodies) {
+      if (!rows.length) return;
+      refreshStages();
+      gustT += dt;
+      const A = AREA, span = A.x1 - A.x0 + 260;
+      const gx = A.x0 - 130 + (gustT * 52) % span;   // a gust front sweeps the fields every ~11s
+      const near = bodies.filter(o => o.x + o.r > A.x0 - 4 && o.x - o.r < A.x1 + 4 && o.y + o.r > A.y0 - 6 && o.y - o.r < A.y1 + 6);
+      const k = Math.min(dt, 0.05);
+      for (const row of rows) {
+        const st0 = row.plot.stage;
+        if (st0 < 1) continue;
+        const flex = FLEX[st0], y = row.sortY;
+        for (const st of row.stalks) {
+          const gd = (st.x + (y - A.y0) * 0.45 - gx) / 26;
+          const gust = 2.6 * Math.exp(-gd * gd);
+          let target = (0.8 * Math.sin(time * 1.7 + st.x * 0.06 + y * 0.03) + 0.45 * Math.sin(time * 0.83 + st.x * 0.021) + gust) * (0.3 + 0.7 * flex);
+          for (const o of near) {
+            const dx = st.x - o.x, dy = (y - o.y) * 1.7;
+            const d = Math.hypot(dx, dy);
+            if (d < o.r) {
+              const dir = dx > 0.6 ? 1 : (dx < -0.6 ? -1 : (st.x % 2 ? 1 : -1));
+              target += dir * o.s * (1 - d / o.r) * 1.5 * flex;
+            }
+          }
+          if (target > BMAX) target = BMAX; else if (target < -BMAX) target = -BMAX;
+          st.bv += ((target - st.b) * 70 - st.bv * 7) * k;
+          st.b += st.bv * k;
+          if (st.b > BMAX) st.b = BMAX; else if (st.b < -BMAX) st.b = -BMAX;
+          st.lit = st0 >= 2 && gust > 1.1;
+        }
+      }
+      // rustle when someone moves through plants that are tall enough; ripe wheat sheds chaff
+      if (rustleCd > 0) rustleCd -= dt;
+      const mover = near.find(o => o.moving && o.loud);
+      const pl = mover && plotAt(mover.x, mover.y);
+      if (pl && pl.stage >= 3 && rustleCd <= 0) {
+        rustleCd = mover.fast ? 0.2 : 0.34;
+        AUDIO.playGrassRustle();
+        if (pl.stage >= 5) PARTICLES.spawnChaff(mover.x, mover.y - 12);
+        else PARTICLES.spawnLeafRustle(mover.x, mover.y - 4);
+      }
+    }
+
+    function drawSoil(g, cx, cy, viewW, viewH) {
+      if (!soil) return;
+      refreshStages();
+      for (const p of plots) {
+        const sx = Math.round(p.x0 - 2 - cx), sy = Math.round(p.y0 - 6 - cy);
+        if (sx > viewW || sy > viewH || sx + soil.width < 0 || sy + soil.height < 0) continue;
+        g.drawImage(soil, sx, sy);
+        if (p.stage === 0 || p.stage === 1) g.drawImage(seeds, sx, sy);
+      }
+    }
+
+    function drawRow(g, row, cx, cy) {
+      const stage = row.plot.stage;
+      if (!defs || stage < 1) return;
+      const oy = Math.round(row.sortY - cy) - (SH - 1);
+      for (const st of row.stalks) {
+        g.drawImage(sprite(stage, st.v, Math.round(st.b), st.lit), Math.round(st.x - cx) - AX, oy);
+      }
+    }
+
+    return { AREA, plots, build, generate, update, drawSoil, drawRow, inside, plotAt, serialize, restore, rows };
+  })();
+
+  // v0.39: plowing team sheets (Gemini videos -> game pixels, 255-colour PNGs; originals in assets/plow/)
+  const PLOW_SIDE_B64 = "@8:0";
+  const PLOW_TURN_B64 = "@8:1";
+  const PLOW_FRONT_B64 = "@8:2";
+  const PLOW_BACK_B64 = "@8:3";   // TEMPORARY: try1 (horse beside the farmer), redo after 12:00
+
+  /* v0.39: FARMLAND + PLOW
+     FARMLAND: the plowed ground of the whole farm, in cells of 3x6 px (one 6px row = one furrow line, the same rows
+     as the wheat). mask[] says which cell is plowed; the soil is painted once per cell into 192x192 chunk canvases
+     (made only where something is plowed) and drawn under everything. A cell can be plowed only if the ground
+     around it (3px margin) is grass: so the plowed edge follows the curve of the road / river exactly, and never
+     touches buildings, the pen, trees' trunks, rocks or the wheat plots. Saved as run-lengths.
+     PLOW: the horse + plow + farmer team (Gemini videos, see notes 2ز). PLOW button: drag on the ground to mark a
+     rectangle, choose BEDS (beds 72x54 with 12 / 18 px grass paths) or FULL, START: the team walks there (front /
+     back / side views) and plows it band by band (12px per pass), with a real U-turn at each end. STOP any time. */
+  const FARMLAND = (() => {
+    const CW = 3, CH = 6, W = CONFIG.WORLD_W, H = CONFIG.WORLD_H;
+    const GW = Math.ceil(W / CW), GH = Math.ceil(H / CH), CHUNK = 192, CPR = Math.ceil(W / CHUNK);
+    const mask = new Uint8Array(GW * GH);
+    const okCache = new Int8Array(GW * GH).fill(-1);
+    const chunks = new Map();
+    const SHADE = ['#93704a', '#7d5b3c', '#6b4c31', '#5a3d26', '#5a3d26', '#6b4c31'];   // ridge, slope, furrow
+    const MARGIN = { water: 12, road: 5 };   // v0.47: grass left between the field and the water / the road (px)
+    const hash = (x, y) => {
+      let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0;
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    };
+    let count = 0;
+
+    function plowable(i, j) {
+      if (i < 0 || j < 0 || i >= GW || j >= GH) return false;
+      const k = j * GW + i;
+      if (okCache[k] >= 0) return okCache[k] === 1;
+      const x = i * CW, y = j * CH;
+      let ok = x > 18 && y > 30 && x + CW < W - 18 && y + CH < H - 18;
+      for (let yy = y - 3; ok && yy <= y + CH + 2; yy += 2) {
+        for (let xx = x - 3; xx <= x + CW + 2; xx += 2) {
+          const sf = WORLD_GEN.getSurfaceType(xx, yy);
+          if (sf !== CONFIG.SURF.GRASS && sf !== CONFIG.SURF.YARD) { ok = false; break; }   // v0.51: the yard earth can be plowed
+        }
+      }
+      // v0.47: an even strip of grass along the water and the roads: the edge of the field runs parallel to their curves
+      if (ok && (WORLD_GEN.getWaterDist(x + CW / 2, y + CH / 2) < MARGIN.water || WORLD_GEN.getRoadDist(x + CW / 2, y + CH / 2) < MARGIN.road)) ok = false;
+      if (ok && WORLD_GEN.hitsStatic(x - 2, y - 2, CW + 4, CH + 4)) ok = false;
+      const A = WHEAT.AREA;
+      if (ok && x + CW > A.x0 - 6 && x < A.x1 + 6 && y + CH > A.y0 - 8 && y < A.y1 + 6) ok = false;
+      if (ok && x + CW > PEN.x0 - 4 && x < PEN.x1 + 4 && y + CH > PEN.yBack - 60 && y < PEN.yFront + 6) ok = false;
+      okCache[k] = ok ? 1 : 0;
+      return ok;
+    }
+    const isOn = (i, j) => i >= 0 && j >= 0 && i < GW && j < GH && mask[j * GW + i] === 1;
+
+    function chunkAt(x, y) {
+      const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK), key = cy * CPR + cx;
+      let c = chunks.get(key);
+      if (!c) {
+        c = document.createElement('canvas'); c.width = CHUNK; c.height = CHUNK;
+        c._x = cx * CHUNK; c._y = cy * CHUNK; c._g = c.getContext('2d');
+        chunks.set(key, c);
+      }
+      return c;
+    }
+
+    function paintCell(i, j) {
+      if (i < 0 || j < 0 || i >= GW || j >= GH) return;
+      const x = i * CW, y = j * CH, c = chunkAt(x, y), g = c._g, lx = x - c._x, ly = y - c._y;
+      g.clearRect(lx, ly, CW, CH);
+      if (!isOn(i, j)) return;
+      const L = !isOn(i - 1, j), R = !isOn(i + 1, j), U = !isOn(i, j - 1), D = !isOn(i, j + 1);
+      for (let yy = 0; yy < CH; yy++) {
+        for (let xx = 0; xx < CW; xx++) {
+          const wx = x + xx, wy = y + yy, h = hash(wx, wy);
+          if ((L && xx === 0 && h < 0.45) || (R && xx === CW - 1 && h < 0.45) || (U && yy === 0 && h < 0.55) || (D && yy === CH - 1 && h < 0.3)) continue;
+          g.fillStyle = h < 0.08 ? '#8c6643' : (h > 0.93 ? '#523823' : SHADE[(wy + 1) % 6]);
+          g.fillRect(lx + xx, ly + yy, 1, 1);
+        }
+      }
+    }
+
+    // plowed ground replaces the tall grass tufts that stood on it
+    function clearGrass(x0, y0, x1, y1) {
+      const props = WORLD_GEN.getProps();
+      for (let k = props.length - 1; k >= 0; k--) {
+        const q = props[k];
+        if (q.type !== 'tallgrass' && q.type !== 'flora') continue;
+        const gx = q.type === 'flora' ? q.bx : q.x + 8, gy = q.type === 'flora' ? q.by : q.y + 10;
+        if (gx > x0 - 4 && gx < x1 + 4 && gy > y0 - 4 && gy < y1 + 4 && isOn(Math.floor(gx / CW), Math.floor(gy / CH))) props.splice(k, 1);
+      }
+    }
+
+    function plowCell(i, j) {
+      if (isOn(i, j) || !plowable(i, j)) return false;
+      mask[j * GW + i] = 1; count++;
+      paintCell(i, j); paintCell(i - 1, j); paintCell(i + 1, j); paintCell(i, j - 1); paintCell(i, j + 1);
+      if (Math.random() < 0.08) clearGrass(i * CW - 8, j * CH - 8, i * CW + 11, j * CH + 14);
+      return true;
+    }
+
+    function draw(g, cx, cy, vw, vh) {
+      for (const c of chunks.values()) {
+        const sx = c._x - cx, sy = c._y - cy;
+        if (sx > vw || sy > vh || sx + CHUNK < 0 || sy + CHUNK < 0) continue;
+        g.drawImage(c, sx, sy);
+      }
+    }
+
+    function serialize() {   // run lengths, alternating unplowed / plowed, base 36
+      const out = []; let cur = 0, run = 0;
+      for (let k = 0; k < mask.length; k++) {
+        if (mask[k] === cur) run++;
+        else { out.push(run.toString(36)); cur = mask[k]; run = 1; }
+      }
+      out.push(run.toString(36));
+      return out.join('.');
+    }
+    function restore(s, gw) {
+      if (typeof s !== 'string' || !s) return;
+      const runs = s.split('.').map(v => parseInt(v, 36));
+      let k = 0, cur = 0;
+      gw = gw || 512;   // v0.53: saves before the world grew were 512 cells wide (1536 / 3) - re-map them row by row
+      for (const r of runs) {
+        if (!isFinite(r)) return;
+        if (cur) {
+          if (gw === GW) mask.fill(1, k, Math.min(mask.length, k + r));
+          else for (let q = k; q < k + r; q++) { const j = Math.floor(q / gw), i = q % gw; if (i < GW && j < GH) mask[j * GW + i] = 1; }
+        }
+        k += r; cur ^= 1;
+      }
+      count = 0;
+      for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) if (mask[j * GW + i]) { count++; paintCell(i, j); }
+      clearGrass(0, 0, W, H);
+    }
+
+    // v0.42: give plowed cells back to the grass (ERASE tool); returns how many cells were cleared
+    function unplowRect(x0, y0, x1, y1) {
+      const i0 = Math.max(0, Math.floor(Math.min(x0, x1) / CW)), i1 = Math.min(GW - 1, Math.floor(Math.max(x0, x1) / CW));
+      const j0 = Math.max(0, Math.floor(Math.min(y0, y1) / CH)), j1 = Math.min(GH - 1, Math.floor(Math.max(y0, y1) / CH));
+      let n = 0;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (isOn(i, j)) { mask[j * GW + i] = 0; count--; n++; }
+      if (n) for (let j = j0 - 1; j <= j1 + 1; j++) for (let i = i0 - 1; i <= i1 + 1; i++) paintCell(i, j);
+      return n;
+    }
+
+    return { CW, CH, GW, GH, plowable, plowCell, unplowRect, isOn, draw, serialize, restore, count: () => count };
+  })();
+
+  const PLOW = (() => {
+    // side sheet: 179x72, faces right; the plow share touches the ground at (52, 69); farmer at x 14, horse at x 140
+    const SW = 179, SHH = 72, SHARE_X = 52, GROUND = 69, FARMER_X = 14, HORSE_X = 140;
+    const FW = 64, BW = 72, VH = 88, VAY = 86;           // front 64x88 frames, feet at y 86
+    const BVH = 100, BVAY = 98;                          // v0.43: back 72x100 frames (horse ahead, team in one line), feet at y 98
+    const SIDE_MS = 118, TURN_MS = 104, FRONT_MS = 125, BACK_MS = 84;   // v0.43: new back loop = 14 frames / 1.17 s
+    const PLOW_SPEED = 26, WALK_SPEED = 32;
+    const BED = { w: 24, h: 9, pw: 4, ph: 3 };          // in cells: beds 72x54 px, paths 12 px (x) / 18 px (y)
+    const MAX_W = 360, MAX_H = 260;
+    const S = { side: null, turn: null, front: null, back: null };
+    const box = {};                                       // alpha bounding boxes used to join the turn to the passes
+    let mode = 'off';                                     // off | mark | go
+    let rect = null, drag = null, beds = true, preview = null, previewKey = '';
+    let steps = [], si = 0, team = null, soundT = 0, dustT = 0, splashT = 0;
+    let ui = {};
+
+    function load(key, b64, n, fw) {
+      const img = new Image();
+      img.onload = () => {
+        S[key] = img; img._n = n; img._fw = fw;
+        if (key === 'side' || key === 'turn') {
+          const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+          const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+          const bb = (k) => {
+            const d = g.getImageData(k * fw, 0, fw, img.height).data;
+            let x0 = fw, x1 = 0, y1 = 0;
+            for (let y = 0; y < img.height; y++) for (let x = 0; x < fw; x++) if (d[(y * fw + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y > y1) y1 = y; }
+            return { c: (x0 + x1) / 2, b: y1 };
+          };
+          if (key === 'side') box.side = bb(0);
+          else { box.t0 = bb(0); box.t1 = bb(n - 1); }
+        }
+      };
+      img.src = IMG(b64);
+    }
+
+    function init() {
+      LATER.add(() => load('side', PLOW_SIDE_B64, 12, SW));
+      LATER.add(() => load('turn', PLOW_TURN_B64, 31, SW));
+      LATER.add(() => load('front', PLOW_FRONT_B64, 10, FW));
+      LATER.add(() => load('back', PLOW_BACK_B64, 14, BW));
+      ui.btn = document.getElementById('plow-btn');
+      ui.panel = document.getElementById('plow-panel');
+      ui.hint = document.getElementById('plow-hint');
+      ui.overlay = document.getElementById('plow-overlay');
+      ui.beds = document.getElementById('plow-beds');
+      ui.full = document.getElementById('plow-full');
+      ui.start = document.getElementById('plow-start');
+      ui.cancel = document.getElementById('plow-cancel');
+      const tap = (el, fn) => el && el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); AUDIO.unlock(); fn(); });
+      tap(ui.btn, toggleMode);
+      tap(ui.beds, () => { beds = true; refreshUI(); });
+      tap(ui.full, () => { beds = false; refreshUI(); });
+      tap(ui.start, start);
+      tap(ui.cancel, () => { if (mode === 'go') stop('PLOWING STOPPED'); else close(); });
+      const ov = ui.overlay;
+      ov.addEventListener('pointerdown', (e) => {
+        if (mode !== 'mark') return;
+        e.preventDefault(); ov.setPointerCapture(e.pointerId);
+        const p = RENDERER.screenToWorld(e.clientX, e.clientY);
+        drag = { x: p.x, y: p.y, id: e.pointerId };
+        rect = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+        refreshUI();
+      });
+      ov.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        e.preventDefault();
+        const p = RENDERER.screenToWorld(e.clientX, e.clientY);
+        const x1 = clamp(p.x, drag.x - MAX_W, drag.x + MAX_W), y1 = clamp(p.y, drag.y - MAX_H, drag.y + MAX_H);
+        rect = { x0: Math.min(drag.x, x1), y0: Math.min(drag.y, y1), x1: Math.max(drag.x, x1), y1: Math.max(drag.y, y1) };
+      });
+      const end = (e) => { if (drag && e.pointerId === drag.id) { drag = null; refreshUI(); } };
+      ov.addEventListener('pointerup', end);
+      ov.addEventListener('pointercancel', end);
+      refreshUI();
+    }
+
+    function cellsOf(r) {
+      const C = FARMLAND;
+      const c = { i0: Math.ceil(r.x0 / C.CW), i1: Math.floor(r.x1 / C.CW) - 1, j0: Math.ceil(r.y0 / C.CH), j1: Math.floor(r.y1 / C.CH) - 1 };
+      c.reach = reachOf(c);
+      return c;
+    }
+    // v0.46: the team only plows the land it can reach on foot from where the farmer stands - never across the river
+    let reachKey = '', reachGrid = null;
+    function reachOf(c) {
+      const C = FARMLAND, st = PLAYER.state, M = 40, MJ = 30;
+      const gi0 = c.i0 - M, gj0 = c.j0 - MJ, gw = c.i1 - c.i0 + 1 + 2 * M, gh = c.j1 - c.j0 + 1 + 2 * MJ;
+      let si = Math.floor(st.x / C.CW) - gi0, sj = Math.floor(st.y / C.CH) - gj0;
+      const key = [gi0, gj0, gw, gh, si, sj].join(',');
+      if (key === reachKey && reachGrid) return reachGrid;
+      const land = (i, j) => WORLD_GEN.getWaterDist((gi0 + i + 0.5) * C.CW, (gj0 + j + 0.5) * C.CH) >= 0;
+      const g = { gi0, gj0, gw, gh, m: new Uint8Array(Math.max(1, gw * gh)) };
+      if (si < 0 || sj < 0 || si >= gw || sj >= gh) { reachKey = key; reachGrid = null; return null; }   // farmer far away: no limit
+      if (!land(si, sj)) {   // wading: start from the nearest dry cell
+        let best = null;
+        for (let r = 1; r < 12 && !best; r++) for (let dj = -r; dj <= r && !best; dj++) for (let di = -r; di <= r; di++) {
+          const a = si + di, b = sj + dj;
+          if (a >= 0 && b >= 0 && a < gw && b < gh && land(a, b)) { best = [a, b]; break; }
+        }
+        if (best) { si = best[0]; sj = best[1]; }
+      }
+      const q = [sj * gw + si]; g.m[q[0]] = 1;
+      for (let h = 0; h < q.length; h++) {
+        const k = q[h], i = k % gw, j = (k - i) / gw;
+        const nb = [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]];
+        for (const [a, b] of nb) {
+          if (a < 0 || b < 0 || a >= gw || b >= gh) continue;
+          const kk = b * gw + a;
+          if (!g.m[kk] && land(a, b)) { g.m[kk] = 1; q.push(kk); }
+        }
+      }
+      reachKey = key; reachGrid = g; return g;
+    }
+    function target(c, i, j) {
+      if (i < c.i0 || i > c.i1 || j < c.j0 || j > c.j1) return false;
+      if (beds && (((i - c.i0) % (BED.w + BED.pw)) >= BED.w || ((j - c.j0) % (BED.h + BED.ph)) >= BED.h)) return false;
+      const g = c.reach;
+      if (g && !g.m[(j - g.gj0) * g.gw + (i - g.gi0)]) return false;
+      return FARMLAND.plowable(i, j);
+    }
+    // v0.46: is this team position possible? the farmer (behind the plow) and the horse (ahead, both hoof pairs) may only wade in shallow water
+    function teamOk(x, y, d) {
+      const fx = x - d * (SHARE_X - FARMER_X), hx = x + d * (HORSE_X - SHARE_X);
+      if (WORLD_GEN.hitsStatic(fx - 4, y - 3, 8, 4) || WORLD_GEN.hitsStatic(hx - 26, y - 5, 52, 5)) return false;   // fences, trees, rocks...
+      if (WHEAT.plotAt(fx, y) || WHEAT.plotAt(hx - 22, y) || WHEAT.plotAt(hx, y) || WHEAT.plotAt(hx + 22, y)) return false;   // never trample the wheat
+      return WADE.ok(fx, y, 'farmer') && WADE.ok(hx - 22, y, 'horse') && WADE.ok(hx, y, 'horse') && WADE.ok(hx + 22, y, 'horse');
+    }
+    // v0.47: the U-turn: it starts and ends in places teamOk already accepted; on the way the horse swings round toward the
+    // camera, so what must stay free is the middle of the turning team (no deep water, nothing solid)
+    function turnOk(x0, y0, x1, y1, d) {
+      for (let k = 0; k <= 10; k++) {
+        const e = k / 10, x = x0 + (x1 - x0) * e + d * 20 * Math.sin(Math.PI * e), y = y0 + (y1 - y0) * e;
+        if (!WADE.ok(x, y, 'horse') || WORLD_GEN.hitsStatic(x - 10, y - 4, 20, 4)) return false;
+      }
+      return true;
+    }
+    function teamSlow() {
+      const st = PLAYER.state;
+      return Math.min(WADE.slow(st.x, st.y, 'farmer'), WADE.slow(HORSE.x, HORSE.y, 'horse'));
+    }
+
+    function refreshUI() {
+      if (!ui.panel) return;
+      ui.panel.classList.toggle('show', mode !== 'off');
+      ui.overlay.classList.toggle('show', mode === 'mark');
+      ui.beds.classList.toggle('on', beds); ui.full.classList.toggle('on', !beds);
+      const marking = mode === 'mark';
+      ui.beds.style.display = ui.full.style.display = ui.start.style.display = marking ? '' : 'none';
+      ui.cancel.textContent = mode === 'go' ? 'STOP' : 'CANCEL';
+      const big = rect && rect.x1 - rect.x0 >= 12 && rect.y1 - rect.y0 >= 12;
+      ui.start.disabled = !big || !!drag;
+      ui.hint.textContent = mode === 'go' ? 'PLOWING...' : (big ? 'BEDS OR FULL, THEN START' : 'DRAG ON THE GROUND TO MARK THE LAND');
+    }
+
+    function toggleMode() {
+      if (mode === 'go') return;
+      if (mode === 'mark') { close(); return; }
+      const st = PLAYER.state;
+      if (st.mountPhase !== 'none') return;
+      if (st.mounted) { GAME.showToast('GET OFF THE HORSE FIRST'); return; }
+      if (!RIDE.near()) { GAME.showToast('BRING THE HORSE CLOSER TO HITCH THE PLOW'); return; }
+      mode = 'mark'; rect = null; drag = null; preview = null; previewKey = '';
+      refreshUI();
+    }
+    function close() { mode = 'off'; rect = null; drag = null; preview = null; refreshUI(); }
+
+    // ---- the plan: walk to the first band, then pass / U-turn / pass ... top to bottom, 2 rows (12px) per pass
+    function start() {
+      if (mode !== 'mark' || !rect || ui.start.disabled) return;
+      const c = cellsOf(rect), C = FARMLAND, bands = [];
+      for (let j = c.j0; j <= c.j1; j += 2) {
+        let a = Infinity, b = -Infinity;
+        for (let i = c.i0; i <= c.i1; i++) {
+          if ((target(c, i, j) && !C.isOn(i, j)) || (j + 1 <= c.j1 && target(c, i, j + 1) && !C.isOn(i, j + 1))) { if (i < a) a = i; b = i; }
+        }
+        if (b >= a) bands.push({ j, a, b });
+      }
+      if (!bands.length) { GAME.showToast('NOTHING TO PLOW HERE'); return; }
+      const st = PLAYER.state;
+      const p0 = { x: st.x, y: st.y };
+      let dir = p0.x <= (rect.x0 + rect.x1) / 2 ? 1 : -1;
+      steps = [];
+      const bandY = (bd) => (bd.j + 2) * C.CH - 1;
+      const passFrom = (bd, d) => d > 0 ? bd.a * C.CW - 2 : (bd.b + 1) * C.CW + 2;
+      const passTo = (bd, d) => d > 0 ? (bd.b + 1) * C.CW + 2 : bd.a * C.CW - 2;
+      // v0.46: each pass only where the horse ahead and the farmer behind stay on land or in shallow water
+      // (next to the river the last stretch is left as a headland, as on a real farm)
+      const passes = [];
+      let clipped = false;
+      for (const bd of bands) {
+        const y = bandY(bd), a = passFrom(bd, dir), b = passTo(bd, dir);
+        let s0 = null, s1 = null;
+        for (let x = a; dir > 0 ? x <= b : x >= b; x += dir * 2) {
+          if (teamOk(x, y, dir)) { if (s0 === null) s0 = x; s1 = x; }
+          else if (s0 !== null) break;
+        }
+        const pv = passes[passes.length - 1];
+        if (s0 !== null && pv) while (!turnOk(pv.x1, pv.y, s0, y, pv.dir) && (dir > 0 ? s0 < s1 : s0 > s1)) s0 += dir * 2;
+        if (s0 === null || (dir > 0 ? s0 > s1 : s0 < s1)) {
+          // v0.47: a strip too narrow for the horse to walk toward the edge (the water is closer than the team is long):
+          // the team stands just outside the row and the turn on the bank plows it (rowReach)
+          s0 = null;
+          for (let x = a - dir * 2; Math.abs(x - a) <= 96; x -= dir * 2) {
+            if (teamOk(x, y, dir) && (!pv || turnOk(pv.x1, pv.y, x, y, pv.dir))) { s0 = s1 = x; break; }
+          }
+          if (s0 === null) { clipped = true; continue; }
+        }
+        bd.endX = b;
+        if (s0 !== a || Math.abs(s1 - b) > 2) clipped = true;
+        passes.push({ bd, y, x0: s0, x1: dir > 0 ? Math.min(s1, b) : Math.max(s1, b), dir });
+        dir = -dir;
+      }
+      if (!passes.length) { GAME.showToast('NO ROOM FOR THE HORSE HERE (WATER OR OBSTACLE)'); return; }
+      dir = passes[0].dir;
+      const y0 = passes[0].y, sx = passes[0].x0;
+      const w1 = { x: p0.x, y: y0 }, w2 = { x: sx - dir * 24, y: y0 };
+      // the walk to the first pass may not cross deep water
+      const walkOk = (A, B) => {
+        const n = Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 4);
+        for (let k = 0; k <= n; k++) {
+          const x = A.x + (B.x - A.x) * k / n, y = A.y + (B.y - A.y) * k / n;
+          if (!WADE.ok(x, y, 'farmer') || !WADE.ok(x, y - 8, 'horse') || WORLD_GEN.hitsStatic(x - 8, y - 4, 16, 4)) return false;
+        }
+        return true;
+      };
+      if (!walkOk(p0, w1) || !walkOk(w1, w2) || !teamOk(w2.x, w2.y, dir)) { GAME.showToast('SOMETHING IN THE WAY - LEAD THE HORSE CLOSER'); return; }
+      if (Math.abs(y0 - p0.y) > 4) steps.push({ t: 'walk', x: w1.x, y: w1.y });
+      if (Math.abs(w2.x - p0.x) > 4) steps.push({ t: 'walk', x: w2.x, y: w2.y });
+      // v0.47: how far the plow can go on its own row once the horse has turned on the bank (the farmer, now on the edge
+      // side, may wade up to his knees): the turn first takes the share there, so every row ends on the same smooth edge
+      const rowReach = (ps) => {
+        const b = ps.bd.endX;
+        if (b === undefined || (ps.dir > 0 ? b <= ps.x1 + 2 : b >= ps.x1 - 2)) return ps.x1;
+        for (let x = b; ps.dir > 0 ? x > ps.x1 : x < ps.x1; x -= ps.dir * 2) if (teamOk(x, ps.y, -ps.dir) && turnOk(ps.x1, ps.y, x, ps.y, ps.dir)) return x;
+        return ps.x1;
+      };
+      passes.forEach((ps, k) => {
+        steps.push({ t: 'pass', dir: ps.dir, y: ps.y, x0: ps.x0, x1: ps.x1, band: ps.bd, c });
+        const xm = rowReach(ps);
+        if (k < passes.length - 1) {
+          const np = passes[k + 1];
+          steps.push({ t: 'turn', dir: ps.dir, x0: ps.x1, y0: ps.y, xm, x1: np.x0, y1: np.y, c });
+        } else if (Math.abs(xm - ps.x1) > 2) {
+          steps.push({ t: 'turn', dir: ps.dir, x0: ps.x1, y0: ps.y, xm, x1: xm, y1: ps.y, c });   // the last row
+        }
+      });
+      dir = passes[passes.length - 1].dir;
+      team = { x: p0.x, y: p0.y, dir: dir, view: 'side', anim: 0, tt: 0, turn: null };
+      team.dir = steps[0].t === 'walk' ? (steps[0].x >= p0.x ? 1 : -1) : steps[0].dir;
+      si = 0; mode = 'go';
+      HORSE.setCollider(false);
+      PARTICLES.spawnDust(p0.x, p0.y + 1, 'dirt');
+      AUDIO.playClothRustle();
+      GAME.showToast(beds ? 'PLOWING BEDS - TAP STOP TO END' : 'PLOWING - TAP STOP TO END');
+      refreshUI();
+      syncActors();
+    }
+
+    // the farmer and the horse follow the team, so the camera, the save, the chickens and the wheat know where they are
+    function syncActors() {
+      if (!team) return;
+      const st = PLAYER.state, t = team;
+      if (t.view === 'turn' && t.turn && t.turn.s) {
+        const s = t.turn.s, d = s.dir, e = t.tt * t.tt * (3 - 2 * t.tt), ty = s.y0 + (s.y1 - s.y0) * e;
+        const fA = s.x0 - d * (SHARE_X - FARMER_X), fB = s.x1 + d * (SHARE_X - FARMER_X);
+        const hA = s.x0 + d * (HORSE_X - SHARE_X), hB = s.x1 - d * (HORSE_X - SHARE_X);
+        st.x = fA + (fB - fA) * e; st.y = ty;
+        HORSE.x = hA + (hB - hA) * e; HORSE.y = ty;
+        const dd = t.tt < 0.5 ? d : -d;
+        HORSE.facing = dd > 0 ? 'right' : 'left'; HORSE.side = HORSE.facing; st.dir = HORSE.facing;
+      } else if (t.view === 'side' || t.view === 'turn') {
+        const d = (t.view === 'turn' && t.turn) ? (t.tt < 0.5 ? t.turn.dir : -t.turn.dir) : t.dir;
+        st.x = t.x - d * (SHARE_X - FARMER_X); st.y = t.y;
+        HORSE.x = t.x + d * (HORSE_X - SHARE_X); HORSE.y = t.y;
+        HORSE.facing = d > 0 ? 'right' : 'left'; HORSE.side = HORSE.facing; st.dir = HORSE.facing;
+      } else {
+        st.x = t.x - 10; st.y = t.view === 'front' ? t.y - 6 : t.y + 4;
+        HORSE.x = t.x + 6; HORSE.y = t.view === 'front' ? t.y + 2 : t.y - 8;
+        HORSE.facing = t.view === 'front' ? 'down' : 'up'; st.dir = HORSE.facing;
+      }
+      st.moving = true; st.running = false;
+    }
+
+    function stop(msg) {
+      if (mode !== 'go') return;
+      syncActors();
+      const st = PLAYER.state;
+      st.moving = false;
+      if (HORSE.facing === 'up') HORSE.facing = HORSE.side || 'right';
+      // v0.46: never leave the horse or the farmer in deep water or inside something
+      if (WORLD_GEN.isBlocked(HORSE.x - 24, HORSE.y - 8, 48, 8, WADE.LIM.horse)) {
+        const r = WADE.rescue(HORSE.x, HORSE.y - 4, 48, 8, WADE.LIM.horse);
+        if (r) { HORSE.x = r[0]; HORSE.y = r[1] + 4; }
+      }
+      HORSE.setCollider(true);
+      if (WORLD_GEN.isBlocked(st.x - st.footW / 2, st.y - st.footH / 2, st.footW, st.footH, WADE.LIM.farmer)) {
+        const r = WADE.rescue(st.x, st.y, st.footW, st.footH, WADE.LIM.farmer);
+        if (r) { st.x = r[0]; st.y = r[1]; }
+      }
+      team = null; steps = []; mode = 'off'; rect = null; preview = null;
+      PARTICLES.spawnDust(st.x, st.y + 1, 'dirt');
+      GAME.showToast(msg || 'PLOWING DONE');
+      refreshUI();
+    }
+
+    function update(dt) {
+      if (mode !== 'go' || !team) return;
+      const t = team, s = steps[si];
+      if (!s) { stop('PLOWING DONE'); return; }
+      const slow = teamSlow();   // v0.46: wading makes the team heavier
+      t.anim += dt * slow;
+      if (s.t === 'walk') {
+        const dx = s.x - t.x, dy = s.y - t.y, d = Math.hypot(dx, dy), m = WALK_SPEED * dt * slow;
+        if (Math.abs(dy) > Math.abs(dx)) t.view = dy > 0 ? 'front' : 'back';
+        else { t.view = 'side'; if (Math.abs(dx) > 0.5) t.dir = dx > 0 ? 1 : -1; }
+        if (d <= m) { t.x = s.x; t.y = s.y; next(); }
+        else { t.x += dx / d * m; t.y += dy / d * m; }
+      } else if (s.t === 'pass') {
+        t.view = 'side'; t.dir = s.dir; t.y = s.y;
+        const prev = t.x;
+        t.x += s.dir * PLOW_SPEED * dt * slow;
+        const done = s.dir > 0 ? t.x >= s.x1 : t.x <= s.x1;
+        if (done) t.x = s.x1;
+        const C = FARMLAND, a = Math.floor(Math.min(prev, t.x) / C.CW), b = Math.floor(Math.max(prev, t.x) / C.CW);
+        let any = false;
+        for (let i = a; i <= b; i++) {
+          for (let j = s.band.j; j <= s.band.j + 1; j++) if (target(s.c, i, j) && C.plowCell(i, j)) any = true;
+        }
+        if (any) {
+          dustT -= dt;
+          if (dustT <= 0) { dustT = 0.22; PARTICLES.spawnDust(t.x - s.dir * 3, t.y - 1, 'dirt'); }
+          soundT -= dt;
+          if (soundT <= 0) { soundT = 0.42; AUDIO.playFootstep('dirt', false); }
+        }
+        splashT -= dt;   // v0.46: the horse splashes when it wades
+        if (splashT <= 0 && WADE.wet(HORSE.x, HORSE.y)) { splashT = 0.36 / slow; PARTICLES.spawnDust(HORSE.x + s.dir * 10, HORSE.y, 'water'); AUDIO.playFootstep('water', false); }
+        if (done) next();
+      } else if (s.t === 'turn') {
+        t.view = 'turn';
+        if (!t.turn || t.turnStep !== si) { t.turnStep = si; t.turn = { dir: s.dir, s }; t.tt = 0; }
+        const dur = 31 * TURN_MS / 1000;
+        t.tt = Math.min(1, t.tt + dt * slow / dur);
+        // v0.47: the share (t.x/t.y) goes on to the end of the row first, then over to the next row: the plow finishes the
+        // row right up to the edge while the horse turns on the bank (the picture itself still moves as before, see draw)
+        const sm = (v) => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
+        const prev = t.x, xm = s.xm === undefined ? s.x1 : s.xm;
+        if (t.tt < 0.5) { t.x = s.x0 + (xm - s.x0) * sm(t.tt / 0.5); t.y = s.y0; }
+        else { const v = sm((t.tt - 0.5) / 0.5); t.x = xm + (s.x1 - xm) * v; t.y = s.y0 + (s.y1 - s.y0) * v; }
+        if (s.c) {
+          const C = FARMLAND, a = Math.floor(Math.min(prev, t.x) / C.CW), b = Math.floor(Math.max(prev, t.x) / C.CW);
+          const jb = Math.round((t.y + 1) / C.CH) - 2;
+          let any = false;
+          for (let i = a; i <= b; i++) for (let j = jb; j <= jb + 1; j++) if (target(s.c, i, j) && C.plowCell(i, j)) any = true;
+          if (any) {
+            dustT -= dt;
+            if (dustT <= 0) { dustT = 0.22; PARTICLES.spawnDust(t.x, t.y - 1, 'dirt'); }
+          }
+        }
+        if (t.tt >= 1) { t.dir = -s.dir; t.turn = null; next(); }
+      }
+      syncActors();
+    }
+    function next() { si++; team.anim = 0; if (si >= steps.length) stop('PLOWING DONE'); }
+
+    // ---- drawing
+    function blit(g, img, k, fw, fh, ox, oy, flip) {
+      if (!img) return;
+      if (!flip) { g.drawImage(img, k * fw, 0, fw, fh, ox, oy, fw, fh); return; }
+      g.save(); g.translate(ox + fw, oy); g.scale(-1, 1);
+      g.drawImage(img, k * fw, 0, fw, fh, 0, 0, fw, fh);
+      g.restore();
+    }
+    function shadow(g, x, y, w) {
+      g.fillStyle = 'rgba(20, 30, 15, 0.22)';
+      g.fillRect(Math.round(x - w), Math.round(y - 1), w * 2, 2);
+      g.fillRect(Math.round(x - w + 3), Math.round(y - 2), w * 2 - 6, 4);
+    }
+
+    function draw(g, cx, cy, time) {
+      const t = team;
+      if (!t) return;
+      let px = t.x - cx, py = Math.round(t.y - cy);
+      const sF = WADE.sinkOf('farmer'), sH = Math.max(WADE.sinkOf('horseF'), WADE.sinkOf('horseB'));   // v0.46: the farmer and the horse sink separately
+      if (t.view === 'side') {
+        const right = t.dir > 0, ox = Math.round(px - (right ? SHARE_X : SW - SHARE_X)), oy = Math.round(py - GROUND);
+        const fx = ox + (right ? FARMER_X : SW - FARMER_X), hx = ox + (right ? HORSE_X - 6 : SW - HORSE_X + 6);
+        if (!sF) shadow(g, fx, py, 8);
+        if (!sH) shadow(g, hx, py, 26);
+        const k = Math.floor(t.anim * 1000 / SIDE_MS) % 12;
+        if (!sF && !sH) { blit(g, S.side, k, SW, SHH, ox, oy, !right); return; }
+        // the picture is cut between the plow and the horse's tail (sheet x 92): each part has its own waterline
+        const cut = right ? ox + 92 : ox + SW - 92;
+        const fn = (dy) => blit(g, S.side, k, SW, SHH, ox, oy + dy, !right);
+        WADE.drawSunk(g, sF, py, right ? ox - 2 : cut, right ? cut : ox + SW + 2, fn, fx, 6, time, true);
+        const sHF = WADE.sinkOf('horseF'), sHB = WADE.sinkOf('horseB'), d = right ? 1 : -1, hc = Math.round(HORSE.x - cx);
+        WADE.drawSunk(g, { a: sHB, b: sHF, xa: hc - d * 26, xb: hc + d * 14 }, py, right ? cut : ox - 2, right ? ox + SW + 2 : cut, fn, 0, 0, time, true);
+        if (sHF) WADE.ripple(g, hc + d * 14, py, 11, time, true);
+        if (sHB) WADE.ripple(g, hc - d * 26, py, 9, time, true);
+      } else if (t.view === 'turn' && t.turn) {
+        if (t.turn.s) {   // v0.47
+          const ts = t.turn.s, e0 = t.tt * t.tt * (3 - 2 * t.tt);
+          px = ts.x0 + (ts.x1 - ts.x0) * e0 - cx; py = Math.round(ts.y0 + (ts.y1 - ts.y0) * e0 - cy);
+        }
+        const k = Math.min(30, Math.floor(t.tt * 31)), d = t.turn.dir, sb = box.side, b0 = box.t0, b1 = box.t1;
+        // where the clip must start (= the side frame it leaves) and end (= the mirrored side frame of the next pass)
+        const s0 = { x: px - (d > 0 ? SHARE_X : SW - SHARE_X), y: py - GROUND };
+        let ax = 0, bx = 0, by = 0;
+        if (sb && b0 && b1) {
+          ax = d > 0 ? sb.c - b0.c : b0.c - sb.c;
+          bx = d > 0 ? (SW - sb.c) - b1.c : sb.c - (SW - b1.c);
+          by = sb.b - b1.b;
+        }
+        const e = t.tt * t.tt * (3 - 2 * t.tt);
+        const endOx = px - (d > 0 ? SW - SHARE_X : SHARE_X);
+        const ox = Math.round(s0.x + ax + ((endOx + bx) - (s0.x + ax)) * e), oy = Math.round(s0.y + by * e);
+        const sA = WADE.sinkAt(ox + SW / 2 + cx, py + cy, 'horse');   // the turn clip draws the team around its middle
+        if (!sA) shadow(g, ox + SW / 2, py, 34);
+        WADE.drawSunk(g, sA, py, -4000, 8000, (dy) => blit(g, S.turn, k, SW, SHH, ox, oy + dy, d < 0), ox + SW / 2, 30, time, true);
+      } else if (t.view === 'front') {
+        const sA = WADE.sinkAt(t.x, t.y, 'farmer');
+        if (!sA) shadow(g, px, py, 14);
+        WADE.drawSunk(g, sA, py, -4000, 8000, (dy) => blit(g, S.front, Math.floor(t.anim * 1000 / FRONT_MS) % 10, FW, VH, Math.round(px - FW / 2), Math.round(py - VAY) + dy, false), px, 14, time, true);
+      } else if (t.view === 'back') {
+        const sA = WADE.sinkAt(t.x, t.y, 'farmer');
+        if (!sA) shadow(g, px, py, 22);
+        WADE.drawSunk(g, sA, py, -4000, 8000, (dy) => blit(g, S.back, Math.floor(t.anim * 1000 / BACK_MS) % 14, BW, BVH, Math.round(px - BW / 2), Math.round(py - BVAY) + dy, false), px, 16, time, true);
+      }
+    }
+
+    // the marked area: brown where it will be plowed (beds or full, only on plowable ground), gold frame
+    function drawMark(g, cx, cy) {
+      if (mode !== 'mark' || !rect) return;
+      const c = cellsOf(rect), C = FARMLAND;
+      const key = [c.i0, c.i1, c.j0, c.j1, beds].join(',');
+      if (key !== previewKey) {
+        previewKey = key;
+        const w = Math.max(1, (c.i1 - c.i0 + 1) * C.CW), h = Math.max(1, (c.j1 - c.j0 + 1) * C.CH);
+        preview = document.createElement('canvas'); preview.width = w; preview.height = h;
+        const pg = preview.getContext('2d');
+        pg.fillStyle = 'rgba(122, 84, 46, 0.62)';
+        for (let j = c.j0; j <= c.j1; j++) for (let i = c.i0; i <= c.i1; i++) {
+          if (target(c, i, j) && !C.isOn(i, j)) pg.fillRect((i - c.i0) * C.CW, (j - c.j0) * C.CH, C.CW, C.CH);
+        }
+      }
+      const x = c.i0 * C.CW - cx, y = c.j0 * C.CH - cy;
+      if (preview) g.drawImage(preview, Math.round(x), Math.round(y));
+      g.strokeStyle = '#f5c84c'; g.lineWidth = 1;
+      g.setLineDash([3, 2]);
+      g.strokeRect(Math.round(rect.x0 - cx) + 0.5, Math.round(rect.y0 - cy) + 0.5, Math.round(rect.x1 - rect.x0), Math.round(rect.y1 - rect.y0));
+      g.setLineDash([]);
+    }
+
+    return {
+      init, update, draw, drawMark, toggleMode,
+      busy: () => mode === 'go',
+      active: () => mode !== 'off',
+      teamOn: () => mode === 'go' && !!team,
+      sortY: () => team ? team.y : 0,
+      stop
+    };
+  })();
+
+  /* v0.42: ERASE (temporary tool until the farm systems are finished): ERASE button / X key -> tap a haystack to remove it,
+     or drag over plowed land to give it back to the grass. DONE (or ERASE again) ends the mode. */
+  const ERASE = (() => {
+    let on = false, drag = null, rect = null;
+    const ui = {};
+    function refresh() {
+      ui.ov.classList.toggle('show', on); ui.panel.classList.toggle('show', on); ui.btn.classList.toggle('active', on);
+    }
+    function toggle(v) {
+      const want = v === undefined ? !on : v;
+      if (want && PLOW.active()) { GAME.showToast('FINISH PLOWING FIRST'); return; }
+      on = want; drag = rect = null; refresh();
+      if (on) GAME.showToast('ERASE: TAP A HAYSTACK OR DRAG OVER PLOWED LAND');
+    }
+    function finish() {
+      if (!rect) return;
+      const small = Math.abs(rect.x1 - rect.x0) < 6 && Math.abs(rect.y1 - rect.y0) < 6;
+      let msg = 'NOTHING TO REMOVE HERE';
+      if (small) {
+        const s = HAY.at(rect.x0, rect.y0);
+        if (s) { HAY.remove(s); msg = 'HAYSTACK REMOVED'; }
+        else if (FARMLAND.unplowRect(rect.x0 - 6, rect.y0 - 6, rect.x0 + 6, rect.y0 + 6)) msg = 'PLOWED LAND CLEARED';
+      } else {
+        let piles = 0;
+        for (const s of HAY.stacks.slice()) if (s.x > rect.x0 && s.x < rect.x1 && s.y > rect.y0 && s.y < rect.y1) { HAY.remove(s); piles++; }
+        const n = FARMLAND.unplowRect(rect.x0, rect.y0, rect.x1, rect.y1);
+        if (n || piles) msg = (n ? 'PLOWED LAND CLEARED' : '') + (n && piles ? ' + ' : '') + (piles ? piles + ' HAYSTACK' + (piles > 1 ? 'S' : '') + ' REMOVED' : '');
+      }
+      AUDIO.playGrassRustle();
+      GAME.showToast(msg); GAME.save();
+      rect = null;
+    }
+    function init() {
+      ui.btn = document.getElementById('btn-erase'); ui.ov = document.getElementById('erase-overlay');
+      ui.panel = document.getElementById('erase-panel'); ui.done = document.getElementById('erase-done');
+      ui.btn.addEventListener('click', () => { AUDIO.unlock(); toggle(); });
+      ui.done.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); toggle(false); });
+      ui.ov.addEventListener('pointerdown', (e) => {
+        if (!on) return;
+        e.preventDefault(); ui.ov.setPointerCapture(e.pointerId);
+        const p = RENDERER.screenToWorld(e.clientX, e.clientY);
+        drag = { x: p.x, y: p.y, id: e.pointerId }; rect = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+      });
+      ui.ov.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        e.preventDefault();
+        const p = RENDERER.screenToWorld(e.clientX, e.clientY);
+        rect = { x0: Math.min(drag.x, p.x), y0: Math.min(drag.y, p.y), x1: Math.max(drag.x, p.x), y1: Math.max(drag.y, p.y) };
+      });
+      const end = (e) => { if (drag && e.pointerId === drag.id) { drag = null; finish(); } };
+      ui.ov.addEventListener('pointerup', end);
+      ui.ov.addEventListener('pointercancel', end);
+      refresh();
+    }
+    function drawMark(g, cx, cy) {
+      if (!on || !drag || !rect) return;
+      const x = Math.round(rect.x0 - cx), y = Math.round(rect.y0 - cy), w = Math.round(rect.x1 - rect.x0), h = Math.round(rect.y1 - rect.y0);
+      g.fillStyle = 'rgba(210, 50, 30, 0.22)'; g.fillRect(x, y, w, h);
+      g.strokeStyle = '#ff7a5c'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w, h);
+    }
+    return { init, toggle, drawMark, active: () => on };
+  })();
+
+  const PARTICLES = (() => {
+    const bursts = [];
+    const butterflies = [];
+    const pollen = [];
+    const fireflies = [];
+    const clouds = [];
+
+    function init() {
+      const rng = createRNG(8080);
+      const bColors = ['#ffe575', '#ff9ec2', '#99e6ff', '#ffffff'];
+      for (let i = 0; i < 18; i++) {
+        butterflies.push({
+          x: 240 + rng() * (CONFIG.WORLD_W - 460),
+          y: 230 + rng() * (CONFIG.WORLD_H - 420),
+          angle: rng() * Math.PI * 2,
+          turnTimer: rng() * 2,
+          wingPhase: rng() * Math.PI * 2,
+          color: bColors[Math.floor(rng() * bColors.length)]
+        });
+      }
+      for (let i = 0; i < 46; i++) {
+        pollen.push({
+          x: rng() * CONFIG.WORLD_W,
+          y: rng() * CONFIG.WORLD_H,
+          phase: rng() * Math.PI * 2,
+          speed: 5 + rng() * 8
+        });
+      }
+      for (let i = 0; i < 44; i++) {
+        fireflies.push({
+          x: 180 + rng() * (CONFIG.WORLD_W - 320),
+          y: 180 + rng() * (CONFIG.WORLD_H - 320),
+          phase: rng() * Math.PI * 2,
+          speed: 0.6 + rng() * 0.9
+        });
+      }
+      for (let i = 0; i < 9; i++) {
+        clouds.push({
+          x: rng() * CONFIG.WORLD_W,
+          y: rng() * CONFIG.WORLD_H,
+          rx: 58 + rng() * 68,
+          ry: 30 + rng() * 34,
+          speed: 7 + rng() * 5
+        });
+      }
+    }
+
+    function spawnDust(x, y, surface) {
+      if (surface === 'water') {   // v0.46: splash droplets that fall back
+        const wc = ['#eef9ff', '#c4e7f7', '#94cde8'];
+        for (let i = 0; i < 5; i++) {
+          bursts.push({
+            x: x + (Math.random() - 0.5) * 9, y: y - 1,
+            vx: (Math.random() - 0.5) * 26, vy: -14 - Math.random() * 18, gravity: 70,
+            life: 0.3 + Math.random() * 0.2, maxLife: 0.5, size: 1,
+            color: wc[Math.floor(Math.random() * wc.length)]
+          });
+        }
+        return;
+      }
+      const colors = surface === 'dirt' ? ['#e0be8f', '#c79a63', '#f5e2c4']
+                   : (surface === 'wood' ? ['#d4a772', '#a87544'] : ['#d9e8c5', '#a9cf82', '#e8f0d8']);
+      for (let i = 0; i < 3; i++) {
+        bursts.push({
+          x: x + (Math.random() - 0.5) * 7,
+          y: y + (Math.random() - 0.5) * 3,
+          vx: (Math.random() - 0.5) * 20,
+          vy: -8 - Math.random() * 14,
+          life: 0.26 + Math.random() * 0.22,
+          maxLife: 0.46,
+          size: Math.random() > 0.4 ? 2 : 1,
+          color: colors[Math.floor(Math.random() * colors.length)]
+        });
+      }
+    }
+
+    function spawnLeafRustle(x, y) {
+      const colors = ['#7ac458', '#4fa145', '#a1de6f'];
+      for (let i = 0; i < 5; i++) {
+        bursts.push({
+          x: x + (Math.random() - 0.5) * 8,
+          y: y - 4 + (Math.random() - 0.5) * 4,
+          vx: (Math.random() - 0.5) * 32,
+          vy: -16 - Math.random() * 20,
+          gravity: 55,
+          life: 0.35 + Math.random() * 0.3,
+          maxLife: 0.65,
+          size: Math.random() > 0.5 ? 2 : 1,
+          color: colors[Math.floor(Math.random() * colors.length)]
+        });
+      }
+    }
+
+    // v0.37: golden chaff / loose grains kicked up when walking through ripe wheat
+    function spawnChaff(x, y) {
+      const colors = ['#efc65a', '#d39b34', '#f7e2a0', '#b38a3c'];
+      for (let i = 0; i < 4; i++) {
+        bursts.push({
+          x: x + (Math.random() - 0.5) * 10,
+          y: y + (Math.random() - 0.5) * 4,
+          vx: (Math.random() - 0.5) * 26,
+          vy: -10 - Math.random() * 16,
+          gravity: 40,
+          life: 0.4 + Math.random() * 0.35,
+          maxLife: 0.75,
+          size: 1,
+          color: colors[Math.floor(Math.random() * colors.length)]
+        });
+      }
+    }
+
+    function update(dt, time) {
+      for (let i = bursts.length - 1; i >= 0; i--) {
+        const p = bursts[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          bursts.splice(i, 1);
+          continue;
+        }
+        if (p.gravity) p.vy += p.gravity * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
+
+      for (const b of butterflies) {
+        b.turnTimer -= dt;
+        if (b.turnTimer <= 0) {
+          b.turnTimer = 0.8 + Math.random() * 1.8;
+          b.angle += (Math.random() - 0.5) * 1.8;
+        }
+        b.x += Math.cos(b.angle) * 16 * dt;
+        b.y += Math.sin(b.angle) * 12 * dt + Math.sin(time * 5 + b.wingPhase) * 6 * dt;
+        if (b.x < 160) b.angle = 0;
+        if (b.x > CONFIG.WORLD_W - 160) b.angle = Math.PI;
+        if (b.y < 160) b.angle = Math.PI * 0.5;
+        if (b.y > CONFIG.WORLD_H - 160) b.angle = -Math.PI * 0.5;
+      }
+
+      for (const m of pollen) {
+        m.x += m.speed * dt;
+        m.y += Math.sin(time * 0.8 + m.phase) * 4 * dt;
+        if (m.x > CONFIG.WORLD_W) m.x -= CONFIG.WORLD_W;
+      }
+
+      for (const f of fireflies) {
+        f.x += Math.sin(time * f.speed + f.phase) * 9 * dt;
+        f.y += Math.cos(time * f.speed * 0.85 + f.phase) * 7 * dt;
+      }
+
+      for (const c of clouds) {
+        c.x += c.speed * dt;
+        if (c.x - c.rx > CONFIG.WORLD_W) c.x = -c.rx;
+      }
+
+      const streams = WORLD_GEN.getCurrentStreams();
+      for (let i = 0; i < streams.length; i++) {
+        const st = streams[i];
+        st.segFloat += st.speed * dt;
+        const maxS = st.spline.segments.length;
+        if (st.segFloat >= maxS) st.segFloat -= maxS;
+      }
+    }
+
+    return {
+      init, spawnDust, spawnLeafRustle, spawnChaff, update,
+      bursts, butterflies, pollen, fireflies, clouds
+    };
+  })();
+
+  /* ===========================================================================
+     SECTION 7: INPUT — KEYBOARD + 360° MOBILE THUMBSTICK + POSE/RUN BUTTONS
+     =========================================================================== */
+  const INPUT = (() => {
+    const keys = {};
+    const joy = { active: false, pointerId: null, dx: 0, dy: 0 };
+    let runTouch = false;
+    let runPointerId = null;
+
+    const isTouchLikely =
+      ('ontouchstart' in window) ||
+      (navigator.maxTouchPoints > 0) ||
+      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+
+    let touchUiShown = isTouchLikely;
+
+    function init(onShortcut) {
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (!keys[e.code] && onShortcut) onShortcut(e.code);
+        keys[e.code] = true;
+      }, { passive: false });
+
+      window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+      window.addEventListener('blur', () => {
+        for (const k in keys) keys[k] = false;
+        resetJoystick();
+        runTouch = false;
+        document.getElementById('run-btn').classList.remove('pressed');
+      });
+
+      window.addEventListener('touchstart', () => {
+        if (!touchUiShown) {
+          touchUiShown = true;
+          updateTouchVisibility(true);
+        }
+      }, { passive: true });
+
+      bindVirtualJoystick();
+      bindRunButton();
+    }
+
+    function resetJoystick() {
+      joy.active = false;
+      joy.pointerId = null;
+      joy.dx = 0;
+      joy.dy = 0;
+      const knob = document.getElementById('joy-knob');
+      if (knob) knob.style.transform = 'translate3d(0px, 0px, 0px)';
+    }
+
+    function bindVirtualJoystick() {
+      const zone = document.getElementById('joy-zone');
+      const knob = document.getElementById('joy-knob');
+
+      function updateFromClient(clientX, clientY) {
+        const rect = zone.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        const maxR = rect.width * 0.34;
+
+        let ox = clientX - cx;
+        let oy = clientY - cy;
+        const dist = Math.hypot(ox, oy);
+        if (dist > maxR) {
+          ox = (ox / dist) * maxR;
+          oy = (oy / dist) * maxR;
+        }
+        knob.style.transform = `translate3d(${ox.toFixed(1)}px, ${oy.toFixed(1)}px, 0px)`;
+
+        const norm = dist / maxR;
+        const deadzone = 0.2;
+        if (norm < deadzone) {
+          joy.dx = 0;
+          joy.dy = 0;
+        } else {
+          // v0.64: one walking speed in every direction. (ox, oy) were already cut to the ring but divided by the full distance,
+          // so the further the thumb went past the ring the SLOWER he walked - to the right there is room for that, to the left the screen ends.
+          const len = Math.hypot(ox, oy) || 1;
+          joy.dx = ox / len;
+          joy.dy = oy / len;
+        }
+      }
+
+      zone.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        AUDIO.unlock();
+        if (joy.pointerId !== null) return;
+        joy.active = true;
+        joy.pointerId = e.pointerId;
+        zone.setPointerCapture(e.pointerId);
+        updateFromClient(e.clientX, e.clientY);
+      });
+
+      zone.addEventListener('pointermove', (e) => {
+        if (!joy.active || e.pointerId !== joy.pointerId) return;
+        e.preventDefault();
+        updateFromClient(e.clientX, e.clientY);
+      });
+
+      const endJoy = (e) => {
+        if (e.pointerId !== joy.pointerId) return;
+        e.preventDefault();
+        resetJoystick();
+      };
+      zone.addEventListener('pointerup', endJoy);
+      zone.addEventListener('pointercancel', endJoy);
+    }
+
+    function bindRunButton() {
+      const btn = document.getElementById('run-btn');
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        AUDIO.unlock();
+        runPointerId = e.pointerId;
+        runTouch = true;
+        btn.setPointerCapture(e.pointerId);
+        btn.classList.add('pressed');
+      });
+      const endRun = (e) => {
+        if (e.pointerId !== runPointerId) return;
+        e.preventDefault();
+        runPointerId = null;
+        runTouch = false;
+        btn.classList.remove('pressed');
+      };
+      btn.addEventListener('pointerup', endRun);
+      btn.addEventListener('pointercancel', endRun);
+    }
+
+    function updateTouchVisibility(isPlaying) {
+      document.getElementById('touch-ui').classList.toggle('visible', isPlaying && touchUiShown);
+    }
+
+    function getMoveVector() {
+      let vx = 0, vy = 0;
+      if (RENDERER.MAP.isOpen()) return { vx: 0, vy: 0 };   // v0.55: the farmer waits while the full map is open
+      if (keys.KeyA || keys.ArrowLeft) vx -= 1;
+      if (keys.KeyD || keys.ArrowRight) vx += 1;
+      if (keys.KeyW || keys.ArrowUp) vy -= 1;
+      if (keys.KeyS || keys.ArrowDown) vy += 1;
+
+      if (vx !== 0 || vy !== 0) {
+        const len = Math.hypot(vx, vy);
+        vx /= len;
+        vy /= len;
+      } else if (joy.active) {
+        vx = joy.dx;
+        vy = joy.dy;
+      }
+
+      const sprint = Boolean(keys.ShiftLeft || keys.ShiftRight || runTouch);
+      return { vx, vy, sprint };
+    }
+
+    return { init, getMoveVector, updateTouchVisibility };
+  })();
+
+  /* ===========================================================================
+     SECTION 8: PLAYER — CUSTOM FARMER CONTROLLER, BLINK, EMOTE & BANK SLIDING
+     =========================================================================== */
+  /* v0.42: FOREST - places the Gemini trees, undergrowth, rocks and dead wood over the world (end of WORLD_GEN.generate).
+     THE FARM STAYS READABLE: no tree inside the farm bounds (FARM_BOUNDS) and a soft edge around them: first an open
+     ring with only bushes, ferns and saplings, then a band of sparse small trees, then the real forest.
+     ZONES with one dominant species (~78%) and a few from the neighbouring zones; zone borders are bent by noise so the
+     woods blend into each other: north = spruce / pine, west = oak, south = maple, east of the river = birch, willows
+     along the water. Density = forest depth x a slow noise (clumps and glades).
+     SMART DETAILS: nothing is placed where a crown would hide it; undergrowth sits in FRONT of trunks; saplings grow near
+     a parent of the same species on the forest edge; dead wood (logs, stumps, roots) lies in forest gaps with mushrooms
+     next to it; big boulders sit in open ground with small stones around them; wet stones line the banks; the farm
+     meadow only gets flowers, grass tufts and a few pebbles. Own RNG = the same world every time. */
+  const FARM_BOUNDS = { x0: 250, y0: 205, x1: 1509, y1: 915 };   // v0.53: x1 +384 (was 1125)
+  const FOREST = (() => {
+    const TREES = {
+      oak:    { big: ['oak_young_try1'], mid: ['oak_small1', 'oak_small3'], small: ['oak_small2'] },
+      pine:   { big: ['pine1'], mid: ['pine2'], small: ['pine3'] },
+      birch:  { big: ['birch1'], mid: ['birch2'], small: ['birch3'] },
+      maple:  { big: ['maple1'], mid: ['maple2'], small: ['maple3'] },
+      willow: { big: ['willow1'], mid: ['willow2'], small: ['willow3'] }
+    };
+    const SAPLING = { oak: 'sapling_oak', pine: 'sapling_spruce', birch: 'sapling_birch', maple: 'sapling_maple', willow: 'sapling_willow' };
+    const SECOND = { pine: [['oak', 5], ['birch', 4], ['maple', 2]], oak: [['maple', 5], ['pine', 3], ['birch', 2]],
+                     maple: [['oak', 5], ['birch', 3], ['pine', 2]], birch: [['pine', 4], ['maple', 4], ['oak', 2]],
+                     willow: [['birch', 6], ['oak', 4]] };
+    function makeNoise(seed, size) {
+      const h = (i, j) => { let k = Math.imul(i, 374761393) + Math.imul(j, 668265263) + seed * 1013 | 0; k = Math.imul(k ^ (k >>> 13), 1274126177); return ((k ^ (k >>> 16)) >>> 0) / 4294967296; };
+      return (x, y) => {
+        const fx = x / size, fy = y / size, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
+        const su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+        return (h(i, j) * (1 - su) + h(i + 1, j) * su) * (1 - sv) + (h(i, j + 1) * (1 - su) + h(i + 1, j + 1) * su) * sv;
+      };
+    }
+    function pick(rng, table) {
+      let t = 0; for (const e of table) t += e[1];
+      let r = rng() * t; for (const e of table) { r -= e[1]; if (r <= 0) return e[0]; }
+      return table[table.length - 1][0];
+    }
+    const UNDER = [['fern', 30], ['mush_brown', 12], ['mush_red', 6], ['berry_bush', 10], ['rock_moss', 8], ['branch', 10],
+                   ['grass_tuft', 8], ['rock_mossy', 6], ['rock_mossy_fern', 5], ['flower_bush', 5]];
+    const FARM_MEADOW = [['flowers_yellow', 26], ['flowers_purple', 22], ['grass_tuft', 30], ['pebbles', 8], ['rock_round', 5], ['rock_flat', 4], ['rock_pebbles4', 5]];
+    const WILD_MEADOW = [['flowers_yellow', 16], ['flowers_purple', 16], ['grass_tuft', 18], ['pebbles', 6], ['rock_round', 6], ['rock_flat', 5],
+                         ['rock_sandy', 6], ['rock_pointed', 5], ['rock_pair_grass', 6], ['rock_pebbles4', 4], ['branch', 4], ['flower_bush', 4], ['berry_bush', 4]];
+    const BANK = [['rock_wet_dark', 34], ['rock_round', 16], ['rock_mossy', 14], ['rock_pebbles4', 14], ['rock_flat', 10], ['pebbles', 8], ['grass_tuft', 8]];
+    const EDGE = [['berry_bush', 28], ['flower_bush', 24], ['fern', 26], ['rock_mossy_fern', 8], ['grass_tuft', 14]];
+    const DEADWOOD = [['log_mossy', 30], ['log_hollow', 22], ['stump', 22], ['stump_broken', 14], ['root_upturned', 12]];
+    const SOLID = { stump: 0.6, stump_broken: 0.6, root_upturned: 0.6, log_mossy: 0.85, log_hollow: 0.85 };
+    const BIG = ['rock_big1', 'rock_big2', 'rock_big3', 'rock_big4', 'rock_big5', 'rock_big6'];
+    const SMALLROCK = [['rock_round', 3], ['rock_flat', 3], ['rock_pebbles4', 2], ['pebbles', 2], ['rock_mossy', 2], ['rock_pointed', 1]];
+    let count = 0;
+
+    // distance from a point to the farm bounds (0 inside)
+    const FB = FARM_BOUNDS;
+    const outDist = (x, y) => Math.hypot(Math.max(FB.x0 - x, 0, x - FB.x1), Math.max(FB.y0 - y, 0, y - FB.y1));
+    const inFarm = (x, y) => x >= FB.x0 && x <= FB.x1 && y >= FB.y0 && y <= FB.y1;
+
+    function build(props, colliders, E) {
+      const F = PIXEL_ATLAS.FLORA, rng = createRNG(42042);
+      const nDen = makeNoise(11, 170), nZx = makeNoise(23, 210), nZy = makeNoise(37, 210), nMix = makeNoise(51, 90);
+      const trees = [], smalls = [];
+      const grass = (x, y) => { x = x | 0; y = y | 0; return x >= 0 && y >= 0 && x < E.W && y < E.H && E.surfaceMap[y * E.W + x] === E.SURF.GRASS; };
+      const hits = (x, y, w, h) => colliders.some(c => x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y);
+      const okGround = (x, y, road, water) => x > 20 && y > 30 && x < E.W - 20 && y < E.H - 14 && grass(x, y) &&
+        E.getRoadDist(x, y) >= road && E.getWaterDist(x, y) >= water && !E.blockedArea(x, y);
+      const nearTree = (x, y, d) => trees.some(t => Math.hypot(t.x - x, t.y - y) < d);
+      const nearest = (x, y) => { let b = null, bd = 1e9; for (const t of trees) { const d = Math.hypot(t.x - x, t.y - y); if (d < bd) { bd = d; b = t; } } return b ? { t: b, d: bd } : null; };
+      // a small thing is useless where a crown covers it (it is drawn before the tree and sits inside its picture)
+      const hidden = (x, y) => trees.some(t => y <= t.y + 1 && y > t.y - t.h * 0.9 && Math.abs(x - t.x) < t.w * 0.44);
+      const spaceOk = (x, y, r) => trees.every(t => Math.hypot(t.x - x, (t.y - y) * 1.2) > (t.r + r) * 0.78 && Math.hypot(t.x - x, t.y - y) > 18);
+      const smallOk = (x, y, d) => smalls.every(q => Math.hypot(q[0] - x, q[1] - y) > (d || 9));
+      const zoneOf = (x, y, water) => {
+        if (water < 40) return 'willow';
+        const px = x + (nZx(x, y) - 0.5) * 170, py = y + (nZy(x, y) - 0.5) * 170;
+        if (py < 215) return 'pine';
+        if (px > 1534) return 'birch';
+        if (py > 905) return 'maple';
+        if (px < 255) return 'oak';
+        return py < 560 ? 'pine' : 'maple';
+      };
+
+      function addTree(name, sp, x, y) {
+        const f = F[name], ax = f[1], ay = f[2], tw = f[3], w = f[4], h = f[5];
+        props.push({ type: 'tree', spriteKey: 'fl_' + name, x: x - ax, y: y - ay, w, h, cx: x, cy: y,
+                     canopyW: w, canopyH: Math.round(h * 0.72), sortY: y });
+        const cw = Math.max(8, Math.min(22, Math.round(tw * 0.55)));
+        colliders.push({ x: x - cw / 2, y: y - 6, w: cw, h: 7 });
+        trees.push({ x, y, r: w * 0.36, w, h, sp }); count++;
+      }
+      function addItem(name, x, y, solid) {
+        const f = F[name]; if (!f) return false;
+        const ax = f[1], ay = f[2], tw = f[3], w = f[4], h = f[5];
+        if (hidden(x, y)) return false;
+        if (solid) { const cw = Math.round(tw * solid); if (hits(x - cw / 2, y - 5, cw, 6)) return false; colliders.push({ x: x - cw / 2, y: y - 5, w: cw, h: 6 }); }
+        props.push({ type: 'flora', spriteKey: 'fl_' + name, x: x - ax, y: y - ay, w, h, bx: x, by: y, sortY: y });
+        smalls.push([x, y]); count++; return true;
+      }
+
+      // 1. old oaks standing alone in the farm meadow (farm landmarks)
+      for (const [x, y] of [[285, 290], [330, 825], [890, 315], [1659, 650]]) {
+        const sf = E.surfaceMap[y * E.W + x];   // v0.52: the farm's old shade oaks stand on the yard earth too
+        if ((sf === E.SURF.GRASS || sf === E.SURF.YARD) && E.getRoadDist(x, y) >= 34 && E.getWaterDist(x, y) >= 34 &&
+            !E.blockedArea(x, y) && !hits(x - 12, y - 8, 24, 9)) addTree('oak_try1', 'oak', x, y);
+      }
+      // 2. the forest, by zones, fading out towards the farm
+      for (let gy = 34; gy < E.H - 12; gy += 17) {
+        for (let gx = 20; gx < E.W - 18; gx += 17) {
+          const x = gx + Math.round((rng() - 0.5) * 13), y = gy + Math.round((rng() - 0.5) * 13);
+          const a = rng(), b = rng(), c = rng(), d = rng(), e = rng(), f2 = rng();
+          if (!okGround(x, y, 24, 18)) continue;
+          if (y > 160 && y < 228 && x > 262 && x < 960) continue;          // the northern fence line
+          if (x > 1589 && x < 1829 && y > 375 && y < 615) continue;        // the glade east of the river
+          const od = outDist(x, y), water = E.getWaterDist(x, y);
+          if (od < 50) continue;                                            // open ring around the farm
+          const border = Math.min(x, E.W - x, y, E.H - y);
+          let dens = od < 115 ? 0.16 : (border < 110 ? 0.66 : (border < 210 ? 0.46 : 0.3));
+          dens *= 0.28 + 1.2 * nDen(x, y);
+          if (a >= dens) continue;
+          const zone = zoneOf(x, y, water);
+          const sp = (b < 0.78 || zone === 'willow' && water < 30) ? zone : pick(() => nMix(x, y) * 0.999, SECOND[zone]);
+          if (sp === 'willow' && water >= 40) continue;
+          if (sp !== 'willow' && water < 26) continue;
+          let size = border < 100 ? (c < 0.55 ? 'big' : c < 0.88 ? 'mid' : 'small') : (c < 0.3 ? 'big' : c < 0.66 ? 'mid' : 'small');
+          if (od < 115) size = c < 0.55 ? 'small' : 'mid';                // the edge band: young trees only
+          const list = TREES[sp][size], name = list[Math.floor(d * list.length)];
+          const r = F[name][4] * 0.36;
+          if (od < 50 + r * 0.5) continue;                                  // crowns stay off the open ring
+          if (!spaceOk(x, y, r) || hits(x - 11, y - 8, 22, 9)) continue;
+          addTree(name, sp, x, y);
+          if (e < 0.5) {   // undergrowth in FRONT of the trunk (where it is seen)
+            const ux = Math.round(x + (rng() - 0.5) * 36), uy = Math.round(y + 6 + rng() * 18), un = pick(rng, UNDER);
+            if (okGround(ux, uy, 10, 12) && smallOk(ux, uy) && !hits(ux - 5, uy - 3, 10, 5)) addItem(un, ux, uy);
+          }
+          if (f2 < 0.05) rng();
+        }
+      }
+      // 3. the open ring around the farm: bushes, ferns and saplings of the nearest species (the forest "spreading")
+      for (let i = 0; i < 900; i++) {
+        const x = 30 + Math.round(rng() * (E.W - 60)), y = 40 + Math.round(rng() * (E.H - 60)), od = outDist(x, y);
+        if (od < 6 || od > 130) continue;
+        if (!okGround(x, y, 16, 18) || !smallOk(x, y, 14) || hits(x - 8, y - 4, 16, 6)) continue;
+        const n = nearest(x, y);
+        if (!n || n.d > 95 || n.d < 22) continue;
+        if (rng() < 0.42) { if (rng() < 0.6) addItem(SAPLING[n.t.sp], x, y); }
+        else addItem(pick(rng, EDGE), x, y);
+      }
+      // 4. dead wood in the gaps of the forest, with mushrooms beside it
+      let dead = 0;
+      for (let i = 0; i < 2500 && dead < 30; i++) {
+        const x = 30 + Math.round(rng() * (E.W - 60)), y = 40 + Math.round(rng() * (E.H - 60));
+        if (outDist(x, y) < 120 || !okGround(x, y, 18, 20) || nearTree(x, y, 22) || !nearTree(x, y, 60) || !smallOk(x, y, 26)) continue;
+        const nm = pick(rng, DEADWOOD);
+        if (!addItem(nm, x, y, SOLID[nm])) continue;
+        dead++;
+        if (rng() < 0.7) { const mx = x + (rng() < 0.5 ? -1 : 1) * (10 + Math.round(rng() * 8)), my = y + 2 + Math.round(rng() * 6);
+          if (okGround(mx, my, 10, 12) && smallOk(mx, my, 6)) addItem(rng() < 0.65 ? 'mush_brown' : 'mush_red', mx, my); }
+      }
+      // 5. big boulders in OPEN ground (edges, near roads, the wild glades), each with a few small stones around it
+      let big = 0;
+      for (let i = 0; i < 3000 && big < 16; i++) {
+        const x = 40 + Math.round(rng() * (E.W - 80)), y = 60 + Math.round(rng() * (E.H - 100)), od = outDist(x, y);
+        if (od < 20 && !(x > 1589 && x < 1829 && y > 375 && y < 615)) continue;
+        if (!okGround(x, y, 22, 20) || nearTree(x, y, 34) || !smallOk(x, y, 40)) continue;
+        if (!addItem(BIG[Math.floor(rng() * BIG.length)], x, y, 0.7)) continue;
+        big++;
+        const k = 1 + Math.floor(rng() * 3);
+        for (let j = 0; j < k; j++) {
+          const sx = Math.round(x + (rng() - 0.5) * 56), sy = Math.round(y + 2 + (rng() - 0.3) * 14);
+          if (Math.abs(sx - x) < 16 || !okGround(sx, sy, 10, 12) || !smallOk(sx, sy, 7)) continue;
+          addItem(pick(rng, SMALLROCK), sx, sy);
+        }
+      }
+      // 6. wet stones on the river and lake banks, in small groups
+      for (let i = 0; i < 6000; i++) {
+        const x = 30 + Math.round(rng() * (E.W - 60)), y = 40 + Math.round(rng() * (E.H - 60)), w = E.getWaterDist(x, y);
+        if (w < 9 || w > 22 || rng() > 0.3) continue;
+        if (!okGround(x, y, 10, 9) || !smallOk(x, y, 12) || hits(x - 5, y - 3, 10, 5)) continue;
+        addItem(pick(rng, BANK), x, y);
+      }
+      // 7. meadows: the farm meadow is kept tidy (flowers, grass, a few pebbles); the wild ones get more variety
+      for (let i = 0; i < 190; i++) {
+        const x0 = 40 + rng() * (E.W - 80), y0 = 50 + rng() * (E.H - 80), farm = inFarm(x0, y0);
+        const table = farm ? FARM_MEADOW : WILD_MEADOW, nm = pick(rng, table), k = 1 + Math.floor(rng() * (farm ? 3 : 2));
+        for (let j = 0; j < k; j++) {
+          const x = Math.round(x0 + (rng() - 0.5) * 30), y = Math.round(y0 + (rng() - 0.5) * 18);
+          if (!okGround(x, y, 10, 14) || nearTree(x, y, 18) || !smallOk(x, y) || hits(x - 5, y - 3, 10, 5)) continue;
+          addItem(j === 0 ? nm : pick(rng, table), x, y);
+        }
+      }
+      // 8. medium stones along the roadsides (outside the farm)
+      for (let i = 0; i < 2000; i++) {
+        const x = 40 + Math.round(rng() * (E.W - 80)), y = 60 + Math.round(rng() * (E.H - 100)), rd = E.getRoadDist(x, y);
+        if (rd < 14 || rd > 24 || inFarm(x, y) || rng() > 0.25) continue;
+        if (!okGround(x, y, 14, 14) || nearTree(x, y, 16) || !smallOk(x, y, 30)) continue;
+        addItem(pick(rng, [['rock_cracked', 30], ['rock_mossy_fern', 20], ['rock_sandy', 20], ['rock_pair_grass', 15], ['rock_pointed', 15]]), x, y);
+      }
+    }
+    return { build, count: () => count };
+  })();
+
+  /* v0.44: PEN GATE ANIMATION. Opening: latch up, the leaf swings OUT toward the camera (its strap hinges are on the
+     front face), and the gate counts as open (chickens may leave) only once it is fully open. Closing: it blocks at once,
+     swings back and the latch drops. While nothing moves, a closed gate is the plain fence row, an open one frame 12. */
+  const GATE = (() => {
+    const OPEN = [[1, 110], [2, 110], [3, 110], [4, 75], [5, 75], [6, 75], [7, 75], [8, 75], [9, 75], [10, 75], [11, 75]];
+    const CLOSE = [[13, 75], [14, 75], [15, 75], [16, 75], [17, 75], [18, 75], [19, 75], [20, 75], [21, 140], [22, 120]];
+    let seq = null, k = 0, t = 0, opening = false;
+    function start(open) {
+      opening = open; seq = open ? OPEN : CLOSE; k = 0; t = 0;
+      if (!open) PEN.gateOpen = false;           // closing blocks the gateway at once
+      AUDIO.playClothRustle();
+    }
+    function update(dt) {
+      if (!seq) return;
+      t += dt * 1000;
+      while (seq && t >= seq[k][1]) {
+        t -= seq[k][1]; k++;
+        if (k >= seq.length) { if (opening) PEN.gateOpen = true; seq = null; }
+      }
+    }
+    // which picture of the gate to draw now (null = the plain closed fence row)
+    function frame() {
+      if (seq) return seq[k][0];
+      return PEN.gateOpen ? 12 : null;
+    }
+    return { start, update, frame, busy: () => !!seq };
+  })();
+
+  /* v0.45: THE FARMER OPENS THE GATE HIMSELF (from outside, seen from behind). OPEN pressed outside the closed gate ->
+     he walks to his spot in front of the latch, then the Gemini clip plays (he lifts the latch, pulls the gate open - it
+     swings out and folds flat against the fence on the left - and steps to the right of the right post), with the clip's
+     own sound. Then the gate is open (and stays drawn folded flat) and the farmer is free, standing beside the post.
+     Clip placement: frame top-left = fence row top-left + (105, 2); his feet start at (+68, +63) and end at (+97, +63). */
+  const GATECLIP = (() => {
+    const N = 51, FPS = 12, OX = 133, OY = 2;          // 12 fps = the video's own speed (every 2nd frame), so the sound stays in sync
+    const FEET0 = [39, 63], FEET1 = [39, 63];            // v0.48: he never steps - his feet end where they start
+    const SND = "@8:4";
+    // v0.57: from inside the pen (the farmer faces the camera behind the gate): closing = the clip, opening = backwards
+    const IN = { NO: 19, NC: 17, OX: 133, OY: -18, FEET: [31, 59], MOVE: 7, SHUT: 14 };   // v0.58: MOVE: the gate starts to swing; SHUT: it hits the post
+    const SND_IN_CREAK = "@9:0";
+    const SND_IN_KNOCK = "@9:1";
+    const SND_CREAK = "@9:2";
+    const SND_CLICK = "@9:3";
+    let phase = 'off', t = 0, target = null, hold = null, closing = false, sndA = false, sndB = false, inside = false;
+    const inReady = () => { const S = PIXEL_ATLAS.sprites; return S.gate_in_open && S.gate_in_open.length === IN.NO && S.gate_in_close && S.gate_in_close.length === IN.NC; };
+    const isIn = (st) => st.y <= PEN.yFront - 2 && st.y > PEN.yBack;
+    function canStartIn(st) { return !PEN.gateOpen && !GATE.busy() && isIn(st) && inReady(); }
+    function canCloseIn(st) { return PEN.gateOpen && !GATE.busy() && isIn(st) && inReady(); }
+    function startIn(st, close) {
+      phase = 'walk'; t = 0; closing = close; hold = null; inside = true; sndA = sndB = false;
+      target = { x: rowX() + IN.OX + IN.FEET[0], y: rowY() + IN.OY + IN.FEET[1] };
+      AUDIO.loadSample('gate_in_creak', SND_IN_CREAK); AUDIO.loadSample('gate_in_knock', SND_IN_KNOCK);
+    }
+    const rowX = () => PEN.x0 + 13, rowY = () => PEN.yFront - 53;
+    function canStart(st) {
+      return !PEN.gateOpen && !GATE.busy() && st.y > PEN.yFront && PIXEL_ATLAS.sprites.gate_clip && PIXEL_ATLAS.sprites.gate_clip.length === N;
+    }
+    function start(st) {
+      phase = 'walk'; t = 0; closing = false; hold = null; inside = false;
+      target = { x: rowX() + OX + FEET0[0], y: rowY() + OY + FEET0[1] + 1 };
+      AUDIO.loadSample('gate_open', SND);
+    }
+    // v0.49: closing from outside = the opening clip played backwards (his feet never move, so it reads as him swinging the
+    // door shut and dropping the latch); the sound is not reversed: the door's creak plays while it swings, then the click
+    function canClose(st) {
+      return PEN.gateOpen && !GATE.busy() && st.y > PEN.yFront && PIXEL_ATLAS.sprites.gate_clip && PIXEL_ATLAS.sprites.gate_clip.length === N;
+    }
+    function startClose(st) {
+      phase = 'walk'; t = 0; closing = true; hold = null; sndA = sndB = false; inside = false;
+      target = { x: rowX() + OX + FEET1[0], y: rowY() + OY + FEET1[1] + 1 };
+      AUDIO.loadSample('gate_creak', SND_CREAK); AUDIO.loadSample('gate_click', SND_CLICK);
+    }
+    function update(dt) {
+      const st = PLAYER.state;
+      if (phase === 'walk') {
+        const dx = target.x - st.x, dy = target.y - st.y, d = Math.hypot(dx, dy), step = 58 * dt;
+        if (d <= step) {
+          st.x = target.x; st.y = target.y; st.dir = inside ? 'down' : 'up'; st.moving = false;
+          phase = 'clip'; t = 0;
+          if (!closing && !inside) AUDIO.playSample('gate_open', SND, 0.85);
+        } else {
+          st.x += dx / d * step; st.y += dy / d * step; st.moving = true; st.running = false;
+          PLAYER.face(dx, dy, dt);
+          st.animTimer += dt * 7.2;
+        }
+      } else if (phase === 'clip') {
+        t += dt;
+        if (inside) {   // v0.57: the creak while the gate swings, the knock when it shuts (opening: no knock, it rests at the post)
+          const tMove = IN.MOVE / FPS, tShut = IN.SHUT / FPS, NN = closing ? IN.NC : IN.NO;
+          if (!sndA && t >= tMove) { sndA = true; AUDIO.playSample('gate_in_creak', SND_IN_CREAK, 0.8); }
+          if (closing && !sndB && t >= tShut) { sndB = true; AUDIO.playSample('gate_in_knock', SND_IN_KNOCK, 0.85); }
+          if (t * FPS >= NN) {
+            phase = 'off'; inside = false;
+            PEN.gateOpen = !closing;
+            st.x = rowX() + IN.OX + IN.FEET[0]; st.y = rowY() + IN.OY + IN.FEET[1]; st.dir = 'down'; st.moving = false;
+            hold = { spr: (PIXEL_ATLAS.sprites.farmer_down_idle6 || [])[0], dir: 'down', open: !closing };   // the clip ends on this picture
+            GAME.save();
+          }
+          return;
+        }
+        if (closing) {
+          if (!sndA && t >= 0.15) { sndA = true; AUDIO.playSample('gate_creak', SND_CREAK, 0.85); }
+          if (!sndB && t >= 2.5) { sndB = true; AUDIO.playSample('gate_click', SND_CLICK, 0.9); }
+        }
+        if (t * FPS >= N) {
+          phase = 'off';
+          PEN.gateOpen = !closing;                               // open: the chickens may go out now; closed: shut again
+          const F = closing ? FEET0 : FEET1;
+          st.x = rowX() + OX + F[0]; st.y = rowY() + OY + F[1] + 1; st.dir = 'up'; st.moving = false;
+          hold = { key: closing ? 'farmer_hold0' : 'farmer_hold', dir: 'up', open: !closing };   // he keeps standing exactly as the clip leaves him
+          GAME.save();
+        }
+      }
+    }
+    // the current clip picture and where it goes (null when the farmer is not in the clip)
+    function clipFrame() {
+      if (phase !== 'clip') return null;
+      if (inside) {
+        const fr = PIXEL_ATLAS.sprites[closing ? 'gate_in_close' : 'gate_in_open'];
+        return { spr: fr[Math.min(fr.length - 1, Math.floor(t * FPS))], x: rowX() + IN.OX, y: rowY() + IN.OY };
+      }
+      const k = Math.min(N - 1, Math.floor(t * FPS));
+      return { spr: PIXEL_ATLAS.sprites.gate_clip[closing ? N - 1 - k : k], x: rowX() + OX, y: rowY() + OY };
+    }
+    // v0.48: after the clip the farmer is drawn with the clip's last picture of him until he moves (then the game sprites take over)
+    function holdSprite() {
+      if (!hold) return null;
+      const st = PLAYER.state;
+      if (st.moving || st.mounted || st.mountPhase !== 'none' || st.dir !== hold.dir || PEN.gateOpen !== hold.open) { hold = null; return null; }
+      return hold.spr || PIXEL_ATLAS.sprites[hold.key] || null;
+    }
+    // v0.57: from inside, the clip (farmer behind the gate) is drawn after the fence row, so its gate leaf lies in front
+    const sortY = () => (inside ? PEN.yFront + 0.5 : PLAYER.state.y);
+    return { canStart, start, canClose, startClose, canStartIn, canCloseIn, startIn, update, clipFrame, holdSprite, sortY,
+      active: () => phase !== 'off', hidesFarmer: () => phase === 'clip', OX, OY };
+  })();
+
+  /* v0.59: COOPDOOR - the farmer goes into the coop and comes out by himself (two Gemini clips, tools/build_coop_door.py).
+     Like the pen gate (v0.48): the clip starts from the exact game picture and ends on it, so there is no jump.
+     He stands beside the door on the handle side (feet at coop-sprite (98, 130)); ENTER: he walks there, faces the door,
+     the clip plays (he opens it, ducks in, pulls it shut) and he stays INSIDE (hidden; the coop interior comes later);
+     EXIT: the door opens from the dark (v0.59b: no arm is seen), he ducks out, closes it behind him and stands there facing the camera.
+     Sound: only the door (latch, creak open, creak shut, latch) - tools/coop_door_audio.py. */
+  const COOPDOOR = (() => {
+    const FPS = 12, OX = 30, OY = 58, FX = 98, FY = 130;
+    const SND_ENTER = "@9:4";
+    const SND_EXIT = "@9:5";
+    let phase = 'off', t = 0, target = null;   // off | walk | enter | inside | exit
+    const x0 = () => COOP.x - COOP.ax, y0 = () => COOP.y - COOP.ay;
+    const spot = () => ({ x: x0() + FX, y: y0() + FY });
+    const ready = () => { const S = PIXEL_ATLAS.sprites; return !!(S.coop_enter && S.coop_exit); };
+    function near(st) {
+      if (st.mounted || st.mountPhase !== 'none' || phase !== 'off') return false;
+      // v0.66: the whole strip in front of the coop, wall to wall, not only beside the door
+      return st.x > x0() - 6 && st.x < x0() + COOP.w + 6 && st.y > COOP.y - 3 && st.y < COOP.y + 42 && PEN.inside(st.x, st.y);
+    }
+    function canUse(st) { return phase === 'inside' || (near(st) && ready()); }
+    let fade = 0;   // v0.60: black over the farm (dithered) while going into / coming out of the room
+    function toggle(st) {
+      if (phase === 'inside') {   // come out: he walks to the doorway inside, the room fades out, then the exit clip
+        if (COOPROOM.leave()) GAME.showToast('LEAVING THE COOP');
+        return;
+      }
+      if (phase !== 'off' || !near(st) || !ready()) return;
+      AUDIO.loadSample('coop_enter', SND_ENTER); AUDIO.loadSample('coop_exit', SND_EXIT);
+      phase = 'walk'; t = 0; target = spot();
+      GAME.showToast('GOING INTO THE COOP');
+    }
+    function startExit() {   // called by the room once it is black
+      const st = PLAYER.state, sp = spot();
+      st.x = sp.x; st.y = sp.y; st.moving = false; st.running = false;
+      phase = 'exit'; t = 0; fade = 1;
+      AUDIO.loadSample('coop_exit', SND_EXIT); AUDIO.playSample('coop_exit', SND_EXIT, 0.9);
+    }
+    function update(dt) {
+      const st = PLAYER.state;
+      if (phase === 'walk') {
+        const dx = target.x - st.x, dy = target.y - st.y, d = Math.hypot(dx, dy), step = 58 * dt;
+        if (d <= step) {
+          st.x = target.x; st.y = target.y; st.dir = 'up'; st.moving = false; st.running = false;
+          phase = 'enter'; t = 0; fade = 0; AUDIO.playSample('coop_enter', SND_ENTER, 0.9);
+        } else {
+          st.x += dx / d * step; st.y += dy / d * step; st.moving = true; st.running = false;
+          PLAYER.face(dx, dy, dt);
+          st.animTimer += dt * 7.2;
+        }
+      } else if (phase === 'enter') {
+        t += dt;
+        const n = PIXEL_ATLAS.sprites.coop_enter.length;
+        // the door is shut: the farm fades to black over the last frames (dithered, eased), then the room
+        const f0 = (n - 6) / FPS;
+        if (t > f0) fade = Math.min(1, (t - f0) / 0.55);
+        if (t * FPS >= n && fade >= 1) {
+          const sp = spot(); st.x = sp.x; st.y = sp.y; st.moving = false; st.running = false; st.dir = 'up';
+          phase = 'inside'; COOPROOM.enter(true); fade = 0;
+          GAME.save();
+        }
+      } else if (phase === 'exit') {
+        t += dt;
+        fade = Math.max(0, 1 - t / 0.6);   // the farm comes back from black while the door is still shut
+        const fr = PIXEL_ATLAS.sprites.coop_exit;
+        if (t * FPS >= fr.length) {
+          const sp = spot(); st.x = sp.x; st.y = sp.y; st.moving = false; st.running = false;
+          phase = 'off'; st.dir = 'down'; fade = 0;   // the clip ends on the game's own standing picture (facing the camera)
+          GAME.save();
+        }
+      } else if (phase === 'inside') COOPROOM.update(dt);
+    }
+    function clipFrame() {
+      if (phase !== 'enter' && phase !== 'exit') return null;
+      const fr = PIXEL_ATLAS.sprites[phase === 'enter' ? 'coop_enter' : 'coop_exit'];
+      return { spr: fr[Math.min(fr.length - 1, Math.floor(t * FPS))], x: x0() + OX, y: y0() + OY };
+    }
+    // a saved game left inside the coop starts inside it
+    function restore(d) { if (d && d.inside) { const sp = spot(), st = PLAYER.state; st.x = sp.x; st.y = sp.y; st.dir = 'up'; phase = 'inside'; COOPROOM.enter(false); } }
+    return { near, canUse, toggle, update, clipFrame, restore, startExit, worldFade: () => fade,
+      active: () => phase !== 'off', inside: () => phase === 'inside',
+      hidesFarmer: () => phase === 'enter' || phase === 'exit' || phase === 'inside',
+      clipOn: () => phase === 'enter' || phase === 'exit', sortY: () => spot().y };
+  })();
+
+  /* v0.60: COOPROOM - the inside of the coop. After the enter clip the farm fades to black (ordered 4x4 dither, so the
+     fade itself is pixel art) and he is in the room: he steps in from the doorway at the bottom while it fades in,
+     then walks freely (same sprites, speeds and wooden footsteps); the nests, crates, tire and walls stop him.
+     EXIT (or F): he walks back down through the doorway, the room fades to black, then the exit clip plays on the farm
+     (fading in while the door is still shut). Light follows the farm clock: in the day the window lets a little light
+     on the room; at dusk / night the room darkens and the lantern glows in stepped rings; the window goes dark at night.
+     Room coordinates = pixels of the room picture (301 x 168 since v0.60b; it sits in the middle of the screen with
+     black around it when the screen is larger, like the interiors of classic farm games). */
+  const COOPROOM = (() => {
+    const RW = 301, RH = 168, DOOR_X = 151;   // v0.60b: the room at 0.55x (was 548x306: the farmer looked tiny)
+    const WIN = { x: 141, y: 20, w: 20, h: 18 }, LAMP = { x: 98, y: 21 };
+    // where his feet may not go (sprite bounds of the crates and the tire, so he is never hidden behind them)
+    const BLOCK = [
+      { x: 33, y: 72, w: 30, h: 34 },    // crate, back left
+      { x: 24, y: 95, w: 31, h: 33 },    // crate, middle left
+      { x: 10, y: 122, w: 35, h: 36 },   // crate, front left
+      { x: 256, y: 122, w: 35, h: 36 },  // crate, front right
+      { x: 226, y: 80, w: 48, h: 37 }    // tire
+    ];
+    const BACK = 94, FRONT = 156;       // in front of the nest shelf .. behind the low front wall
+    let on = false, phase = 'off', fade = 0, rx = DOOR_X, ry = 165, camX = 0, camY = 0, camInit = false;
+    const st = () => PLAYER.state;
+    const sideL = (y) => 33 - (y - 77) * 0.2667, sideR = (y) => 268.4 + (y - 77) * 0.2667;
+    function free(x, y) {
+      const hw = 6, hh = 3;
+      for (const [px, py] of [[x - hw, y - hh], [x + hw, y - hh], [x - hw, y + hh], [x + hw, y + hh]]) {
+        const inDoor = Math.abs(px - DOOR_X) < 22;
+        if (py < BACK || (py > FRONT && !inDoor) || py > RH - 4) return false;
+        if (px < sideL(py) + 2 || px > sideR(py) - 2) return false;
+        for (const b of BLOCK) if (px > b.x && px < b.x + b.w && py > b.y && py < b.y + b.h) return false;
+      }
+      return true;
+    }
+    function enter(withFade) {
+      on = true; rx = DOOR_X; ry = withFade ? 165 : 140; camInit = false;
+      phase = withFade ? 'in' : 'free'; fade = withFade ? 1 : 0;
+      const s = st(); s.dir = 'up'; s.moving = false; s.running = false;
+    }
+    function leave() {
+      if (!on || phase !== 'free') return false;
+      phase = 'out'; return true;
+    }
+    function walkTo(tx, ty, dt, speed) {
+      const s = st(), dx = tx - rx, dy = ty - ry, d = Math.hypot(dx, dy), step = speed * dt;
+      if (d <= step) { rx = tx; ry = ty; return true; }
+      rx += dx / d * step; ry += dy / d * step; s.moving = true; s.running = false;
+      PLAYER.face(dx, dy, dt);
+      s.animTimer += dt * 7.2;
+      return false;
+    }
+    let stepT = 0;
+    function steps(dt, running) {
+      stepT -= dt;
+      if (stepT <= 0) { AUDIO.playFootstep('wood', running); stepT = running ? 0.24 : 0.36; }
+    }
+    function update(dt) {
+      if (!on) return;
+      const s = st();
+      PLAYER.updateBlink(dt);
+      if (phase === 'in') {
+        fade = Math.max(0, fade - dt / 0.7);
+        const done = walkTo(DOOR_X, 140, dt, 40); steps(dt, false);
+        if (done) { s.moving = false; s.dir = 'up'; if (fade <= 0) phase = 'free'; }
+      } else if (phase === 'free') {
+        const { vx, vy, sprint } = INPUT.getMoveVector();
+        const mag = Math.hypot(vx, vy);
+        s.moving = mag > 0.05; s.running = s.moving && sprint;
+        if (s.moving) {
+          PLAYER.face(vx, vy, dt);
+          const sp = s.running ? CONFIG.PLAYER_RUN_SPEED : CONFIG.PLAYER_WALK_SPEED;
+          const dx = vx * sp * dt, dy = vy * sp * dt;
+          if (free(rx + dx, ry + dy)) { rx += dx; ry += dy; }
+          else { if (free(rx + dx, ry)) rx += dx; if (free(rx, ry + dy)) ry += dy; }
+          s.animTimer += dt * (s.running ? 11.2 : 7.2);
+          steps(dt, s.running);
+        } else { s.animTimer += dt * 1.85; stepT = 0.08; }
+      } else if (phase === 'out') {
+        // to the doorway, then down through it while the room fades to black
+        if (ry < FRONT - 2 && Math.abs(rx - DOOR_X) > 1) walkTo(DOOR_X, Math.max(ry, FRONT - 8), dt, 70);
+        else walkTo(DOOR_X, RH + 30, dt, 46);
+        steps(dt, false);
+        if (Math.abs(rx - DOOR_X) < 2 && ry > FRONT - 8) fade = Math.min(1, fade + dt / 0.6);
+        if (fade >= 1) { on = false; phase = 'off'; s.moving = false; COOPDOOR.startExit(); }
+      }
+    }
+
+    // ---- drawing ----
+    const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    const pats = [];
+    function dither(g, w, h, a) {   // a = 0..1 black, as an ordered 4x4 dither (crisp pixels, 17 steps)
+      if (a <= 0.001) return;
+      if (a >= 0.999) { g.fillStyle = '#05050a'; g.fillRect(0, 0, w, h); return; }
+      const lv = Math.max(1, Math.min(15, Math.round(a * 16)));
+      if (!pats[lv]) {
+        const c = document.createElement('canvas'); c.width = c.height = 4;
+        const cg = c.getContext('2d'); cg.fillStyle = '#05050a';
+        for (let i = 0; i < 16; i++) if (BAYER[i] < lv) cg.fillRect(i % 4, i >> 2, 1, 1);
+        pats[lv] = g.createPattern(c, 'repeat');
+      }
+      g.fillStyle = pats[lv]; g.fillRect(0, 0, w, h);
+    }
+    const lc = document.createElement('canvas'), lg = lc.getContext('2d');
+    function draw(g, vw, vh, time, tod) {
+      const S = PIXEL_ATLAS.sprites, room = S.coop_room;
+      g.fillStyle = '#05050a'; g.fillRect(0, 0, vw, vh);
+      if (!room) return;
+      // camera: centred on the farmer, held inside the room (centred when the room is smaller than the screen)
+      const tx = RW > vw ? Math.max(0, Math.min(RW - vw, rx - vw / 2)) : (RW - vw) / 2;
+      const ty = RH > vh ? Math.max(0, Math.min(RH - vh, ry - 33 - vh / 2)) : (RH - vh) / 2;   // a little above him: the nests stay in view
+      if (!camInit) { camX = tx; camY = ty; camInit = true; } else { camX += (tx - camX) * 0.12; camY += (ty - camY) * 0.12; }
+      const ox = -Math.round(camX), oy = -Math.round(camY);
+      g.drawImage(room, ox, oy);
+      const night = Math.max(0, Math.min(1, (tod.darkAlpha || 0) / 0.72)), lamp = Math.max(night, tod.lantern || 0);
+      // the window's glass goes dark at night (by day the picture's own bright window is the light)
+      if (night > 0.02) { g.globalAlpha = 0.82 * night; g.fillStyle = '#1a2440'; g.fillRect(ox + WIN.x, oy + WIN.y, WIN.w, WIN.h); g.globalAlpha = 1; }
+      // the farmer (same sprite as outside, anchored at his feet)
+      const spr = PLAYER.getSprite();
+      if (spr) {
+        const fx = Math.round(rx) + ox, fy = Math.round(ry) + oy;
+        g.fillStyle = 'rgba(20, 12, 6, 0.28)'; g.fillRect(fx - 7, fy - 1, 14, 2); g.fillRect(fx - 5, fy - 2, 10, 4);
+        g.drawImage(spr, fx - (spr._ax || 16), fy - (spr._ay || 39));
+      }
+      g.save(); g.beginPath(); g.rect(ox, oy, RW, RH); g.clip();   // v0.60b: light and colour only on the room, never on the black around it
+      // dawn / sunset colour, a touch softer than outside
+      if ((tod.tintAlpha || 0) > 0.005) { const [r, gg, b] = tod.tint; g.fillStyle = `rgba(${r},${gg},${b},${(tod.tintAlpha * 0.6).toFixed(3)})`; g.fillRect(0, 0, vw, vh); }
+      // darkness with the lantern's light cut out in steps (pixel-art bands, gentle flicker)
+      const dark = 0.12 + 0.6 * night;
+      if (lc.width !== vw || lc.height !== vh) { lc.width = vw; lc.height = vh; }
+      lg.globalCompositeOperation = 'source-over'; lg.clearRect(0, 0, vw, vh);
+      lg.fillStyle = `rgba(8, 10, 26, ${dark.toFixed(3)})`; lg.fillRect(0, 0, vw, vh);
+      const fl = 1 + 0.035 * Math.sin(time * 9.1) + 0.02 * Math.sin(time * 23.7);
+      const Lx = ox + LAMP.x, Ly = oy + LAMP.y;
+      if (lamp > 0.01) {
+        lg.globalCompositeOperation = 'destination-out';
+        for (const [r, a] of [[84, 0.22], [60, 0.22], [40, 0.24], [22, 0.26]]) {
+          lg.fillStyle = `rgba(0,0,0,${(a * lamp).toFixed(3)})`;
+          lg.beginPath(); lg.arc(Lx, Ly, Math.round(r * fl), 0, Math.PI * 2); lg.fill();
+        }
+      }
+      g.drawImage(lc, 0, 0);
+      if (lamp > 0.01) {
+        g.globalCompositeOperation = 'lighter';
+        for (const [r, a] of [[36, 0.045], [19, 0.06], [7, 0.10]]) {
+          g.fillStyle = `rgba(255, 168, 70, ${(a * lamp).toFixed(3)})`;
+          g.beginPath(); g.arc(Lx, Ly, Math.round(r * fl), 0, Math.PI * 2); g.fill();
+        }
+        g.globalCompositeOperation = 'source-over';
+      }
+      g.restore();
+      dither(g, vw, vh, ease(fade));
+    }
+    const ease = (a) => a * a * (3 - 2 * a);
+    return { enter, leave, update, draw, dither, ease, visible: () => on, phase: () => phase, pos: () => ({ x: rx, y: ry }) };
+  })();
+
+  /* v0.40: HAYSTACKS - loose traditional straw piles the player places anywhere on free grass. A pile grows through 6
+     drawn stages as straw is added (no scaling of the pixel art) and shrinks back when straw is taken (the horse, later).
+     Stage limits by amount (cap 100): 1-9 / 10-19 / 20-34 / 35-44 / 45-64 / 65-100 (stage 3 has the narrowest band because
+     its picture is only a little bigger than stage 2). Stages 0-1 lie flat (walkable), from stage 2 the pile blocks.
+     Straw comes from threshing later; until then the HAY+ button / H key is a TEST ONLY source (+5). */
+  const HAY = (() => {
+    const CAP = 100, LIMITS = [1, 10, 20, 35, 45, 65];
+    const stacks = [];   // { x, y (ground at the pile base), amt, stage, bump, col }
+    const stageOf = (amt) => { let k = -1; for (let i = 0; i < LIMITS.length; i++) if (amt >= LIMITS[i]) k = i; return k; };
+    const spr = (k) => (PIXEL_ATLAS.sprites.hay || [])[k];
+    const BW = [32, 19, 26, 33, 38, 52];   // body width at the base row, per stage (same as HAY_ANCH)
+    const REACH = 30;
+
+    function setCollider(s) {
+      const k = s.stage, w = k >= 2 ? Math.round(BW[k] * 0.72) : 0;
+      s.col.x = s.x - w / 2; s.col.y = s.y - 5; s.col.w = w; s.col.h = w ? 6 : 0;
+    }
+    function make(x, y, amt) {
+      const s = { x, y, amt: 0, stage: -1, bump: 0, col: { x: 0, y: 0, w: 0, h: 0 } };
+      WORLD_GEN.addCollider(s.col);
+      stacks.push(s); setAmt(s, amt, true); return s;
+    }
+    function setAmt(s, amt, quiet) {
+      s.amt = Math.max(0, Math.min(CAP, Math.round(amt)));
+      const k = stageOf(s.amt), grew = k > s.stage;
+      if (k !== s.stage) { s.stage = k; setCollider(s); }
+      if (!quiet) { s.bump = 0.32; puff(s, grew ? 16 : 8); }
+      if (s.amt <= 0) { s.col.w = s.col.h = 0; stacks.splice(stacks.indexOf(s), 1); }
+    }
+    function puff(s, n) {
+      const sp = spr(Math.max(0, s.stage)), h = sp ? sp._ay : 8, w = sp ? sp._bw : 20;
+      for (let i = 0; i < n / 4; i++) PARTICLES.spawnChaff(s.x + (Math.random() - 0.5) * w * 0.8, s.y - Math.random() * h * 0.9);
+    }
+    // a new pile goes on the ground in front of the farmer; its spot must hold the FULL pile later (52 x 12 base)
+    function spotOk(x, y) {
+      if (WORLD_GEN.isBlocked(x - 28, y - 9, 56, 12)) return false;
+      for (const [dx, dy] of [[0, 0], [-26, -6], [26, -6], [-26, 2], [26, 2], [0, -8]]) {
+        const sf = WORLD_GEN.getSurfaceType(x + dx, y + dy);
+        if (sf !== CONFIG.SURF.GRASS && sf !== CONFIG.SURF.YARD) return false;   // v0.51: hay also goes on the yard earth
+        if (FARMLAND.isOn(Math.floor((x + dx) / FARMLAND.CW), Math.floor((y + dy) / FARMLAND.CH))) return false;
+        if (WHEAT.plotAt(x + dx, y + dy)) return false;
+      }
+      if (x > PEN.x0 - 30 && x < PEN.x1 + 30 && y > PEN.yBack - 10 && y < PEN.yFront + 16) return false;
+      if (FARMHOUSE && Math.abs(x - FARMHOUSE.x) < 160 && y > FARMHOUSE.y - 80 && y < FARMHOUSE.y + 40) return false;   // keep the door yard free
+      for (const o of stacks) if (Math.abs(o.x - x) < 60 && Math.abs(o.y - y) < 30) return false;
+      const p = PLAYER.state;
+      if (Math.abs(p.x - x) < 25 && Math.abs(p.y - y) < 10) return false;   // the full pile's collider must not land on the farmer
+      return true;
+    }
+    function near() {
+      const p = PLAYER.state; let best = null, bd = 1e9;
+      for (const s of stacks) {
+        const sp = spr(Math.max(0, s.stage)), hw = (sp ? sp._bw : 20) / 2;
+        const dx = Math.max(0, Math.abs(p.x - s.x) - hw), dy = p.y - s.y, d = Math.hypot(dx, dy * 1.2);
+        if (d < REACH && d < bd) { bd = d; best = s; }
+      }
+      return best;
+    }
+    // the farmer puts n straw down: on the pile he stands at, or a new pile in front of him
+    function add(n) {
+      const p = PLAYER.state;
+      if (p.mounted) { GAME.showToast('GET OFF THE HORSE FIRST'); return false; }
+      let s = near();
+      if (s) {
+        if (s.amt >= CAP) { GAME.showToast('THIS HAYSTACK IS FULL - START A NEW ONE'); return false; }
+        const before = s.amt; setAmt(s, s.amt + n);
+        AUDIO.playGrassRustle();
+        GAME.showToast('HAYSTACK ' + s.amt + ' / ' + CAP + (s.amt - before < n ? ' (FULL)' : ''));
+        return true;
+      }
+      const off = { right: [34, 0], left: [-34, 0], down: [0, 22], up: [0, -14] }[p.dir] || [0, 22];
+      const x = Math.round(p.x + off[0]), y = Math.round(p.y + off[1]);
+      if (!spotOk(x, y)) { GAME.showToast('NO ROOM FOR A HAYSTACK HERE'); return false; }
+      s = make(x, y, Math.min(CAP, n)); s.bump = 0.32; puff(s, 16);
+      AUDIO.playGrassRustle();
+      GAME.showToast('NEW HAYSTACK ' + s.amt + ' / ' + CAP);
+      return true;
+    }
+    // straw taken from a pile (the horse eating, later); returns how much was really taken
+    function take(s, n) { const t = Math.min(n, s.amt); setAmt(s, s.amt - t); return t; }
+
+    function update(dt) { for (const s of stacks) if (s.bump > 0) s.bump = Math.max(0, s.bump - dt); }
+    function pushDraw(list, cx, cy, viewW, viewH) {
+      for (const s of stacks) {
+        if (s.x + 40 < cx || s.x - 40 > cx + viewW || s.y + 10 < cy || s.y - 70 > cy + viewH) continue;
+        list.push({ type: 'hay', s, sortY: s.y });
+      }
+    }
+    function draw(ctx, s, cx, cy, time) {
+      const sp = spr(s.stage); if (!sp) return;
+      const bump = s.bump > 0.16 ? -1 : 0;   // a 1 px hop when straw lands on it
+      const x0 = Math.round(s.x - cx - sp._ax), y0 = Math.round(s.y - cy - sp._ay) + bump;
+      // soft contact shadow under the body
+      if (s.stage >= 1) {
+        ctx.fillStyle = 'rgba(20, 30, 10, 0.22)';
+        const w = sp._bw + 4, sx = Math.round(s.x - cx - w / 2), sy = Math.round(s.y - cy);
+        ctx.fillRect(sx + 2, sy - 1, w - 4, 1); ctx.fillRect(sx, sy, w, 2); ctx.fillRect(sx + 3, sy + 2, w - 6, 1);
+      }
+      const p = PLAYER.state;
+      const behind = s.stage >= 3 && p.y < s.y - 3 && p.y > s.y - sp._ay + 10 && Math.abs(p.x - s.x) < sp._bw / 2 + 4;
+      if (behind) ctx.globalAlpha = 0.6;
+      ctx.drawImage(sp, x0, y0);
+      // straws on the crown swaying in the wind
+      if (s.stage >= 1 && sp._tips) {
+        ctx.fillStyle = '#e9c45c';
+        sp._tips.forEach((t, i) => {
+          const sw = Math.sin(time * 1.6 + i * 1.9 + s.x * 0.05);
+          if (sw > 0.25) ctx.fillRect(x0 + t[0] + (sw > 0.7 ? 1 : 0), y0 + t[1] - 1, 1, 1);
+        });
+      }
+      if (behind) ctx.globalAlpha = 1.0;
+    }
+    function serialize() { return stacks.map(s => [Math.round(s.x), Math.round(s.y), s.amt]); }
+    function restore(arr) {
+      if (!Array.isArray(arr)) return;
+      for (const v of arr) {
+        if (!Array.isArray(v) || !isFinite(v[0]) || !isFinite(v[1]) || !(v[2] > 0)) continue;
+        if (WORLD_GEN.isBlocked(v[0] - 28, v[1] - 9, 56, 12)) continue;   // something was built there since
+        make(v[0], v[1], Math.min(CAP, v[2]));
+      }
+    }
+    // v0.42: the pile whose picture covers a point (ERASE tool), and removing a whole pile
+    function at(x, y) {
+      for (let k = stacks.length - 1; k >= 0; k--) {
+        const s = stacks[k], sp = spr(Math.max(0, s.stage)); if (!sp) continue;
+        if (x > s.x - sp._ax - 2 && x < s.x - sp._ax + sp.width + 2 && y > s.y - sp._ay - 2 && y < s.y - sp._ay + sp.height + 2) return s;
+      }
+      return null;
+    }
+    function remove(s) { s.col.w = s.col.h = 0; const k = stacks.indexOf(s); if (k >= 0) stacks.splice(k, 1); }
+    return { add, take, near, at, remove, update, pushDraw, draw, serialize, restore, stacks, CAP, stageOf };
+  })();
+
+  const PLAYER = (() => {
+    const state = {
+      x: CONFIG.YARD.cx,
+      y: CONFIG.YARD.cy,
+      footW: 12,
+      footH: 6,
+      dir: 'down',
+      moving: false,
+      running: false,
+      animTimer: 0,
+      stepTimer: 0,
+      dustTimer: 0,
+      blinkCooldown: 3.4,
+      blinkTimer: 0,
+      // v0.14: riding
+      mounted: false,
+      mountPhase: 'none',   // 'none' | 'mounting' | 'dismounting'
+      mountT: 0,
+      jumpFromX: 0, jumpFromY: 0, jumpToX: 0, jumpToY: 0
+    };
+
+    // v0.61: 8-way facing. state.dir keeps its 4 values (doors, horse, hay, saving); state.diag is the diagonal picture on top of it.
+    // Anything that sets state.dir directly (gate, coop, mounting...) drops the diagonal by itself.
+    let _dir = state.dir;
+    state.diag = null;
+    Object.defineProperty(state, 'dir', { enumerable: true, get: () => _dir, set: (v) => { _dir = v; state.diag = null; } });
+    const WAY8 = ['right', 'up_right', 'up', 'up_left', 'left', 'down_left', 'down', 'down_right'];
+    let offDiagT = 0;
+    function face(vx, vy, dt) {
+      const straight = Math.abs(vx) > Math.abs(vy) * 1.05 ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'down' : 'up');
+      if (state.mounted) { state.dir = straight; return; }
+      const a = (Math.atan2(-vy, vx) * 180 / Math.PI + 360) % 360;
+      const cur = WAY8.indexOf(state.diag || state.dir);
+      const off = Math.abs(((a - cur * 45) % 360 + 540) % 360 - 180);
+      let w = WAY8[off <= 28.5 ? cur : Math.round(a / 45) % 8];      // 6 degrees of hold past the sector's edge: no flicker
+      // the two keys of a diagonal are never let go on the same frame: hold it a moment so he stops facing the diagonal
+      if (state.diag && w !== state.diag && state.diag.includes(w)) { offDiagT += dt; if (offDiagT < 0.07) w = state.diag; }
+      else offDiagT = 0;
+      if (w.includes('_') && PIXEL_ATLAS.sprites[`farmer_${w}_walk8`]) { state.dir = w.split('_')[0]; state.diag = w; }
+      else state.dir = w.includes('_') ? straight : w;
+    }
+
+    function trySlideMove(dx, dy) {
+      const hw = state.footW * 0.5;
+      const hh = state.footH * 0.5;
+      const lim = WADE.LIM[state.mounted ? 'horse' : 'farmer'];   // v0.46: shallow water is walkable
+
+      if (!WORLD_GEN.isBlocked(state.x + dx - hw, state.y + dy - hh, state.footW, state.footH, lim)) {
+        state.x += dx;
+        state.y += dy;
+        return;
+      }
+
+      let moved = false;
+      if (Math.abs(dx) > 0.001 && !WORLD_GEN.isBlocked(state.x + dx - hw, state.y - hh, state.footW, state.footH, lim)) {
+        state.x += dx;
+        moved = true;
+      }
+      if (Math.abs(dy) > 0.001 && !WORLD_GEN.isBlocked(state.x - hw, state.y + dy - hh, state.footW, state.footH, lim)) {
+        state.y += dy;
+        moved = true;
+      }
+      if (moved) return;
+
+      // Curved riverbank tangent glide assist
+      const step = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
+      const offsets = [0.55, -0.55, 1.05, -1.05];
+      for (let i = 0; i < offsets.length; i++) {
+        const a = ang + offsets[i];
+        const nx = state.x + Math.cos(a) * step * 0.75;
+        const ny = state.y + Math.sin(a) * step * 0.75;
+        if (!WORLD_GEN.isBlocked(nx - hw, ny - hh, state.footW, state.footH, lim)) {
+          state.x = nx;
+          state.y = ny;
+          return;
+        }
+      }
+    }
+
+    function updateBlink(dt) {
+      if (state.blinkTimer > 0) {
+        state.blinkTimer -= dt;
+      } else {
+        state.blinkCooldown -= dt;
+        if (state.blinkCooldown <= 0) {
+          state.blinkTimer = 0.14;
+          state.blinkCooldown = 2.6 + Math.random() * 3.4;
+        }
+      }
+    }
+
+    function update(dt) {
+      updateBlink(dt);
+
+      // v0.14: mount / dismount jump is driven by RIDE.update - no free movement meanwhile
+      if (state.mountPhase !== 'none') { state.moving = false; state.running = false; return; }
+
+      // v0.46: never stay stuck (e.g. left in deep water or inside a collider) - step to the nearest free spot
+      {
+        const w = WADE.LIM[state.mounted ? 'horse' : 'farmer'];
+        if (WORLD_GEN.isBlocked(state.x - state.footW / 2, state.y - state.footH / 2, state.footW, state.footH, w)) {
+          const r = WADE.rescue(state.x, state.y, state.footW, state.footH, w);
+          if (r) { state.x = r[0]; state.y = r[1]; PARTICLES.spawnDust(state.x, state.y + 1, WORLD_GEN.getSurfaceAudioName(state.x, state.y)); }
+        }
+      }
+
+      const { vx, vy, sprint } = INPUT.getMoveVector();
+      const mag = Math.hypot(vx, vy);
+      state.moving = mag > 0.05;
+      state.running = state.moving && sprint;
+
+      if (state.moving) {
+        face(vx, vy, dt);
+
+        if (state.mounted) {
+          // v0.15: the horse turns to face the way it is ridden. v0.19: 'up' shows the back view once both back sheets are loaded; until then it keeps the last side view
+          const SPb = PIXEL_ATLAS.sprites;
+          if (state.dir === 'down') HORSE.facing = 'down';
+          else if (state.dir === 'up') {
+            if (SPb.horse_back_idle12 && SPb.rider_back_idle12) HORSE.facing = 'up';
+            else if (HORSE.facing === 'down') HORSE.facing = HORSE.side;
+          }
+          else { HORSE.facing = state.dir; HORSE.side = state.dir; }
+        }
+        if (state.mounted) HORSE.gaitT += dt;
+        const wslow = WADE.slow(state.x, state.y, state.mounted ? 'horse' : 'farmer');   // v0.46: water makes every step heavier
+        const speed = (state.mounted
+          ? (state.running ? HORSE_SPEED.run : HORSE_SPEED.walk)
+          : (state.running ? CONFIG.PLAYER_RUN_SPEED : CONFIG.PLAYER_WALK_SPEED)) * wslow;
+        trySlideMove(vx * speed * dt, vy * speed * dt);
+
+        state.animTimer += dt * (state.running ? 11.2 : 7.2) * wslow;
+        if (state.mounted && wslow < 1) HORSE.gaitT -= dt * (1 - wslow);
+
+        // Surface-aware footsteps
+        state.stepTimer -= dt * wslow;
+        if (state.stepTimer <= 0) {
+          const surface = WORLD_GEN.getSurfaceAudioName(state.x, state.y);
+          AUDIO.playFootstep(surface, state.running);
+          if (surface === 'water') PARTICLES.spawnDust(state.x, state.y, 'water');
+          state.stepTimer = state.mounted ? (state.running ? 0.17 : 0.30) : (state.running ? 0.24 : 0.36);
+        }
+
+        // Puffing boot dust particles when running
+        if (state.running) {
+          state.dustTimer -= dt;
+          if (state.dustTimer <= 0) {
+            const surface = WORLD_GEN.getSurfaceAudioName(state.x, state.y);
+            PARTICLES.spawnDust(state.x - vx * 5, state.y + 1, surface);
+            state.dustTimer = 0.12;
+          }
+        }
+      } else {
+        HORSE.gaitT = 0;
+        state.animTimer += dt * 1.85;
+        state.stepTimer = 0.08;
+      }
+
+      // v0.14: while riding, the horse is exactly where the farmer is
+      if (state.mounted) { HORSE.x = state.x; HORSE.y = state.y; }
+
+      // Interactive swaying & rustling tall grass
+      const props = WORLD_GEN.getProps();
+      for (let i = 0; i < props.length; i++) {
+        const p = props[i];
+        if (p.type !== 'tallgrass') continue;
+        if (p.rustleCooldown > 0) p.rustleCooldown -= dt;
+
+        const dist = Math.hypot(state.x - p.cx, state.y - p.cy);
+        if (dist < 12 && state.moving) {
+          const pushDir = (state.x < p.cx) ? 1 : -1;
+          p.bendVel += pushDir * 28 * dt;
+          if (p.rustleCooldown <= 0) {
+            p.rustleCooldown = 0.45;
+            AUDIO.playGrassRustle();
+            PARTICLES.spawnLeafRustle(p.cx, p.cy);
+          }
+        }
+        p.bendVel += (-p.bend * 42 - p.bendVel * 7.5) * dt;
+        p.bend = clamp(p.bend + p.bendVel * dt, -3.5, 3.5);
+      }
+    }
+
+    const NOBODY = document.createElement('canvas'); NOBODY.width = NOBODY.height = 1;   // until his pictures are decoded (a blink at the start)
+    function getSprite() {
+      const S = PIXEL_ATLAS.sprites, way = state.diag || state.dir;   // v0.61: the diagonal picture when he faces one
+      const walk8 = S[`farmer_${way}_walk8`] || S[`farmer_${state.dir}_walk8`], idle6 = S[`farmer_${way}_idle6`] || S[`farmer_${state.dir}_idle6`];
+      if (state.moving && walk8) return walk8[Math.floor(state.animTimer * 2) % 8];
+      if (idle6) return idle6[Math.floor(performance.now() / (idle6.ms || 312)) % idle6.length];  // v0.7/v0.8: real idle (breathing)
+      if (walk8) return walk8[(way === 'right' || way === 'left') ? 3 : 0];
+      return S.farmer_down_idle6 ? S.farmer_down_idle6[0] : NOBODY;
+    }
+
+    function isBlinking() {
+      return state.blinkTimer > 0;
+    }
+
+    return { state, update, updateBlink, getSprite, isBlinking, face };
+  })();
+
+  /* ===========================================================================
+     SECTION 8b: RIDE — MOUNT / DISMOUNT THE HORSE (v0.14)
+     =========================================================================== */
+  const RIDE = (() => {
+    const st = PLAYER.state;
+    const SHOW_R = 22, HIDE_R = 30;      // v0.66: px from the horse itself (its hooves' rectangle): close enough to touch it / too far again
+    const SEAT_LIFT = 22;                // how high the farmer rises toward the saddle (px)
+    const SEAT_DX = 7;                   // saddle is a little ahead of the horse's hoof centre
+    const UP_SEC = 0.36, DOWN_SEC = 0.32;
+    let near = false;
+
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    const smooth = (t) => t * t * (3 - 2 * t);
+    const seatX = () => HORSE.x + (HORSE.facing === 'left' ? -SEAT_DX : ((HORSE.facing === 'down' || HORSE.facing === 'up') ? 0 : SEAT_DX));
+    const horseHW = () => (HORSE.facing === 'down' || HORSE.facing === 'up') ? 15 : 24;
+    const horseDist = () => Math.hypot(Math.max(0, Math.abs(st.x - HORSE.x) - horseHW()), Math.max(0, st.y - HORSE.y, HORSE.y - 8 - st.y));
+    // v0.66: can he really get to it? Straight to where it stands AND straight to its nearest side, with nothing between
+    function horseReach() {
+      const hw = horseHW(), nx = clamp(st.x, HORSE.x - hw, HORSE.x + hw), L = WADE.LIM.horse;
+      return WORLD_GEN.clearWalk(st.x, st.y, HORSE.x, HORSE.y, L, HORSE.collider) && WORLD_GEN.clearWalk(st.x, st.y, nx, HORSE.y, L, HORSE.collider);
+    }
+    function trackNear() {
+      near = !st.mounted && st.mountPhase === 'none' && horseDist() < (near ? HIDE_R : SHOW_R) && horseReach();
+    }
+
+    // v0.34: the farmer (on foot) opens and closes the pen gate when he stands at it
+    const atGate = () => !st.mounted && st.mountPhase === 'none' && PEN.nearGate(st.x, st.y);
+    function toggleGate() {
+      if (PEN.gateOpen) {
+        const gx = PEN.gateX + 8;
+        if (st.x + 6 > gx && st.x - 6 < gx + 40 && st.y > PEN.yFront - 6 && st.y - 6 < PEN.yFront + 1) { GAME.showToast('STEP OUT OF THE GATEWAY'); return; }
+        if (HORSE.x + 24 > gx && HORSE.x - 24 < gx + 40 && HORSE.y > PEN.yFront - 8 && HORSE.y - 8 < PEN.yFront + 3) { GAME.showToast('THE HORSE IS IN THE GATEWAY'); return; }   // v0.66
+      }
+      if (GATE.busy() || GATECLIP.active()) return;   // v0.44: let the gate finish moving
+      if (GATECLIP.canStart(st)) { GATECLIP.start(st); GAME.showToast('OPENING THE GATE'); return; }   // v0.45: he opens it himself
+      if (GATECLIP.canClose(st)) { GATECLIP.startClose(st); GAME.showToast('CLOSING THE GATE'); return; }   // v0.49: and closes it himself
+      if (GATECLIP.canStartIn(st)) { GATECLIP.startIn(st, false); GAME.showToast('OPENING THE GATE'); return; }   // v0.57: from inside
+      if (GATECLIP.canCloseIn(st)) { GATECLIP.startIn(st, true); GAME.showToast('CLOSING THE GATE'); return; }
+      const wasOpen = PEN.gateOpen;
+      GATE.start(!wasOpen);
+      GAME.showToast(wasOpen ? 'GATE CLOSED' : 'GATE OPEN - THE CHICKENS CAN GO OUT');
+    }
+    function toggle() {   // v0.66: only the horse (the doors have their own button)
+      if (st.mountPhase !== 'none' || PLOW.active() || COOPDOOR.active() || GATECLIP.active()) return false;
+      if (st.mounted) { dismount(); return true; }
+      if (!near) return false;
+      mount(); return true;
+    }
+
+    function mount() {
+      st.moving = false; st.running = false;
+      st.mountPhase = 'mounting'; st.mountT = 0;
+      st.jumpFromX = st.x; st.jumpFromY = st.y;
+      st.jumpToX = seatX(); st.jumpToY = HORSE.y;
+      const dx = st.jumpToX - st.x;
+      st.dir = Math.abs(dx) > 6 ? (dx > 0 ? 'right' : 'left') : (HORSE.y < st.y ? 'up' : 'down');
+      AUDIO.playClothRustle();
+      finish();   // v0.14b: instant - the farmer appears on the horse at once (no visible jump)
+    }
+
+    function dismount() {
+      HORSE.setCollider(true);   // test landing spots against the horse's own hoof rectangle
+      const spots = (HORSE.facing === 'down' || HORSE.facing === 'up')
+        ? [[-30, 4], [30, 4], [0, 16], [-34, 18], [34, 18], [0, 30], [0, -14], [-46, 4], [46, 4], [-24, -4], [24, -4], [0, 10]]
+        : [[0, 14], [-32, 4], [32, 4], [0, 28], [-34, 18], [34, 18], [0, -14], [-46, 4], [46, 4], [-32, -4], [32, -4], [0, 10]];
+      let spot = null;
+      for (let i = 0; i < spots.length; i++) {
+        const tx = HORSE.x + spots[i][0], ty = HORSE.y + spots[i][1];
+        if (!WORLD_GEN.isBlocked(tx - 6, ty - 3, 12, 6) && WORLD_GEN.clearWalk(HORSE.x, HORSE.y, tx, ty, WADE.LIM.horse, HORSE.collider)) { spot = [tx, ty]; break; }   // v0.66: never over a fence
+      }
+      if (!spot) {
+        HORSE.setCollider(false);
+        GAME.showToast('NO ROOM TO DISMOUNT HERE');
+        return;
+      }
+      st.mounted = false; st.footW = 12; st.footH = 6;
+      st.moving = false; st.running = false;
+      st.mountPhase = 'dismounting'; st.mountT = 0;
+      st.jumpFromX = seatX(); st.jumpFromY = HORSE.y;
+      st.jumpToX = spot[0]; st.jumpToY = spot[1];
+      st.dir = spot[0] < HORSE.x - 1 ? 'left' : (spot[0] > HORSE.x + 1 ? 'right' : 'down');
+      st.x = st.jumpFromX; st.y = st.jumpFromY;
+      AUDIO.playClothRustle();
+    }
+
+    function finish() {
+      if (st.mountPhase === 'mounting') {
+        st.x = HORSE.x; st.y = HORSE.y;
+        st.mounted = true;
+        st.footH = 6;
+        HORSE.setCollider(false);   // the horse no longer blocks its own rider
+        st.footW = WORLD_GEN.isBlocked(HORSE.x - 9, HORSE.y - 3, 18, 6) ? 8 : 18;
+        PARTICLES.spawnDust(HORSE.x, HORSE.y + 1, WORLD_GEN.getSurfaceAudioName(HORSE.x, HORSE.y));
+        GAME.showToast('RIDING - TAP GET OFF TO DISMOUNT');
+      } else {
+        st.x = st.jumpToX; st.y = st.jumpToY;
+        st.dir = 'down';
+        PARTICLES.spawnDust(st.x, st.y + 1, WORLD_GEN.getSurfaceAudioName(st.x, st.y));
+      }
+      st.mountPhase = 'none'; st.mountT = 0;
+    }
+
+    function update(dt) {
+      if (st.mountPhase !== 'none') {
+        st.mountT += dt / (st.mountPhase === 'mounting' ? UP_SEC : DOWN_SEC);
+        const t = clamp01(st.mountT), e = smooth(t);
+        st.x = st.jumpFromX + (st.jumpToX - st.jumpFromX) * e;
+        st.y = st.jumpFromY + (st.jumpToY - st.jumpFromY) * e;
+        if (t >= 1) finish();
+      }
+      trackNear();
+    }
+
+    // 0..1 : how visible the "farmer on horse" sprite is (cross-fades with the jumping farmer)
+    function riderAlpha() {
+      if (st.mountPhase === 'mounting') return clamp01((st.mountT - 0.7) / 0.3);
+      if (st.mountPhase === 'dismounting') return 1 - clamp01(st.mountT / 0.3);
+      return st.mounted ? 1 : 0;
+    }
+    function farmerAlpha() {
+      if (st.mountPhase !== 'none') return 1 - riderAlpha();
+      return st.mounted ? 0 : 1;
+    }
+    // vertical lift (px) of the jumping farmer toward / away from the saddle
+    function lift() {
+      if (st.mountPhase === 'mounting') {
+        const t = clamp01(st.mountT);
+        return smooth(t) * SEAT_LIFT + Math.sin(Math.PI * t) * 8;
+      }
+      if (st.mountPhase === 'dismounting') {
+        const t = clamp01(st.mountT);
+        return (1 - smooth(t)) * SEAT_LIFT + Math.sin(Math.PI * t) * 6;
+      }
+      return 0;
+    }
+
+    return { update, toggle, atGate, toggleGate, remount: () => mount(), near: () => near, trackNear, riderAlpha, farmerAlpha, lift };
+  })();
+
+  /* v0.66: ACTIONS - the buttons that appear only while they can be used, so the screen stays clean and the player sees what he can do here
+     and now. Each action has a fixed place (see .act-btn) and a now() that gives its current state (a key of `labels`) or null = not on the
+     screen. A new action = one more entry here + its button.
+       ride : RIDE beside the horse (within reach, nothing between) / GET OFF while riding
+       plow : PLOW beside the horse, on foot
+       door : OPEN / CLOSE at the pen gate, ENTER anywhere in front of the coop, EXIT inside it */
+  const ACTIONS = (() => {
+    const st = PLAYER.state;
+    const busy = () => st.mountPhase !== 'none' || PLOW.active() || GATECLIP.active() || COOPDOOR.active();
+    const list = {
+      ride: {
+        id: 'ride-btn', labels: { ride: ['RIDE'], off: ['GET', 'OFF'] }, calm: 'off',
+        now: () => busy() ? null : (st.mounted ? 'off' : (RIDE.near() ? 'ride' : null)),
+        run: () => RIDE.toggle()
+      },
+      plow: {
+        id: 'plow-btn', labels: { plow: ['PLOW'] }, calm: 'plow',
+        now: () => !busy() && !st.mounted && RIDE.near() ? 'plow' : null,
+        run: null   // PLOW listens to its own button
+      },
+      door: {
+        id: 'door-btn', labels: { open: ['OPEN', 'GATE'], close: ['CLOSE', 'GATE'], enter: ['ENTER', 'COOP'], exit: ['EXIT'] }, calm: 'exit',
+        now: () => {
+          if (COOPDOOR.inside()) return COOPROOM.phase() === 'free' ? 'exit' : null;
+          if (busy() || st.mounted) return null;
+          if (RIDE.atGate()) return GATE.busy() ? null : (PEN.gateOpen ? 'close' : 'open');
+          return COOPDOOR.canUse(st) ? 'enter' : null;
+        },
+        run: (k) => { if (k === 'open' || k === 'close') RIDE.toggleGate(); else COOPDOOR.toggle(st); }
+      }
+    };
+    function init() {
+      for (const n in list) {
+        const a = list[n];
+        a.el = document.getElementById(a.id); a.key = null;
+        if (a.run) a.el.addEventListener('pointerdown', (e) => { e.preventDefault(); AUDIO.unlock(); use(n); });
+      }
+    }
+    function use(n) {   // true = something was done
+      const a = list[n], k = a.now();
+      if (!k || !a.run) return false;
+      a.run(k); return true;
+    }
+    function update() {
+      for (const n in list) {
+        const a = list[n], k = a.now();
+        if (k === a.key) continue;
+        a.key = k;
+        if (k) a.el.innerHTML = a.labels[k].map((w) => `<span>${w}</span>`).join('');
+        a.el.classList.toggle('pulse', !!k && k !== a.calm);
+        a.el.classList.toggle('show', !!k);
+      }
+    }
+    return { init, use, update };
+  })();
+
+  /* ===========================================================================
+     SECTION 9: RENDERER — ADAPTIVE PIXEL-PERFECT VIEWPORT, Y-SORTING & LIGHTING
+     =========================================================================== */
+  const RENDERER = (() => {
+    const stageEl = document.getElementById('stage');
+    const canvas = document.getElementById('game-canvas');
+    let ctx = canvas.getContext('2d');   // v0.55: 'let' - the map snapshot renders the whole world through the same code
+    ctx.imageSmoothingEnabled = false;
+    let SNAP = false;                    // v0.55: true while rendering the map snapshot (no actors, no effects, no HUD)
+
+    const mmCanvas = document.getElementById('minimap-canvas');
+    const mmCtx = mmCanvas.getContext('2d');
+    mmCtx.imageSmoothingEnabled = false;
+
+    const hudPortraitCanvas = document.getElementById('portrait-canvas');
+    const hudPortraitCtx = hudPortraitCanvas.getContext('2d');
+    hudPortraitCtx.imageSmoothingEnabled = false;
+
+    const titlePortraitCanvas = document.getElementById('title-portrait-canvas');
+    const titlePortraitCtx = titlePortraitCanvas.getContext('2d');
+    titlePortraitCtx.imageSmoothingEnabled = false;
+
+    const lightCanvas = document.createElement('canvas');
+    const lCtx = lightCanvas.getContext('2d');
+
+    let zoomIndex = 1; // Starts at 1.5x (Classic) so custom farmer is sharp & heroic!
+    let viewW = 432;
+    let viewH = 240;
+    let camX = PLAYER.state.x - viewW * 0.5;
+    let camY = PLAYER.state.y - viewH * 0.5;
+    let lastPortraitBlink = null;
+
+    function resize() {
+      const rect = stageEl.getBoundingClientRect();
+      const cw = Math.max(240, rect.width);
+      const ch = Math.max(200, rect.height);
+      const baseShort = CONFIG.ZOOMS[zoomIndex].baseShort;
+
+      // Scale based on shortest screen dimension so pixel size stays crisp in BOTH landscape & portrait!
+      const scale = Math.min(cw, ch) / baseShort;
+      viewW = clamp(Math.round(cw / scale), 160, CONFIG.WORLD_W);
+      viewH = clamp(Math.round(ch / scale), 150, CONFIG.WORLD_H);
+
+      canvas.width = viewW;
+      canvas.height = viewH;
+      ctx.imageSmoothingEnabled = false;
+
+      lightCanvas.width = viewW;
+      lightCanvas.height = viewH;
+
+      camX = clamp(camX, 0, Math.max(0, CONFIG.WORLD_W - viewW));
+      camY = clamp(camY, 0, Math.max(0, CONFIG.WORLD_H - viewH));
+    }
+
+    function setZoomIndex(idx) {
+      zoomIndex = idx % CONFIG.ZOOMS.length;
+      resize();
+      // Recenter smoothly right away so zoom feels anchored on the farmer
+      camX = clamp(PLAYER.state.x - viewW * 0.5, 0, Math.max(0, CONFIG.WORLD_W - viewW));
+      camY = clamp(PLAYER.state.y - viewH * 0.5, 0, Math.max(0, CONFIG.WORLD_H - viewH));
+    }
+
+    // v0.39: a finger / mouse position on the screen -> world pixels (used to mark the land to plow)
+    function screenToWorld(clientX, clientY) {
+      const r = canvas.getBoundingClientRect();
+      return { x: camX + (clientX - r.left) / r.width * viewW, y: camY + (clientY - r.top) / r.height * viewH };
+    }
+
+    function updatePortraits() {
+      const blink = PLAYER.isBlinking();
+      if (blink === lastPortraitBlink) return;
+      lastPortraitBlink = blink;
+      const spr = blink ? PIXEL_ATLAS.sprites.portrait_blink : PIXEL_ATLAS.sprites.portrait_open;
+      hudPortraitCtx.clearRect(0, 0, 48, 48);
+      hudPortraitCtx.drawImage(spr, 0, 0);
+      titlePortraitCtx.clearRect(0, 0, 48, 48);
+      titlePortraitCtx.drawImage(spr, 0, 0);
+    }
+
+    function updateCamera(dt, isTitleMode, time) {
+      let targetX, targetY;
+      if (isTitleMode) {
+        // Gentle scenic pan between the Farmer in the clearing and the Winding River Bridge!
+        targetX = (850 + Math.sin(time * 0.24) * 195) - viewW * 0.5;
+        targetY = (565 + Math.cos(time * 0.17) * 65) - viewH * 0.5;
+      } else {
+        targetX = PLAYER.state.x - viewW * 0.5;
+        targetY = (PLAYER.state.y - 12) - viewH * 0.5;
+      }
+
+      targetX = clamp(targetX, 0, Math.max(0, CONFIG.WORLD_W - viewW));
+      targetY = clamp(targetY, 0, Math.max(0, CONFIG.WORLD_H - viewH));
+
+      const t = 1 - Math.exp(-CONFIG.CAMERA_LERP * dt);
+      camX += (targetX - camX) * t;
+      camY += (targetY - camY) * t;
+    }
+
+    function renderAnimatedWater(cx, cy, time) {
+      const SURF = CONFIG.SURF;
+
+      // Pulsing pixel shoreline foam along smooth banks
+      const foam = WORLD_GEN.getFoamPoints();
+      ctx.fillStyle = 'rgba(222, 250, 255, 0.72)';
+      for (let i = 0; i < foam.length; i++) {
+        const fp = foam[i];
+        const sx = fp.x - cx;
+        const sy = fp.y - cy;
+        if (sx < -4 || sx > viewW + 4 || sy < -4 || sy > viewH + 4) continue;
+        const pulse = Math.sin(time * 2.5 + fp.phase);
+        if (pulse > 0.12) {
+          ctx.fillRect(sx, sy, pulse > 0.65 ? 2 : 1, 1);
+        }
+      }
+
+      // Flowing river current streaks following spline tangents
+      const streams = WORLD_GEN.getCurrentStreams();
+      for (let i = 0; i < streams.length; i++) {
+        const st = streams[i];
+        const segIdx = Math.floor(st.segFloat);
+        const frac = st.segFloat - segIdx;
+        const seg = st.spline.segments[segIdx];
+        if (!seg) continue;
+
+        const rad = seg.ar + (seg.br - seg.ar) * frac;
+        const wx = seg.ax + seg.dx * frac + seg.nx * (st.lateral * rad);
+        const wy = seg.ay + seg.dy * frac + seg.ny * (st.lateral * rad);
+
+        const sx = wx - cx;
+        const sy = wy - cy;
+        if (sx < -10 || sx > viewW + 10 || sy < -10 || sy > viewH + 10) continue;
+        if (WORLD_GEN.getSurfaceType(wx, wy) !== SURF.WATER) continue;
+
+        const alpha = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(time * 3.0 + st.phase));
+        ctx.fillStyle = `rgba(196, 245, 252, ${alpha.toFixed(2)})`;
+        for (let k = 0; k < st.len; k++) {
+          ctx.fillRect(Math.round(sx + seg.tx * k), Math.round(sy + seg.ty * k), 1, 1);
+        }
+      }
+
+      // Calm lake shimmer ripples
+      const pondRips = WORLD_GEN.getPondRipples();
+      for (let i = 0; i < pondRips.length; i++) {
+        const pr = pondRips[i];
+        const sx = Math.round(pr.x - cx);
+        const sy = Math.round(pr.y - cy);
+        if (sx < -8 || sx > viewW + 8 || sy < -4 || sy > viewH + 4) continue;
+        const wave = Math.sin(time * 2.0 + pr.phase);
+        if (wave > 0.2) {
+          ctx.fillStyle = `rgba(194, 244, 252, ${(wave * 0.55).toFixed(2)})`;
+          ctx.fillRect(sx + Math.round(Math.sin(time + pr.phase)), sy, pr.w, 1);
+        }
+      }
+
+      // Water ripples around bridge pilings
+      const B = CONFIG.BRIDGE;
+      const postXs = [16, 44, 72, 100];
+      const rip = Math.sin(time * 3.4) > 0 ? 1 : 0;
+      ctx.fillStyle = 'rgba(210, 248, 255, 0.65)';
+      for (let i = 0; i < postXs.length; i++) {
+        const rx = B.x + postXs[i] - cx;
+        const ry = B.y + B.h + 8 - cy;
+        if (rx < -8 || rx > viewW + 8 || ry < -8 || ry > viewH + 8) continue;
+        ctx.fillRect(rx - 1 - rip, ry, 8 + rip * 2, 1);
+      }
+    }
+
+    function drawTallGrass(g, p, cx, cy, time) {
+      const sx = Math.round(p.x - cx);
+      const sy = Math.round(p.y - cy);
+      const sway = Math.sin(time * 2.1 + p.phase) * 0.9 + p.bend;
+      const tipShift = Math.round(sway);
+      const midShift = Math.round(sway * 0.5);
+
+      const blades = [
+        [2, 13, 6, '#397032', '#64b04c'],
+        [5, 14, 8, '#30632b', '#7bc456'],
+        [8, 13, 7, '#3a7533', '#6ab54e'],
+        [11, 14, 6, '#30632b', '#76bf54'],
+        [4, 15, 5, '#417d37', '#89d160'],
+        [9, 15, 6, '#417d37', '#80cc58']
+      ];
+      for (const [bx, by, h, darkCol, hiCol] of blades) {
+        const half = Math.floor(h * 0.5);
+        g.fillStyle = darkCol;
+        g.fillRect(sx + bx, sy + by - half, 2, half);
+        g.fillStyle = hiCol;
+        g.fillRect(sx + bx + midShift, sy + by - h + 2, 1, half - 1);
+        g.fillRect(sx + bx + tipShift, sy + by - h, 1, 2);
+      }
+    }
+
+    function drawCattailReed(g, p, cx, cy, time) {
+      const sx = Math.round(p.x - cx);
+      const sy = Math.round(p.y - cy);
+      const sway = Math.round(Math.sin(time * 1.9 + p.phase) * 1.2);
+      g.fillStyle = 'rgba(170, 232, 242, 0.55)';
+      g.fillRect(sx - 1, sy + 7, 7, 1);
+      g.fillStyle = '#2d6332';
+      g.fillRect(sx + 1, sy + 2, 1, 6);
+      g.fillRect(sx + 4, sy + 3, 1, 5);
+      g.fillStyle = '#478f44';
+      g.fillRect(sx + 1 + sway, sy - 3, 1, 5);
+      g.fillRect(sx + 4 + sway, sy - 1, 1, 4);
+      g.fillStyle = '#5e351e';
+      g.fillRect(sx + sway, sy - 4, 2, 3);
+      g.fillStyle = '#854f2d';
+      g.fillRect(sx + sway, sy - 4, 1, 2);
+    }
+
+    // v0.14: draw a horse sprite, mirrored horizontally when the horse faces left
+    function blitHorse(g, spr, hx, hy, flip) {
+      if (!flip) { g.drawImage(spr, hx - spr._ax, hy - spr._ay); return; }
+      g.save();
+      g.translate(hx, hy);
+      g.scale(-1, 1);
+      g.drawImage(spr, -spr._ax, -spr._ay);
+      g.restore();
+    }
+
+    function drawFarmerLantern(g, px, py, dir, time) {
+      const lx = px + (dir === 'left' ? -10 : (dir === 'right' ? 9 : 10));
+      const ly = py - 14 + Math.round(Math.sin(time * 5) * 0.5);
+      g.fillStyle = '#2b180c'; g.fillRect(lx - 1, ly - 1, 4, 6);
+      g.fillStyle = '#f5c84c'; g.fillRect(lx, ly, 2, 4);
+      g.fillStyle = '#fff9d6'; g.fillRect(lx, ly + 1, 2, 2);
+    }
+
+    /* v0.55: MAP - the user wanted "a very professional map where we see the farmer move; tap it to see the whole area;
+       the animals and things shown professionally - a real step up". The world is rendered ONCE through render() itself
+       (SNAP: terrain, water, plowed land, wheat, buildings, fences, trees, hay - no actors, no light) and scaled to half
+       size with high-quality smoothing: a painted aerial picture of the actual game. It is re-taken (at most every 4 s)
+       when the land changes (plowing, wheat stages, hay, the gate). On top, every frame: live markers (the farmer as a
+       gold arrow facing where he walks, chickens, the rooster, the horse), the time-of-day tint, a compass. The HUD map
+       follows the farmer; tapping it opens the full map (labels, legend, the camera's view). */
+    const MAP = (() => {
+      const S = 0.5;
+      let base = null, sig = '', snapT = -1e9, open = false;
+      const big = document.getElementById('bigmap'), bigC = document.getElementById('bigmap-canvas');
+      const bg = bigC.getContext('2d');
+      const signature = () => FARMLAND.count() + '|' + WHEAT.plots.map(p => p.stage).join('') + '|' +
+        HAY.stacks.map(h => Math.round(h.x) + ':' + h.amt).join(',') + '|' + PEN.gateOpen;
+      function snapshot(tod) {
+        const W = CONFIG.WORLD_W, H = CONFIG.WORLD_H;
+        const off = document.createElement('canvas'); off.width = W; off.height = H;
+        const g = off.getContext('2d'); g.imageSmoothingEnabled = false;
+        const sv = [ctx, viewW, viewH, camX, camY];
+        ctx = g; viewW = W; viewH = H; camX = 0; camY = 0; SNAP = true;
+        try { render(0.6, tod, false); } finally { [ctx, viewW, viewH, camX, camY] = sv; SNAP = false; }
+        const h = document.createElement('canvas'); h.width = W * S; h.height = H * S;
+        const hg = h.getContext('2d'); hg.imageSmoothingEnabled = true; hg.imageSmoothingQuality = 'high';
+        hg.drawImage(off, 0, 0, W * S, H * S);
+        base = h;
+      }
+      function ensure(tod) {
+        const now = performance.now(), sg = signature();
+        if (!base || (sg !== sig && now - snapT > 4000)) { snapshot(tod); sig = sg; snapT = now; }
+      }
+      // --- markers (pixel shapes with a dark outline, so they read on any ground) ---
+      function box(g, x, y, w, h, c) { g.fillStyle = '#1c120a'; g.fillRect(x - 1, y - 1, w + 2, h + 2); g.fillStyle = c; g.fillRect(x, y, w, h); }
+      function chicken(g, x, y, k, rooster) {
+        x = Math.round(x); y = Math.round(y);
+        box(g, x - k, y - k, 2 * k + 1, 2 * k, rooster ? '#c0482a' : '#f3e6c8');
+        g.fillStyle = '#d23b26'; g.fillRect(x - k + (rooster ? 0 : 1), y - k - 1, Math.max(1, k), 1);   // comb
+      }
+      function horse(g, x, y, k) {
+        x = Math.round(x); y = Math.round(y);
+        box(g, x - 3 * k, y - 2 * k, 6 * k, 2 * k, '#8a5530'); box(g, x + 2 * k, y - 4 * k, 2 * k, 2 * k, '#8a5530');
+        g.fillStyle = '#3b2414'; g.fillRect(x + 2 * k, y - 4 * k, k, k);
+      }
+      function farmer(g, x, y, dir, k, time) {
+        const a = { up: -Math.PI / 2, down: Math.PI / 2, left: Math.PI, right: 0 }[dir] ?? Math.PI / 2;
+        const r = (3.4 + Math.sin(time * 4) * 0.8) * k;
+        g.strokeStyle = 'rgba(255, 240, 168, 0.75)'; g.lineWidth = k; g.beginPath(); g.arc(x, y, r + 2.5 * k, 0, Math.PI * 2); g.stroke();
+        g.save(); g.translate(x, y); g.rotate(a);
+        g.beginPath(); g.moveTo(4.6 * k, 0); g.lineTo(-3.2 * k, -3.4 * k); g.lineTo(-1.6 * k, 0); g.lineTo(-3.2 * k, 3.4 * k); g.closePath();
+        g.fillStyle = '#f5c84c'; g.fill(); g.lineWidth = Math.max(1, 0.9 * k); g.strokeStyle = '#24140b'; g.stroke();
+        g.restore();
+      }
+      // v0.56 (user: "the horse does not look professional on the map"): the horse and the chickens are drawn with
+      // their real, current game pictures at the map's own scale (as in the aerial picture), with a soft ground shadow
+      function real(g, spr, x, y, flip, shadowW) {
+        if (!spr) return false;
+        g.fillStyle = 'rgba(20, 14, 6, 0.28)'; g.beginPath(); g.ellipse(x, y, shadowW * S, shadowW * S * 0.32, 0, 0, Math.PI * 2); g.fill();
+        g.save(); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+        g.translate(x, y); if (flip) g.scale(-1, 1);
+        g.drawImage(spr, -spr._ax * S, -spr._ay * S, spr.width * S, spr.height * S);
+        g.restore(); return true;
+      }
+      function horseSprite(time) {
+        const SP = PIXEL_ATLAS.sprites, f = HORSE.facing;
+        const set = (f === 'down' && SP.horse_front_idle12) ? SP.horse_front_idle12 : (f === 'up' && SP.horse_back_idle12) ? SP.horse_back_idle12 : SP.horse_idle12;
+        return set ? set[Math.floor(time * 1000 / HORSE.frameMs) % set.length] : null;
+      }
+      function actors(g, ox, oy, k, time) {
+        const pS = PLAYER.state, mounted = pS.mounted || PLOW.teamOn();
+        if (!mounted) {
+          const hs = horseSprite(time);
+          if (!real(g, hs, HORSE.x * S - ox, HORSE.y * S - oy, HORSE.facing === 'left', 22)) horse(g, HORSE.x * S - ox, HORSE.y * S - oy, k);
+        }
+        for (const ck of CHICKENS.list) {
+          const sp = CHICKENS.sprite(ck);
+          if (!real(g, sp, ck.x * S - ox, ck.y * S - oy, sp && ck.face === 'right' && !sp._noFlip, 6)) chicken(g, ck.x * S - ox, ck.y * S - oy - k, k, ck.kind === 'rooster');
+        }
+        farmer(g, pS.x * S - ox, (pS.y - 10) * S - oy, pS.dir, k, time);
+      }
+      function tint(g, w, h, tod) {
+        if (tod.darkAlpha > 0.01) { g.fillStyle = `rgba(12, 20, 48, ${(tod.darkAlpha * 0.55).toFixed(3)})`; g.fillRect(0, 0, w, h); }
+        if (tod.tintAlpha > 0.01) { const [r, gg, b] = tod.tint; g.fillStyle = `rgba(${r}, ${gg}, ${b}, ${(tod.tintAlpha * 0.6).toFixed(3)})`; g.fillRect(0, 0, w, h); }
+      }
+      function compass(g, x, y) {
+        g.font = '7px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = 'rgba(36, 20, 11, 0.78)'; g.beginPath(); g.arc(x, y, 8, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#d4a36a'; g.lineWidth = 1; g.stroke();
+        g.fillStyle = '#f5c84c'; g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 2.5, y - 1); g.lineTo(x - 2.5, y - 1); g.closePath(); g.fill();
+        g.fillStyle = '#f7eed6'; g.fillText('N', x, y + 3);
+      }
+      function drawMini(time, tod) {
+        ensure(tod);
+        const mw = mmCanvas.width, mh = mmCanvas.height, pS = PLAYER.state;
+        const ox = clamp(pS.x * S - mw / 2, 0, base.width - mw), oy = clamp(pS.y * S - mh / 2, 0, base.height - mh);
+        mmCtx.imageSmoothingEnabled = false;
+        mmCtx.drawImage(base, ox, oy, mw, mh, 0, 0, mw, mh);
+        tint(mmCtx, mw, mh, tod);
+        actors(mmCtx, ox, oy, 1.4, time);
+        const vg = mmCtx.createRadialGradient(mw / 2, mh / 2, mh * 0.42, mw / 2, mh / 2, mw * 0.62);
+        vg.addColorStop(0, 'rgba(20, 10, 4, 0)'); vg.addColorStop(1, 'rgba(20, 10, 4, 0.45)');
+        mmCtx.fillStyle = vg; mmCtx.fillRect(0, 0, mw, mh);
+        compass(mmCtx, 12, 12);
+      }
+      const LABELS = [
+        ['FARMHOUSE', () => [FARMHOUSE.x, FARMHOUSE.y - FARMHOUSE.ay - 6]],
+        ['CHICKEN PEN', () => [(PEN.x0 + PEN.x1) / 2, PEN.yBack - 82]],
+        ['WHEAT FIELD', () => [(WHEAT.AREA.x0 + WHEAT.AREA.x1) / 2, WHEAT.AREA.y1 + 18]],
+        ['OLD BRIDGE', () => [CONFIG.BRIDGE.x + 60, CONFIG.BRIDGE.y - 26]],
+        ['LAKE', () => [1426, 930]],
+        ['NORTH ROAD', () => [660, 70]]
+      ];
+      function drawBig(time, tod) {
+        ensure(tod);
+        const g = bg, W = bigC.width, H = bigC.height;
+        g.imageSmoothingEnabled = false;
+        g.drawImage(base, 0, 0);
+        tint(g, W, H, tod);
+        // what the screen shows right now
+        g.strokeStyle = 'rgba(255, 246, 210, 0.7)'; g.lineWidth = 1; g.setLineDash([3, 2]);
+        g.strokeRect(Math.round(camX * S) + 0.5, Math.round(camY * S) + 0.5, Math.round(viewW * S), Math.round(viewH * S));
+        g.setLineDash([]);
+        g.font = '10px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+        for (const [t, f] of LABELS) {
+          const [x, y] = f(); g.lineWidth = 4; g.strokeStyle = 'rgba(36, 20, 11, 0.92)';
+          g.strokeText(t, Math.round(x * S), Math.round(y * S)); g.fillStyle = '#fff0a8'; g.fillText(t, Math.round(x * S), Math.round(y * S));
+        }
+        actors(g, 0, 0, 2.2, time);
+        compass(g, W - 16, 16);
+      }
+      function legendIcons() {   // v0.56: the legend shows the real animals, like the map
+        const SP = PIXEL_ATLAS.sprites;
+        for (const c of document.querySelectorAll('#bigmap .lgc')) {
+          const k = c.dataset.k, set = k === 'horse' ? SP.horse_idle12 : SP[k + '_walk8'];
+          const spr = set && set[0]; if (!spr) continue;
+          const g = c.getContext('2d'), sc = Math.min(c.width / spr.width, c.height / spr.height);
+          g.clearRect(0, 0, c.width, c.height); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+          g.drawImage(spr, (c.width - spr.width * sc) / 2, (c.height - spr.height * sc) / 2, spr.width * sc, spr.height * sc);
+        }
+      }
+      function setOpen(v) {
+        open = !!v; big.classList.toggle('open', open);
+        if (open) legendIcons();
+        if (open) bigC.focus?.();
+      }
+      document.getElementById('minimap-wrap').addEventListener('click', () => setOpen(true));
+      document.getElementById('bm-close').addEventListener('click', (e) => { e.stopPropagation(); setOpen(false); });
+      big.addEventListener('click', (e) => { if (e.target === big) setOpen(false); });
+      return { drawMini, drawBig, isOpen: () => open, setOpen, snapshot: (tod) => { snapshot(tod); sig = signature(); snapT = performance.now(); } };
+    })();
+
+    function render(time, tod, minimapOpen) {
+      const cx = Math.round(camX);
+      const cy = Math.round(camY);
+      if (!SNAP && COOPROOM.visible()) { COOPROOM.draw(ctx, viewW, viewH, time, tod); return; }   // v0.60: inside the coop
+
+      if (!SNAP) updatePortraits();
+
+      // 1. Pre-baked Smooth Pixel-Art Terrain Canvas
+      ctx.drawImage(WORLD_GEN.getTerrainCanvas(), cx, cy, viewW, viewH, 0, 0, viewW, viewH);
+
+      // 2. Dynamic Animated Curved Water Foam & River Currents
+      renderAnimatedWater(cx, cy, time);
+
+      // 3. Swaying Meadow Wildflowers
+      const flowers = WORLD_GEN.getFlowers();
+      for (let i = 0; i < flowers.length; i++) {
+        const fl = flowers[i];
+        const fx = fl.x - cx;
+        const fy = fl.y - cy;
+        if (fx < -16 || fx > viewW || fy < -16 || fy > viewH) continue;
+        const frame = Math.sin(time * 2.2 + fl.phase) > 0.2 ? 1 : 0;
+        ctx.drawImage(PIXEL_ATLAS.sprites[`flower_${fl.kind}_${frame}`], fx, fy);
+      }
+
+      FARMLAND.draw(ctx, cx, cy, viewW, viewH);     // v0.39: plowed ground (under everything, flowers included)
+      WHEAT.drawSoil(ctx, cx, cy, viewW, viewH);   // v0.38: plowed soil of the wheat plots
+      if (!SNAP) { PLOW.drawMark(ctx, cx, cy); ERASE.drawMark(ctx, cx, cy); }   // v0.39 / v0.42: marks being dragged
+
+      // 4. Y-Sorted Props & Our High-Detail 32x42 Custom Farmer!
+      const drawList = [];
+      const props = WORLD_GEN.getProps();
+      for (let i = 0; i < props.length; i++) {
+        const p = props[i];
+        if (p.x + (p.w || 124) < cx || p.x - 16 > cx + viewW || p.y + (p.h || 62) < cy || p.y - 24 > cy + viewH) continue;   // v0.23: tall trees use their own height
+        drawList.push(p);
+      }
+      const plowing = PLOW.teamOn();   // v0.39: the farmer and the horse are drawn as the plowing team
+      if (SNAP) { /* v0.55: the map snapshot holds the world only; the farmer, horse and chickens are live map markers */ }
+      else if (plowing) drawList.push({ type: 'plowteam', sortY: PLOW.sortY() });
+      else if (COOPDOOR.hidesFarmer()) { if (COOPDOOR.clipOn()) drawList.push({ type: 'coopclip', sortY: COOPDOOR.sortY() }); }   // v0.59: in the clip / inside the coop
+      else if (!GATECLIP.hidesFarmer()) drawList.push({ type: 'player', sortY: PLAYER.state.y + (PLAYER.state.mountPhase !== 'none' ? 1 : 0) });
+      else drawList.push({ type: 'gateclip', sortY: GATECLIP.sortY() });   // v0.45: the farmer is inside the clip picture
+      if (!SNAP && !plowing && PIXEL_ATLAS.sprites.horse_idle12 && HORSE.x + 60 > cx && HORSE.x - 60 < cx + viewW && HORSE.y + 8 > cy && HORSE.y - 90 < cy + viewH) {
+        drawList.push({ type: 'horse', sortY: HORSE.y });
+      }
+      HAY.pushDraw(drawList, cx, cy, viewW, viewH);   // v0.40: haystacks
+      // v0.25: chickens (Y-sorted by their feet)
+      for (let i = 0; !SNAP && i < CHICKENS.list.length; i++) {
+        const ck = CHICKENS.list[i];
+        if (ck.x + 20 > cx && ck.x - 20 < cx + viewW && ck.y + 6 > cy && ck.y - 30 < cy + viewH) drawList.push({ type: 'chicken', ck, sortY: ck.y });
+      }
+      drawList.sort((a, b) => a.sortY - b.sortY);
+
+      const pState = PLAYER.state;
+      for (let i = 0; i < drawList.length; i++) {
+        const item = drawList[i];
+        if (item.type === 'player') {
+          const px = Math.round(pState.x - cx);
+          const py = Math.round(pState.y - cy);
+          // Drawn 1:1 pixel-perfect (32x42) with ZERO mixels or blur!
+          // v0.14: hidden while riding (the rider sprite is part of the horse), lifted during the mount jump
+          const fAlpha = RIDE.farmerAlpha();
+          if (fAlpha > 0) {
+            const lift = RIDE.lift();
+            const farmerSpr = GATECLIP.holdSprite() || PLAYER.getSprite();   // v0.48: no change at the hand-over from the gate clip
+            if (fAlpha < 1) ctx.globalAlpha = fAlpha;
+            // v0.46: in shallow water he sinks a little and the waterline cuts his legs
+            const fs = (lift > 0 || pState.mounted) ? 0 : WADE.sinkOf('farmer');
+            WADE.drawSunk(ctx, fs, py, -4000, 8000, (dy) => ctx.drawImage(farmerSpr, px - (farmerSpr._ax || 16), py - (farmerSpr._ay || 39) - lift + dy), px, 7, time, pState.moving);
+            if (tod.lantern > 0.15) drawFarmerLantern(ctx, px, py - lift + fs, pState.diag ? pState.diag.split('_')[1] : pState.dir, time);
+            ctx.globalAlpha = 1;
+          }
+        } else if (item.type === 'chicken') {
+          const ck = item.ck, spr = CHICKENS.sprite(ck);
+          if (spr) {
+            const kx = Math.round(ck.x - cx), ky = Math.round(ck.y - cy);
+            ctx.fillStyle = 'rgba(20, 30, 15, 0.22)';
+            const sw = ck.kind === 'rooster' ? 7 : 6;
+            ctx.fillRect(kx - sw, ky - 1, sw * 2, 2);
+            ctx.fillRect(kx - sw + 2, ky - 2, sw * 2 - 4, 4);
+            blitHorse(ctx, spr, kx, ky, ck.face === 'right' && !spr._noFlip);   // side sheets face left (right = mirrored); back view never mirrored
+          }
+        } else if (item.type === 'horse') {
+          const SP = PIXEL_ATLAS.sprites;
+          // v0.15: front view (facing the camera) when the horse faces 'down' and the front sheets are loaded
+          const frontOK = HORSE.facing === 'down' && SP.horse_front_idle12 && SP.rider_front_idle12;
+          // v0.19: back view (tail toward the camera) when the horse faces 'up' and both back sheets are loaded
+          const backOK = !frontOK && HORSE.facing === 'up' && SP.horse_back_idle12 && SP.rider_back_idle12;
+          const narrow = frontOK || backOK;
+          const hf = frontOK ? SP.horse_front_idle12 : (backOK ? SP.horse_back_idle12 : SP.horse_idle12);
+          const rf = frontOK ? SP.rider_front_idle12 : (backOK ? SP.rider_back_idle12 : SP.rider_idle12);
+          const hx = Math.round(HORSE.x - cx);
+          const hy = Math.round(HORSE.y - cy);
+          const flip = !narrow && (HORSE.facing === 'left' || (HORSE.facing === 'down' && HORSE.side === 'left'));
+          const rAlpha = rf ? RIDE.riderAlpha() : 0;
+          const ridingMove = pState.mounted && pState.moving;
+          const hs = WADE.sinkOf('horse');   // v0.46: wading
+          // soft pixel ground shadow (stacked rects, no blur); narrower seen from the front - none on the water
+          ctx.fillStyle = 'rgba(20, 30, 15, 0.22)';
+          if (hs > 0) { /* no shadow on water */ }
+          else if (narrow) {
+            ctx.fillRect(hx - 18, hy - 2, 36, 4);
+            ctx.fillRect(hx - 14, hy - 4, 28, 8);
+          } else {
+            ctx.fillRect(hx - 30, hy - 2, 60, 4);
+            ctx.fillRect(hx - 24, hy - 4, 48, 8);
+          }
+          let hSpr = null, rSpr = null, bob = 0;
+          if (rAlpha < 1) {
+            hSpr = hf[Math.floor(time * 1000 / (frontOK ? HORSE.frontMs : (backOK ? HORSE.backMs : HORSE.frameMs))) % hf.length];
+          }
+          if (rAlpha > 0) {
+            // v0.14: real side walk cycle while moving (the same cycle, faster, when galloping); standing breathing otherwise
+            // v0.16: real FRONT walk cycle (rider_front_walk28); if that sheet is not loaded yet, the front standing rider glides with a small hoof-beat bob instead
+            // v0.20: real BACK walk cycle (rider_back_walk26); if that sheet is not loaded yet, the standing back rider glides with a small hoof-beat bob instead (as in v0.19)
+            const wf = frontOK ? SP.rider_front_walk28 : (backOK ? SP.rider_back_walk26 : SP.rider_walk14);
+            if (ridingMove && wf) {
+              const ms = frontOK ? (pState.running ? HORSE.frontRunMs : HORSE.frontWalkMs)
+                                 : (backOK ? (pState.running ? HORSE.backRunMs : HORSE.backWalkMs)
+                                           : (pState.running ? HORSE.runMs : HORSE.walkMs));
+              const w0 = frontOK ? HORSE.frontWalkStart : (backOK ? HORSE.backWalkStart : HORSE.walkStart);
+              rSpr = wf[(w0 + Math.floor(HORSE.gaitT * 1000 / ms)) % wf.length];
+              if (pState.running) bob = -Math.round(Math.abs(Math.sin(time * 17)));   // 1px extra hoof-beat bounce at a gallop
+            } else {
+              rSpr = rf[Math.floor(time * 1000 / (frontOK ? HORSE.riderFrontMs : (backOK ? HORSE.riderBackMs : HORSE.riderFrameMs))) % rf.length];
+              if (ridingMove && narrow) bob = -Math.round(Math.abs(Math.sin(HORSE.gaitT * (pState.running ? 17 : 11))));
+            }
+          }
+          const hfn = (dy) => {
+            if (hSpr) blitHorse(ctx, hSpr, hx, hy + dy, flip);
+            if (rSpr) {
+              const a0 = ctx.globalAlpha;
+              if (rAlpha < 1) ctx.globalAlpha = a0 * rAlpha;
+              blitHorse(ctx, rSpr, hx, hy + bob + dy, flip);
+              ctx.globalAlpha = a0;
+            }
+          };
+          const hsF = WADE.sinkOf('horseF'), hsB = WADE.sinkOf('horseB');
+          if (narrow || hsF === hsB) WADE.drawSunk(ctx, narrow ? hs : hsF, hy, -4000, 8000, hfn, hx, narrow ? 12 : 26, time, ridingMove);
+          else {   // front legs in the water, hind legs still on the bank (or the other way): the body tilts
+            const fwd = flip ? -1 : 1;
+            WADE.drawSunk(ctx, { a: hsB, b: hsF, xa: hx - fwd * 26, xb: hx + fwd * 14 }, hy, hx - 60, hx + 60, hfn, 0, 0, time, ridingMove);
+            if (hsF) WADE.ripple(ctx, hx + fwd * 14, hy, 11, time, ridingMove);
+            if (hsB) WADE.ripple(ctx, hx - fwd * 26, hy, 9, time, ridingMove);
+          }
+          if (rSpr && rAlpha >= 1 && tod.lantern > 0.15) {
+            const lb = bob + hs;
+            if (frontOK) drawFarmerLantern(ctx, hx + 1, hy - 24 + lb, 'down', time);
+            else if (backOK) drawFarmerLantern(ctx, hx + 1, hy - 24 + lb, 'up', time);
+            else drawFarmerLantern(ctx, hx + (flip ? 5 : -4), hy - 27 + lb, flip ? 'left' : 'right', time);
+          }
+        } else if (item.type === 'tree') {
+          const behindTree =
+            pState.y < item.cy &&
+            pState.y > item.cy - item.canopyH - 8 &&
+            Math.abs(pState.x - item.cx) < item.canopyW * 0.48;
+          const ts = PIXEL_ATLAS.sprites[item.spriteKey];   // v0.41: the forest sprites load asynchronously
+          if (!ts) continue;
+          if (behindTree) ctx.globalAlpha = 0.72;
+          ctx.drawImage(ts, Math.round(item.x - cx), Math.round(item.y - cy));
+          if (behindTree) ctx.globalAlpha = 1.0;
+        } else if (item.type === 'house') {
+          const hs = PIXEL_ATLAS.sprites.farmhouse;
+          if (hs) {
+            const behind = pState.y < FARMHOUSE.y - FARMHOUSE.depth + 4 && pState.y > item.y + 6 &&
+              pState.x > item.x + FARMHOUSE.wallL - 12 && pState.x < item.x + FARMHOUSE.wallR + 12;
+            if (behind) ctx.globalAlpha = 0.6;
+            ctx.drawImage(hs, Math.round(item.x - cx), Math.round(item.y - cy));
+            if (behind) ctx.globalAlpha = 1.0;
+          }
+        } else if (item.type === 'penpiece') {
+          const ps = PIXEL_ATLAS.sprites[item.spriteKey];
+          if (ps && item.cw) ctx.drawImage(ps, 0, 0, item.cw, ps.height, Math.round(item.x - cx), Math.round(item.y - cy), item.cw, ps.height);
+          else if (ps) ctx.drawImage(ps, Math.round(item.x - cx), Math.round(item.y - cy));
+        } else if (item.type === 'penside') {
+          const bs = PIXEL_ATLAS.sprites[item.spriteKey];
+          if (bs) {
+            const bx = Math.round(item.x - cx);
+            for (let yy = item.y0; yy < item.y1; yy += bs.height) {
+              const hh = Math.min(bs.height, item.y1 - yy);
+              ctx.drawImage(bs, 0, 0, bs.width, hh, bx, Math.round(yy - cy), bs.width, hh);
+            }
+          }
+        } else if (item.type === 'pengate') {
+          // v0.36: the whole front fence row; open = the same row without the gate leaf (until the gate video)
+          const gk = GATE.frame(), ga = PIXEL_ATLAS.sprites.gate_anim;   // v0.44: animated gate leaf over the row without its leaf
+          const fs = PIXEL_ATLAS.sprites[(gk !== null && ga) || PEN.gateOpen || GATECLIP.hidesFarmer() ? 'fence_frontOpen' : 'fence_front'];
+          if (fs) ctx.drawImage(fs, Math.round(item.x - cx), Math.round(item.y - cy));
+          const flat = PIXEL_ATLAS.sprites.gate_open_flat;
+          if (GATECLIP.hidesFarmer()) { /* the clip (drawn with the farmer, Y-sorted) holds the gate */ }
+          else if (gk === 12 && flat) ctx.drawImage(flat, Math.round(item.x + GATECLIP.OX - cx), Math.round(item.y + GATECLIP.OY - cy));   // v0.45: open = folded flat, as the farmer leaves it
+          else if (gk !== null && ga && ga[gk]) ctx.drawImage(ga[gk], Math.round(item.x + 135 - cx), Math.round(item.y + 2 - cy));   // aligned on the row's gate (tools/build_gate.py)
+        } else if (item.type === 'coop') {
+          const cs = PIXEL_ATLAS.sprites.coop;
+          if (cs) {
+            const behind = pState.y < COOP.y - COOP.depth + 4 && pState.y > item.y + 6 &&
+              pState.x > item.x + COOP.wallL - 12 && pState.x < item.x + COOP.wallR + 12;
+            if (behind) ctx.globalAlpha = 0.6;
+            ctx.drawImage(cs, Math.round(item.x - cx), Math.round(item.y - cy));
+            if (behind) ctx.globalAlpha = 1.0;
+          }
+        } else if (item.type === 'lily') {
+          const bob = Math.round(Math.sin(time * 1.7 + item.phase) * 0.7);
+          ctx.drawImage(PIXEL_ATLAS.sprites[item.spriteKey], Math.round(item.x - cx), Math.round(item.y - cy) + bob);
+        } else if (item.type === 'flora') {
+          // v0.41: undergrowth / rocks (not drawn once the ground under them is plowed)
+          const fs = PIXEL_ATLAS.sprites[item.spriteKey];
+          if (fs && !FARMLAND.isOn(Math.floor(item.bx / FARMLAND.CW), Math.floor(item.by / FARMLAND.CH))) ctx.drawImage(fs, Math.round(item.x - cx), Math.round(item.y - cy));
+        } else if (item.type === 'coopclip') {
+          const cf = COOPDOOR.clipFrame();   // v0.59: drawn over the coop (its unchanged pixels are transparent)
+          if (cf && cf.spr) ctx.drawImage(cf.spr, Math.round(cf.x - cx), Math.round(cf.y - cy));
+        } else if (item.type === 'gateclip') {
+          const cf = GATECLIP.clipFrame();
+          if (cf && cf.spr) ctx.drawImage(cf.spr, Math.round(cf.x - cx), Math.round(cf.y - cy));
+        } else if (item.type === 'hay') {
+          HAY.draw(ctx, item.s, cx, cy, time);   // v0.40
+        } else if (item.type === 'plowteam') {
+          PLOW.draw(ctx, cx, cy, time);
+        } else if (item.type === 'wheatrow') {
+          WHEAT.drawRow(ctx, item, cx, cy);
+        } else if (item.type === 'tallgrass') {
+          drawTallGrass(ctx, item, cx, cy, time);
+        } else if (item.type === 'reed') {
+          drawCattailReed(ctx, item, cx, cy, time);
+        } else {
+          ctx.drawImage(PIXEL_ATLAS.sprites[item.spriteKey], Math.round(item.x - cx), Math.round(item.y - cy));
+        }
+      }
+
+      if (SNAP) return;   // v0.55: the map snapshot ends here
+
+      // 5. Dust Puffs, Leaf Rustles
+      for (const b of PARTICLES.bursts) {
+        const sx = Math.round(b.x - cx);
+        const sy = Math.round(b.y - cy);
+        if (sx < -4 || sx > viewW + 4 || sy < -4 || sy > viewH + 4) continue;
+        ctx.globalAlpha = clamp(b.life / (b.maxLife * 0.75), 0, 1);
+        ctx.fillStyle = b.color;
+        ctx.fillRect(sx, sy, b.size, b.size);
+      }
+      ctx.globalAlpha = 1;
+
+      // 6. Floating Sunlit Pollen Motes
+      if (tod.darkAlpha < 0.5) {
+        for (const m of PARTICLES.pollen) {
+          const sx = Math.round(m.x - cx);
+          const sy = Math.round(m.y - cy);
+          if (sx < 0 || sx > viewW || sy < 0 || sy > viewH) continue;
+          ctx.fillStyle = `rgba(255, 245, 190, ${(0.25 + 0.3 * Math.sin(time * 2 + m.phase)).toFixed(2)})`;
+          ctx.fillRect(sx, sy, 1, 1);
+        }
+      }
+
+      // 7. Fluttering Butterflies
+      if (tod.butterflies > 0.05) {
+        ctx.globalAlpha = tod.butterflies;
+        for (const bf of PARTICLES.butterflies) {
+          const sx = Math.round(bf.x - cx);
+          const sy = Math.round(bf.y - cy);
+          if (sx < -6 || sx > viewW + 6 || sy < -6 || sy > viewH + 6) continue;
+          const flap = Math.sin(time * 16 + bf.wingPhase) > 0;
+          ctx.fillStyle = bf.color;
+          if (flap) {
+            ctx.fillRect(sx - 2, sy - 1, 2, 2);
+            ctx.fillRect(sx + 1, sy - 1, 2, 2);
+          } else {
+            ctx.fillRect(sx - 1, sy, 3, 1);
+          }
+          ctx.fillStyle = '#2e221a';
+          ctx.fillRect(sx, sy, 1, 2);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // 8. Soft Drifting Cloud Shadows
+      if (tod.cloudAlpha > 0.01) {
+        ctx.fillStyle = `rgba(14, 34, 24, ${tod.cloudAlpha})`;
+        for (const cl of PARTICLES.clouds) {
+          const sx = cl.x - cx;
+          const sy = cl.y - cy;
+          if (sx + cl.rx < 0 || sx - cl.rx > viewW || sy + cl.ry < 0 || sy - cl.ry > viewH) continue;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy, cl.rx, cl.ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 9. Atmospheric Time-of-Day Color Grading & Lantern Lighting
+      renderLighting(cx, cy, time, tod);
+
+      // 10. Warm Glowing Dusk/Night Fireflies
+      if (tod.fireflies > 0.05) {
+        for (const ff of PARTICLES.fireflies) {
+          const sx = Math.round(ff.x - cx);
+          const sy = Math.round(ff.y - cy);
+          if (sx < -4 || sx > viewW + 4 || sy < -4 || sy > viewH + 4) continue;
+          const glow = (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(time * 2.8 + ff.phase))) * tod.fireflies;
+          ctx.fillStyle = `rgba(255, 232, 115, ${(glow * 0.35).toFixed(2)})`;
+          ctx.fillRect(sx - 1, sy - 1, 3, 3);
+          ctx.fillStyle = `rgba(255, 250, 190, ${glow.toFixed(2)})`;
+          ctx.fillRect(sx, sy, 1, 1);
+        }
+      }
+
+      // v0.60: going into / coming out of the coop - the farm fades to / from black (ordered dither)
+      COOPROOM.dither(ctx, viewW, viewH, COOPROOM.ease(COOPDOOR.worldFade()));
+
+      // 11. v0.55: the live minimap (a painted aerial picture of the real world + live markers)
+      if (minimapOpen) MAP.drawMini(time, tod);
+      if (MAP.isOpen()) MAP.drawBig(time, tod);
+    }
+
+    function renderLighting(cx, cy, time, tod) {
+      if (tod.tintAlpha > 0.005) {
+        const [r, g, b] = tod.tint;
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${tod.tintAlpha})`;
+        ctx.fillRect(0, 0, viewW, viewH);
+      }
+
+      if (tod.darkAlpha > 0.01) {
+        lCtx.clearRect(0, 0, viewW, viewH);
+        lCtx.globalCompositeOperation = 'source-over';
+        lCtx.fillStyle = `rgba(12, 20, 48, ${tod.darkAlpha})`;
+        lCtx.fillRect(0, 0, viewW, viewH);
+
+        const lx = Math.round(PLAYER.state.x - cx);
+        const ly = Math.round(PLAYER.state.y - cy - 16);
+        const flick = Math.sin(time * 11) * 2.2 + Math.cos(time * 17.3) * 1.1;
+
+        if (tod.lantern > 0.05) {
+          const rad = (58 + tod.lantern * 48) + flick;
+          lCtx.globalCompositeOperation = 'destination-out';
+          const hole = lCtx.createRadialGradient(lx, ly, 8, lx, ly, rad);
+          hole.addColorStop(0, `rgba(0, 0, 0, ${clamp(tod.lantern * 0.96, 0, 1)})`);
+          hole.addColorStop(0.55, `rgba(0, 0, 0, ${clamp(tod.lantern * 0.55, 0, 1)})`);
+          hole.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          lCtx.fillStyle = hole;
+          lCtx.beginPath();
+          lCtx.arc(lx, ly, rad, 0, Math.PI * 2);
+          lCtx.fill();
+        }
+
+        ctx.drawImage(lightCanvas, 0, 0);
+
+        if (tod.lantern > 0.1) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const glowR = 50 + tod.lantern * 30 + flick;
+          const warm = ctx.createRadialGradient(lx, ly, 2, lx, ly, glowR);
+          warm.addColorStop(0, `rgba(255, 204, 102, ${(0.28 * tod.lantern).toFixed(3)})`);
+          warm.addColorStop(0.5, `rgba(235, 132, 46, ${(0.12 * tod.lantern).toFixed(3)})`);
+          warm.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = warm;
+          ctx.fillRect(lx - glowR, ly - glowR, glowR * 2, glowR * 2);
+          ctx.restore();
+        }
+      }
+    }
+
+    return { resize, setZoomIndex, updateCamera, render, screenToWorld, MAP };
+  })();
+
+  /* ===========================================================================
+     v0.29: CLOCK - the farm's own continuous time (ROOTS decision, 2026-12-02)
+       1 real second = 1 game minute  ->  day = 24 real min (day 06:00-22:00 = 16 min, night 22:00-06:00 = 8 min)
+       week = 2h48, month (30 days) = 12h, year (365 days) = 6 days 2h of real time.
+     Time is anchored to the real clock (Date.now), so it keeps running while the tab is hidden or the
+     game is closed - nothing runs in the background; on return the clock is simply computed.
+     All animals (later phases) read their time from here.
+     =========================================================================== */
+  const CLOCK = (() => {
+    const MIN_PER_SEC = 1;
+    const DAY = 1440, DAY_START = 6 * 60, NIGHT_START = 22 * 60;
+    const START_MIN = 7 * 60;                 // a new farm starts on day 1 at 07:00
+    let anchorMin = START_MIN, anchorReal = Date.now();
+
+    const now = () => anchorMin + (Date.now() - anchorReal) / 1000 * MIN_PER_SEC;   // total game minutes since day 1 00:00
+    const minuteOfDay = (m = now()) => ((m % DAY) + DAY) % DAY;
+    const dayNumber = (m = now()) => Math.floor(m / DAY) + 1;
+    const isNight = (m = now()) => { const d = minuteOfDay(m); return d >= NIGHT_START || d < DAY_START; };
+    function timeLabel(m = now()) {
+      const d = Math.floor(minuteOfDay(m)), h = Math.floor(d / 60), mm = d % 60;
+      return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm;
+    }
+    // jump forward (test button now; sleeping later) - keeps the real-time anchor
+    function advance(minutes) { anchorMin += minutes; }
+
+    // ---- lighting: blend the four hand-made presets by the hour (no more hard switches) ----
+    const P = (id) => CONFIG.TIMES.find(t => t.id === id);
+    const KEYS = [[0, 'night'], [4.5, 'night'], [5.5, 'dawn'], [7, 'day'], [19, 'day'], [20.5, 'sunset'], [22, 'night'], [24, 'night']];
+    const NUM = ['tintAlpha', 'darkAlpha', 'lantern', 'fireflies', 'butterflies', 'cloudAlpha'];
+    const out = { id: 'day', label: 'DAY', dotColor: '#f5c84c', tint: [0, 0, 0] };
+    function lighting(m = now()) {
+      const h = minuteOfDay(m) / 60;
+      let k = 0;
+      while (k < KEYS.length - 2 && h >= KEYS[k + 1][0]) k++;
+      const [h0, a] = KEYS[k], [h1, b] = KEYS[k + 1];
+      const t = h1 > h0 ? (h - h0) / (h1 - h0) : 0;
+      const A = P(a), B = P(b);
+      for (let i = 0; i < NUM.length; i++) out[NUM[i]] = A[NUM[i]] + (B[NUM[i]] - A[NUM[i]]) * t;
+      // tint colour: blend only where it is visible (night's tint has alpha 0)
+      const wa = A.tintAlpha, wb = B.tintAlpha, w = (wa * (1 - t) + wb * t) || 1;
+      for (let c = 0; c < 3; c++) out.tint[c] = Math.round((A.tint[c] * wa * (1 - t) + B.tint[c] * wb * t) / w);
+      const near = t < 0.5 ? A : B;
+      out.id = near.id; out.label = near.label; out.dotColor = near.dotColor;
+      return out;
+    }
+
+    function serialize() { return { min: now(), real: Date.now() }; }
+    // restore: the clock continues from the saved moment by the real time that passed since then
+    function restore(c) {
+      if (!c || !isFinite(c.min) || !isFinite(c.real)) return 0;
+      const away = Math.max(0, Date.now() - c.real);
+      anchorMin = c.min; anchorReal = c.real;
+      return away;
+    }
+
+    return { now, minuteOfDay, dayNumber, isNight, timeLabel, advance, lighting, serialize, restore, DAY, DAY_START, NIGHT_START, MIN_PER_SEC };
+  })();
+
+  /* ===========================================================================
+     SECTION 10: GAME — LIFECYCLE, ZONE TOASTS, HUD & MAIN 60FPS LOOP
+     =========================================================================== */
+  const GAME = (() => {
+    let started = false;
+    let zoomIndex = 1; // Start at 1.5x Classic so the custom pixel-art farmer shines!
+    let minimapOpen = true;
+    let time = 0;
+    let lastTs = 0;
+    let hudTimer = 0;
+    let lastZone = 'FARM CLEARING';
+    let toastTimer = 0;
+
+    function showZoneToast(label) {
+      const el = document.getElementById('zone-toast');
+      el.textContent = label;
+      el.classList.add('show');
+      toastTimer = 2.4;
+    }
+
+    // v0.29: the HUD shows the farm clock (day number + time); the dot follows the light
+    let lastDot = '', wasNight = null;
+    function applyTodUI() {
+      const tod = CLOCK.lighting();
+      document.getElementById('hud-tod-label').textContent = 'DAY ' + CLOCK.dayNumber() + ' \u00b7 ' + CLOCK.timeLabel();
+      if (tod.dotColor !== lastDot) {
+        lastDot = tod.dotColor;
+        const dot = document.getElementById('tod-dot');
+        dot.style.background = tod.dotColor;
+        dot.style.boxShadow = `0 0 7px ${tod.dotColor}`;
+      }
+      const night = CLOCK.isNight();
+      if (wasNight !== null && night !== wasNight && started) showZoneToast(night ? 'NIGHT FALLS' : 'GOOD MORNING - DAY ' + CLOCK.dayNumber());
+      wasNight = night;
+    }
+
+    // v0.29: TIME button / T key = TEST ONLY: jump the clock 3 hours forward (time now flows by itself)
+    function cycleTimeOfDay() {
+      CLOCK.advance(180);
+      wasNight = CLOCK.isNight();
+      applyTodUI();
+      showZoneToast('TEST: +3 HOURS  (' + CLOCK.timeLabel() + ')');
+      saveGame();
+    }
+
+    /* ---- v0.29: SAVE / LOAD (localStorage, one JSON record; the same shape can later move to a server) ----
+       autosave every 10s while playing, and whenever the page is hidden or closed. ?reset=1 in the URL starts a new farm. */
+    const SAVE_KEY = 'sunvale_save_v1';
+    let saveTimer = 0, loadedSave = null;
+    function saveGame() {
+      try {
+        const p = PLAYER.state;
+        const data = {
+          v: 1, game: 'ROOTS', savedAt: Date.now(),
+          clock: CLOCK.serialize(),
+          player: { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, dir: p.dir, mounted: !!p.mounted },
+          horse: { x: Math.round(HORSE.x * 10) / 10, y: Math.round(HORSE.y * 10) / 10, facing: HORSE.facing, side: HORSE.side },
+          pen: { gateOpen: PEN.gateOpen },
+          coop: { inside: COOPDOOR.inside() },   // v0.59
+          wheat: WHEAT.serialize(),
+          hay: HAY.serialize(),   // v0.40: [x, y, amount] per haystack
+          farm: FARMLAND.serialize(), farmGW: FARMLAND.GW,   // v0.39: plowed cells (run lengths)   // v0.38: sowing time of each plot (null = only plowed)
+          chickens: CHICKENS.serialize(),
+          ui: { zoom: zoomIndex, minimap: minimapOpen }
+        };
+        localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      } catch (e) { /* storage full / blocked: the game keeps running without saving */ }
+    }
+    function readSave() {
+      try {
+        if (/[?&]reset=1/.test(location.search)) { localStorage.removeItem(SAVE_KEY); return null; }
+        const raw = localStorage.getItem(SAVE_KEY);
+        const d = raw ? JSON.parse(raw) : null;
+        return (d && d.v === 1) ? d : null;
+      } catch (e) { return null; }
+    }
+    // everything except mounting (that needs RIDE ready) is applied right after the world is built
+    function applySave(d) {
+      if (!d) return;
+      CLOCK.restore(d.clock);
+      WHEAT.restore(d.wheat);
+      HAY.restore(d.hay);   // v0.40: before the horse / farmer / chickens, so their spots are checked against the piles
+      FARMLAND.restore(d.farm, d.farmGW);   // v0.39   // v0.38: an old save without wheat = the demo plots, sown relative to the restored clock
+      if (d.ui) {
+        if (Number.isInteger(d.ui.zoom) && d.ui.zoom >= 0 && d.ui.zoom < CONFIG.ZOOMS.length) zoomIndex = d.ui.zoom;
+        if (typeof d.ui.minimap === 'boolean') minimapOpen = d.ui.minimap;
+      }
+      if (d.horse && isFinite(d.horse.x) && isFinite(d.horse.y)) {
+        HORSE.setCollider(false);
+        if (!WORLD_GEN.isBlocked(d.horse.x - 24, d.horse.y - 8, 48, 8, WADE.LIM.horse)) {
+          HORSE.x = d.horse.x; HORSE.y = d.horse.y;
+          if (['right', 'left', 'down', 'up'].includes(d.horse.facing)) HORSE.facing = d.horse.facing;
+          if (d.horse.side === 'left' || d.horse.side === 'right') HORSE.side = d.horse.side;
+        }
+        HORSE.setCollider(true);
+      }
+      const p = PLAYER.state;
+      if (d.player && isFinite(d.player.x) && isFinite(d.player.y) && !WORLD_GEN.isBlocked(d.player.x - 6, d.player.y - 3, 12, 6, WADE.LIM.farmer)) {
+        p.x = d.player.x; p.y = d.player.y;
+        if (['right', 'left', 'down', 'up'].includes(d.player.dir)) p.dir = d.player.dir;
+      }
+      if (d.pen) PEN.gateOpen = !!d.pen.gateOpen;   // v0.34: before the birds, so their zones are right
+      COOPDOOR.restore(d.coop);   // v0.59
+      CHICKENS.restore(d.chickens, !!d.pen);
+    }
+
+    function cycleZoom() {
+      zoomIndex = (zoomIndex + 1) % CONFIG.ZOOMS.length;
+      RENDERER.setZoomIndex(zoomIndex);
+      const z = CONFIG.ZOOMS[zoomIndex];
+      const btn = document.getElementById('btn-zoom');
+      btn.textContent = z.label;
+      btn.classList.toggle('active', zoomIndex > 0);
+      showZoneToast(`ZOOM: ${z.label} (${z.name.toUpperCase()})`);
+    }
+
+    function toggleMinimap() {
+      minimapOpen = !minimapOpen;
+      document.getElementById('minimap-wrap').classList.toggle('open', minimapOpen);
+      document.getElementById('btn-map').classList.toggle('active', minimapOpen);
+    }
+
+    function toggleSound() {
+      AUDIO.unlock();
+      const on = AUDIO.toggle();
+      const btn = document.getElementById('btn-sfx');
+      btn.textContent = on ? 'SFX: ON' : 'SFX: OFF';
+      btn.classList.toggle('active', on);
+    }
+
+    function enterFarm() {
+      if (started) return;
+      started = true;
+      AUDIO.unlock();
+      document.getElementById('title-overlay').classList.add('hidden');
+      document.getElementById('hud').classList.add('visible');
+      INPUT.updateTouchVisibility(true);
+      showZoneToast('WELCOME TO PIXEL FARM');
+    }
+
+    function bindUI() {
+      document.getElementById('btn-enter').addEventListener('click', enterFarm);
+      document.getElementById('btn-tod').addEventListener('click', () => { AUDIO.unlock(); cycleTimeOfDay(); });
+      document.getElementById('btn-hay').addEventListener('click', () => { AUDIO.unlock(); if (HAY.add(5)) saveGame(); });   // v0.40: TEST ONLY until threshing
+      document.getElementById('btn-zoom').addEventListener('click', () => { AUDIO.unlock(); cycleZoom(); });
+      document.getElementById('btn-map').addEventListener('click', () => { AUDIO.unlock(); toggleMinimap(); });
+      document.getElementById('btn-sfx').addEventListener('click', toggleSound);
+      {   // v0.65: the settings menu: its button opens / closes it; a tap on the farm or choosing ERASE (it needs the screen) closes it
+        const sb = document.getElementById('btn-settings'), sm = document.getElementById('settings-menu');
+        const setOpen = (v) => { sm.classList.toggle('open', v); sb.classList.toggle('active', v); sb.setAttribute('aria-expanded', v); };
+        sb.addEventListener('click', () => { AUDIO.unlock(); setOpen(!sm.classList.contains('open')); });
+        document.getElementById('btn-erase').addEventListener('click', () => setOpen(false));
+        document.getElementById('game-canvas').addEventListener('pointerdown', () => setOpen(false));
+      }
+
+      document.getElementById('minimap-wrap').classList.toggle('open', minimapOpen);
+      document.getElementById('btn-map').classList.toggle('active', minimapOpen);
+      document.getElementById('btn-zoom').textContent = CONFIG.ZOOMS[zoomIndex].label;
+      applyTodUI();
+
+      window.addEventListener('resize', () => RENDERER.resize());
+      window.addEventListener('orientationchange', () => setTimeout(() => RENDERER.resize(), 120));
+    }
+
+    function onKeyShortcut(code) {
+      if (!started) {
+        if (code === 'Enter' || code === 'Space') enterFarm();
+        return;
+      }
+      if (code === 'KeyT') cycleTimeOfDay();
+      else if (code === 'KeyM') RENDERER.MAP.setOpen(!RENDERER.MAP.isOpen());   // v0.55: M opens / closes the full map
+      else if (code === 'Escape' && RENDERER.MAP.isOpen()) RENDERER.MAP.setOpen(false);
+      else if (code === 'KeyZ') cycleZoom();
+      else if (code === 'KeyE') ACTIONS.use('door');   // v0.66: E = gate / coop door, F = the horse (or the door when there is no horse)
+      else if (code === 'KeyF') { if (!ACTIONS.use('ride')) ACTIONS.use('door'); }
+      else if (code === 'KeyP') PLOW.toggleMode();   // v0.39
+      else if (code === 'KeyX') ERASE.toggle();      // v0.42
+      else if (code === 'KeyH') { if (HAY.add(5)) saveGame(); }   // v0.40: TEST ONLY
+    }
+
+    function frame(ts) {
+      if (!lastTs) lastTs = ts;
+      const dt = clamp((ts - lastTs) / 1000, 0.001, 0.05);
+      lastTs = ts;
+      time += dt;
+
+      if (toastTimer > 0) {
+        toastTimer -= dt;
+        if (toastTimer <= 0) {
+          document.getElementById('zone-toast').classList.remove('show');
+        }
+      }
+
+      if (started) {
+        saveTimer += dt;
+        if (saveTimer >= 10) { saveTimer = 0; saveGame(); }
+        if (GATECLIP.active()) GATECLIP.update(dt);   // v0.45: the farmer opens the gate (no control meanwhile)
+        else if (COOPDOOR.active()) COOPDOOR.update(dt);   // v0.59: walking to the coop door / the clip / inside the coop
+        else if (PLOW.active()) PLOW.update(dt);   // v0.39: marking / plowing - the farmer does not walk by himself
+        else PLAYER.update(dt);
+        RIDE.update(dt);
+        ACTIONS.update();   // v0.66
+        HAY.update(dt);   // v0.40
+        WADE.track('farmer', PLAYER.state.x, PLAYER.state.y, PLAYER.state.mounted ? 'horse' : 'farmer', dt);   // v0.46
+        WADE.track('horse', HORSE.x, HORSE.y, 'horse', dt);
+        { const hd = HORSE.facing === 'right' ? 1 : (HORSE.facing === 'left' ? -1 : 0);   // side view: front and hind legs sink separately
+          WADE.track('horseF', HORSE.x + hd * 14, HORSE.y, 'horse', dt);
+          WADE.track('horseB', HORSE.x - hd * 26, HORSE.y, 'horse', dt); }
+        GATE.update(dt);  // v0.44
+        CHICKENS.update(dt);
+        hudTimer += dt;
+        if (hudTimer >= 0.14) {
+          hudTimer = 0;
+          applyTodUI();
+          const zone = WORLD_GEN.getZoneName(PLAYER.state.x, PLAYER.state.y);
+          document.getElementById('hud-zone-label').textContent = zone;
+          if (zone !== lastZone) {
+            lastZone = zone;
+            showZoneToast(zone);
+          }
+        }
+      } else {
+        PLAYER.updateBlink(dt);
+        PLAYER.state.animTimer += dt * 1.8;
+      }
+
+      {   // v0.38: everything that pushes the wheat aside (the fields also sway on the title screen)
+        const ps = PLAYER.state, bodies = [];
+        if (started) {
+          if (ps.mounted) bodies.push({ x: HORSE.x, y: HORSE.y, r: 20, s: 8, moving: ps.moving, loud: true, fast: ps.running });
+          else {
+            bodies.push({ x: ps.x, y: ps.y, r: 11, s: ps.moving ? (ps.running ? 7 : 6) : 4, moving: ps.moving, loud: true, fast: ps.running });
+            bodies.push({ x: HORSE.x, y: HORSE.y, r: 18, s: 6 });
+          }
+          for (const ck of CHICKENS.list) bodies.push({ x: ck.x, y: ck.y, r: 6, s: 3 });
+        }
+        WHEAT.update(dt, time, bodies);
+      }
+      PARTICLES.update(dt, time);
+      RENDERER.updateCamera(dt, !started, time);
+
+      const waterProx = WORLD_GEN.getWaterProximity(PLAYER.state.x, PLAYER.state.y);
+      AUDIO.updateAmbience(time, started ? waterProx : 0.32);
+
+      RENDERER.render(time, CLOCK.lighting(), started && minimapOpen);   // v0.29: light follows the farm clock
+
+      requestAnimationFrame(frame);
+    }
+
+    function boot() {
+      PIXEL_ATLAS.init();
+      WHEAT.build();     // v0.37
+      WORLD_GEN.generate();
+      CHICKENS.init();   // v0.25: after the world (colliders) exists
+      loadedSave = readSave();
+      applySave(loadedSave);   // v0.29: clock, farmer, horse, chickens, zoom
+      PARTICLES.init();
+      RENDERER.setZoomIndex(zoomIndex);
+      INPUT.init(onKeyShortcut);
+      PLOW.init();   // v0.39
+      ERASE.init();  // v0.42
+      bindUI();
+      ACTIONS.init();   // v0.66
+      if (loadedSave && loadedSave.player && loadedSave.player.mounted) {
+        // he was riding when the game closed: back in the saddle (the horse is where it was saved)
+        PLAYER.state.x = HORSE.x; PLAYER.state.y = HORSE.y + 2;
+        RIDE.remount();
+      }
+      document.addEventListener('visibilitychange', () => { if (document.hidden && started) saveGame(); });
+      window.addEventListener('pagehide', () => { if (started) saveGame(); });
+      requestAnimationFrame((ts) => { frame(ts); LATER.go(); });
+      window.PF_UP = 1;
+      if (window.PF_ENTER) enterFarm();   // v0.67: ENTER was tapped while the farm was still loading
+    }
+
+    return { boot, started: () => started, showToast: showZoneToast, save: saveGame };
+  })();
+
+  // v0.67: start as soon as the code is here (it used to wait for the page's 'load' event: every picture and the fonts)
+  const startGame = () => {
+    try {
+      GAME.boot();
+    } catch (err) {
+      console.error('Pixel Farm boot error:', err);
+    }
+  };
+  if (PF) PF.ready.then(startGame, (e) => PF.failed(e)); else startGame();
+  
