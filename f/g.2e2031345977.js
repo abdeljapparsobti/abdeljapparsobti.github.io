@@ -1542,25 +1542,26 @@
     const CUSTOM_HEN_BACKDIAG_PECK_B64 = "@7:1";
     const CUSTOM_HEN_BACKDIAG_RUN_B64 = "@7:2";
     const CUSTOM_HEN_BACKDIAG_WALK_B64 = "@7:3";   // v0.101
-    const CUSTOM_HEN_B64 = "@7:4";
+    const CUSTOM_ROOSTER_BACKDIAG_WALK_B64 = "@7:4";   // v0.106
+    const CUSTOM_HEN_B64 = "@7:5";
     // v0.26: rooster stand (1) + peck (16) + look around (10) frames, 32x27, from the rooster peck video (12 fps: every 2nd video frame)
-    const CUSTOM_ROOSTER_PECK_B64 = "@7:5";
+    const CUSTOM_ROOSTER_PECK_B64 = "@7:6";
     // v0.27: hen stand (1) + peck (11) + look around (8) frames, 24x23, from the hen peck video (12 fps)
-    const CUSTOM_HEN_PECK_B64 = "@7:6";
-    const CUSTOM_ROOSTER_B64 = "@7:7";
+    const CUSTOM_HEN_PECK_B64 = "@7:7";
+    const CUSTOM_ROOSTER_B64 = "@7:8";
     // v0.30: back-view chicken sheets (Gemini back stills -> in-place videos 1000144504/06 walk, 1000144509/10 peck)
-    const CUSTOM_HEN_BACK_WALK_B64 = "@7:8";
-    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@7:9";
-    const CUSTOM_HEN_BACK_PECK_B64 = "@7:10";
+    const CUSTOM_HEN_BACK_WALK_B64 = "@7:9";
+    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@7:10";
+    const CUSTOM_HEN_BACK_PECK_B64 = "@7:11";
     // v0.31: back-view RUN sheets (6 frames, videos 1000144609 hen / 1000144610 rooster)
-    const CUSTOM_HEN_BACK_RUN_B64 = "@7:11";
-    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@7:12";
+    const CUSTOM_HEN_BACK_RUN_B64 = "@7:12";
+    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@7:13";
     // v0.32: FRONT view (walking toward the camera) - hen only so far (videos 1000144620 walk, 1000144621/22 peck+look)
-    const CUSTOM_HEN_FRONT_WALK_B64 = "@7:13";
-    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@7:14";   // v0.74 (video 1000146458)
-    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@7:15";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
-    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@7:16";   // v0.76 (video 1000146460)
-    const CUSTOM_HEN_FRONT_RUN_B64 = "@7:17";   // v0.77 (video 1000146462)
+    const CUSTOM_HEN_FRONT_WALK_B64 = "@7:14";
+    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@7:15";   // v0.74 (video 1000146458)
+    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@7:16";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
+    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@7:17";   // v0.76 (video 1000146460)
+    const CUSTOM_HEN_FRONT_RUN_B64 = "@7:18";   // v0.77 (video 1000146462)
     const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@8:0";   // v0.78: 8 walk + 1 standing (video 1000146464)
     const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@8:1";   // v0.93
     const CUSTOM_HEN_FRONT_PECK_B64 = "@8:2";
@@ -1630,6 +1631,7 @@
       backWalk(CUSTOM_HEN_BACKDIAG_WALK_B64, 24, 23, 12, 21, 'hen_backdiag', 8, '_walk8', true);   // v0.101: three-quarter back (faces top-left, right = mirrored)
       backWalk(CUSTOM_ROOSTER_FRONT_WALK_B64, 32, 27, 16, 25, 'rooster_front');   // v0.74
       backWalk(CUSTOM_ROOSTER_FRONTDIAG_WALK_B64, 32, 27, 16, 25, 'rooster_frontdiag', 8, '_walk8', true);   // v0.96: three-quarter front walk + standing frame
+      backWalk(CUSTOM_ROOSTER_BACKDIAG_WALK_B64, 32, 27, 16, 25, 'rooster_backdiag', 8, '_walk8', true);   // v0.106: three-quarter back (faces top-left, right = mirrored)
       backWalk(CUSTOM_ROOSTER_FRONTDIAG_RUN_B64, 32, 27, 16, 25, 'rooster_frontdiag', 15, '_run6', true);   // v0.100: run, wings flapping
       backWalk(CUSTOM_ROOSTER_FRONT_RUN_B64, 32, 27, 16, 25, 'rooster_front', 6, '_run6');   // v0.76: run, wings flapping
       acts(CUSTOM_ROOSTER_FRONT_PECK_B64, 32, 27, 16, 25, 'rooster_front', 36, 23, true);   // v0.98: a real front peck
@@ -4907,11 +4909,11 @@
     const TREES = {
       oak:    { big: ['oak_young_try1'], mid: ['oak_small1', 'oak_small3'], small: ['oak_small2'] },
       pine:   { big: ['pine1'], mid: ['pine2'], small: ['pine3'] },
-      birch:  { big: ['birch1'], mid: ['birch2'], small: ['birch3'] },
+      birch:  { big: ['birch1'], mid: ['birch2'], small: ['birch2'] },   // v0.105g: the small birch and the birch sapling were taken out at the user's request
       maple:  { big: ['maple1'], mid: ['maple2'], small: ['maple3'] },
       willow: { big: ['willow1'], mid: ['willow2'], small: ['willow3'] }
     };
-    const SAPLING = { oak: 'sapling_oak', pine: 'sapling_spruce', birch: 'sapling_birch', maple: 'sapling_maple', willow: 'sapling_willow' };
+    const SAPLING = { oak: 'sapling_oak', pine: 'sapling_spruce', birch: 'sapling_maple', maple: 'sapling_maple', willow: 'sapling_willow' };
     const SECOND = { pine: [['oak', 5], ['birch', 4], ['maple', 2]], oak: [['maple', 5], ['pine', 3], ['birch', 2]],
                      maple: [['oak', 5], ['birch', 3], ['pine', 2]], birch: [['pine', 4], ['maple', 4], ['oak', 2]],
                      willow: [['birch', 6], ['oak', 4]] };
@@ -5118,7 +5120,7 @@
       }
       // 1. landmarks: the island's old willow, the willow of the southern spit, the two that frame the jetty
       const I = L.ISLE;
-      for (const [n, sp, x, y] of [['willow1', 'willow', I.x - 6, I.y + 12], ['birch3', 'birch', I.x + 40, I.y + 6], ['willow3', 'willow', I.x - 44, I.y + 2], ['willow1', 'willow', 1104, 1716], ['willow2', 'willow', 908, 1352], ['willow1', 'willow', 1120, 1318]])
+      for (const [n, sp, x, y] of [['willow1', 'willow', I.x - 6, I.y + 12], ['birch2', 'birch', I.x + 40, I.y + 6], ['willow3', 'willow', I.x - 44, I.y + 2], ['willow1', 'willow', 1104, 1716], ['willow2', 'willow', 908, 1352], ['willow1', 'willow', 1120, 1318]])
         if (surf(x, y) === S.GRASS) tree(n, sp, x, y);
       item('flower_bush', I.x + 20, I.y + 24); item('rock_mossy_fern', I.x - 28, I.y + 24); item('fern', I.x + 8, I.y + 28);
       // 2. the woods
@@ -6452,7 +6454,7 @@
      the world from west to east: the crowns it reaches rustle harder, lean their leaves east and lose a few. */
   const WIND = (() => {
     // per kind: frames per second, leaf push for calm / breeze / gust (px), lean east in a gust (px), vertical share
-    const K = { pine: [4, [0.45, 0.7, 1.05], 0.6, 0.25], oak: [5, [0.8, 1.2, 1.7], 1.1, 0.45], maple: [5, [0.8, 1.2, 1.7], 1.1, 0.45], birch: [7, [0.95, 1.4, 1.9], 1.2, 0.5], willow: [3.6, [1.1, 1.6, 2.3], 1.5, 0.3], dead: [3, [0.6, 0.9, 1.2], 0.5, 0.6] };
+    const K = { pine: [4.5, [0.7, 1.05, 1.6], 1.0, 0.3], oak: [5, [0.8, 1.2, 1.7], 1.1, 0.45], maple: [5, [0.8, 1.2, 1.7], 1.1, 0.45], birch: [7, [0.95, 1.4, 1.9], 1.2, 0.5], willow: [3.6, [1.1, 1.6, 2.3], 1.5, 0.3], dead: [3, [0.6, 0.9, 1.2], 0.5, 0.6] };
     const NF = 6, PAD = 3;
     let front = -1e5, speed = 0, power = 0, next = 4, last = -1, leaves = [], trees = null, spawnT = 0, budget = 0, sweepT = 0;
     const kind = (it) => it._k || (it._k = (/(pine|oak|maple|birch|willow|dead)/.exec(it.spriteKey || '') || [0, 'oak'])[1]);
