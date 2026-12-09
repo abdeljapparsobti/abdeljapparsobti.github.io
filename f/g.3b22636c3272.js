@@ -413,7 +413,9 @@
           ctx = new AC();
           masterGain = ctx.createGain();
           masterGain.gain.value = enabled ? 1.0 : 0.0;
-          masterGain.connect(ctx.destination);
+          // v0.113: a gentle safety limiter on everything: no sum of sounds ever jumps out or crackles
+          const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -12; lim.knee.value = 6; lim.ratio.value = 6; lim.attack.value = 0.004; lim.release.value = 0.25;
+          masterGain.connect(lim); lim.connect(ctx.destination);
           noiseBuf = buildNoiseBuffer(ctx);
         }
         if (ctx.state !== 'running' && !document.hidden) {
@@ -8365,6 +8367,9 @@
      The recordings are in SND_LIB (key -> base64 MP3); a sound whose file is not there yet is silent (the old synthesized wind and
      water play until their files come). */
   const SND_LIB = {};
+  // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
+  SND_LIB.night_crickets = "@11:2";
+  // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
   const AMBIENCE = (() => {
     const rnd = (a, b) => a + Math.random() * (b - a);
     const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -8374,7 +8379,6 @@
     const STEP = 0.1, MIX = 1;
     // continuous sounds (looped files, 30 s, made seamless in ElevenLabs)
     const LOOPS = [
-      { key: 'night_crickets', vol: 0.55, w: () => nightW() * (1 - 0.6 * RAIN) },
       { key: 'day_meadow',     vol: 0.42, w: () => dayW() * (1 - 0.8 * RAIN) },
       { key: 'wind',           vol: 0.32, w: () => 0.55 + 0.45 * gust + 0.5 * RAIN },
       { key: 'rain',           vol: 0.75, w: () => RAIN },
@@ -8439,19 +8443,45 @@
       const b = buf(e.key);
       const pl = !e.place ? { k: 1, pan: 0, t: 0 } : (() => { const p = nearestWater(e.place, L.x, L.y); return p ? spot(p.x, p.y, e.near, e.far, L, 8) : { k: 0, pan: 0, t: 1 }; })();
       const vol = b ? e.vol * Math.max(0, e.w()) * pl.k * MIX : 0;
-      let o = live[e.key];
-      if (vol < 0.002) {                     // silent: fade out, and after 4 s stop the file (nothing plays for nothing)
+      drive(e.key, b, vol, pl, ac, now, 1, 0.5);
+    }
+    // one looping file at its volume / side / dullness; silent: fade out, and after 4 s stop the file (nothing plays for nothing)
+    function drive(id, b, vol, pl, ac, now, rate, tau, off) {
+      let o = live[id];
+      if (vol < 0.002) {
         if (o) o.vol = 0;
-        if (o && o.src) { o.g.gain.setTargetAtTime(0, now, 0.4); if ((o.quiet += STEP) > 4) { try { o.src.stop(); } catch (_) {} o.src = null; } }
+        if (o && o.src) { o.g.gain.setTargetAtTime(0, now, tau * 0.5); if ((o.quiet += STEP) > 4) { try { o.src.stop(); } catch (_) {} o.src = null; } }
         return;
       }
-      if (!o) o = live[e.key] = chain(ac);
+      if (!o) o = live[id] = chain(ac);
       o.quiet = 0;
-      if (!o.src) { o.src = ac.createBufferSource(); o.src.buffer = b; o.src.loop = true; o.src.connect(o.g); o.src.start(now, Math.random() * b.duration); }
-      o.g.gain.setTargetAtTime(vol, now, 0.5);
+      if (!o.src) { o.src = ac.createBufferSource(); o.src.buffer = b; o.src.loop = true; o.src.playbackRate.value = rate; o.src.connect(o.g); o.src.start(now, off === undefined ? Math.random() * b.duration : off % b.duration); }
+      o.g.gain.setTargetAtTime(vol, now, tau);
       o.lp.frequency.setTargetAtTime(cutoff(pl.t), now, 0.5);
       if (o.pan) o.pan.pan.setTargetAtTime(pl.pan, now, 0.3);
       o.vol = vol; o.p = pl.pan;
+    }
+    // v0.113: the crickets' chorus from the grass on each side (two copies of the loop, 20 s apart, left and right): each side as loud
+    // as there is grass on that side within 100 px (a road or the yard on the right: the crickets are on the left). Like real
+    // crickets, the near ones go quiet when the farmer moves (walking a little, running more, a galloping horse most) and start
+    // again little by little once he stands still.
+    const SIDE = [{ id: 'crickets_L', s: -1, off: 0 }, { id: 'crickets_R', s: 1, off: 20 }];
+    const grassAt = (x, y) => WORLD_GEN.getSurfaceAudioName(x, y) === 'grass' && WORLD_GEN.getWaterDist(x, y) > 6;
+    let calm = 1;
+    function grassSide(L, sd) {
+      let g = 0, n = 0;
+      for (const r of [22, 54, 96]) for (const a of [-1.2, -0.6, 0, 0.6, 1.2]) { n++; if (grassAt(L.x + sd * Math.cos(a) * r, L.y + Math.sin(a) * r * 0.8)) g++; }
+      return g / n;
+    }
+    function crickets(L, ac, now, inside) {
+      const b = buf('night_crickets'), nw = nightW() * (1 - 0.6 * RAIN), P = PLAYER.state;
+      const want = inside || !P.moving ? 1 : P.mounted ? (P.running ? 0.4 : 0.6) : P.running ? 0.55 : 0.75;
+      calm += (want - calm) * (want < calm ? 0.25 : 0.02);   // quiet fast (~0.4 s), back slowly (~5 s)
+      SIDE.forEach(sd => {
+        const dens = inside ? 0.8 : grassSide(L, sd.s);
+        const vol = b ? 0.4 * nw * (0.3 + 0.7 * dens) * calm * MIX : 0;
+        drive(sd.id, b, vol, { k: 1, pan: 0.55 * sd.s, t: 0.18 * (1 - calm) }, ac, now, 1, 0.6, sd.off);
+      });
     }
     // one call (a file played once) at a place, or from a side at a distance
     function shoot(key, vol, pl, ac) {
@@ -8491,9 +8521,10 @@
       AUDIO.synth('wind', !SND_LIB.wind); AUDIO.synth('water', !SND_LIB.river);
       const now = ac.currentTime;
       for (const e of LOOPS) loopTick(e, L, ac, now);
+      crickets(L, ac, now, inside);
       for (const e of CALLS) callTick(e, L, ac);
     }
-    function debug() { const o = { shots }; for (const k in live) o[k] = { vol: +(live[k].vol || 0).toFixed(3), pan: +(live[k].p || 0).toFixed(2), on: !!live[k].src }; return o; }
+    function debug() { const o = { shots, calm: +calm.toFixed(2) }; for (const k in live) o[k] = { vol: +(live[k].vol || 0).toFixed(3), pan: +(live[k].p || 0).toFixed(2), on: !!live[k].src }; return o; }
     return { update, play, setRain: (v) => { RAIN = Math.max(0, Math.min(1, v)); }, debug, nearestWater, LOOPS, CALLS };
   })();
 
