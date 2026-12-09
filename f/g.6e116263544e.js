@@ -1,0 +1,8410 @@
+  'use strict';
+
+  /* v0.67: FAST START. On the published site (tools/make_public_site.py) the pictures and sounds are not base64 text inside the code but raw
+     bytes in pack files, the ground is already painted (world file), and window.PF (a few lines in index.html) fetches them; here they are
+     '@pack:n' references. In this single file PF does not exist and everything works as before. */
+  const PF = window.PF || null;
+  const IMG = (v) => v[0] === '@' ? PF.url(v) : 'data:image/png;base64,' + v;
+  function BYTES(v) {
+    if (v[0] === '@') return PF.bytes(v);
+    const bin = atob(v), arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr.buffer;
+  }
+  // work that is not needed for the first picture waits here and runs piece by piece once the game is on the screen
+  const LATER = (() => {
+    const q = []; let on = false;
+    const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 250 }) : (f) => setTimeout(f, 16);
+    const step = () => { const f = q.shift(); if (!f) { on = false; return; } try { f(); } catch (e) { console.error(e); } idle(step); };
+    return {
+      add(f) { q.push(f); },
+      go() { if (on) return; on = true; (PF ? PF.lazy : Promise.resolve()).then(() => idle(step), () => idle(step)); }
+    };
+  })();
+
+  /* ===========================================================================
+     SECTION 1: CONFIG — WORLD CONSTANTS, ZOOM MODES & TIME-OF-DAY PRESETS
+     =========================================================================== */
+  // v0.23: trees are drawn this many times bigger than their 48x56 / 38x56 base design (native pixels, not upscaled). 2.3 makes an oak ~129px tall: about 2.3x the farmer (56px) and ~1.75x the horse with its rider (74px)
+  const TREE_SCALE = 2.3;
+  // v0.24: the farmer's house (static picture for now; the door will be animated from a video later)
+  const FARMHOUSE = {
+    x: 470, y: 540,            // center of the bottom of the stone foundation (ground line, Y-sort key)
+    ax: 143, ay: 220,          // that point inside the sprite (287x244)
+    w: 287, h: 244,
+    wallL: 10, wallR: 277,     // walls inside the sprite (collision)
+    depth: 60,                 // collision depth behind the front wall
+    doorX: 144, doorTop: 137, doorBot: 197   // door inside the sprite (for the door video later)
+  };
+  // v0.33: chicken coop - across the north-south road from the house (the road runs between them), front facade facing the camera.
+  // Sprite = Gemini picture sampled 1:1 on its own pixel grid (tools/pixel_grid_sample.py), so every pixel stays crisp.
+  const COOP = {
+    x: 843, y: 476,            // v0.36: where Gemini put it - back-left inside the pen
+    ax: 71, ay: 126,           // that point inside the sprite (142x129)
+    w: 142, h: 129,
+    wallL: 7, wallR: 135,      // walls inside the sprite (collision)
+    depth: 40                  // collision depth behind the front wall
+  };
+  // v0.34: the chickens' fenced pen around the coop - wooden posts + chicken wire, gate in the front fence facing the road.
+  // Gate closed: the flock stays inside. Gate open: they wander out and spread over the whole farm.
+  const PEN = {
+    x0: 738, x1: 1098,         // v0.36: outer edges of the side columns (Gemini's full-pen proportions, 360 wide)
+    yBack: 412, yFront: 552,   // ground lines of the back and front fence rows
+    gateX: 887,                // left edge of the gate piece (its hinge post) in the front row; opening gateX+8 .. gateX+48
+    sideYs: [432, 552],        // corner posts; v0.35 sides = Gemini's top-down side run (stacked post segments), tiled
+    gateOpen: false,
+    inside(x, y) { return x > this.x0 + 6 && x < this.x1 - 6 && y > this.yBack + 2 && y < this.yFront - 1; },
+    gateIn() { return { x: this.gateX + 28, y: this.yFront - 12 }; },     // just inside the gate
+    gateOut() { return { x: this.gateX + 28, y: this.yFront + 22 }; },    // just outside (on the road)
+    nearGate(x, y) { return Math.abs(x - (this.gateX + 28)) < 34 && Math.abs(y - this.yFront) < 26; }
+  };
+
+  const CONFIG = {
+    TILE: 16,
+    COLS: 120,       // v0.53: the world grew 384 px east (room for the farm's animal quarter)
+    ROWS: 120,       // v0.104: the world grew 768 px south (the forest lake)
+    WORLD_W: 120 * 16, // 1920 world pixels (v0.53: was 1536; the river, lake and east woods moved 384 px east)
+    WORLD_H: 120 * 16, // 1920 world pixels (v0.104: was 1152)
+    OLD_H: 1152,       // the world before v0.104: all that stood there is still made exactly as it was
+
+    PLAYER_WALK_SPEED: 74,
+    PLAYER_RUN_SPEED: 126,
+    CAMERA_LERP: 8.0,
+
+    // Three Crisp Zoom Presets (Start at 1.5x Classic so the custom farmer shines!)
+    ZOOMS: [
+      { label: '1.0x', name: 'Wide Valley',    baseShort: 360 },
+      { label: '1.5x', name: 'Classic',        baseShort: 240 },
+      { label: '2.2x', name: 'Hero Close-Up',  baseShort: 164 }
+    ],
+
+    // Exact 1-pixel surface IDs in WORLD_GEN.surfaceMap
+    SURF: {
+      GRASS: 0,
+      DIRT: 1,
+      WATER: 2,
+      BANK: 3,
+      BRIDGE: 4,
+      YARD: 5          // v0.51: the farm's trodden earth (bare dirt in the yard and the pen)
+    },
+
+    // Crafted Wooden Plank Bridge spanning the smooth curving river
+    BRIDGE: {
+      x: 1598,                 // v0.53: moved with the river +384 (v0.35: 1214)
+      y: 536,
+      w: 120,
+      h: 44,
+      walkYTop: 543,
+      walkYBot: 574
+    },
+
+    // Central welcoming Farm Clearing
+    YARD: {
+      cx: 672,
+      cy: 548,
+      rx: 58,
+      ry: 48
+    },
+
+    // Four Time-of-Day atmospheric lighting presets
+    TIMES: [
+      {
+        id: 'dawn',
+        label: 'DAWN',
+        dotColor: '#ff9e8a',
+        tint: [215, 118, 108],
+        tintAlpha: 0.17,
+        darkAlpha: 0.14,
+        lantern: 0.25,
+        fireflies: 0.35,
+        butterflies: 0.4,
+        cloudAlpha: 0.08
+      },
+      {
+        id: 'day',
+        label: 'DAY',
+        dotColor: '#f5c84c',
+        tint: [255, 245, 210],
+        tintAlpha: 0.0,
+        darkAlpha: 0.0,
+        lantern: 0.0,
+        fireflies: 0.0,
+        butterflies: 1.0,
+        cloudAlpha: 0.13
+      },
+      {
+        id: 'sunset',
+        label: 'SUNSET',
+        dotColor: '#f27c38',
+        tint: [212, 92, 34],
+        tintAlpha: 0.29,
+        darkAlpha: 0.24,
+        lantern: 0.65,
+        fireflies: 0.72,
+        butterflies: 0.15,
+        cloudAlpha: 0.08
+      },
+      {
+        id: 'night',
+        label: 'NIGHT',
+        dotColor: '#8cb8ff',
+        tint: [14, 24, 58],
+        tintAlpha: 0.0,
+        darkAlpha: 0.72,
+        lantern: 1.0,
+        fireflies: 1.0,
+        butterflies: 0.0,
+        cloudAlpha: 0.0
+      }
+    ]
+  };
+
+  function createRNG(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+  }
+
+  // Smooth minimum for organic river-to-lake and road-junction blending
+  function smin(a, b, k) {
+    const h = Math.max(k - Math.abs(a - b), 0) / k;
+    return Math.min(a, b) - h * h * k * 0.25;
+  }
+
+  // Deterministic 2D integer hash (0..255) for crisp pixel-art micro-texture
+  function hash2D(x, y) {
+    let h = (x * 374761393 + y * 668265263) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) & 255;
+  }
+
+  // 2x2 Bayer matrix (0..3) for ordered pixel-art dithering (zero blur!)
+  const BAYER2 = [0, 2, 3, 1];
+  function bayer2(x, y) {
+    return BAYER2[((y & 1) << 1) | (x & 1)];
+  }
+
+  // v0.51: smooth value noise (0..1, cell size s px) - organic patch shapes for the farmyard earth
+  function vnoise(x, y, s) {
+    const gx = x / s, gy = y / s, xi = Math.floor(gx), yi = Math.floor(gy);
+    let fx = gx - xi, fy = gy - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    const a = hash2D(xi * 31 + 7, yi * 17 + 3), b = hash2D(xi * 31 + 38, yi * 17 + 3);
+    const c = hash2D(xi * 31 + 7, yi * 17 + 20), d = hash2D(xi * 31 + 38, yi * 17 + 20);
+    const top = a + (b - a) * fx, bot = c + (d - c) * fx;
+    return (top + (bot - top) * fy) / 255;
+  }
+
+  // v0.84: the colours of the water, from the edge (0) to the deepest (9), and how deep a pixel LOOKS (d = its distance from the bank)
+  const WATER_PAL = [[216, 244, 238], [122, 210, 198], [93, 193, 194], [73, 174, 188], [60, 155, 180], [48, 136, 171], [40, 118, 159], [34, 102, 146], [30, 88, 132], [27, 77, 119]];
+  // v0.85: how wide the sand is at the water's edge here (0 = the grass goes down to the water)
+  function beachWidth(x, y) {
+    const n = vnoise(x + 211, y + 77, 50);
+    const lk = y > 1300 ? FOREST_LAKE.beach(x, y) : 0;   // v0.104: the lake's own beaches
+    return n < 0.43 && lk < 0.5 ? 0 : clamp((n - 0.43) * 30, 0, 8.5) + lk + (vnoise(x + 3, y + 8, 6) - 0.5) * 3.4;
+  }
+  function waterDepth(x, y, d) {
+    if (d > 9 && FOREST_LAKE.inBox(x, y)) {       // v0.104: the big lake is not one dark plate: it deepens slowly, with shoals and hollows
+      const big = FOREST_LAKE.still(x, y); if (big > 0) d += (9 + (1 - Math.exp((9 - d) / 24)) * 17 + (vnoise(x + 31, y + 77, 110) - 0.5) * 22 * clamp((d - 9) / 14, 0, 1) - d) * big;
+    }
+    const f = clamp((d - 3) / 10, 0, 1);
+    return Math.max(0, d + ((vnoise(x + 13, y + 57, 34) - 0.5) * 13 + (vnoise(x + 5, y + 91, 11) - 0.5) * 4) * f);
+  }
+
+
+  /* v0.104: THE FOREST LAKE - the river now runs on south, through deep woods, into a big lake (about 1000 x 450 px). Its shore is a hand-drawn
+     closed curve roughened by noise, with bays, spits and an island; every pixel near it gets its true distance to the shore (a distance
+     transform), so that banks, sand, foam and depth come out as on the river. Its still west end is a swamp. */
+  const FOREST_LAKE = (() => {
+    const X0 = 400, Y0 = 1250, X1 = 1570, Y1 = 1880, BW = X1 - X0, BH = Y1 - Y0;
+    const SHORE = [[1452, 1408], [1498, 1468], [1478, 1540], [1516, 1610], [1490, 1684], [1412, 1730], [1326, 1772], [1234, 1770], [1168, 1722], [1104, 1686],
+      [1040, 1716], [968, 1778], [860, 1800], [752, 1768], [692, 1712], [630, 1738], [566, 1790], [494, 1758], [458, 1676], [500, 1606], [470, 1524], [540, 1452],
+      [632, 1424], [700, 1456], [764, 1430], [820, 1378], [914, 1366], [980, 1352], [1062, 1368], [1124, 1334], [1208, 1338], [1266, 1388], [1330, 1354], [1400, 1362]];
+    const ISLE = { x: 930, y: 1602, rx: 64, ry: 38 };
+    const JETTY = { x: 1010, y0: 1346, y1: 1424, hw: 15, dw: 44, dh: 36 };   // the walkway's middle, where it starts, where its deck starts; half width, the deck's half width and depth
+    const path = (() => {                        // closed Catmull-Rom curve through the points
+      const out = [], n = SHORE.length;
+      for (let i = 0; i < n; i++) { const a = SHORE[(i + n - 1) % n], b = SHORE[i], c = SHORE[(i + 1) % n], d = SHORE[(i + 2) % n];
+        for (let k = 0; k < 10; k++) { const t = k / 10, f = (j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t); out.push([f(0), f(1)]); } }
+      return out;
+    })();
+    // exact squared distance along one line (Felzenszwalb)
+    function edt(f, n, step, off, v, z, d) {
+      let k = 0; v[0] = 0; z[0] = -1e20; z[1] = 1e20;
+      for (let q = 1; q < n; q++) {
+        let s; do { const r = v[k]; s = (f[off + q * step] + q * q - f[off + r * step] - r * r) / (2 * q - 2 * r); } while (s <= z[k] && --k > -1);
+        k++; v[k] = q; z[k] = s; z[k + 1] = 1e20;
+      }
+      k = 0; for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; const r = v[k]; d[q] = (q - r) * (q - r) + f[off + r * step]; }
+      for (let q = 0; q < n; q++) f[off + q * step] = d[q];
+    }
+    let sd = null;
+    function build() {
+      const c = document.createElement('canvas'); c.width = BW; c.height = BH; const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.beginPath(); path.forEach((q, i) => i ? g.lineTo(q[0] - X0, q[1] - Y0) : g.moveTo(q[0] - X0, q[1] - Y0)); g.closePath(); g.fill();
+      g.fillStyle = '#000'; g.beginPath(); g.ellipse(ISLE.x - X0, ISLE.y - Y0, ISLE.rx, ISLE.ry, -0.12, 0, 7); g.ellipse(ISLE.x - X0 + 34, ISLE.y - Y0 + 18, 40, 24, 0.2, 0, 7); g.fill();
+      const im = g.getImageData(0, 0, BW, BH).data, a = new Float32Array(BW * BH), b = new Float32Array(BW * BH), IN = 1e9;
+      for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
+        const X = x + X0, Y = y + Y0, calm = clamp(Math.abs(X - JETTY.x) / 60 - 0.4, 0.15, 1);   // a quiet shore at the jetty
+        const wx = Math.round(x + ((vnoise(X, Y, 52) - 0.5) * 34 + (vnoise(X + 9, Y + 4, 17) - 0.5) * 11) * calm), wy = Math.round(y + ((vnoise(X + 400, Y + 90, 52) - 0.5) * 30 + (vnoise(X + 60, Y + 7, 17) - 0.5) * 11) * calm);
+        const wet = wx >= 0 && wy >= 0 && wx < BW && wy < BH && im[(wy * BW + wx) * 4] > 128 && im[(wy * BW + wx) * 4 + 3] > 128;
+        a[y * BW + x] = wet ? 0 : IN; b[y * BW + x] = wet ? IN : 0;
+      }
+      const m = Math.max(BW, BH), v = new Int32Array(m + 1), z = new Float64Array(m + 2), d = new Float64Array(m);
+      for (const f of [a, b]) { for (let x = 0; x < BW; x++) edt(f, BH, BW, x, v, z, d); for (let y = 0; y < BH; y++) edt(f, BW, 1, y * BW, v, z, d); }
+      sd = new Float32Array(BW * BH); for (let i = 0; i < sd.length; i++) sd[i] = Math.sqrt(a[i]) - Math.sqrt(b[i]) + (a[i] > 0 ? -0.5 : 0.5);
+    }
+    const inBox = (x, y) => x >= X0 && y >= Y0 && x < X1 && y < Y1;
+    function dist(x, y) { if (!inBox(x, y)) return 999; if (!sd) build(); return sd[(y - Y0) * BW + x - X0]; }
+    // 0 = clear lake, 1 = swamp (its west end; the border is uneven)
+    function swamp(x, y) {
+      if (x > 860 || y < 1330) return 0;
+      const n = (vnoise(x + 70, y + 20, 60) - 0.5) * 90 + (vnoise(x + 7, y + 3, 18) - 0.5) * 26, t = clamp((700 + (y - 1620) * 0.30 - x + n) / 110 + 0.5, 0, 1);
+      return t * t * (3 - 2 * t);
+    }
+    const still = (x, y) => clamp((1500 - x) / 90, 0, 1) * clamp((y - 1330) / 30, 0, 1);   // 0 = still the river, 1 = the lake
+    function beach(x, y) { let w = 0; for (const [bx, by, r, m] of [[1440, 1716, 120, 13], [920, 1800, 110, 10], [1512, 1560, 80, 9], [1070, 1712, 60, 7]]) { const q = 1 - Math.hypot(x - bx, y - by) / r; if (q > 0) w = Math.max(w, m * Math.min(1, q * 2)); } return w * (0.75 + vnoise(x, y, 14) * 0.5); }
+    // the glades kept open in the woods: the jetty's, the eastern one with its ring of mushrooms, a western one
+    const hush = (x, y) => y < 1250 ? 1 : 1 - 0.72 * still(x, y);
+    const busy = (x, y) => Math.abs(x - JETTY.x) < 24 && y > 1300 && y < JETTY.y1;
+    const GLADES = [[1010, 1322, 96, 46], [1690, 1610, 112, 84], [230, 1500, 96, 74], [1200, 1845, 90, 34]];
+    const glade = (x, y) => { let g = 0; for (const [gx, gy, rx, ry] of GLADES) g = Math.max(g, 1 - Math.hypot((x - gx) / rx, (y - gy) / ry)); return g; };
+    return { hush, busy, still, beach, glade, GLADES, X0, Y0, X1, Y1, ISLE, JETTY, inBox, dist, swamp, free: () => { sd = null; } };
+  })();
+
+  /* ===========================================================================
+     SECTION 2: SPLINE MATH — CATMULL-ROM CURVES & SPATIAL DISTANCE FIELDS
+     =========================================================================== */
+  const SPLINE = (() => {
+    function catmullRom(p0, p1, p2, p3, t) {
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const evalAxis = (v0, v1, v2, v3) =>
+        0.5 * (
+          (2 * v1) +
+          (-v0 + v2) * t +
+          (2 * v0 - 5 * v1 + 4 * v2 - v3) * t2 +
+          (-v0 + 3 * v1 - 3 * v2 + v3) * t3
+        );
+      return {
+        x: evalAxis(p0[0], p1[0], p2[0], p3[0]),
+        y: evalAxis(p0[1], p1[1], p2[1], p3[1]),
+        r: evalAxis(p0[2], p1[2], p2[2], p3[2])
+      };
+    }
+
+    function sampleSpline(ctrlPts, stepsPerSpan = 14) {
+      const pts = [];
+      const n = ctrlPts.length;
+      for (let i = 0; i < n - 1; i++) {
+        const p0 = ctrlPts[Math.max(0, i - 1)];
+        const p1 = ctrlPts[i];
+        const p2 = ctrlPts[i + 1];
+        const p3 = ctrlPts[Math.min(n - 1, i + 2)];
+        for (let s = 0; s < stepsPerSpan; s++) {
+          pts.push(catmullRom(p0, p1, p2, p3, s / stepsPerSpan));
+        }
+      }
+      const last = ctrlPts[n - 1];
+      pts.push({ x: last[0], y: last[1], r: last[2] });
+
+      const segments = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const lenSq = dx * dx + dy * dy;
+        const len = Math.sqrt(lenSq) || 1;
+        segments.push({
+          ax: a.x, ay: a.y, ar: a.r,
+          bx: b.x, by: b.y, br: b.r,
+          dx, dy, lenSq: lenSq || 1,
+          tx: dx / len, ty: dy / len,
+          nx: -dy / len, ny: dx / len,
+          maxR: Math.max(a.r, b.r)
+        });
+      }
+      return { pts, segments };
+    }
+
+    function segSignedDist(px, py, s) {
+      let t = ((px - s.ax) * s.dx + (py - s.ay) * s.dy) / s.lenSq;
+      if (t < 0) t = 0;
+      else if (t > 1) t = 1;
+      const cx = s.ax + s.dx * t;
+      const cy = s.ay + s.dy * t;
+      const rad = s.ar + (s.br - s.ar) * t;
+      return Math.hypot(px - cx, py - cy) - rad;
+    }
+
+    function buildSpatialGrid(segments, worldW, worldH, cellSize, pad) {
+      const gw = Math.ceil(worldW / cellSize);
+      const gh = Math.ceil(worldH / cellSize);
+      const cells = new Array(gw * gh);
+
+      for (let i = 0; i < segments.length; i++) {
+        const s = segments[i];
+        const margin = s.maxR + pad;
+        const x0 = clamp(Math.floor((Math.min(s.ax, s.bx) - margin) / cellSize), 0, gw - 1);
+        const x1 = clamp(Math.floor((Math.max(s.ax, s.bx) + margin) / cellSize), 0, gw - 1);
+        const y0 = clamp(Math.floor((Math.min(s.ay, s.by) - margin) / cellSize), 0, gh - 1);
+        const y1 = clamp(Math.floor((Math.max(s.ay, s.by) + margin) / cellSize), 0, gh - 1);
+
+        for (let gy = y0; gy <= y1; gy++) {
+          const rowOff = gy * gw;
+          for (let gx = x0; gx <= x1; gx++) {
+            const cIdx = rowOff + gx;
+            let bucket = cells[cIdx];
+            if (!bucket) {
+              bucket = [];
+              cells[cIdx] = bucket;
+            }
+            bucket.push(s);
+          }
+        }
+      }
+      return { gw, gh, cellSize, cells };
+    }
+
+    return { sampleSpline, segSignedDist, buildSpatialGrid };
+  })();
+
+  /* ===========================================================================
+     SECTION 3: AUDIO — STRICTLY NATURAL FOLEY & AMBIENCE (ZERO MUSIC!)
+     =========================================================================== */
+  const AUDIO = (() => {
+    let ctx = null;
+    let masterGain = null;
+    let windGain = null;
+    let windFilter = null;
+    let waterGain = null;
+    let waterFilter = null;
+    let noiseBuf = null;
+    let enabled = true;
+    let initialized = false;
+
+    function buildNoiseBuffer(audioCtx) {
+      const len = audioCtx.sampleRate * 3;
+      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + w * 0.029;
+        b1 = 0.985 * b1 + w * 0.032;
+        b2 = 0.950 * b2 + w * 0.048;
+        b3 = 0.850 * b3 + w * 0.090;
+        data[i] = clamp((b0 + b1 + b2 + b3) * 0.45, -1, 1);
+      }
+      return buf;
+    }
+
+    function unlock() {
+      try {
+        if (!ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          ctx = new AC();
+          masterGain = ctx.createGain();
+          masterGain.gain.value = enabled ? 1.0 : 0.0;
+          masterGain.connect(ctx.destination);
+          noiseBuf = buildNoiseBuffer(ctx);
+        }
+        if (ctx.state !== 'running' && !document.hidden) {
+          ctx.resume();
+        }
+        if (!initialized && ctx) {
+          initialized = true;
+          startAmbientLoops();
+        }
+      } catch (e) {}
+    }
+
+    function startAmbientLoops() {
+      if (!ctx || !noiseBuf) return;
+      try {
+        // Gentle meadow wind breeze (pure filtered noise)
+        const windSrc = ctx.createBufferSource();
+        windSrc.buffer = noiseBuf;
+        windSrc.loop = true;
+
+        windFilter = ctx.createBiquadFilter();
+        windFilter.type = 'bandpass';
+        windFilter.frequency.value = 300;
+        windFilter.Q.value = 0.72;
+
+        windGain = ctx.createGain();
+        windGain.gain.value = 0.042;
+
+        windSrc.connect(windFilter);
+        windFilter.connect(windGain);
+        windGain.connect(masterGain);
+        windSrc.start();
+
+        // Proximity-based river & lake water murmur (pure filtered noise)
+        const waterSrc = ctx.createBufferSource();
+        waterSrc.buffer = noiseBuf;
+        waterSrc.loop = true;
+
+        const waterHi = ctx.createBiquadFilter();
+        waterHi.type = 'highpass';
+        waterHi.frequency.value = 460;
+
+        waterFilter = ctx.createBiquadFilter();
+        waterFilter.type = 'bandpass';
+        waterFilter.frequency.value = 1100;
+        waterFilter.Q.value = 1.05;
+
+        waterGain = ctx.createGain();
+        waterGain.gain.value = 0.0;
+
+        waterSrc.connect(waterHi);
+        waterHi.connect(waterFilter);
+        waterFilter.connect(waterGain);
+        waterGain.connect(masterGain);
+        waterSrc.start();
+      } catch (e) {}
+    }
+
+    function updateAmbience(time, waterProximity) {
+      if (!ctx || !initialized) return;
+      const now = ctx.currentTime;
+      const gust = 0.5 + 0.5 * Math.sin(time * 0.27) * Math.cos(time * 0.13);
+      if (windFilter && windGain) {
+        windFilter.frequency.setTargetAtTime(240 + gust * 210, now, 0.25);
+        windGain.gain.setTargetAtTime(0.028 + gust * 0.032, now, 0.25);
+      }
+      if (waterGain && waterFilter) {
+        const babble = 0.86 + 0.14 * Math.sin(time * 3.2) * Math.sin(time * 1.65);
+        waterFilter.frequency.setTargetAtTime(950 + Math.sin(time * 2.1) * 240, now, 0.12);
+        waterGain.gain.setTargetAtTime(waterProximity * 0.145 * babble, now, 0.14);
+      }
+    }
+
+    function playNoiseBurst(dur, filterType, freqStart, freqEnd, q, peakVol) {
+      if (!ctx || !enabled || !noiseBuf) return;
+      try {
+        const now = ctx.currentTime;
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        const offset = Math.random() * 2.4;
+
+        const filt = ctx.createBiquadFilter();
+        filt.type = filterType;
+        filt.frequency.setValueAtTime(freqStart, now);
+        if (freqEnd !== freqStart) {
+          filt.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + dur);
+        }
+        filt.Q.value = q;
+
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(peakVol, now + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+        src.connect(filt);
+        filt.connect(g);
+        g.connect(masterGain);
+        src.start(now, offset, dur + 0.02);
+      } catch (e) {}
+    }
+
+    function playFootstep(surface, isRunning) {
+      if (!ctx || !enabled) return;
+      const v = isRunning ? 1.25 : 0.9;
+      if (surface === 'grass') {
+        playNoiseBurst(0.055, 'bandpass', 1550 + Math.random() * 450, 900, 1.2, 0.075 * v);
+        playNoiseBurst(0.04, 'lowpass', 190, 90, 0.8, 0.06 * v);
+      } else if (surface === 'dirt') {
+        playNoiseBurst(0.048, 'bandpass', 1120 + Math.random() * 480, 620, 1.4, 0.115 * v);
+        playNoiseBurst(0.032, 'highpass', 2200, 1400, 0.7, 0.05 * v);
+      } else if (surface === 'wood') {
+        playNoiseBurst(0.068, 'bandpass', 255 + Math.random() * 38, 165, 3.8, 0.23 * v);
+        playNoiseBurst(0.032, 'bandpass', 720 + Math.random() * 110, 480, 2.2, 0.095 * v);
+      } else if (surface === 'water') {   // v0.46: wading slosh
+        playNoiseBurst(0.16, 'bandpass', 700 + Math.random() * 260, 360, 1.1, 0.12 * v);
+        playNoiseBurst(0.09, 'highpass', 3200 + Math.random() * 600, 1800, 0.8, 0.045 * v);
+        playNoiseBurst(0.12, 'lowpass', 300, 140, 0.7, 0.07 * v);
+      }
+    }
+
+    function playGrassRustle() {
+      if (!ctx || !enabled) return;
+      playNoiseBurst(0.13, 'bandpass', 2400 + Math.random() * 400, 1150, 1.3, 0.11);
+    }
+
+    // Natural cloth/sleeve rustle when striking the friendly pose (zero musical tones)
+    function playClothRustle() {
+      if (!ctx || !enabled) return;
+      playNoiseBurst(0.11, 'bandpass', 1400, 720, 1.1, 0.08);
+    }
+
+    // v0.104: a frog (a rough low tone in quick pulses), something small falling into the water
+    function playCroak(vol) {
+      if (!ctx || !enabled || vol < 0.01) return;
+      try {
+        const n0 = ctx.currentTime, f0 = 92 + Math.random() * 46, beats = Math.random() < 0.5 ? 1 : 2;
+        for (let b = 0; b < beats; b++) {
+          const t0 = n0 + b * 0.34, o = ctx.createOscillator(), bp = ctx.createBiquadFilter(), am = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain(), d = 0.2 + Math.random() * 0.1;
+          o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t0); o.frequency.linearRampToValueAtTime(f0 * 1.14, t0 + d); bp.type = 'bandpass'; bp.frequency.value = 760 + Math.random() * 260; bp.Q.value = 2.4;
+          lfo.type = 'square'; lfo.frequency.value = 27 + Math.random() * 8; lg.gain.value = 0.5; am.gain.value = 0.5; lfo.connect(lg); lg.connect(am.gain);
+          g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.05); g.gain.setValueAtTime(vol, t0 + d * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+          o.connect(bp); bp.connect(am); am.connect(g); g.connect(masterGain); o.start(t0); lfo.start(t0); o.stop(t0 + d + 0.02); lfo.stop(t0 + d + 0.02);
+        }
+      } catch (e) {}
+    }
+    function playPlop(vol) {
+      if (!ctx || !enabled || vol < 0.01) return;
+      try {
+        const t0 = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(520, t0); o.frequency.exponentialRampToValueAtTime(150, t0 + 0.11);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol * 0.5, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15); o.connect(g); g.connect(masterGain); o.start(t0); o.stop(t0 + 0.17);
+      } catch (e) {}
+      playNoiseBurst(0.2, 'bandpass', 1500, 500, 0.9, vol * 0.5);
+    }
+
+    function toggle() {
+      enabled = !enabled;
+      if (masterGain && ctx) {
+        masterGain.gain.setTargetAtTime(enabled ? 1.0 : 0.0, ctx.currentTime, 0.04);
+      }
+      return enabled;
+    }
+
+    // v0.45: recorded sounds (the sound track of a Gemini clip): decoded once, played through the master volume (SFX button)
+    const sampleBufs = {}, samplePending = {};
+    function loadSample(key, b64) {
+      if (!ctx || sampleBufs[key] || samplePending[key]) return;
+      samplePending[key] = true;
+      try {
+        ctx.decodeAudioData(BYTES(b64), (buf) => { sampleBufs[key] = buf; }, () => {});
+      } catch (e) { samplePending[key] = false; /* no sound, the game goes on */ }
+    }
+    function playSample(key, b64, vol, from, len) {   // v0.89: from / len = only a part of it (seconds)
+      if (!ctx || !enabled) return;
+      const buf = sampleBufs[key];
+      if (!buf) { loadSample(key, b64); return; }
+      const src = ctx.createBufferSource(), g = ctx.createGain();
+      src.buffer = buf; g.gain.value = vol || 0.9; src.connect(g); g.connect(masterGain);
+      if (len) src.start(0, from || 0, len); else src.start();
+    }
+
+    // v0.83: silent while the game is in the background (another app, the home screen, the phone locked); the sound is back with the game
+    let away = false;
+    function hush() {
+      const v = document.hidden || away;
+      if (!ctx) return;
+      try { const p = v ? ctx.suspend() : ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+    }
+    document.addEventListener('visibilitychange', hush);
+    window.addEventListener('pagehide', () => { away = true; hush(); });
+    window.addEventListener('pageshow', () => { away = false; hush(); });
+    document.addEventListener('freeze', () => { away = true; hush(); });
+    document.addEventListener('resume', () => { away = false; hush(); });
+    // a phone that wants a touch before it plays again gets it from the first touch
+    window.addEventListener('pointerup', () => { away = false; if (ctx && ctx.state !== 'running' && !document.hidden) hush(); }, true);
+
+    return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, playCroak, playPlop, toggle, loadSample, playSample, state: () => ctx ? ctx.state : 'none' };
+  })();
+
+  /* v0.83: SCREEN - on a phone the game is always sideways (landscape). In the app the lock usually works at once; a browser only
+     allows it in full screen, which it only allows on a touch: so it is done on the first touch (the start button). If the player
+     leaves full screen, or comes back from another app, it is done again. Computers are left alone. */
+  const SCREEN = (() => {
+    const so = window.screen && screen.orientation, el = document.documentElement;
+    const phone = window.matchMedia && matchMedia('(pointer: coarse)').matches && !!(so && so.lock);
+    let locked = false, busy = false, fails = 0;
+    async function landscape(touch) {
+      if (!phone || busy || locked || document.hidden) return;
+      busy = true;
+      try { await so.lock('landscape'); locked = true; }
+      catch (e) {
+        if (touch && fails < 4) {
+          try {
+            if (!document.fullscreenElement) await el.requestFullscreen({ navigationUI: 'hide' });
+            await so.lock('landscape'); locked = true; fails = 0;
+          } catch (e2) { fails++; }                        // this phone does not allow it: no nagging
+        }
+      }
+      busy = false;
+    }
+    const again = () => { locked = false; landscape(false); };
+    if (phone) {
+      for (const ev of ['pointerup', 'touchend', 'click']) window.addEventListener(ev, () => landscape(true), true);
+      document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) again(); });
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
+      so.addEventListener && so.addEventListener('change', () => { if (!so.type.startsWith('landscape')) again(); });
+      landscape(false);
+    }
+    return { landscape, locked: () => locked };
+  })();
+
+  /* ===========================================================================
+     SECTION 4: PIXEL_ATLAS — HIGH-DETAIL 32x42 CUSTOM FARMER + 48x48 PORTRAIT
+     =========================================================================== */
+  const PIXEL_ATLAS = (() => {
+    const sprites = {};
+
+    function make(w, h, fn) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      fn(g, w, h);
+      return c;
+    }
+
+    // Exact curated palette matching the custom reference farmer art
+    const FP = {
+      out:      '#19110D', // Crisp dark pixel outline
+      hatHi:    '#F2CA69', // Sunlit straw highlight
+      hatMid:   '#D9A14A', // Woven straw midtone
+      hatSh:    '#A56E2C', // Straw shade
+      hatDeep:  '#7D4F1E', // Brim underside shadow
+      bandHi:   '#C92E2A', // Crimson hat ribbon lit
+      bandMid:  '#B22A2A', // Crimson hat ribbon
+      bandSh:   '#7E1919', // Crimson ribbon shadow
+      hairHi:   '#693B25', // Hair sunlit sheen
+      hairMid:  '#4B281A', // Warm dark brown hair
+      hairDk:   '#31180E', // Deep hair shadow & eyebrows
+      skinHi:   '#F5B683', // Sunlit tan skin highlight
+      skinMid:  '#D88B59', // Warm tan skin midtone
+      skinSh:   '#A8613A', // Tan skin shadow
+      stubble:  '#8C583B', // Light brown jawline beard stubble
+      stache:   '#4E2A19', // Classic dark brown mustache
+      white:    '#FFFFFF', // Crisp eye glint
+      teeth:    '#FFF7F0', // Cheerful smile teeth
+      plaidR:   '#C92E2A', // Flannel bright red
+      plaidRD:  '#921A1B', // Flannel dark red
+      plaidW:   '#F6ECE6', // Flannel crisp white
+      plaidWS:  '#D6C3BA', // Flannel shaded white
+      denimHi:  '#70A1D4', // Denim highlight
+      denimMid: '#4D7EB5', // Classic indigo denim
+      denimSh:  '#366091', // Denim shade
+      denimDk:  '#25436B', // Deep denim folds & stitching
+      metalHi:  '#C8D2DC', // Metallic silver clasp buckle
+      metalSh:  '#6B7785', // Buckle shadow
+      brass:    '#D9A452', // Tiny pocket rivets
+      bootRim:  '#98714D', // Tan/ochre top boot rim
+      bootToe:  '#8D6646', // Worn leather toe highlight
+      bootMid:  '#6E4C36', // Dark brown leather midtone
+      bootSh:   '#4F3322', // Leather shade
+      bootDk:   '#352014'  // Deep boot shadow
+    };
+
+    // Authentic pixel-art red-and-white checkered plaid flannel shader
+    function plaidCol(x, y, shaded) {
+      const cx = (x & 1);
+      const cy = (y & 1);
+      if (cx === cy) {
+        return shaded ? FP.plaidRD : FP.plaidR;
+      }
+      if (cx === 0 && cy === 1) {
+        return shaded ? FP.plaidWS : FP.plaidW;
+      }
+      return shaded ? FP.plaidRD : FP.plaidWS;
+    }
+
+    function fillPlaidRect(g, x, y, w, h, shadeRightEdge = true) {
+      for (let py = y; py < y + h; py++) {
+        for (let px = x; px < x + w; px++) {
+          const shaded = shadeRightEdge && (px >= x + w - 1 || py >= y + h - 1);
+          g.fillStyle = plaidCol(px, py, shaded);
+          g.fillRect(px, py, 1, 1);
+        }
+      }
+    }
+
+    // Crisp automatic 1px #19110D exterior outline pass on a finished sprite canvas!
+    function applyCrispOutline(srcCanvas) {
+      const w = srcCanvas.width;
+      const h = srcCanvas.height;
+      const out = document.createElement('canvas');
+      out.width = w;
+      out.height = h;
+      const og = out.getContext('2d');
+      og.imageSmoothingEnabled = false;
+
+      const sg = srcCanvas.getContext('2d');
+      const data = sg.getImageData(0, 0, w, h).data;
+
+      og.fillStyle = FP.out;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const a = data[(y * w + x) * 4 + 3];
+          if (a > 0) continue;
+          // 4-connected outline check (clean classic pixel-art silhouette without blobby corners!)
+          const hasN = (y > 0 && data[((y - 1) * w + x) * 4 + 3] > 200);
+          const hasS = (y < h - 1 && data[((y + 1) * w + x) * 4 + 3] > 200);
+          const hasW = (x > 0 && data[(y * w + (x - 1)) * 4 + 3] > 200);
+          const hasE = (x < w - 1 && data[(y * w + (x + 1)) * 4 + 3] > 200);
+          if (hasN || hasS || hasW || hasE) {
+            og.fillRect(x, y, 1, 1);
+          }
+        }
+      }
+      og.drawImage(srcCanvas, 0, 0);
+      return out;
+    }
+
+    // Draw the wide-brimmed woven straw hat with crimson-red ribbon band (32x42 grid)
+    function drawStrawHat(g, ox, oy, viewDir) {
+      // Crown dome (y = 2..6)
+      for (let y = 2; y <= 6; y++) {
+        const halfW = y === 2 ? 3 : (y === 3 ? 4 : 5);
+        for (let x = ox - halfW; x <= ox + halfW - 1; x++) {
+          const rel = x - ox;
+          let col = FP.hatMid;
+          if (y <= 3 && rel <= 0) col = FP.hatHi;
+          else if (rel <= -2) col = FP.hatHi;
+          else if (rel >= 3) col = FP.hatSh;
+          else if (((x + y) & 3) === 0) col = FP.hatHi;
+          else if (((x + y) & 3) === 3) col = FP.hatSh;
+          g.fillStyle = col;
+          g.fillRect(x, oy + y, 1, 1);
+        }
+      }
+
+      // Crimson-red ribbon band wrapped around base of crown (y = 6..7)
+      for (let x = ox - 5; x <= ox + 4; x++) {
+        const rel = x - ox;
+        g.fillStyle = rel >= 2 ? FP.bandSh : (rel <= -2 ? FP.bandHi : FP.bandMid);
+        g.fillRect(x, oy + 6, 1, 1);
+        g.fillStyle = rel >= 1 ? FP.bandSh : FP.bandMid;
+        g.fillRect(x, oy + 7, 1, 1);
+      }
+
+      // Wide slightly curved straw brim (y = 7..11, width ~20px)
+      const brimLeft = viewDir === 'right' ? ox - 9 : ox - 10;
+      const brimRight = viewDir === 'right' ? ox + 10 : ox + 9;
+      for (let x = brimLeft; x <= brimRight; x++) {
+        const rel = x - ox;
+        const dist = Math.abs(rel);
+        // Gentle downward curve at outer tips
+        const tipDrop = dist >= 8 ? 2 : (dist >= 6 ? 1 : 0);
+        const yTop = oy + 7 + (dist >= 7 ? 1 : 0);
+        const yBot = oy + 9 + tipDrop;
+
+        for (let y = yTop; y <= yBot; y++) {
+          // Don't overwrite the middle of the red band
+          if (y === oy + 7 && dist <= 4) continue;
+          let col = FP.hatMid;
+          if (y === yBot && dist <= 5 && viewDir !== 'up') {
+            col = FP.hatDeep; // Underside shadow casting onto hair/forehead
+          } else if (y === yTop && rel < 2) {
+            col = FP.hatHi;
+          } else if (rel > 4 || y === yBot) {
+            col = FP.hatSh;
+          } else if (((x + y) & 3) === 0) {
+            col = FP.hatHi;
+          }
+          g.fillStyle = col;
+          g.fillRect(x, y, 1, 1);
+        }
+      }
+
+      // Crisp dark inner brim separation line above crown/brim seam
+      g.fillStyle = FP.out;
+      g.fillRect(ox - 5, oy + 7, 1, 1);
+      g.fillRect(ox + 4, oy + 7, 1, 1);
+      if (viewDir === 'up') {
+        // Complete smooth top brim ridge on back view
+        g.fillStyle = FP.hatHi;
+        g.fillRect(ox - 6, oy + 8, 9, 1);
+        g.fillStyle = FP.hatMid;
+        g.fillRect(ox + 3, oy + 8, 4, 1);
+      }
+    }
+
+    // Build dedicated crisp 48x48 Pixel-Art HUD Portrait (normal + blink)
+    function buildFarmerPortrait() {
+      const renderPortrait = (blink) => make(48, 48, (g) => {
+        // Warm sunlit Sunvale meadow & golden sky backdrop inside portrait badge
+        g.fillStyle = '#7ec4db'; g.fillRect(0, 0, 48, 22);
+        g.fillStyle = '#a7dce8'; g.fillRect(0, 14, 48, 12);
+        g.fillStyle = '#d9edc2'; g.fillRect(0, 24, 48, 8);
+        g.fillStyle = '#6db354'; g.fillRect(0, 30, 48, 18);
+        g.fillStyle = '#4e9140'; g.fillRect(0, 38, 48, 10);
+        // Distant sunlit cloud
+        g.fillStyle = '#f7f5e8';
+        g.fillRect(4, 6, 10, 3); g.fillRect(6, 4, 6, 2);
+        g.fillRect(34, 8, 9, 3);
+
+        // Draw crisp bust onto transparent buffer then add bold dark pixel outline
+        const bust = make(48, 48, (b) => {
+          // --- SHOULDERS: RED-AND-WHITE PLAID FLANNEL COLLAR & SHIRT ---
+          for (let y = 35; y < 48; y++) {
+            const halfW = y < 38 ? 11 + (y - 35) * 2 : 17;
+            for (let x = 24 - halfW; x < 24 + halfW; x++) {
+              // 2x2 pixel flannel plaid pattern for rich portrait crispness!
+              const gx = Math.floor(x / 2);
+              const gy = Math.floor(y / 2);
+              const shaded = x > 31;
+              b.fillStyle = plaidCol(gx, gy, shaded);
+              b.fillRect(x, y, 1, 1);
+            }
+          }
+
+          // Open V-collar neck & denim overall straps + silver clasps!
+          b.fillStyle = FP.skinMid; b.fillRect(19, 33, 10, 6);
+          b.fillStyle = FP.skinSh;  b.fillRect(19, 33, 10, 2);
+          b.fillStyle = FP.skinHi;  b.fillRect(21, 35, 5, 3);
+          // Collar flaps
+          b.fillStyle = FP.out;     b.fillRect(18, 35, 2, 3); b.fillRect(28, 35, 2, 3);
+          b.fillStyle = FP.plaidR;  b.fillRect(19, 38, 3, 2); b.fillRect(26, 38, 3, 2);
+          b.fillStyle = FP.plaidW;  b.fillRect(22, 39, 4, 2);
+
+          // Blue denim overall straps & top of bib
+          b.fillStyle = FP.denimDk;  b.fillRect(13, 36, 5, 12); b.fillRect(30, 36, 5, 12);
+          b.fillStyle = FP.denimMid; b.fillRect(14, 36, 3, 12); b.fillRect(31, 36, 3, 12);
+          b.fillStyle = FP.denimHi;  b.fillRect(14, 37, 1, 10); b.fillRect(31, 37, 1, 10);
+          b.fillStyle = FP.denimMid; b.fillRect(14, 43, 20, 5);
+          b.fillStyle = FP.denimHi;  b.fillRect(15, 43, 14, 2);
+          // Silver clasp buckles
+          b.fillStyle = FP.out;      b.fillRect(13, 42, 5, 4); b.fillRect(30, 42, 5, 4);
+          b.fillStyle = FP.metalHi;  b.fillRect(14, 43, 3, 1); b.fillRect(31, 43, 3, 1);
+          b.fillStyle = FP.metalSh;  b.fillRect(14, 44, 3, 1); b.fillRect(31, 44, 3, 1);
+
+          // --- HEAD & FACE (Expressive close-up!) ---
+          // Ears
+          b.fillStyle = FP.skinMid; b.fillRect(12, 22, 3, 5); b.fillRect(33, 22, 3, 5);
+          b.fillStyle = FP.skinSh;  b.fillRect(13, 24, 1, 2); b.fillRect(34, 24, 1, 2);
+
+          // Face contour
+          for (let y = 16; y <= 34; y++) {
+            const inset = y >= 31 ? (y - 30) : (y <= 17 ? 1 : 0);
+            for (let x = 14 + inset; x <= 33 - inset; x++) {
+              let col = FP.skinMid;
+              if (x < 25 && y < 27) col = FP.skinHi;
+              if (x >= 30 || y >= 32) col = FP.skinSh;
+              b.fillStyle = col;
+              b.fillRect(x, y, 1, 1);
+            }
+          }
+
+          // Warm dark brown hair & sideburns under hat brim
+          b.fillStyle = FP.hairMid; b.fillRect(14, 15, 20, 4);
+          b.fillStyle = FP.hairDk;  b.fillRect(14, 15, 20, 2);
+          b.fillStyle = FP.hairMid; b.fillRect(14, 19, 2, 5); b.fillRect(32, 19, 2, 5);
+          b.fillStyle = FP.hairHi;  b.fillRect(17, 17, 5, 1);
+          // Signature forehead hair tuft
+          b.fillStyle = FP.hairDk;  b.fillRect(20, 18, 4, 2);
+          b.fillStyle = FP.hairMid; b.fillRect(21, 18, 2, 1);
+
+          // Expressive dark eyebrows
+          b.fillStyle = FP.hairDk;
+          b.fillRect(17, 20, 5, 2);
+          b.fillRect(26, 20, 5, 2);
+
+          // Friendly eyes with crisp white glint
+          if (blink) {
+            b.fillStyle = FP.out;
+            b.fillRect(17, 24, 5, 1);
+            b.fillRect(26, 24, 5, 1);
+          } else {
+            b.fillStyle = FP.white; b.fillRect(17, 23, 4, 3); b.fillRect(27, 23, 4, 3);
+            b.fillStyle = FP.out;   b.fillRect(18, 23, 3, 3); b.fillRect(27, 23, 3, 3);
+            b.fillStyle = FP.white; b.fillRect(18, 23, 1, 1); b.fillRect(27, 23, 1, 1);
+          }
+
+          // Warm sculpted nose
+          b.fillStyle = FP.skinHi; b.fillRect(23, 23, 2, 4);
+          b.fillStyle = FP.skinSh; b.fillRect(23, 27, 3, 1);
+
+          // Light brown jawline stubble
+          b.fillStyle = FP.stubble;
+          b.fillRect(15, 28, 2, 4); b.fillRect(31, 28, 2, 4);
+          b.fillRect(16, 31, 16, 3);
+          b.fillStyle = FP.skinMid; b.fillRect(20, 32, 8, 2);
+
+          // Classic dark brown mustache!
+          b.fillStyle = FP.stache;
+          b.fillRect(19, 28, 10, 2);
+          b.fillRect(18, 29, 12, 1);
+          b.fillStyle = FP.hairDk;
+          b.fillRect(18, 29, 2, 2); b.fillRect(28, 29, 2, 2);
+
+          // Cheerful white-toothed smile!
+          b.fillStyle = FP.out;   b.fillRect(20, 30, 8, 2);
+          b.fillStyle = FP.teeth; b.fillRect(20, 30, 8, 1);
+          b.fillStyle = '#e8d4c5'; b.fillRect(21, 31, 6, 1);
+
+          // --- WIDE-BRIMMED STRAW HAT WITH CRIMSON RIBBON BAND ---
+          // Crown dome (y = 3..11)
+          for (let y = 3; y <= 11; y++) {
+            const halfW = y === 3 ? 6 : (y === 4 ? 8 : (y === 5 ? 9 : 10));
+            for (let x = 24 - halfW; x < 24 + halfW; x++) {
+              let col = FP.hatMid;
+              if (x < 23 && y < 9) col = FP.hatHi;
+              else if (x > 29) col = FP.hatSh;
+              else if (((x + y) & 3) === 0) col = FP.hatHi;
+              b.fillStyle = col;
+              b.fillRect(x, y, 1, 1);
+            }
+          }
+          // Crimson-red ribbon band (y = 10..12)
+          for (let x = 14; x < 34; x++) {
+            b.fillStyle = x > 28 ? FP.bandSh : (x < 21 ? FP.bandHi : FP.bandMid);
+            b.fillRect(x, 10, 1, 2);
+            b.fillStyle = x > 26 ? FP.bandSh : FP.bandMid;
+            b.fillRect(x, 12, 1, 1);
+          }
+          // Wide curved straw brim (x = 4..44, y = 12..18)
+          for (let x = 4; x <= 43; x++) {
+            const dist = Math.abs(x - 23.5);
+            const drop = dist > 16 ? 3 : (dist > 12 ? 2 : (dist > 8 ? 1 : 0));
+            const yTop = 12 + (dist > 13 ? 1 : 0);
+            const yBot = 15 + drop;
+            for (let y = yTop; y <= yBot; y++) {
+              if (y === 12 && dist < 9.5) continue;
+              let col = FP.hatMid;
+              if (y === yBot && dist < 11) col = FP.hatDeep;
+              else if (y === yTop && x < 27) col = FP.hatHi;
+              else if (x > 31 || y === yBot) col = FP.hatSh;
+              else if (((x + y) & 3) === 0) col = FP.hatHi;
+              b.fillStyle = col;
+              b.fillRect(x, y, 1, 1);
+            }
+          }
+        });
+
+        g.drawImage(applyCrispOutline(bust), 0, 0);
+      });
+
+      sprites.portrait_open = renderPortrait(false);
+      sprites.portrait_blink = renderPortrait(true);
+    }
+
+    // --- WORLD PROPS: WILDFLOWERS (YELLOW, WHITE, LAVENDER, RED), BRIDGE, TREES, BOULDERS ---
+    function buildWildflowers() {
+      // 4 distinct meadow wildflower species: Yellow, White, Lavender, Red
+      const palettes = [
+        { petal: '#ffdf6b', center: '#d97b29', hi: '#fff8cc' }, // Yellow buttercup
+        { petal: '#f2f6fa', center: '#f5c84c', hi: '#ffffff' }, // White daisy
+        { petal: '#c49eff', center: '#ffe575', hi: '#ece0ff' }, // Lavender bloom
+        { petal: '#e85858', center: '#ffe375', hi: '#ffb3b3' }  // Red poppy
+      ];
+      palettes.forEach((p, idx) => {
+        for (let f = 0; f < 2; f++) {
+          sprites[`flower_${idx}_${f}`] = make(16, 16, (g) => {
+            const s = f === 1 ? 1 : 0;
+            const spots = [[4, 6], [11, 11]];
+            for (const [bx, by] of spots) {
+              g.fillStyle = '#36692f';
+              g.fillRect(bx, by + 2, 1, 2);
+              g.fillRect(bx + 1, by + 3, 1, 1);
+              g.fillStyle = p.petal;
+              g.fillRect(bx - 1 + s, by, 3, 2);
+              g.fillRect(bx + s, by - 1, 1, 3);
+              g.fillStyle = p.hi;
+              g.fillRect(bx + s, by - 1, 1, 1);
+              g.fillStyle = p.center;
+              g.fillRect(bx + s, by, 1, 1);
+            }
+          });
+        }
+      });
+    }
+
+    function buildBridgeSprite() {
+      const bw = CONFIG.BRIDGE.w;
+      const bh = CONFIG.BRIDGE.h;
+      sprites.bridge_deck = make(bw, bh + 14, (g) => {
+        const postXs = [16, 44, 72, 100];
+        for (const px of postXs) {
+          g.fillStyle = '#261409'; g.fillRect(px, bh - 2, 6, 12);
+          g.fillStyle = '#633c20'; g.fillRect(px + 1, bh - 2, 4, 11);
+          g.fillStyle = '#87542e'; g.fillRect(px + 1, bh - 2, 2, 9);
+          g.fillStyle = '#3d2515'; g.fillRect(px + 1, bh + 6, 4, 3);
+        }
+
+        for (let x = 2; x < bw - 2; x += 6) {
+          const plankW = Math.min(5, bw - 3 - x);
+          const shade = ((x / 6) | 0) % 3;
+          g.fillStyle = '#3d2413'; g.fillRect(x - 1, 6, 1, bh - 10);
+          g.fillStyle = shade === 0 ? '#b8824e' : (shade === 1 ? '#ab7644' : '#c28d57');
+          g.fillRect(x, 7, plankW, bh - 12);
+          g.fillStyle = '#d4a16a'; g.fillRect(x, 7, plankW, 2);
+          g.fillStyle = '#8c5c33'; g.fillRect(x + 1, 14 + (shade * 4), 1, 12);
+          g.fillStyle = '#7d502b'; g.fillRect(x, bh - 7, plankW, 2);
+          g.fillStyle = '#3b2416';
+          g.fillRect(x + 2, 10, 1, 1);
+          g.fillRect(x + 2, bh - 10, 1, 1);
+        }
+
+        g.fillStyle = '#382011'; g.fillRect(0, 6, 3, bh - 11); g.fillRect(bw - 3, 6, 3, bh - 11);
+        g.fillStyle = '#996436'; g.fillRect(1, 7, 2, bh - 13); g.fillRect(bw - 3, 7, 2, bh - 13);
+
+        g.fillStyle = '#301b0e'; g.fillRect(0, 1, bw, 6);
+        g.fillStyle = '#c9935b'; g.fillRect(1, 2, bw - 2, 2);
+        g.fillStyle = '#966335'; g.fillRect(1, 4, bw - 2, 2);
+        const railPosts = [2, 24, 48, 72, 96, bw - 7];
+        for (const rx of railPosts) {
+          g.fillStyle = '#2e190c'; g.fillRect(rx, 0, 5, 9);
+          g.fillStyle = '#deb078'; g.fillRect(rx + 1, 1, 3, 2);
+          g.fillStyle = '#8c5a30'; g.fillRect(rx + 1, 3, 3, 5);
+        }
+      });
+
+      sprites.bridge_bot_rail = make(bw, 11, (g) => {
+        g.fillStyle = '#301b0e'; g.fillRect(0, 2, bw, 6);
+        g.fillStyle = '#c9935b'; g.fillRect(1, 3, bw - 2, 2);
+        g.fillStyle = '#8f5d32'; g.fillRect(1, 5, bw - 2, 2);
+        const railPosts = [2, 24, 48, 72, 96, bw - 7];
+        for (const rx of railPosts) {
+          g.fillStyle = '#2e190c'; g.fillRect(rx, 1, 5, 9);
+          g.fillStyle = '#deb078'; g.fillRect(rx + 1, 2, 3, 2);
+          g.fillStyle = '#8c5a30'; g.fillRect(rx + 1, 4, 3, 5);
+        }
+      });
+    }
+
+    function buildTreesAndProps() {
+      // Weathered Northern Split-Rail Wooden Fence + Gate Posts
+      const makeFence = (connL, connR) => make(16, 18, (g) => {
+        g.fillStyle = 'rgba(20, 38, 18, 0.3)'; g.fillRect(4, 15, 8, 2);
+        if (connL) {
+          g.fillStyle = '#382214'; g.fillRect(0, 5, 7, 4); g.fillRect(0, 10, 7, 4);
+          g.fillStyle = '#9e6b3f'; g.fillRect(0, 6, 7, 2); g.fillRect(0, 11, 7, 2);
+          g.fillStyle = '#bf8c5a'; g.fillRect(0, 6, 7, 1); g.fillRect(0, 11, 7, 1);
+        }
+        if (connR) {
+          g.fillStyle = '#382214'; g.fillRect(9, 5, 7, 4); g.fillRect(9, 10, 7, 4);
+          g.fillStyle = '#9e6b3f'; g.fillRect(9, 6, 7, 2); g.fillRect(9, 11, 7, 2);
+          g.fillStyle = '#bf8c5a'; g.fillRect(9, 6, 7, 1); g.fillRect(9, 11, 7, 1);
+        }
+        g.fillStyle = '#331e10'; g.fillRect(5, 2, 6, 14);
+        g.fillStyle = '#8c5b33'; g.fillRect(6, 3, 4, 12);
+        g.fillStyle = '#c4915e'; g.fillRect(6, 3, 4, 2);
+        g.fillStyle = '#a87444'; g.fillRect(6, 5, 2, 10);
+        g.fillStyle = '#6e4524'; g.fillRect(9, 5, 1, 10);
+      });
+      sprites.fence_00 = makeFence(false, false);
+      sprites.fence_10 = makeFence(true, false);
+      sprites.fence_01 = makeFence(false, true);
+      sprites.fence_11 = makeFence(true, true);
+
+      sprites.arch_post = make(12, 34, (g) => {
+        g.fillStyle = 'rgba(20, 38, 18, 0.34)'; g.fillRect(2, 30, 8, 3);
+        g.fillStyle = '#2b170b'; g.fillRect(2, 2, 8, 29);
+        g.fillStyle = '#8a572e'; g.fillRect(3, 3, 6, 27);
+        g.fillStyle = '#c9945d'; g.fillRect(3, 3, 6, 2); g.fillRect(3, 5, 2, 25);
+        g.fillStyle = '#663d1e'; g.fillRect(7, 5, 2, 25);
+        g.fillStyle = '#332822'; g.fillRect(1, 0, 10, 3);
+        g.fillStyle = '#d4a36a'; g.fillRect(2, 1, 8, 1);
+      });
+
+    }
+
+    // ---- v0.4: real pixel-art side-walk frames (8 frames, 48x60) generated from the reference farmer ----
+    const CUSTOM_WALK_B64 = "@0:0";
+    function loadCustomWalk() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 48, FH = 60, N = 8;
+        const right = [], left = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 24; c._ay = 56;
+          const m = make(FW, FH, (g) => { g.translate(FW, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); });
+          m._ax = 24; m._ay = 56;
+          right.push(c); left.push(m);
+        }
+        sprites.farmer_right_walk8 = right;
+        sprites.farmer_left_walk8 = left;
+      };
+      img.src = IMG(CUSTOM_WALK_B64);
+    }
+
+    // ---- v0.8: real FRONT and BACK idle (breathing) frames (6 frames each, 48x60) ----
+    const CUSTOM_FRONT_IDLE_B64 = "@0:1";
+    const CUSTOM_BACK_IDLE_B64 = "@0:2";
+    function loadCustomFrontBackIdle() {
+      const load = (b64, key, ms) => {
+        const img = new Image();
+        img.onload = () => {
+          const FW = 48, FH = 60, N = 6;
+          const arr = [];
+          for (let k = 0; k < N; k++) {
+            const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+            c._ax = 24; c._ay = 56;
+            arr.push(c);
+          }
+          arr.ms = ms;
+          sprites[key] = arr;
+        };
+        img.src = IMG(b64);
+      };
+      load(CUSTOM_FRONT_IDLE_B64, 'farmer_down_idle6', 312);
+      load(CUSTOM_BACK_IDLE_B64, 'farmer_up_idle6', 333);
+    }
+
+    // ---- v0.7: real SIDE idle (breathing) frames (6 frames, 48x60) ----
+    const CUSTOM_SIDE_IDLE_B64 = "@0:3";
+    function loadCustomSideIdle() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 48, FH = 60, N = 6;
+        const right = [], left = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 24; c._ay = 56;
+          const m = make(FW, FH, (g) => { g.translate(FW, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); });
+          m._ax = 24; m._ay = 56;
+          right.push(c); left.push(m);
+        }
+        sprites.farmer_right_idle6 = right;
+        sprites.farmer_left_idle6 = left;
+      };
+      img.src = IMG(CUSTOM_SIDE_IDLE_B64);
+    }
+
+    // ---- v0.5: real pixel-art FRONT-walk frames (8 frames, 48x60) ----
+    const CUSTOM_FRONT_WALK_B64 = "@0:4";
+    function loadCustomFront() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 48, FH = 60, N = 8, arr = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 24; c._ay = 56;
+          arr.push(c);
+        }
+        sprites.farmer_down_walk8 = arr;
+      };
+      img.src = IMG(CUSTOM_FRONT_WALK_B64);
+    }
+
+    // ---- v0.6: real pixel-art BACK-walk frames (8 frames, 48x60) ----
+    const CUSTOM_BACK_WALK_B64 = "@0:5";
+    // v0.61: the farmer's diagonal directions (up-right, v0.63 down-right; the left ones are their mirrors). Same 48x60 frames and feet anchor as the straight ones.
+    const FARMER_UPRIGHT_WALK_B64 = "@0:6";
+    const FARMER_UPRIGHT_IDLE_B64 = "@0:7";
+    const FARMER_DOWNRIGHT_WALK_B64 = "@0:8";
+    const FARMER_DOWNRIGHT_IDLE_B64 = "@0:9";
+    function loadFarmerDiag() {
+      const sheet = (b64, right, left, ms) => {
+        const img = new Image();
+        img.onload = () => {
+          const FW = 48, FH = 60, N = Math.round(img.width / FW), R = [], L = [];
+          for (let k = 0; k < N; k++) {
+            const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+            const m = make(FW, FH, (g) => { g.translate(FW, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); });
+            c._ax = m._ax = 24; c._ay = m._ay = 56;
+            R.push(c); L.push(m);
+          }
+          R.ms = L.ms = ms;
+          sprites[right] = R; sprites[left] = L;
+        };
+        img.src = IMG(b64);
+      };
+      sheet(FARMER_UPRIGHT_WALK_B64, 'farmer_up_right_walk8', 'farmer_up_left_walk8', 0);
+      sheet(FARMER_UPRIGHT_IDLE_B64, 'farmer_up_right_idle6', 'farmer_up_left_idle6', 333);
+      sheet(FARMER_DOWNRIGHT_WALK_B64, 'farmer_down_right_walk8', 'farmer_down_left_walk8', 0);
+      sheet(FARMER_DOWNRIGHT_IDLE_B64, 'farmer_down_right_idle6', 'farmer_down_left_idle6', 333);
+    }
+    function loadCustomBack() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 48, FH = 60, N = 8, arr = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 24; c._ay = 56;
+          arr.push(c);
+        }
+        sprites.farmer_up_walk8 = arr;
+      };
+      img.src = IMG(CUSTOM_BACK_WALK_B64);
+    }
+
+    // ---- v0.12: breathing HORSE idle (side view, facing right) - 12 frames, 90x74, seamless 2.5s loop ----
+    const CUSTOM_HORSE_IDLE_B64 = "@0:10";
+    function loadHorseIdle() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 90, FH = 74, N = 12;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 45; c._ay = 70; // anchor = ground contact between the hooves
+          frames.push(c);
+        }
+        sprites.horse_idle12 = frames;
+      };
+      img.src = IMG(CUSTOM_HORSE_IDLE_B64);
+    }
+
+    // ---- v0.14: farmer RIDING the horse (side view, facing right) - 12 frames, 90x74, seamless 2.0s breathing loop ----
+    const CUSTOM_RIDER_IDLE_B64 = "@1:0";
+    function loadRiderIdle() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 90, FH = 74, N = 12;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 46; c._ay = 70; // hooves line up with the unmounted horse sprite
+          frames.push(c);
+        }
+        sprites.rider_idle12 = frames;
+      };
+      img.src = IMG(CUSTOM_RIDER_IDLE_B64);
+    }
+
+    // ---- v0.14: farmer RIDING the horse WALKING (side view, facing right) - 14 frames, 90x74, seamless gait loop ----
+    const CUSTOM_RIDER_WALK_B64 = "@1:1";
+    function loadRiderWalk() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 90, FH = 74, N = 14;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 46; c._ay = 70; // same anchor as the standing rider sheet
+          frames.push(c);
+        }
+        sprites.rider_walk14 = frames;
+      };
+      img.src = IMG(CUSTOM_RIDER_WALK_B64);
+    }
+
+    // ---- v0.15: HORSE alone, FRONT view (facing the camera) - 12 frames, 56x74, seamless 2.0s breathing loop ----
+    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@1:2";
+    function loadHorseFront() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 56, FH = 74, N = 12;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 28; c._ay = 70; // ground contact, centred between the hooves
+          frames.push(c);
+        }
+        sprites.horse_front_idle12 = frames;
+      };
+      img.src = IMG(CUSTOM_HORSE_FRONT_IDLE_B64);
+    }
+
+    // ---- v0.18: HORSE alone, BACK view (tail toward the camera) - 12 frames, 56x74, seamless 2.25s breathing loop. Loaded but NOT drawn yet: it goes live together with the rider-from-behind sheets ----
+    const CUSTOM_HORSE_BACK_IDLE_B64 = "@2:0";
+    function loadHorseBack() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 56, FH = 74, N = 12;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 28; c._ay = 70; // same anchor and size as the front horse, so switching views never jumps
+          frames.push(c);
+        }
+        sprites.horse_back_idle12 = frames;
+      };
+      img.src = IMG(CUSTOM_HORSE_BACK_IDLE_B64);
+    }
+
+    // ---- v0.19: farmer RIDING the horse, BACK view (facing away from the camera) - 12 frames, 56x78 (taller than the front: the hat reaches higher), seamless 2.67s breathing loop ----
+    const CUSTOM_RIDER_BACK_IDLE_B64 = "@2:1";
+    function loadRiderBack() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 56, FH = 78, N = 12;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 28; c._ay = 74; // hooves line up with the unmounted back horse sprite (ground row 70 there, 74 here because the frame is 4px taller)
+          frames.push(c);
+        }
+        sprites.rider_back_idle12 = frames;
+      };
+      img.src = IMG(CUSTOM_RIDER_BACK_IDLE_B64);
+    }
+
+    // ---- v0.20: farmer RIDING the horse WALKING, BACK view - 26 frames, 56x78, seamless gait loop (26 video frames = 1.08s at source speed) ----
+    const CUSTOM_RIDER_BACK_WALK_B64 = "@2:2";
+    const CUSTOM_HOUSE_B64 = "@0:11";
+    // v0.33: chicken coop (static picture), 142x129, 1 game pixel per Gemini pixel-art block
+    const CUSTOM_COOP_B64 = "@0:12";
+    // v0.40: HAYSTACK - 6 stages (stage 0 = thinnest straw from Gemini try 1, 1..5 = try 3), 1 game px per Gemini block,
+    // tools/build_haystack.py. _ax/_ay = centre / bottom row of the pile body (loose straws may lie below it), _bw = body width there.
+    const HAY_B64 = [
+      "@3:0",
+      "@3:1",
+      "@3:2",
+      "@3:3",
+      "@3:4",
+      "@3:5"
+    ];
+    const HAY_ANCH = [[18, 4, 32], [11, 9, 19], [18, 19, 26], [23, 24, 33], [24, 38, 38], [44, 61, 52]];
+    function loadHay() {
+      sprites.hay = [];
+      HAY_B64.forEach((b, k) => {
+        const img = new Image();
+        img.onload = () => {
+          const c = make(img.width, img.height, (g) => { g.drawImage(img, 0, 0); });
+          c._ax = HAY_ANCH[k][0]; c._ay = HAY_ANCH[k][1]; c._bw = HAY_ANCH[k][2];
+          // a few straws on the top edge that sway in the wind (top-most pixel of 4 columns spread over the crown)
+          const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, tops = [];
+          for (let x = 0; x < c.width; x++) { for (let y = 0; y < c.height; y++) if (d[(y * c.width + x) * 4 + 3] > 0) { tops.push([x, y]); break; } }
+          tops.sort((a, b) => a[1] - b[1]);
+          c._tips = [];
+          for (const t of tops) { if (c._tips.length >= 4) break; if (c._tips.every(q => Math.abs(q[0] - t[0]) > 3)) c._tips.push(t); }
+          sprites.hay[k] = c;
+        };
+        img.src = IMG(b);
+      });
+    }
+    // v0.41: FOREST - Gemini trees / plants / rocks, 1 game px per Gemini block (tools/build_flora_js.py): name -> [png, ax, ay, tw, w, h]
+    // (ax, ay) = the point standing on the ground, tw = trunk / base width. Loaded into sprites['fl_' + name].
+    const FLORA_B64 = {"oak_try1":["@3:6",86,128,42,163,129],"oak_young_try1":["@3:7",38,128,25,91,129],"oak_small1":["@3:8",43,87,10,86,88],"oak_small2":["@3:9",22,94,5,46,95],"oak_small3":["@3:10",17,95,6,60,96],"pine1":["@3:11",42,129,41,83,130],"pine2":["@3:12",34,109,20,68,110],"pine3":["@3:13",24,75,25,50,76],"birch1":["@3:14",38,128,10,79,129],"birch2":["@3:15",26,99,7,64,100],"birch3":["@3:16",16,60,4,35,61],"maple1":["@3:17",41,126,9,84,127],"maple2":["@3:18",48,97,14,97,98],"maple3":["@4:0",20,63,4,42,64],"willow1":["@4:1",53,125,53,106,126],"willow2":["@4:2",25,95,15,71,96],"willow3":["@4:3",20,61,6,45,62],"sapling_oak":["@4:4",8,39,18,18,40],"sapling_spruce":["@4:5",8,32,18,18,33],"sapling_birch":["@4:6",8,41,17,17,42],"sapling_maple":["@4:7",8,38,18,18,39],"sapling_willow":["@4:8",8,33,17,17,34],"berry_bush":["@4:9",20,35,42,42,36],"flower_bush":["@4:10",20,35,42,42,36],"fern":["@4:11",20,35,41,41,36],"stump":["@4:12",21,26,43,43,27],"mush_brown":["@4:13",4,7,10,10,8],"mush_red":["@4:14",5,9,11,11,10],"rock_moss":["@4:15",6,8,13,13,9],"pebbles":["@4:16",4,7,10,10,8],"flowers_yellow":["@4:17",6,8,12,12,9],"flowers_purple":["@4:18",6,8,12,12,9],"grass_tuft":["@4:19",6,10,12,12,11],"branch":["@4:20",6,10,12,12,11],"log_mossy":["@4:21",14,18,28,28,19],"log_hollow":["@4:22",12,18,25,25,19],"stump_broken":["@4:23",12,27,25,25,28],"root_upturned":["@4:24",16,31,32,32,32],"rock_big1":["@4:25",16,27,33,33,28],"rock_big2":["@4:26",14,29,30,30,30],"rock_big3":["@4:27",20,15,42,42,16],"rock_big4":["@4:28",18,26,36,36,27],"rock_big5":["@4:29",16,24,33,33,25],"rock_big6":["@4:30",18,28,37,37,29],"rock_round":["@4:31",4,6,8,8,7],"rock_flat":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAFCAYAAAB4ka1VAAAAkklEQVR4Xi2NQQqCQABF34wJRYusuUUrbxHerkVBumkXdJVaFBijIigRgdE2EGNyQust/ubB+4I/QbCwSEHT1FTVE33RolP9hNHKmrcB0SKtBUeisytRvEGEy7UdTYfoJMObjJHOgCQtcF2XvCyR2/2Ow/GEUgpvprjdH6R5wYeWV938Ljrmvm9NbcChr6TxuXdfYYM4Bo8+AOUAAAAASUVORK5CYII=",4,4,8,8,5],"rock_cracked":["@4:32",6,10,13,13,11],"rock_mossy":["@4:33",4,5,9,9,6],"rock_mossy_fern":["@4:34",6,9,13,13,10],"rock_sandy":["@4:35",4,6,9,9,7],"rock_pebbles4":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAYAAAD+Bd/7AAAAoUlEQVR4XmNgYGBgYOXk/C8eJvsfxEYHLIxsTP8z8ksYXrx7x7CaYSqDQYH2/4nMZgyXLjxk6Pt2mYERpIOZgen/X6Z/DAz/GBjVOTn+Z9hYMHz9zcIw/fNRBkbNdPX/tVJeDHvPv2DY/HUfw6vdLxkZRBkg1r1mYGR6dPsWw53nnxkevn/DwP2LEyy+qzGbodbbEZuTICDESeu/o5E62BQACPs14QD7giYAAAAASUVORK5CYII=",4,5,8,8,6],"rock_wet_dark":["@4:36",5,7,11,11,8],"rock_pointed":["@4:37",4,6,8,8,7],"rock_pair_grass":["@4:38",4,7,10,10,8]};
+    function loadFlora() {
+      for (const name in FLORA_B64) {
+        const f = FLORA_B64[name], img = new Image();
+        img.onload = () => {
+          const c = make(img.width, img.height, (g) => {
+            g.drawImage(img, 0, 0);
+            if (name.startsWith('birch')) {   // Gemini's birch leaves are very bright lime: tone the leaves (not the white bark) down a little
+              const id = g.getImageData(0, 0, img.width, img.height), d = id.data;
+              for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i + 1] > d[i + 2] + 25) { d[i] *= 0.82; d[i + 1] *= 0.86; d[i + 2] *= 0.8; }
+              g.putImageData(id, 0, 0);
+            }
+          });
+          c._ax = f[1]; c._ay = f[2]; sprites['fl_' + name] = c;
+        };
+        img.src = IMG(f[0]);
+      }
+    }
+    // v0.44: pen gate opening / closing (Gemini Neon video, 1:1 on the Gemini pixel grid, tools/build_gate.py): 23 frames 58x54,
+    // 0 closed, 1-3 latch up, 4-11 swing OUT (toward the camera, strap hinges on the left), 12 open, 13-20 swing back, 21-22 latch down.
+    const GATE_ANIM_B64 = "@2:3";
+    function loadGateAnim() {
+      const img = new Image();
+      img.onload = () => { const W = 58, H = img.height; sprites.gate_anim = []; for (let k = 0; k < 23; k++) sprites.gate_anim.push(make(W, H, (g) => { g.drawImage(img, k * W, 0, W, H, 0, 0, W, H); })); };
+      img.src = IMG(GATE_ANIM_B64);
+    }
+    // v0.48: the farmer opening the pen gate from outside WITHOUT stepping (Gemini 1000144998, frames 18-118, one game px per
+    // Gemini block, tools/build_gate_farmer2.py + tools/fix_gate_clip2.py: his colours mapped to the game's back-view palette and
+    // the game's dark outline added, so he looks exactly like the game farmer): 51 frames 59x65 at 12 fps; the gate in it lines
+    // up with the gate sheet at x+2; gate_open_flat = the open gate alone (door edge-on at its left post); farmer_hold = him
+    // alone in the last frame (shown, standing, until the player moves - no jump at the hand-over).
+    const GATE_CLIP_B64 = "@2:4";
+    const GATE_OPEN_FLAT_B64 = "@2:5";
+    const FARMER_HOLD0_B64 = "@2:6";
+    // v0.58: the gate from INSIDE the pen (tools/build_gate_inside2.py): the gate leaf drawn from the game's own gate picture,
+    // the farmer = the game sprite with one arm from Gemini 1000145088 (him alone): opening = his arm pushes, closing = it pulls
+    const GATE_IN_OPEN_B64 = "@2:7";
+    const GATE_IN_CLOSE_B64 = "@2:8";
+    const FARMER_HOLD_B64 = "@5:0";
+    function loadGateClip() {
+      const img = new Image();
+      img.onload = () => { const W = 59, H = img.height; sprites.gate_clip = []; for (let k = 0; k < 51; k++) sprites.gate_clip.push(make(W, H, (g) => { g.drawImage(img, k * W, 0, W, H, 0, 0, W, H); })); };
+      img.src = IMG(GATE_CLIP_B64);
+      const im2 = new Image();
+      im2.onload = () => { sprites.gate_open_flat = make(im2.width, im2.height, (g) => { g.drawImage(im2, 0, 0); }); };
+      im2.src = IMG(GATE_OPEN_FLAT_B64);
+      const im3 = new Image();
+      im3.onload = () => { sprites.farmer_hold = make(im3.width, im3.height, (g) => { g.drawImage(im3, 0, 0); }); sprites.farmer_hold._ax = 11; sprites.farmer_hold._ay = 54; };
+      im3.src = IMG(FARMER_HOLD_B64);
+      const im4 = new Image();   // v0.49: him in the first frame = after the reversed (closing) clip
+      im4.onload = () => { sprites.farmer_hold0 = make(im4.width, im4.height, (g) => { g.drawImage(im4, 0, 0); }); sprites.farmer_hold0._ax = 11; sprites.farmer_hold0._ay = 54; };
+      im4.src = IMG(FARMER_HOLD0_B64);
+      for (const [key, src] of [['gate_in_open', GATE_IN_OPEN_B64], ['gate_in_close', GATE_IN_CLOSE_B64]]) {   // v0.58: 61x74 frames
+        const im = new Image();
+        im.onload = () => { const W = 61, H = im.height; const a = []; for (let k = 0; k < im.width / W; k++) a.push(make(W, H, (g) => { g.drawImage(im, k * W, 0, W, H, 0, 0, W, H); })); sprites[key] = a; };
+        im.src = IMG(src);
+      }
+    }
+    // v0.59: the farmer going into / coming out of the coop (tools/build_coop_door.py): 88x77 frames over the coop picture
+    // (pixels equal to the coop are transparent), 12 fps; enter 108 frames, exit 84 frames
+    const COOP_ENTER_B64 = "@5:1";
+    const COOP_EXIT_B64 = "@5:2";
+    // v0.60: the inside of the coop (Gemini, tools/clean_coop_interior.py + tools/coop_interior_to_game.py): 301x168 game pixels
+    // (v0.60b: sampled 0.55x so the crates and nests fit the farmer's size; same pixel size as the farm)
+    const COOP_ROOM_B64 = "@5:3";
+    function loadCoopDoor() {
+      { const im = new Image(); im.onload = () => { sprites.coop_room = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); }; im.src = IMG(COOP_ROOM_B64); }
+      for (const [key, src] of [['coop_enter', COOP_ENTER_B64], ['coop_exit', COOP_EXIT_B64]]) {
+        const im = new Image();
+        im.onload = () => { const W = 88, H = im.height, a = []; for (let k = 0; k < im.width / W; k++) a.push(make(W, H, (g) => { g.drawImage(im, k * W, 0, W, H, 0, 0, W, H); })); sprites[key] = a; };
+        im.src = IMG(src);
+      }
+    }
+    // v0.89: the farmer with his egg basket, always in his LEFT hand (tools/build_carry.py, build_egg_take.py, build_basket_atlas.py)
+    const CARRY_B64 = "@6:0";
+    const CARRY_EGGS_B64 = "@6:1";
+    const TAKE_B64 = "@6:2";
+    const TAKE_EGGS_B64 = "@6:3";
+    const DOOR_B64 = "@6:4";        // v0.91: the basket over the coop door clips
+    const DOOR_EGGS_B64 = "@6:5";
+    function loadBasket() {
+      const ways = ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'];
+      const cells = (img, x, y, w, h, n, ax, ay) => Array.from({ length: n }, (_, k) => { const c = make(w, h, (g) => { g.drawImage(img, x + k * w, y, w, h, 0, 0, w, h); }); c._ax = ax; c._ay = ay; return c; });
+      const get = (b64, f) => { const im = new Image(); im.onload = () => f(im); im.src = IMG(b64); };
+      get(CARRY_B64, (im) => ways.forEach((w, r) => { sprites['carry_' + w + '_walk8'] = cells(im, 0, r * 60, 48, 60, 8, 24, 56); sprites['carry_' + w + '_idle6'] = cells(im, 384, r * 60, 48, 60, 6, 24, 56); }));
+      get(CARRY_B64, (im) => { sprites.carry_switch = cells(im, 0, 480, 48, 60, 5, 24, 56); });
+      get(DOOR_B64, (im) => { sprites.door_basket = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); });
+      get(DOOR_EGGS_B64, (im) => { sprites.door_eggs = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); });
+      get(TAKE_B64, (im) => { sprites.egg_take = cells(im, 0, 0, 64, 64, im.width / 64, 30, 60); });
+      get(CARRY_EGGS_B64, (im) => { sprites.carry_eggs = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); });
+      get(TAKE_EGGS_B64, (im) => { sprites.take_eggs = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); });
+    }
+    function loadCoop() {
+      const img = new Image();
+      img.onload = () => { sprites.coop = make(COOP.w, COOP.h, (g) => { g.drawImage(img, 0, 0); }); };
+      img.src = IMG(CUSTOM_COOP_B64);
+    }
+    // v0.34: pen fence pieces (from the Gemini fence picture, 1:1 pixel grid, shortened to 38px by removing rows - tools/build_fence.py)
+    const FENCE_B64 = {
+      back: "@4:39",
+      front: "@4:40",
+      frontOpen: "@4:41",
+      sideLt: "@4:42",
+      sideLb: "@4:43",
+      sideRt: "@4:44",
+      sideRb: "@4:45"
+    };
+    function loadFence() {
+      for (const k in FENCE_B64) {
+        const img = new Image();
+        img.onload = () => { sprites['fence_' + k] = make(img.width, img.height, (g) => { g.drawImage(img, 0, 0); }); };
+        img.src = IMG(FENCE_B64[k]);
+      }
+    }
+    function loadHouse() {
+      const img = new Image();
+      img.onload = () => {
+        const c = make(FARMHOUSE.w, FARMHOUSE.h, (g) => { g.drawImage(img, 0, 0); });
+        sprites.farmhouse = c;
+      };
+      img.src = IMG(CUSTOM_HOUSE_B64);
+    }
+    function loadRiderBackWalk() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 56, FH = 78, N = 26;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 28; c._ay = 74; // same anchor as the standing back rider, so stop/start never jumps
+          frames.push(c);
+        }
+        sprites.rider_back_walk26 = frames;
+      };
+      img.src = IMG(CUSTOM_RIDER_BACK_WALK_B64);
+    }
+
+    // ---- v0.15: farmer RIDING the horse, FRONT view - 12 frames, 56x74, seamless 1.46s breathing loop ----
+    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@6:6";
+    // v0.16: farmer RIDING the horse WALKING, FRONT view (facing the camera) - 28 frames, 56x74, seamless gait loop (28 video frames = 1.17s at source speed)
+    const CUSTOM_RIDER_FRONT_WALK_B64 = "@6:7";
+    function loadRiderFrontWalk() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 56, FH = 74, N = 28;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 28; c._ay = 70; // same anchor as the standing front rider, so stop/start never jumps
+          frames.push(c);
+        }
+        sprites.rider_front_walk28 = frames;
+      };
+      img.src = IMG(CUSTOM_RIDER_FRONT_WALK_B64);
+    }
+
+    function loadRiderFront() {
+      const img = new Image();
+      img.onload = () => {
+        const FW = 56, FH = 74, N = 12;
+        const frames = [];
+        for (let k = 0; k < N; k++) {
+          const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+          c._ax = 28; c._ay = 70; // hooves line up with the unmounted front horse sprite
+          frames.push(c);
+        }
+        sprites.rider_front_idle12 = frames;
+      };
+      img.src = IMG(CUSTOM_RIDER_FRONT_IDLE_B64);
+    }
+
+    // ---- v0.25: chickens (hen and rooster) - side view facing LEFT (right = mirrored), from Gemini in-place videos ----
+    // each sheet = 8 walk frames + 6 run frames in one row; frame 0 = standing pose until the peck videos arrive
+    const CUSTOM_HEN_SIDE_RUN_B64 = "@4:46";   // v0.94
+    const CUSTOM_HEN_FRONTDIAG_RUN_B64 = "@4:47";   // v0.95
+    const CUSTOM_ROOSTER_FRONTDIAG_WALK_B64 = "@4:48";   // v0.96
+    const CUSTOM_ROOSTER_FRONTDIAG_PECK_B64 = "@4:49";   // v0.97
+    const CUSTOM_ROOSTER_FRONTDIAG_RUN_B64 = "@7:0";   // v0.100
+    const CUSTOM_HEN_BACKDIAG_PECK_B64 = "@7:1";
+    const CUSTOM_HEN_BACKDIAG_RUN_B64 = "@7:2";
+    const CUSTOM_HEN_BACKDIAG_WALK_B64 = "@7:3";   // v0.101
+    const CUSTOM_HEN_B64 = "@7:4";
+    // v0.26: rooster stand (1) + peck (16) + look around (10) frames, 32x27, from the rooster peck video (12 fps: every 2nd video frame)
+    const CUSTOM_ROOSTER_PECK_B64 = "@7:5";
+    // v0.27: hen stand (1) + peck (11) + look around (8) frames, 24x23, from the hen peck video (12 fps)
+    const CUSTOM_HEN_PECK_B64 = "@7:6";
+    const CUSTOM_ROOSTER_B64 = "@7:7";
+    // v0.30: back-view chicken sheets (Gemini back stills -> in-place videos 1000144504/06 walk, 1000144509/10 peck)
+    const CUSTOM_HEN_BACK_WALK_B64 = "@7:8";
+    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@7:9";
+    const CUSTOM_HEN_BACK_PECK_B64 = "@7:10";
+    // v0.31: back-view RUN sheets (6 frames, videos 1000144609 hen / 1000144610 rooster)
+    const CUSTOM_HEN_BACK_RUN_B64 = "@7:11";
+    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@7:12";
+    // v0.32: FRONT view (walking toward the camera) - hen only so far (videos 1000144620 walk, 1000144621/22 peck+look)
+    const CUSTOM_HEN_FRONT_WALK_B64 = "@7:13";
+    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@7:14";   // v0.74 (video 1000146458)
+    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@7:15";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
+    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@7:16";   // v0.76 (video 1000146460)
+    const CUSTOM_HEN_FRONT_RUN_B64 = "@7:17";   // v0.77 (video 1000146462)
+    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@8:0";   // v0.78: 8 walk + 1 standing (video 1000146464)
+    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@8:1";   // v0.93
+    const CUSTOM_HEN_FRONT_PECK_B64 = "@8:2";
+    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@8:3";
+    function loadChickens() {
+      const one = (b64, FW, FH, AX, AY, key) => {
+        const img = new Image();
+        img.onload = () => {
+          const walk = [], run = [];
+          for (let k = 0; k < 14; k++) {
+            const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+            c._ax = AX; c._ay = AY;   // feet center (mirror-safe: AX is the exact middle)
+            (k < 8 ? walk : run).push(c);
+          }
+          sprites[key + '_walk8'] = walk;
+          if (key !== 'hen') sprites[key + '_run6'] = run;   // v0.94: the hen's side run has its own sheet
+        };
+        img.src = IMG(b64);
+      };
+      one(CUSTOM_HEN_B64, 24, 23, 12, 21, 'hen');
+      one(CUSTOM_ROOSTER_B64, 32, 27, 16, 25, 'rooster');
+      // v0.26: stand + peck + look-around clips (same frame size / anchor as the walk sheet of that bird)
+      const acts = (b64, FW, FH, AX, AY, key, nPeck, nLook, noFlip) => {
+        const img = new Image();
+        img.onload = () => {
+          const all = [];
+          for (let k = 0; k < 1 + nPeck + nLook; k++) {
+            const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+            c._ax = AX; c._ay = AY; if (noFlip) c._noFlip = true; all.push(c);
+          }
+          sprites[key + '_stand'] = all[0];
+          sprites[key + '_peck'] = all.slice(1, 1 + nPeck);
+          sprites[key + '_look'] = all.slice(1 + nPeck);
+        };
+        img.src = IMG(b64);
+      };
+      acts(CUSTOM_ROOSTER_PECK_B64, 32, 27, 16, 25, 'rooster', 16, 10);
+      acts(CUSTOM_HEN_PECK_B64, 24, 23, 12, 21, 'hen', 11, 8);
+      // v0.30: BACK view (walking away from the camera) - walk 8 + stand/peck/look, same frame, anchor and scale as the side sheets.
+      // Back sprites are never mirrored (_noFlip): the bird is seen from behind, left/right flipping would only make the legs jump.
+      const backWalk = (b64, FW, FH, AX, AY, key, n = 8, name = '_walk8', diag = false) => {   // v0.78 diag: may be mirrored; a frame after the n walk frames = standing
+        const img = new Image();
+        img.onload = () => {
+          const walk = [];
+          for (let k = 0; k < n; k++) {
+            const c = make(FW, FH, (g) => { g.drawImage(img, k * FW, 0, FW, FH, 0, 0, FW, FH); });
+            c._ax = AX; c._ay = AY; c._noFlip = !diag; walk.push(c);
+          }
+          if (diag && img.width > n * FW && !sprites[key + '_stand']) {   // until that view has its peck clip
+            const c = make(FW, FH, (g) => { g.drawImage(img, n * FW, 0, FW, FH, 0, 0, FW, FH); });
+            c._ax = AX; c._ay = AY; sprites[key + '_stand'] = c;
+          }
+          sprites[key + name] = walk;
+        };
+        img.src = IMG(b64);
+      };
+      backWalk(CUSTOM_HEN_BACK_WALK_B64, 24, 23, 12, 21, 'hen_back');
+      backWalk(CUSTOM_ROOSTER_BACK_WALK_B64, 32, 27, 16, 25, 'rooster_back');
+      backWalk(CUSTOM_HEN_SIDE_RUN_B64, 24, 23, 12, 21, 'hen', 14, '_run6', true);          // v0.94: side run, wings flapping (14 frames, mirrored for the right)
+      backWalk(CUSTOM_HEN_BACK_RUN_B64, 24, 23, 12, 21, 'hen_back', 6, '_run6');          // v0.31: real back run
+      backWalk(CUSTOM_ROOSTER_BACK_RUN_B64, 32, 27, 16, 25, 'rooster_back', 6, '_run6');
+      backWalk(CUSTOM_HEN_FRONT_WALK_B64, 24, 23, 12, 21, 'hen_front');                   // v0.32: front view (never mirrored either)
+      backWalk(CUSTOM_HEN_FRONT_RUN_B64, 24, 23, 12, 21, 'hen_front', 6, '_run6');          // v0.77: run, wings flapping
+      backWalk(CUSTOM_HEN_FRONTDIAG_WALK_B64, 24, 23, 12, 21, 'hen_frontdiag', 8, '_walk8', true);   // v0.78: first diagonal (faces bottom-left, right = mirrored)
+      backWalk(CUSTOM_HEN_FRONTDIAG_RUN_B64, 24, 23, 12, 21, 'hen_frontdiag', 12, '_run6', true);   // v0.95: run, wings flapping
+      backWalk(CUSTOM_HEN_BACKDIAG_RUN_B64, 24, 23, 12, 21, 'hen_backdiag', 18, '_run6', true);   // v0.103: run, wings flapping
+      backWalk(CUSTOM_HEN_BACKDIAG_WALK_B64, 24, 23, 12, 21, 'hen_backdiag', 8, '_walk8', true);   // v0.101: three-quarter back (faces top-left, right = mirrored)
+      backWalk(CUSTOM_ROOSTER_FRONT_WALK_B64, 32, 27, 16, 25, 'rooster_front');   // v0.74
+      backWalk(CUSTOM_ROOSTER_FRONTDIAG_WALK_B64, 32, 27, 16, 25, 'rooster_frontdiag', 8, '_walk8', true);   // v0.96: three-quarter front walk + standing frame
+      backWalk(CUSTOM_ROOSTER_FRONTDIAG_RUN_B64, 32, 27, 16, 25, 'rooster_frontdiag', 15, '_run6', true);   // v0.100: run, wings flapping
+      backWalk(CUSTOM_ROOSTER_FRONT_RUN_B64, 32, 27, 16, 25, 'rooster_front', 6, '_run6');   // v0.76: run, wings flapping
+      acts(CUSTOM_ROOSTER_FRONT_PECK_B64, 32, 27, 16, 25, 'rooster_front', 36, 23, true);   // v0.98: a real front peck
+      acts(CUSTOM_ROOSTER_FRONTDIAG_PECK_B64, 32, 27, 16, 25, 'rooster_frontdiag', 31, 20);   // v0.97: three-quarter front (mirrored for the right)
+      acts(CUSTOM_HEN_FRONT_PECK_B64, 24, 23, 12, 21, 'hen_front', 18, 19, true);
+      acts(CUSTOM_HEN_BACKDIAG_PECK_B64, 28, 23, 14, 21, 'hen_backdiag', 30, 20);   // v0.102: three-quarter back (wider frame: the neck stretches out)
+      acts(CUSTOM_HEN_FRONTDIAG_PECK_B64, 24, 23, 12, 21, 'hen_frontdiag', 32, 20);   // v0.93: three-quarter front (mirrored for the right)
+      acts(CUSTOM_HEN_BACK_PECK_B64, 24, 23, 12, 21, 'hen_back', 20, 18, true);
+      acts(CUSTOM_ROOSTER_BACK_PECK_B64, 32, 27, 16, 25, 'rooster_back', 13, 14, true);
+    }
+
+    function init() {
+      buildWildflowers();
+      buildBridgeSprite();
+      buildTreesAndProps();
+      buildFarmerPortrait();
+      // what the first picture and the first steps need
+      loadCustomFrontBackIdle();
+      loadCustomSideIdle();
+      loadCustomWalk();
+      loadCustomFront();
+      loadCustomBack();
+      loadFarmerDiag();
+      loadHouse();
+      loadCoop();
+      loadFence();
+      loadFlora();   // v0.41
+      loadHorseIdle();
+      loadChickens();
+      loadHay();     // v0.40
+      // v0.67: the rest right after it, one at a time
+      for (const f of [loadBasket, loadRiderIdle, loadRiderWalk, loadHorseFront,
+        loadHorseBack, loadRiderFront, loadRiderBack, loadRiderFrontWalk, loadRiderBackWalk, loadGateAnim, loadGateClip, loadCoopDoor]) LATER.add(f);
+    }
+
+    return { init, sprites, FLORA: FLORA_B64 };
+  })();
+
+  /* ===========================================================================
+     v0.68: SKINS - the farmer's outfits. A skin is only a few colour ramps (brightness -> colour): FARMER_PARTS_B64 says which pixel of every
+     walking / standing frame is overalls (1), shirt (2), strap (3), the far arm (4), a stray outline pixel to drop (5) or a notch to fill (6),
+     and the frames are repainted in place. Made by tools/skins/. v0.69: the pen-gate pictures too, v0.70: the coop door, v0.71: riding, v0.73: plowing.
+     =========================================================================== */
+  const SKINS = (() => {
+    const FW = 48, FH = 60;
+    const FARMER_PARTS_B64 = "@8:4";
+    const FARMER_PARTS_B64_GATE = "@8:5";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
+    const FARMER_PARTS_B64_COOP = "@8:6";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
+    const FARMER_PARTS_B64_RIDER = "@8:7";   // v0.71: riding (side, back, front: standing then walking)
+    const FARMER_PARTS_B64_PLOW = "@8:8";   // v0.73: plowing (the U-turn; below it side, front, back)
+    const FARMER_PARTS_B64_BASKET = "@8:9";   // v0.89
+    const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER, FARMER_PARTS_B64_PLOW, FARMER_PARTS_B64_BASKET];
+    // sprites (second name = its mirror), frame size, part map, place of the first frame in it (the others follow to the right)
+    const SHEETS = ['right_walk8|left_walk8', 'right_idle6|left_idle6', 'down_walk8', 'down_idle6', 'up_walk8', 'up_idle6',
+      'up_right_walk8|up_left_walk8', 'up_right_idle6|up_left_idle6', 'down_right_walk8|down_left_walk8', 'down_right_idle6|down_left_idle6']
+      .map((k, i) => ({ k: k.split('|').map((n) => 'farmer_' + n), w: FW, h: FH, m: 0, x: 0, y: i * FH }))
+      .concat([
+        { k: ['gate_clip'], w: 59, h: 65, m: 1, x: 0, y: 0 }, { k: ['gate_in_open'], w: 61, h: 74, m: 1, x: 0, y: 65 }, { k: ['gate_in_close'], w: 61, h: 74, m: 1, x: 1159, y: 65 },
+        { k: ['farmer_hold'], w: 24, h: 55, m: 1, x: 2196, y: 65 }, { k: ['farmer_hold0'], w: 24, h: 55, m: 1, x: 2220, y: 65 },
+        { k: ['coop_enter'], w: 88, h: 77, m: 2, x: 0, y: 0 }, { k: ['coop_exit'], w: 88, h: 77, m: 2, x: 0, y: 77 },
+        { k: ['rider_idle12'], w: 90, h: 74, m: 3, x: 0, y: 0 }, { k: ['rider_walk14'], w: 90, h: 74, m: 3, x: 1080, y: 0 },
+        { k: ['rider_back_idle12'], w: 56, h: 78, m: 3, x: 0, y: 74 }, { k: ['rider_back_walk26'], w: 56, h: 78, m: 3, x: 672, y: 74 },
+        { k: ['rider_front_idle12'], w: 56, h: 74, m: 3, x: 0, y: 152 }, { k: ['rider_front_walk28'], w: 56, h: 74, m: 3, x: 672, y: 152 },
+        { k: ['plow_side'], w: 179, h: 72, m: 4, x: 0, y: 72 }, { k: ['plow_turn'], w: 179, h: 72, m: 4, x: 0, y: 0 },
+        { k: ['plow_front'], w: 64, h: 88, m: 4, x: 2148, y: 72 }, { k: ['plow_back'], w: 72, h: 100, m: 4, x: 2788, y: 72 }, { k: ['egg_take'], w: 64, h: 64, m: 5, x: 0, y: 540 }, { k: ['carry_switch'], w: FW, h: FH, m: 5, x: 0, y: 480 }
+      ], ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'].flatMap((w, r) => [   // v0.89: with the basket
+        { k: ['carry_' + w + '_walk8'], w: FW, h: FH, m: 5, x: 0, y: r * FH }, { k: ['carry_' + w + '_idle6'], w: FW, h: FH, m: 5, x: 384, y: r * FH }]));
+    const LIST = [
+      { id: 'classic', name: 'CLASSIC' },
+      { id: 'pink', name: 'PINK',
+        1: [[0,8,7,12],[25,26,25,38],[37,34,33,51],[52,48,48,67],[67,58,61,80],[80,70,77,94],[93,84,94,113],[105,93,106,126],[125,112,126,146]],
+        2: [[0,10,3,8],[22,58,14,42],[38,99,25,60],[58,139,32,77],[74,182,39,96],[90,217,64,128],[106,237,80,147],[126,246,110,170],[157,255,150,197],[190,255,180,214]],
+        3: [[35,28,30,40],[62,45,49,63],[79,54,58,75],[110,62,67,86]],
+        4: [[30,58,32,25],[60,118,70,50],[85,160,98,68],[110,196,124,84]] }
+    ];
+    let cur = LIST[0], todo = [], asked = false;
+    const maps = [];
+    function table(ramp) {   // 256 brightness steps of one ramp
+      const t = new Uint8Array(768);
+      for (let l = 0; l < 256; l++) {
+        let i = 0; while (i < ramp.length - 1 && l > ramp[i + 1][0]) i++;
+        const a = ramp[i], b = ramp[Math.min(i + 1, ramp.length - 1)], k = b === a ? 0 : clamp((l - a[0]) / (b[0] - a[0]), 0, 1);
+        for (let c = 0; c < 3; c++) t[l * 3 + c] = Math.round(a[c + 1] + (b[c + 1] - a[c + 1]) * k);
+      }
+      return t;
+    }
+    function askMap() {
+      if (asked) return; asked = true;
+      MAPS.forEach((b64, n) => {
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+          const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+          const d = g.getImageData(0, 0, c.width, c.height).data, a = new Uint8Array(c.width * c.height);
+          for (let i = 0; i < a.length; i++) a[i] = Math.round(d[i * 4] / 28);
+          maps[n] = { a, w: c.width };
+        };
+        img.src = IMG(b64);
+      });
+    }
+    function paint(c, sh, f, map, mirror) {
+      const FW = sh.w, FH = sh.h, g = c.getContext('2d');
+      if (!c._raw) c._raw = g.getImageData(0, 0, FW, FH);
+      const out = new ImageData(new Uint8ClampedArray(c._raw.data), FW, FH), d = out.data;
+      if (cur.t) for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
+        let v = map.a[(sh.y + y) * map.w + sh.x + f * FW + x]; if (!v) continue;
+        const i = (y * FW + x) * 4;
+        if (v === 5) d[i + 3] = 0;
+        else if (v === 6) { d[i] = 25; d[i + 1] = 17; d[i + 2] = 13; d[i + 3] = 255; }
+        else {
+          let l = 84;                                  // 7 / 8: a see-through pixel inside the shirt / overalls (it equalled the wall behind him)
+          if (v > 6) { v = v === 7 ? 2 : 1; d[i + 3] = 255; } else l = Math.round(d[i] * 0.35 + d[i + 1] * 0.4 + d[i + 2] * 0.25);
+          const t = cur.t[v]; l *= 3;
+          d[i] = t[l]; d[i + 1] = t[l + 1]; d[i + 2] = t[l + 2];
+        }
+      }
+      g.putImageData(out, 0, 0);
+      if (mirror) { const m = mirror.getContext('2d'); m.setTransform(1, 0, 0, 1, 0, 0); m.clearRect(0, 0, FW, FH); m.translate(FW, 0); m.scale(-1, 1); m.drawImage(c, 0, 0); }
+    }
+    function dress(job, end) {   // false = its pictures (or the part map) are not loaded yet, or the time of this turn is over
+      const sh = job.sh, sets = sh.k.map((k) => PIXEL_ATLAS.sprites[k]), map = maps[sh.m];
+      if (sets.some((a) => !a) || (cur.t && !map)) return false;
+      const frames = sets.map((a) => Array.isArray(a) ? a : [a]), N = frames[0].length;
+      while (job.f < N) { paint(frames[0][job.f], sh, job.f, map, frames[1] && frames[1][job.f]); job.f++; if (performance.now() > end) break; }
+      return job.f >= N;
+    }
+    function tick(ms) {   // every frame: cheap, works only while something waits; v0.70: at most a few ms a turn, so a change never stutters
+      if (!todo.length) return;
+      const end = performance.now() + (ms || 5);
+      todo = todo.filter((job) => performance.now() > end || !dress(job, end));
+    }
+    function mark() { for (const s of LIST) { const b = document.getElementById('btn-skin-' + s.id); if (b) b.classList.toggle('active', s === cur); } }
+    function set(id) {
+      const s = LIST.find((q) => q.id === id); if (!s || s === cur) return false;
+      cur = s;
+      if (s[1]) { askMap(); if (!s.t) { s.t = {}; for (const p of [1, 2, 3, 4]) s.t[p] = table(s[p]); } }
+      todo = SHEETS.map((sh) => ({ sh, f: 0 }));
+      mark(); tick(16);
+      return true;
+    }
+    function bind(onPick) {   // the buttons of the SKINS list in the settings menu
+      const box = document.getElementById('skins-list');
+      for (const s of LIST) {
+        const b = document.createElement('button');
+        b.className = 'hud-btn'; b.id = 'btn-skin-' + s.id; b.textContent = s.name;
+        b.addEventListener('click', () => { if (set(s.id)) onPick(s); });
+        box.appendChild(b);
+      }
+      mark();
+    }
+    return { set, tick, bind, id: () => cur.id, waiting: () => todo.length };
+  })();
+
+  /* ===========================================================================
+     SECTION 5: WORLD_GEN — SMOOTH 1-PIXEL SPLINE DISTANCE FIELDS & 2.5D VALLEY
+     =========================================================================== */
+  const WORLD_GEN = (() => {
+    const W = CONFIG.WORLD_W; // 1536
+    const H = CONFIG.WORLD_H; // 1920
+    const H0 = CONFIG.OLD_H;  // v0.104: the old world ends here; its own random numbers are used as before, so nothing in it moves
+    const SURF = CONFIG.SURF;
+
+    let surfaceMap = null, surfaceKeys = null;   // v0.67: surfaceKeys = the map holds ready-made pixel keys, this table gives their surface
+    let waterDistHalf = null;
+    let roadDistHalf = null;
+    let waterProxGrid = null;
+
+    let terrainCanvas = null;
+    let minimapBase = null;
+
+    let foamPoints = [];
+    let currentStreams = [];
+    let pondRipples = [];
+    let flowers = [];
+    let props = [];
+    let colliders = [];
+    let extraColliders = []; // v0.10: dynamic colliders that survive generate()
+
+    let mainRiverSpline = null;
+    let streamSpline = null;
+
+    const POND_A = { cx: 1376, cy: 852, rx: 108, ry: 74 };
+    const POND_B = { cx: 1476, cy: 878, rx: 86, ry: 66 };
+
+    function evalPondDist(x, y) {
+      const ax = (x - POND_A.cx) / POND_A.rx;
+      const ay = (y - POND_A.cy) / POND_A.ry;
+      const da = (Math.hypot(ax, ay) - 1.0) * 86;
+
+      const bx = (x - POND_B.cx) / POND_B.rx;
+      const by = (y - POND_B.cy) / POND_B.ry;
+      const db = (Math.hypot(bx, by) - 1.0) * 74;
+
+      return smin(da, db, 38);
+    }
+
+    function evalYardDist(x, y) {
+      const dx = (x - CONFIG.YARD.cx) / CONFIG.YARD.rx;
+      const dy = (y - CONFIG.YARD.cy) / CONFIG.YARD.ry;
+      return (Math.hypot(dx, dy) - 1.0) * 50;
+    }
+
+    function bankWobble(x, y) {
+      return Math.sin(x * 0.045 + y * 0.032) * 2.4 + Math.cos(x * 0.024 - y * 0.052) * 1.8;
+    }
+
+    function roadWobble(x, y) {
+      return Math.sin(x * 0.065 - y * 0.055) * 1.35 + Math.cos(x * 0.042 + y * 0.072) * 0.95;
+    }
+
+    /* v0.51: the farm's ground is trodden earth, not the wild meadow: 0 = meadow ... 1 = bare earth.
+       Bare in the chicken pen (they scratch it bare; tufts survive along the fence foot), in front of the house door and the
+       pen gate; earth with thin grass around the house, the pen, the road junction and the wheat field; fades into the
+       meadow over ~90 px and never reaches the river banks. */
+    const sdBox = (x, y, x0, y0, x1, y1) => {
+      const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1);
+      return (dx > 0 || dy > 0) ? Math.hypot(dx, dy) : -Math.min(x - x0, x1 - x, y - y0, y1 - y);
+    };
+    const sstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    function farmArea(x, y) {   // v0.54: the farm clearing itself (1 inside), without the grass patches
+      if (x < 220 || x > 1574 || y < 190 || y > 930) return 0;
+      const warp = (vnoise(x + 300, y + 500, 70) - 0.5) * 56 + (vnoise(x + 90, y + 40, 24) - 0.5) * 22;
+      return 1 - sstep(-30, 4, sdBox(x, y, 362, 298, 1432, 812) - 70 + warp);
+    }
+    function yardWeight(x, y) {
+      // v0.52 (user: "everything inside the farm the same colour, like the road"): the whole farm clearing - between the
+      // north fence, the west and south woods and the river - is trodden earth; it fades into the meadow at its edge
+      if (x < 220 || x > 1574 || y < 190 || y > 930) return 0;
+      const warp = (vnoise(x + 300, y + 500, 70) - 0.5) * 56 + (vnoise(x + 90, y + 40, 24) - 0.5) * 22;   // organic edge
+      let w = 1 - sstep(-30, 4, sdBox(x, y, 362, 298, 1432, 812) - 70 + warp);   // v0.53: east edge +384   // rounded corners (r 70)
+      const dw = waterDistHalf[y * W + x] * 0.5;
+      if (dw < 26) w *= clamp((dw - 9) / 17, 0, 1);                                           // green river banks
+      if (w <= 0.02) return w;
+      // v0.54 (user: "some places with grass, professionally"): grass survives where nobody walks - in patches away from
+      // the roads, the buildings and the field, in the shade under the old oaks and at the foot of the pen fence
+      const HX0 = FARMHOUSE.x - FARMHOUSE.ax;
+      const busy = Math.min(
+        sdBox(x, y, HX0 - 10, FARMHOUSE.y - 160, HX0 + FARMHOUSE.w + 10, FARMHOUSE.y + 40),
+        sdBox(x, y, PEN.x0, PEN.yBack - 40, PEN.x1, PEN.yFront + 34),
+        sdBox(x, y, 452, 714, 768, 836));
+      const rd = roadDistHalf[y * W + x] * 0.5;
+      const free = sstep(16, 60, rd) * sstep(14, 64, busy);
+      const blob = vnoise(x + 517, y + 913, 52) * 0.75 + vnoise(x + 71, y + 233, 17) * 0.25;
+      let g = free * sstep(0.44, 0.72, blob + (vnoise(x + 3, y + 7, 7) - 0.5) * 0.16);
+      for (const [ox, oy] of [[285, 290], [330, 825], [890, 315]]) {                            // shade of the old oaks
+        const d = Math.hypot(x - ox, (y - oy + 6) * 1.5);
+        g = Math.max(g, 1 - sstep(22, 50, d + (vnoise(x, y, 9) - 0.5) * 14));
+      }
+      const fo = Math.min(Math.abs(x - PEN.x0), Math.abs(x - PEN.x1), Math.abs(y - PEN.yFront), Math.abs(y - PEN.yBack));
+      if (fo < 5 && x > PEN.x0 - 5 && x < PEN.x1 + 5 && y > PEN.yBack - 5 && y < PEN.yFront + 5) g = Math.max(g, 0.55 * (1 - fo / 5));   // fence foot
+      return w * (1 - 0.82 * g);
+    }
+    const inFarm = (x, y) => farmArea(x, y) > 0.5;
+
+    /* v0.104: the jetty of the forest lake: a walkway of planks from the shore, a wide deck at its end. Painted on the ground; BRIDGE = one walks on it */
+    function jetty(g) {
+      const J = FOREST_LAKE.JETTY, dot = (x, y, c, s) => { g.fillStyle = c; g.fillRect(x, y, 1, 1); if (s !== undefined) surfaceMap[y * W + x] = s; };
+      const P = [['#d39a5e', '#b87c46', '#b27642', '#a86e3c', '#8c5830'], ['#c88f55', '#a96f3d', '#a56b3a', '#9b6335', '#81502b'], ['#dba468', '#c0844c', '#ba7e48', '#b07642', '#926036']];
+      const face = (x0, x1, y) => {                // the front edge of the planks above the water: beam, shadow, posts
+        for (let x = x0; x < x1; x++) for (let k = 0; k < 7; k++) dot(x, y + k, k === 0 ? '#2c1a0f' : k < 3 ? '#8c5830' : k < 4 ? '#6a4224' : k < 5 ? '#4a2c17' : '#2c1a0f', SURF.BANK);
+      };
+      const slab = (x0, x1, y0, y1) => {
+        for (let y = y0; y < y1; y++) {
+          const n = Math.floor((y - y0) / 6), k = (y - y0) % 6, c = P[hash2D(n * 7 + x0, 3) % 3], in0 = hash2D(n, 11) & 1, in1 = hash2D(n, 29) & 1;
+          for (let x = x0 + in0; x < x1 - in1; x++) {
+            let col = k === 5 ? '#4e301a' : c[k];
+            if (k < 5 && hash2D(x >> 2, y * 5 + n) < 22) col = c[4];                       // grain
+            if ((k === 2) && (x === x0 + 4 || x === x1 - 5)) col = '#4e301a';              // nails
+            if (x === x0 + in0 || x === x1 - in1 - 1) col = '#2c1a0f';
+            dot(x, y, col, SURF.BRIDGE);
+          }
+        }
+      };
+      const a = J.x - J.hw, b = J.x + J.hw, yd = J.y1 + J.dh;
+      face(J.x - J.dw, J.x + J.dw, yd);
+      slab(a, b, J.y0, J.y1); slab(J.x - J.dw, J.x + J.dw, J.y1, yd);
+      for (let x = J.x - J.dw; x < J.x + J.dw; x++) { if (x < a || x >= b) dot(x, J.y1, '#2c1a0f'); }
+      for (const x of [J.x - J.dw + 4, J.x - 3, J.x + J.dw - 9]) for (let i = 0; i < 5; i++) for (let k = 3; k < 11; k++) dot(x + i, yd + k, i === 0 || i === 4 || k === 10 ? '#24140b' : i === 1 ? '#8c5830' : '#5d3a20', SURF.BANK);
+    }
+
+    function generate() {
+      const rng = createRNG(20260303);
+
+      foamPoints = [];
+      currentStreams = [];
+      pondRipples = [];
+      flowers = [];
+      props = [];
+      colliders = [];
+
+      // 1. Smooth Catmull-Rom Splines (Winding River, Tributary & Dirt Roads)
+      mainRiverSpline = SPLINE.sampleSpline([
+        // v0.53: the whole river, its tributary and the lake moved 384 px east (room for stables and barns beside the chickens)
+        [1714, -40, 36],
+        [1664, 90,  36],
+        [1574, 210, 38],
+        [1542, 325, 37],
+        [1619, 445, 38],
+        [1658, 520, 36],
+        [1658, 596, 36],
+        [1554, 705, 40],
+        [1414, 825, 44],
+        [1456, 955, 40],
+        [1529, 1075, 38],
+        [1589, 1195, 38]
+      ], 14);
+      // v0.104: ...and on, through the southern woods, into the forest lake (a second piece, so that the old river keeps its exact course)
+      {
+        const on = SPLINE.sampleSpline([[1529, 1075, 38], [1589, 1195, 38], [1640, 1282, 37], [1632, 1362, 38], [1562, 1418, 41], [1476, 1440, 46], [1388, 1468, 52], [1290, 1500, 56], [1190, 1530, 60]], 14);
+        mainRiverSpline = { pts: mainRiverSpline.pts.concat(on.pts.slice(15)), segments: mainRiverSpline.segments.concat(on.segments.slice(14)) };
+      }
+
+      streamSpline = SPLINE.sampleSpline([
+        [2084, 200, 17],
+        [1944, 240, 18],
+        [1834, 295, 19],
+        [1734, 368, 21],
+        [1629, 435, 25]
+      ], 14);
+
+      const mainRoadSpline = SPLINE.sampleSpline([
+        [660,  -30, 21],
+        [660,  110, 21],
+        [660,  215, 21],
+        [642,  330, 21],
+        [652,  445, 22],
+        [672,  548, 24],
+        [775,  596, 21],
+        [900,  584, 21],
+        [1015, 590, 20],      // v0.35: kept clear of the pen's front fence (y 552), then up to the moved bridge
+        [1140, 586, 20],      // v0.53: on across the new animal quarter to the bridge (+384)
+        [1270, 588, 20],
+        [1400, 585, 20],
+        [1514, 584, 20],
+        [1598, 562, 19],
+        [1658, 558, 19],
+        [1724, 556, 20],
+        [1804, 520, 20],
+        [1864, 465, 19],
+        [1889, 415, 18]
+      ], 14);
+
+      // v0.54 (user: "what use is the road to the woods in front of the house? the road must go to the door"):
+      // the old west path is gone; a short path leaves the main road and ends at the house steps
+      const westPathSpline = SPLINE.sampleSpline([
+        [664, 556, 14],
+        [612, 574, 13],
+        [548, 582, 13],
+        [492, 578, 14],
+        [471, 572, 15]
+      ], 14);
+
+      const lakeSpurSpline = SPLINE.sampleSpline([   // v0.53: follows the lake east (was 790,594 -> 852,822)
+        [1250, 592, 13],
+        [1262, 660, 12],
+        [1276, 730, 12],
+        [1296, 790, 13]
+      ], 12);
+
+      // v0.104: the path from the farm to the forest lake and its jetty
+      const lakePathSpline = SPLINE.sampleSpline([
+        [1006, 596, 12], [1018, 690, 11], [1002, 800, 12], [1016, 905, 12], [984, 1000, 12], [1004, 1092, 12], [1046, 1170, 12], [1026, 1256, 13], [1008, 1318, 14], [1010, 1350, 15]
+      ], 14);
+
+      terrainCanvas = document.createElement('canvas');
+      terrainCanvas.width = W;
+      terrainCanvas.height = H;
+      const g = terrainCanvas.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      const imgData = g.createImageData(W, H);
+      const baked = PF && PF.world && PF.world.W === W && PF.world.H === H ? PF.world : null;
+      if (baked) {   // v0.67: made once when the site was published (tools/bake_world.py): the same ground, maps and things, without the work
+        const px32 = new Uint32Array(imgData.data.buffer), k = baked.key, col = baked.col, N = W * H;
+        for (let i = 0; i < N; i++) px32[i] = col[k[i]];
+        g.putImageData(imgData, 0, 0);
+        surfaceMap = k; surfaceKeys = baked.srf;
+        waterDistHalf = baked.water; roadDistHalf = baked.road;
+        const t = baked.things;
+        foamPoints = t.foam; flowers = t.flowers; pondRipples = t.ripples; props = t.props;
+        currentStreams = t.streams.map((q) => Object.assign(q, { spline: q.spline ? streamSpline : mainRiverSpline }));
+        colliders = t.colliders.map((c) => c.gate ? gateCollider : c);
+        waterProxGrid = Float32Array.from(t.prox);
+      } else {
+      surfaceMap = new Uint8Array(W * H);
+      waterDistHalf = new Int8Array(W * H);
+      roadDistHalf = new Int8Array(W * H);
+      waterDistHalf.fill(120);
+      roadDistHalf.fill(120);
+      // 2. Spatial Grids for Instant Per-Pixel Distance Field Evaluation
+      const CELL = 8;
+      for (const q of streamSpline.segments) q.stream = true;
+      const allWaterSegs = [...mainRiverSpline.segments, ...streamSpline.segments];
+      const allRoadSegs = [...mainRoadSpline.segments, ...westPathSpline.segments, ...lakeSpurSpline.segments];
+
+      const waterGrid = SPLINE.buildSpatialGrid(allWaterSegs, W, H, CELL, 22);
+      const roadGrid = SPLINE.buildSpatialGrid(allRoadSegs, W, H, CELL, 18);
+
+      const pondX0 = Math.floor((POND_A.cx - POND_A.rx - 44) / CELL);
+      const pondX1 = Math.ceil((POND_B.cx + POND_B.rx + 44) / CELL);
+      const pondY0 = Math.floor((POND_A.cy - POND_A.ry - 44) / CELL);
+      const pondY1 = Math.ceil((POND_B.cy + POND_B.ry + 44) / CELL);
+
+      const yardX0 = Math.floor((CONFIG.YARD.cx - CONFIG.YARD.rx - 32) / CELL);
+      const yardX1 = Math.ceil((CONFIG.YARD.cx + CONFIG.YARD.rx + 32) / CELL);
+      const yardY0 = Math.floor((CONFIG.YARD.cy - CONFIG.YARD.ry - 32) / CELL);
+      const yardY1 = Math.ceil((CONFIG.YARD.cy + CONFIG.YARD.ry + 32) / CELL);
+
+      // 3. Pass 1: 1-Pixel Distance Fields
+      const gw = waterGrid.gw;
+      const gh = waterGrid.gh;
+      for (let gy = 0; gy < gh; gy++) {
+        const yStart = gy * CELL;
+        const yEnd = Math.min(H, yStart + CELL);
+        const inPondY = (gy >= pondY0 && gy <= pondY1);
+        const inYardY = (gy >= yardY0 && gy <= yardY1);
+
+        for (let gx = 0; gx < gw; gx++) {
+          const cIdx = gy * gw + gx;
+          const wBucket = waterGrid.cells[cIdx];
+          const rBucket = roadGrid.cells[cIdx];
+          const inPond = inPondY && gx >= pondX0 && gx <= pondX1;
+          const inLake = FOREST_LAKE.inBox(gx * CELL, gy * CELL);
+          const inYard = inYardY && gx >= yardX0 && gx <= yardX1;
+
+          const xStart = gx * CELL;
+          const xEnd = Math.min(W, xStart + CELL);
+
+          if (wBucket || inPond || inLake) {
+            for (let y = yStart; y < yEnd; y++) {
+              const rowOff = y * W;
+              for (let x = xStart; x < xEnd; x++) {
+                let dMain = 999, dStr = 999;
+                if (wBucket) {
+                  for (let i = 0; i < wBucket.length; i++) {
+                    const ds = SPLINE.segSignedDist(x, y, wBucket[i]);
+                    if (wBucket[i].stream) { if (ds < dStr) dStr = ds; } else if (ds < dMain) dMain = ds;
+                  }
+                  dMain = dMain < 900 && dStr < 900 ? smin(dMain, dStr, 26) : Math.min(dMain, dStr);   // v0.84: the stream joins the river in a round mouth (it was a sharp point)
+                }
+                if (inPond) {
+                  dMain = smin(dMain, evalPondDist(x, y), 34);
+                }
+                if (inLake) dMain = smin(dMain, FOREST_LAKE.dist(x, y), 30);
+                if (!inLake || dMain < 900) dMain += bankWobble(x, y) * (inLake ? 0.5 : 1);
+                waterDistHalf[rowOff + x] = clamp(Math.round(dMain * 2), -120, 120);
+              }
+            }
+          }
+
+          if (rBucket || inYard) {
+            for (let y = yStart; y < yEnd; y++) {
+              const rowOff = y * W;
+              for (let x = xStart; x < xEnd; x++) {
+                let dRoad = 999;
+                if (rBucket) {
+                  for (let i = 0; i < rBucket.length; i++) {
+                    const ds = SPLINE.segSignedDist(x, y, rBucket[i]);
+                    dRoad = i === 0 ? ds : smin(dRoad, ds, 12);
+                  }
+                }
+                if (inYard) {
+                  dRoad = smin(dRoad, evalYardDist(x, y), 22);
+                }
+                dRoad += roadWobble(x, y);
+                roadDistHalf[rowOff + x] = clamp(Math.round(dRoad * 2), -120, 120);
+              }
+            }
+          }
+        }
+      }
+
+      // 4. Pass 2: 2.5D Crisp Pixel-Art Terrain Rasterization (Zero Anti-Aliasing Blur!)
+      const px = imgData.data, sandPx = [];
+
+      const C = {
+        litterDk: [104, 92, 50], litterMid: [132, 108, 58], litterHi: [166, 126, 62], mudDk: [70, 64, 42], mudMid: [88, 80, 50], mudHi: [106, 96, 60], marsh: [84, 120, 58],   // v0.104
+        grassSun:   [108, 179, 82],
+        grassMid:   [92,  163, 73],
+        grassRich:  [82,  150, 66],
+        grassShade: [71,  135, 58],
+        grassLip:   [62,  123, 59], // #3E7B3B
+        grassRim:   [52,  104, 48],
+
+        bankTop:    [152, 108, 72],
+        bankMid:    [124, 88,  59], // #7C583B
+        bankDeep:   [89,  59,  37], // #593B25
+        bankWet:    [64,  43,  27],
+        stoneHi:    [172, 170, 160],
+        stoneMid:   [128, 126, 120],
+        stoneDk:    [84,  82,  82],
+        sandDry:    [216, 190, 136],
+        sandMid:    [201, 172, 118],
+        sandWet:    [164, 136, 92],
+        sandEdge:   [134, 108, 72],
+
+        roadRim:    [68,  120, 56],
+        roadEdge:   [142, 98,  59],  // #8E623B
+        roadMid:    [178, 130, 82],  // #B28252
+        roadWarm:   [194, 148, 96],
+        roadSun:    [201, 157, 107], // #C99D6B
+        pebbleDk:   [114, 78,  46],
+        pebbleHi:   [228, 198, 152],
+
+        // v0.51: farmyard earth (duller and greyer than the road, lighter than plowed soil) and dry trodden grass
+        yardHi:     [192, 170, 130],
+        yardLt:     [172, 149, 110],
+        yardMid:    [157, 133, 96],
+        yardDk:     [140, 116, 82],
+        yardEdge:   [117, 94,  64],
+        dryHi:      [138, 172, 84],
+        dryMid:     [120, 157, 74],
+        dryDk:      [104, 142, 66]
+      };
+
+      const ground = (x, y) => {   // v0.104: one pixel of ground: its colour (and its surface)
+        {
+          const i = y * W + x;
+          const dw = waterDistHalf[i] * 0.5;
+          const h = hash2D(x, y);
+          const b2 = bayer2(x, y);
+          let col;
+
+          if (dw < 0) {
+            let bankDepth = 0;
+            for (let dy = 1; dy <= 12; dy++) {
+              if (y - dy >= 0 && waterDistHalf[(y - dy) * W + x] >= 0) {
+                bankDepth = dy;
+                break;
+              }
+            }
+            const brow = y - bankDepth, face = 6 + Math.floor(vnoise(x + 31, brow + 11, 17) * 3.6);   // v0.85: a real bank of earth, 6-9 px high
+
+            if (bankDepth > 0 && bankDepth <= face) {
+              surfaceMap[i] = SURF.BANK;
+              const hang = [1, 2, 1, 3, 2, 4, 1, 2][hash2D(x * 7 + 3, brow >> 3) & 7];                // blades of grass hanging over it
+              const t = bankDepth / face + (vnoise(x + 5, y * 2 + 9, 4) - 0.5) * 0.34;
+              if (bankDepth <= hang) col = bankDepth === 1 ? C.grassLip : (bankDepth === hang ? C.grassRich : C.grassRim);
+              else if (bankDepth === hang + 1) col = C.bankWet;                                       // their shadow
+              else if (bankDepth === face) col = C.bankWet;
+              else col = t < 0.42 ? C.bankTop : (t < 0.7 ? C.bankMid : C.bankDeep);
+              if (bankDepth > hang + 1) {                                                             // stones held by the earth
+                const cell = Math.floor(x / 9), q = hash2D(cell * 5 + 1, brow >> 4);
+                if (q < 120) {
+                  const ux = (x - cell * 9 - 4.5 + (q & 3) - 1.5) / (2.1 + (q % 3) * 0.5), uy = (bankDepth - face + 1.8 + (q & 1)) / 1.7, e = ux * ux + uy * uy;
+                  if (e < 1) col = uy < -0.3 ? C.stoneHi : (uy < 0.45 ? C.stoneMid : C.stoneDk); else if (e < 1.7 && uy > 0) col = C.bankWet;
+                }
+              }
+            } else {
+              surfaceMap[i] = SURF.WATER;
+              const vd = waterDepth(x, y, -dw);   // v0.84: the still picture (map, first moments); the living water is WATER
+              col = WATER_PAL[clamp(Math.floor(Math.sqrt(vd) * 1.45), 1, WATER_PAL.length - 1)];
+              if (bankDepth === face + 1 || (bankDepth === 0 && -dw < 1.8)) {
+                col = WATER_PAL[1];
+                if (((x + y) % 5 === 0) && h > 165) foamPoints.push({ x, y, phase: (x * 0.08 + y * 0.07) % 6.28 });
+              }
+            }
+          } else {
+            const dr = roadDistHalf[i] * 0.5;
+            const dither = (b2 - 1.5) * 0.45;
+
+            // v0.85: sand at the water's edge - where the land lies beside or below the water, never on top of a standing bank
+            let sand = 0;
+            if (dw < (y > 1300 ? 24 : 12) && y > 6 && y < H - 6 && dr > 3) {
+              sand = beachWidth(x, y) * sstep(4, 20, dr) * sstep(-0.62, -0.12, (waterDistHalf[(y + 5) * W + x] - waterDistHalf[(y - 5) * W + x]) * 0.05);
+            }
+            if (sand > 0.8 && dw < sand) {
+              surfaceMap[i] = SURF.GRASS; sandPx.push(i);           // (becomes SURF.DIRT below, once the forest is planted)
+              col = dw < 1.1 + (b2 - 1.5) * 0.4 ? C.sandEdge : (dw < 2.6 + dither ? C.sandWet : ((vnoise(x, y, 5) + dither * 0.3 > 0.5) ? C.sandDry : C.sandMid));
+              if (dw > 2.4 && h < 9) col = C.pebbleDk; else if (dw > 2.4 && h > 250) col = C.stoneMid;
+            } else if (sand > 0.8 && dw < sand + 1.3 + (h & 1)) {
+              surfaceMap[i] = SURF.GRASS;
+              col = (h & 4) ? C.grassLip : C.grassShade;
+            } else if (dw < 1.9) {
+              surfaceMap[i] = SURF.GRASS;
+              col = (dw < 1.0) ? C.grassRim : C.grassLip;
+            } else if (dr < 0 && inFarm(x, y)) {
+              // v0.52: inside the farm the road runs over the yard earth, without its grass rim
+              surfaceMap[i] = SURF.DIRT;
+              const inset = -dr;
+              // v0.54: the same colours as the road in the woods (the user saw the difference): dark edge, warm band,
+              // sunny crown - only its green grass rim is replaced by a soft, broken edge into the yard earth
+              if (inset + dither < 2.6) col = (h < 35 && inset < 1.2) ? C.roadWarm : ((h < 120 || inset > 1.4) ? C.roadEdge : C.roadMid);
+              else if (inset + dither < 9.5) col = (h < 42) ? C.roadWarm : ((h > 222) ? C.roadEdge : C.roadMid);
+              else col = (h < 105) ? C.roadSun : ((h > 225) ? C.roadMid : C.roadWarm);
+              if (inset > 3.5 && h === 17) col = C.pebbleHi;
+              else if (inset > 3.5 && hash2D(x, y - 1) === 17) col = C.pebbleDk;
+            } else if (dr < 1.6 && !(dr < 3.2 && inFarm(x, y))) {
+              if (dr >= 0) {
+                surfaceMap[i] = SURF.GRASS;
+                col = (h < 70 && dr > 0.7) ? C.grassMid : C.roadRim;
+              } else {
+                surfaceMap[i] = SURF.DIRT;
+                const inset = -dr;
+                if (inset + dither < 2.6) {
+                  col = (h < 35 && inset < 1.2) ? C.roadRim : C.roadEdge;
+                } else if (inset + dither < 9.5) {
+                  col = (h < 42) ? C.roadWarm : ((h > 222) ? C.roadEdge : C.roadMid);
+                } else {
+                  col = (h < 105) ? C.roadSun : ((h > 225) ? C.roadMid : C.roadWarm);
+                }
+                if (inset > 3.5 && h === 17) col = C.pebbleHi;
+                else if (inset > 3.5 && hash2D(x, y - 1) === 17) col = C.pebbleDk;
+              }
+            } else {
+              surfaceMap[i] = SURF.GRASS;
+              const patch =
+                Math.sin(x * 0.017 + y * 0.012) * 0.55 +
+                Math.cos(x * 0.025 - y * 0.022) * 0.45;
+              // v0.104: under the southern woods the ground is darker, with fallen leaves; by the swamp it is mud
+              const deep = y > 1140 ? sstep(1140, 1240, y) * sstep(22, 60, dw) * sstep(14, 40, dr) * (1 - sstep(0.02, 0.45, FOREST_LAKE.glade(x, y))) : 0;
+              const mire = y > 1380 && x < 900 && dw < 46 ? FOREST_LAKE.swamp(x, y) * (1 - sstep(10, 40, dw + (vnoise(x + 3, y + 9, 13) - 0.5) * 26)) : 0;
+              const pVal = patch + (b2 - 1.5) * 0.14 - deep * (0.55 + (vnoise(x + 2, y + 8, 38) - 0.5) * 0.9);
+
+              if (pVal > 0.42) col = C.grassSun;
+              else if (pVal > -0.10) col = C.grassMid;
+              else if (pVal > -0.52) col = C.grassRich;
+              else col = C.grassShade;
+
+              if (h < 18) col = C.grassSun;
+              else if (h > 240) col = C.grassShade;
+              else if (h === 120) col = C.grassLip;
+              if (deep > 0.15) {
+                const lf = vnoise(x + 17, y + 23, 26) * 0.7 + vnoise(x + 1, y + 2, 7) * 0.3, q = hash2D(x + 5, y * 3 + 1);
+                if (h < 18) col = C.grassMid;
+                if (q < deep * (lf - 0.36) * 120) col = q % 3 === 0 ? C.litterHi : (q % 3 === 1 ? C.litterMid : C.litterDk);
+              }
+              if (mire > 0.04) {
+                const v = mire + (vnoise(x + 41, y + 5, 9) - 0.5) * 0.5 + (b2 - 1.5) * 0.08;
+                if (v > 0.34) col = v > 0.7 ? (h < 60 ? C.mudMid : C.mudDk) : (h < 70 ? C.mudHi : C.mudMid); else if (v > 0.12) col = (h & 3) ? C.marsh : C.grassShade;
+                if (h > 250) col = C.marsh;
+              }
+
+              // v0.51: the farmyard - bare earth where it is trodden, dry thin grass around it
+              const yw = yardWeight(x, y);
+              if (yw > 0.03) {
+                const n = vnoise(x, y, 30) * 0.62 + vnoise(x + 71, y + 19, 9) * 0.38;
+                const v = yw + (0.5 - n) * 0.22;
+                // v0.56 (user: "the grass must not show its border - it should fade"): no edge line any more. Between grass and
+                // earth there is a wide band where the earth takes over gradually: clumps of 2x2 px decide grass or earth
+                // (hash + small clumping noise), the grass there is drier, the earth thinner - a soft, natural fade
+                const t = (v - 0.22) / 0.62;
+                const earth = t >= 1 || (t > 0 && t > hash2D(x >> 1, y >> 1) / 255 * 0.62 + vnoise(x + 11, y + 5, 3) * 0.38);
+                if (earth) {
+                  surfaceMap[i] = SURF.YARD;
+                  // the same earth as the road, loose and dusty: broad light/dark patches, pebbles
+                  const sub = vnoise(x + 13, y + 41, 20) * 0.75 + vnoise(x + 5, y + 77, 6) * 0.25 + (b2 - 1.5) * 0.07;
+                  col = sub > 0.64 ? C.roadSun : (sub > 0.24 ? C.roadWarm : C.roadMid);
+                  if (t < 0.7 && sub > 0.24) col = (h & 1) ? C.roadWarm : C.roadMid;      // thin soil among the grass
+                  if (h < 6) col = C.pebbleHi;                                            // pebbles
+                  else if (h > 250) col = C.pebbleDk;
+                  else if (h > 246 && sub < 0.45) col = C.roadEdge;                       // specks
+                  if (PEN.inside(x, y) && hash2D(x >> 2, y) < 8 && ((x + (y >> 1)) & 3) !== 0) col = C.roadEdge;   // scratch marks
+                } else if (t > 0.15) {
+                  col = t > 0.55 ? (pVal > 0.1 ? C.dryHi : C.dryMid) : (pVal > 0.2 ? C.grassSun : C.dryHi);   // drier towards the earth
+                  if (h > 246) col = C.dryDk;
+                }
+              }
+            }
+          }
+
+          return col;
+        }
+      };
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const col = ground(x, y), p4 = (y * W + x) << 2;
+        px[p4] = col[0]; px[p4 + 1] = col[1]; px[p4 + 2] = col[2]; px[p4 + 3] = 255;
+      }
+
+      g.putImageData(imgData, 0, 0);
+
+      // Subtle crisp pixel grass tufts & clovers
+      for (let i = 0; i < 650; i++) {
+        const tx = 18 + Math.floor(rng() * (W - 36));
+        const ty = 18 + Math.floor(rng() * (H0 - 36));
+        if (surfaceMap[ty * W + tx] !== SURF.GRASS) continue;
+        if (waterDistHalf[ty * W + tx] < 10 || roadDistHalf[ty * W + tx] < 8) continue;
+
+        if (i % 3 === 0) {
+          g.fillStyle = '#3c7333'; g.fillRect(tx, ty + 1, 3, 1);
+          g.fillStyle = '#7ac756'; g.fillRect(tx, ty, 1, 1); g.fillRect(tx + 1, ty - 1, 1, 1); g.fillRect(tx + 2, ty, 1, 1);
+        } else {
+          g.fillStyle = '#407a35'; g.fillRect(tx, ty + 1, 3, 1);
+          g.fillStyle = '#7ec95b'; g.fillRect(tx, ty, 1, 1); g.fillRect(tx + 2, ty - 1, 1, 2);
+        }
+      }
+
+      // 5. Wooden Plank Bridge
+      const B = CONFIG.BRIDGE;
+      g.drawImage(PIXEL_ATLAS.sprites.bridge_deck, B.x, B.y);
+      for (let y = B.walkYTop; y <= B.walkYBot; y++) {
+        const rowOff = y * W;
+        for (let x = B.x; x < B.x + B.w; x++) {
+          surfaceMap[rowOff + x] = SURF.BRIDGE;
+        }
+      }
+      colliders.push({ x: B.x + 2, y: B.y, w: B.w - 4, h: 7 });
+      colliders.push({ x: B.x + 2, y: B.y + B.h - 6, w: B.w - 4, h: 6 });
+
+      props.push({
+        type: 'bridge_rail',
+        spriteKey: 'bridge_bot_rail',
+        x: B.x,
+        y: B.y + B.h - 9,
+        sortY: B.y + B.h - 2
+      });
+
+      // 6. Animated River Current Ripples Following Exact Spline Tangents
+      const addCurrents = (spline, count, maxSpread, speedBase) => {
+        const segCount = spline.segments.length;
+        for (let i = 0; i < count; i++) {
+          currentStreams.push({
+            spline,
+            segFloat: rng() * (segCount - 0.01),
+            lateral: (rng() - 0.5) * 2 * maxSpread,
+            speed: speedBase * (0.75 + rng() * 0.5),
+            len: 4 + Math.floor(rng() * 4),
+            phase: rng() * Math.PI * 2
+          });
+        }
+      };
+      addCurrents(mainRiverSpline, 95, 0.62, 1.35);
+      addCurrents(streamSpline, 26, 0.5, 1.55);
+
+      for (let i = 0; i < 24; i++) {
+        const rx = POND_A.cx - 80 + rng() * 235;
+        const ry = POND_A.cy - 55 + rng() * 135;
+        if (getWaterDist(rx, ry) < -12) {
+          pondRipples.push({ x: rx, y: ry, phase: rng() * Math.PI * 2, w: 4 + Math.floor(rng() * 4) });
+        }
+      }
+
+      // 7. Water Proximity Grid for Realistic River & Lake Murmur
+      waterProxGrid = new Float32Array(CONFIG.COLS * CONFIG.ROWS);
+      for (let ty = 0; ty < CONFIG.ROWS; ty++) {
+        for (let tx = 0; tx < CONFIG.COLS; tx++) {
+          const cx = tx * 16 + 8;
+          const cy = ty * 16 + 8;
+          let minD = 160;
+          if (getWaterDist(cx, cy) <= 0) {
+            minD = 0;
+          } else {
+            for (let dy = -9; dy <= 9; dy++) {
+              for (let dx = -9; dx <= 9; dx++) {
+                const sx = cx + dx * 16;
+                const sy = cy + dy * 16;
+                if (sx >= 0 && sx < W && sy >= 0 && sy < H && waterDistHalf[sy * W + sx] < 0) {
+                  const d = Math.hypot(dx * 16, dy * 16);
+                  if (d < minD) minD = d;
+                }
+              }
+            }
+          }
+          waterProxGrid[ty * CONFIG.COLS + tx] = clamp(1 - minD / 148, 0, 1);
+        }
+      }
+
+      // 8. Northern Split-Rail Wooden Fence & Open Gate
+      const fenceY = 192;
+      const fenceTiles = [];
+      for (let tx = 18; tx <= 58; tx++) {
+        const fx = tx * 16;
+        if (fx >= 618 && fx <= 688) continue;
+        if (getWaterDist(fx + 8, fenceY + 8) < 22) continue;
+        fenceTiles.push(tx);
+      }
+      const fenceSet = new Set(fenceTiles);
+      for (const tx of fenceTiles) {
+        const hasL = fenceSet.has(tx - 1);
+        const hasR = fenceSet.has(tx + 1);
+        props.push({
+          type: 'fence',
+          spriteKey: `fence_${hasL ? 1 : 0}${hasR ? 1 : 0}`,
+          x: tx * 16,
+          y: fenceY - 2,
+          sortY: fenceY + 13
+        });
+        colliders.push({ x: tx * 16 + 2, y: fenceY + 6, w: 12, h: 8 });
+      }
+      for (const ax of [624, 686]) {
+        props.push({ type: 'prop', spriteKey: 'arch_post', x: ax, y: fenceY - 18, sortY: fenceY + 13 });
+        colliders.push({ x: ax + 2, y: fenceY + 5, w: 8, h: 8 });
+      }
+
+      // 9. Perimeter Oak & Pine Forest Framing the Vast Open Farm Meadow
+      const treePoints = [];
+      const canPlaceTree = (px, py) => {
+        if (px < 26 || px > W - 26 || py < 36 || py > H0 - 24) return false;
+        if (px > 235 && px < 940 && py > 225 && py < 905) return false;
+        if (px > 1589 && px < 1829 && py > 375 && py < 615) return false;
+        if (getWaterDist(px, py) < 28) return false;
+        if (getRoadDist(px, py) < 26) return false;
+        if (py > 168 && py < 220 && px > 270 && px < 940) return false;
+        for (let i = 0; i < treePoints.length; i++) {
+          if (Math.hypot(px - treePoints[i][0], py - treePoints[i][1]) < 38 * 1.7) return false;   // v0.23: wider spacing for the bigger trees
+        }
+        return true;
+      };
+
+      for (let gy = 3; gy < H0 / 16 - 1; gy += 2) {
+        for (let gx = 2; gx < CONFIG.COLS - 1; gx += 2) {
+          const px = gx * 16 + Math.round((rng() - 0.5) * 20);
+          const py = gy * 16 + Math.round((rng() - 0.5) * 20);
+          if (!canPlaceTree(px, py)) continue;
+          const borderDist = Math.min(px, W - px, py, H0 - py);
+          const chance = borderDist < 120 ? 0.78 : (borderDist < 220 ? 0.46 : 0.24);
+          if (rng() < chance) {
+            treePoints.push([px, py]);
+            const isPine = (py < 240 || px < 170) ? rng() < 0.55 : rng() < 0.34;
+            const sprKey = isPine ? 'tree_pine' : (rng() < 0.5 ? 'tree_oak_0' : 'tree_oak_1');
+            props.push({
+              type: 'tree',
+              spriteKey: sprKey,
+              x: px - Math.round((isPine ? 19 : 24) * TREE_SCALE),
+              y: py - Math.round(50 * TREE_SCALE),
+              h: Math.round(56 * TREE_SCALE),
+              cx: px,
+              cy: py,
+              canopyW: Math.round((isPine ? 34 : 44) * TREE_SCALE),
+              canopyH: Math.round(38 * TREE_SCALE),
+              sortY: py
+            });
+            colliders.push({ x: px - 10, y: py - 8, w: 20, h: 9, tree: true });   // v0.23: wider trunk (v0.41: replaced by the new forest)
+          }
+        }
+      }
+
+      const scenicTrees = [
+        [285, 290, 'tree_oak_0'],
+        [330, 825, 'tree_oak_1'],
+        [890, 315, 'tree_oak_0'],
+        [1659, 650, 'tree_oak_1']
+      ];
+      for (const [px, py, key] of scenicTrees) {
+        if (getWaterDist(px, py) > 30 && getRoadDist(px, py) > 30) {
+          props.push({
+            type: 'tree', spriteKey: key,
+            x: px - Math.round(24 * TREE_SCALE), y: py - Math.round(50 * TREE_SCALE), h: Math.round(56 * TREE_SCALE), cx: px, cy: py,
+            canopyW: Math.round(44 * TREE_SCALE), canopyH: Math.round(38 * TREE_SCALE), sortY: py
+          });
+          colliders.push({ x: px - 10, y: py - 8, w: 20, h: 9, tree: true });
+        }
+      }
+
+      // Mossy Boulders
+      const boulders = [
+        [270, 460], [420, 260], [875, 265], [885, 745], [790, 880],
+        [1624, 445], [1604, 775], [470, 875], [250, 730]
+      ];
+      for (const [bx, by] of boulders) {
+        if (getWaterDist(bx, by) > 16 && getRoadDist(bx, by) > 20) {
+          props.push({ type: 'prop', spriteKey: 'boulder', x: bx - 11, y: by - 14, sortY: by });
+          colliders.push({ x: bx - 8, y: by - 7, w: 16, h: 8, rock: true });
+        }
+      }
+
+      // Swaying Meadow Wildflowers (4 colors: yellow, white, lavender, red)
+      for (let i = 0; i < 165; i++) {
+        const fx = 180 + Math.floor(rng() * (W - 320));
+        const fy = 225 + Math.floor(rng() * (H0 - 360));
+        if (surfaceMap[fy * W + fx] === SURF.GRASS && getWaterDist(fx, fy) > 14 && getRoadDist(fx, fy) > 12) {
+          flowers.push({ x: fx - 8, y: fy - 8, kind: Math.floor(rng() * 4), phase: rng() * Math.PI * 2 });
+        }
+      }
+
+      // Interactive Tall Meadow Grass Patches
+      const tallGrassCenters = [
+        [335, 395], [465, 320], [785, 360], [905, 455], [530, 760],
+        [720, 795], [845, 710], [1649, 585], [1699, 415], [385, 555], [590, 425]
+      ];
+      for (const [cx, cy] of tallGrassCenters) {
+        const count = 3 + Math.floor(rng() * 3);
+        for (let k = 0; k < count; k++) {
+          const gx = Math.round(cx + (rng() - 0.5) * 34);
+          const gy = Math.round(cy + (rng() - 0.5) * 28);
+          if (gx > 20 && gx < W - 20 && gy > 20 && gy < H0 - 20 &&
+              surfaceMap[gy * W + gx] === SURF.GRASS && getWaterDist(gx, gy) > 12 && getRoadDist(gx, gy) > 10) {
+            props.push({
+              type: 'tallgrass',
+              x: gx - 8,
+              y: gy - 10,
+              cx: gx,
+              cy: gy,
+              sortY: gy + 3,
+              bend: 0,
+              bendVel: 0,
+              rustleCooldown: 0,
+              phase: rng() * Math.PI * 2
+            });
+          }
+        }
+      }
+
+      // Swaying Cattail Reeds along Curved Banks
+      for (let i = 0; i < 240; i++) {
+        const rx = 860 + Math.floor(rng() * 640);
+        const ry = 40 + Math.floor(rng() * (H0 - 80));
+        if (rx > B.x - 16 && rx < B.x + B.w + 16 && ry > B.y - 16 && ry < B.y + B.h + 22) continue;
+        const dw = getWaterDist(rx, ry);
+        if (dw > -3.5 && dw < 1.2) {
+          props.push({
+            type: 'reed',
+            x: rx - 3,
+            y: ry - 6,
+            sortY: ry + 2,
+            phase: rng() * Math.PI * 2
+          });
+        }
+      }
+
+      // Floating Water Lilies & Blossoms in the Lake
+      const lilySpots = [];
+      for (let i = 0; i < 160 && lilySpots.length < 18; i++) {
+        const lx = POND_A.cx - 95 + rng() * 255;
+        const ly = POND_A.cy - 65 + rng() * 140;
+        if (getWaterDist(lx, ly) < -13) {
+          let ok = true;
+          for (const [ox, oy] of lilySpots) {
+            if (Math.hypot(lx - ox, ly - oy) < 20) { ok = false; break; }
+          }
+          if (ok) {
+            lilySpots.push([lx, ly]);
+            const r = rng();
+            const key = r < 0.35 ? 'lily_pink' : (r < 0.6 ? 'lily_white' : 'lily_0');
+            props.push({
+              type: 'lily',
+              spriteKey: key,
+              x: Math.round(lx - 7),
+              y: Math.round(ly - 6),
+              sortY: Math.round(ly - 14),
+              phase: rng() * Math.PI * 2
+            });
+          }
+        }
+      }
+
+      // v0.24: farmer's house
+      const HX0 = FARMHOUSE.x - FARMHOUSE.ax, HY0 = FARMHOUSE.y - FARMHOUSE.ay;
+      const inHouse = (x, y) => x > HX0 - 8 && x < HX0 + FARMHOUSE.w + 8 && y > HY0 - 4 && y < HY0 + FARMHOUSE.h + 6;
+      props = props.filter(q => !((q.type === 'tallgrass' || q.spriteKey === 'boulder') && inHouse(q.x + 8, q.y + 10)));
+      flowers = flowers.filter(f => !inHouse(f.x + 8, f.y + 8));
+      props.push({ type: 'house', spriteKey: 'farmhouse', x: HX0, y: HY0, w: FARMHOUSE.w, h: FARMHOUSE.h, sortY: FARMHOUSE.y });
+      colliders.push({ x: HX0 + FARMHOUSE.wallL, y: FARMHOUSE.y - FARMHOUSE.depth, w: FARMHOUSE.wallR - FARMHOUSE.wallL, h: FARMHOUSE.depth - 2 });
+
+      // v0.33: chicken coop (same treatment as the house: clear grass / boulders / flowers under it, Y-sorted prop, wall collider)
+      const CX0 = COOP.x - COOP.ax, CY0 = COOP.y - COOP.ay;
+      const inCoop = (x, y) => x > CX0 - 6 && x < CX0 + COOP.w + 6 && y > CY0 - 4 && y < CY0 + COOP.h + 4;
+      props = props.filter(q => !((q.type === 'tallgrass' || q.spriteKey === 'boulder') && inCoop(q.x + 8, q.y + 10)));
+      flowers = flowers.filter(f => !inCoop(f.x + 8, f.y + 8));
+      props.push({ type: 'coop', spriteKey: 'coop', x: CX0, y: CY0, w: COOP.w, h: COOP.h, sortY: COOP.y });
+      colliders.push({ x: CX0 + COOP.wallL, y: COOP.y - COOP.depth, w: COOP.wallR - COOP.wallL, h: COOP.depth - 2 });
+
+      // v0.36: the pen exactly as Gemini drew it (pen_full_try1.jpg): 2 side columns cut 1:1 from that picture (with their
+      // corner posts), and front / back rows built from the same fence pieces at Gemini's proportions (fence 53px,
+      // wide panels, gate 2nd-3rd bay). Every part is a Y-sorted prop whose bottom row sits on its ground line.
+      const P = PEN, FH = 53;
+      const inPenArea = (x, y) => x > P.x0 - 8 && x < P.x1 + 8 && y > P.yBack - FH - 4 && y < P.yFront + 4;
+      props = props.filter(q => !((q.type === 'tallgrass' || q.spriteKey === 'boulder') && inPenArea(q.x + 8, q.y + 10)));
+      props = props.filter(q => !(q.type === 'tree' && q.cx > P.x0 - 20 && q.cx < P.x1 + 20 && q.cy > P.yBack - 12 && q.cy < P.yFront + 24));
+      flowers = flowers.filter(f => !inPenArea(f.x + 8, f.y + 8) || P.inside(f.x + 8, f.y + 8));
+      // v0.36b: columns 2px lower so the front corner posts stand on the ground line like the rows; rows start at x0+13 and are
+      // 333 wide so they touch both corner posts (Gemini's rail stubs on the corners were removed - they caused the "break")
+      const colTop = P.yFront - 192;   // the side columns are 15 wide: rows 0-138 = back corner + side run, 139+ = front corner post
+      props.push({ type: 'penpiece', spriteKey: 'fence_back', x: P.x0 + 13, y: P.yBack - FH, w: 333, h: FH, sortY: P.yBack });
+      props.push({ type: 'penpiece', spriteKey: 'fence_sideLt', x: P.x0, y: colTop, w: 15, h: 139, sortY: P.yBack + 0.5 });
+      props.push({ type: 'penpiece', spriteKey: 'fence_sideRt', x: P.x1 - 15, y: colTop, w: 15, h: 139, sortY: P.yBack + 0.5 });
+      props.push({ type: 'penpiece', spriteKey: 'fence_sideLb', x: P.x0, y: colTop + 139, w: 15, h: 55, sortY: P.yFront + 0.5 });
+      props.push({ type: 'penpiece', spriteKey: 'fence_sideRb', x: P.x1 - 15, y: colTop + 139, w: 15, h: 55, sortY: P.yFront + 0.5 });
+      props.push({ type: 'pengate', x: P.x0 + 13, y: P.yFront - FH, w: 333, h: FH, sortY: P.yFront });
+      // colliders: thin walls on the ground lines; the gate part is a separate, switchable collider
+      colliders.push({ x: P.x0, y: P.yBack - 3, w: P.x1 - P.x0, h: 4 });
+      colliders.push({ x: P.x0, y: P.yFront - 3, w: P.gateX + 8 - P.x0, h: 4 });
+      colliders.push({ x: P.gateX + 48, y: P.yFront - 3, w: P.x1 - P.gateX - 48, h: 4 });
+      colliders.push({ x: P.x0 + 3, y: P.yBack - 3, w: 9, h: P.yFront - P.yBack + 1 });
+      colliders.push({ x: P.x1 - 12, y: P.yBack - 3, w: 9, h: P.yFront - P.yBack + 1 });
+      colliders.push(gateCollider);
+
+      // v0.38: the wheat fields south of the yard (clear grass / rocks / flowers off the plots, and the trees whose crowns would hide them)
+      const WF = WHEAT.AREA;
+      const inWheat = (x, y) => x > WF.x0 - 10 && x < WF.x1 + 10 && y > WF.y0 - 30 && y < WF.y1 + 10;
+      props = props.filter(q => !((q.type === 'tallgrass' || q.spriteKey === 'boulder') && inWheat(q.x + 8, q.y + 10)));
+      props = props.filter(q => !(q.type === 'tree' && q.cx > WF.x0 - 40 && q.cx < WF.x1 + 40 && q.cy > WF.y0 - 10 && q.cy < WF.y1 + 95));
+      flowers = flowers.filter(f => !inWheat(f.x + 8, f.y + 8));
+      // v0.41: THE NEW FOREST. The old procedural trees and boulders are replaced (their RNG calls above are kept so the
+      // rest of the map - flowers, grass, lilies - stays exactly the same). Own RNG = the same forest every time.
+      props = props.filter(q => q.type !== 'tree' && q.spriteKey !== 'boulder');
+      colliders = colliders.filter(c => !c.tree && !c.rock);
+      FOREST.build(props, colliders, {
+        W, H: H0, surfaceMap, SURF, getWaterDist, getRoadDist,
+        blockedArea: (x, y) =>
+          (x > FARMHOUSE.x - 160 && x < FARMHOUSE.x + 160 && y > FARMHOUSE.y - 235 && y < FARMHOUSE.y + 30) ||
+          (x > P.x0 - 34 && x < P.x1 + 34 && y > P.yBack - 70 && y < P.yFront + 26) ||
+          (x > WF.x0 - 24 && x < WF.x1 + 24 && y > WF.y0 - 30 && y < WF.y1 + 20) ||
+          (Math.abs(x - (CONFIG.BRIDGE.x + CONFIG.BRIDGE.w / 2)) < 95 && Math.abs(y - (CONFIG.BRIDGE.y + CONFIG.BRIDGE.h / 2)) < 60)
+      });
+      // v0.85: the old reeds and lilies give way to BANKS (their RNG calls above are kept: the rest of the map stays the same)
+      props = props.filter(q => q.type !== 'reed' && q.type !== 'lily');
+      BANKS.build(props, colliders, { W, H: H0, surfaceMap, SURF, getWaterDist, getRoadDist, river: mainRiverSpline });
+
+      // v0.104: THE SOUTH, once the old world stands: first the path to the lake (laid over the finished ground; what stood on it makes way)...
+      {
+        const grid = SPLINE.buildSpatialGrid(lakePathSpline.segments, W, H, CELL, 40), turned = [];
+        for (let gy = 0; gy < grid.gh; gy++) for (let gx = 0; gx < grid.gw; gx++) {
+          const bk = grid.cells[gy * grid.gw + gx]; if (!bk) continue;
+          for (let y = gy * CELL; y < gy * CELL + CELL; y++) for (let x = gx * CELL; x < gx * CELL + CELL; x++) {
+            let d = 999; for (const q of bk) { const e = SPLINE.segSignedDist(x, y, q); if (e < d) d = e; }
+            const i = y * W + x, was = roadDistHalf[i], now = clamp(Math.round(smin(d + roadWobble(x, y), was >= 120 ? 999 : was * 0.5, 14) * 2), -120, 120);
+            if (now < was) { roadDistHalf[i] = now; if (now < 14) turned.push(x, y); }
+          }
+        }
+        const gi = g.getImageData(960, 560, 140, 830), gd = gi.data;
+        for (let k = 0; k < turned.length; k += 2) {
+          const x = turned[k], y = turned[k + 1], i = y * W + x; if (x < 960 || x >= 1100 || y < 560 || y >= 1390) continue;
+          if (roadDistHalf[i] >= 4 && y < 1300) continue;       // only the path itself and its rim
+          const col = ground(x, y), o = ((y - 560) * 140 + x - 960) * 4; gd[o] = col[0]; gd[o + 1] = col[1]; gd[o + 2] = col[2];
+        }
+        g.putImageData(gi, 960, 560);
+        const on = (x, y, r) => y > 840 && y < 1400 && x > 900 && x < 1160 && roadDistHalf[Math.round(y) * W + Math.round(x)] * 0.5 < r;
+        const gone = props.filter((q) => (q.type === 'tree' && on(q.cx, q.cy, 17)) || (q.type === 'flora' && on(q.bx, q.by, 7)) || (q.type === 'tallgrass' && on(q.cx, q.cy, 8)));
+        // trees the new river took away
+        for (const q of props) if (q.type === 'tree' && q.cy > 1060 && getWaterDist(q.cx, q.cy) < 10) gone.push(q);
+        const out = new Set(gone); props = props.filter((q) => !out.has(q));
+        colliders = colliders.filter((c) => !gone.some((q) => (q.type === 'tree' && Math.abs(c.x + c.w / 2 - q.cx) < 2 && Math.abs(c.y + 6 - q.cy) < 2 && c.h === 7) || (q.type === 'flora' && Math.abs(c.x + c.w / 2 - q.bx) < 2 && Math.abs(c.y + 5 - q.by) < 2 && c.h === 6)));
+        flowers = flowers.filter((f) => !on(f.x + 8, f.y + 8, 8));
+      }
+      // ...then tufts of grass, the woods, the shores and the jetty
+      {
+        const r2 = createRNG(10401), E = { W, H, surfaceMap, SURF, getWaterDist, getRoadDist, flowers };
+        for (let i = 0; i < 620; i++) {
+          const tx = 18 + Math.floor(r2() * (W - 36)), ty = H0 - 10 + Math.floor(r2() * (H - H0 - 20));
+          if (surfaceMap[ty * W + tx] !== SURF.GRASS || waterDistHalf[ty * W + tx] < 10 || roadDistHalf[ty * W + tx] < 8) continue;
+          g.fillStyle = i % 3 ? '#407a35' : '#3c7333'; g.fillRect(tx, ty + 1, 3, 1); g.fillStyle = i % 3 ? '#7ec95b' : '#7ac756'; g.fillRect(tx, ty, 1, 1); g.fillRect(tx + 2, ty - (i % 2), 1, 1); g.fillRect(tx + 1, ty - 1, 1, 1);
+        }
+        jetty(g);
+        FOREST.south(props, colliders, E);
+        BANKS.south(props, colliders, E);
+        LAKELIFE.place(props, colliders, E);
+        // swaying flowers in the glades
+        for (const [gx, gy, rx, ry] of FOREST_LAKE.GLADES) for (let i = 0; i < 16; i++) {
+          const a = r2() * 6.28, q = Math.sqrt(r2()), fx = Math.round(gx + Math.cos(a) * q * rx), fy = Math.round(gy + Math.sin(a) * q * ry), kind = Math.floor(r2() * 4), phase = r2() * 6.28;
+          if (surfaceMap[fy * W + fx] === SURF.GRASS && getWaterDist(fx, fy) > 16 && getRoadDist(fx, fy) > 12 && !FOREST_LAKE.busy(fx, fy)) flowers.push({ x: fx - 8, y: fy - 8, kind, phase });
+        }
+      }
+      for (const i of sandPx) if (surfaceMap[i] === SURF.GRASS) surfaceMap[i] = SURF.DIRT;
+      if (window.PF_BAKE) window.PF_BAKE({ W, H, ground: terrainCanvas, surfaceMap, waterDistHalf, roadDistHalf, things: JSON.stringify({ foam: foamPoints, flowers, ripples: pondRipples,
+        props, colliders, streams: currentStreams.map((q) => Object.assign({}, q, { spline: q.spline === mainRiverSpline ? 0 : 1 })), prox: Array.from(waterProxGrid) }) });
+      }
+      WHEAT.generate(props);
+
+      bakeMinimap();
+    }
+
+    function bakeMinimap() {
+      const mw = 192;
+      const mh = 144;
+      minimapBase = document.createElement('canvas');
+      minimapBase.width = mw;
+      minimapBase.height = mh;
+      const mg = minimapBase.getContext('2d');
+      mg.imageSmoothingEnabled = false;
+      const mImg = mg.createImageData(mw, mh);
+      const d = mImg.data;
+
+      for (let my = 0; my < mh; my++) {
+        const wy = Math.min(H - 1, my * 8 + 4);
+        const rowOff = wy * W;
+        for (let mx = 0; mx < mw; mx++) {
+          const wx = Math.min(W - 1, mx * 8 + 4);
+          const surf = surfaceKeys ? surfaceKeys[surfaceMap[rowOff + wx]] : surfaceMap[rowOff + wx];
+          let col;
+          if (surf === SURF.WATER) col = [52, 148, 178];
+          else if (surf === SURF.BANK) col = [118, 82, 50];
+          else if (surf === SURF.BRIDGE) col = [171, 118, 68];
+          else if (surf === SURF.DIRT) col = [196, 150, 98];
+          else if (surf === SURF.YARD) col = [176, 146, 104];
+          else col = [94, 166, 75];
+
+          const idx4 = (my * mw + mx) << 2;
+          d[idx4] = col[0]; d[idx4 + 1] = col[1]; d[idx4 + 2] = col[2]; d[idx4 + 3] = 255;
+        }
+      }
+      mg.putImageData(mImg, 0, 0);
+
+      for (const p of props) {
+        if (p.type === 'tree') {
+          mg.fillStyle = '#25542d';
+          mg.fillRect(Math.floor(p.cx / 8) - 1, Math.floor(p.cy / 8) - 1, 3, 3);
+          mg.fillStyle = '#38753b';
+          mg.fillRect(Math.floor(p.cx / 8), Math.floor(p.cy / 8) - 1, 2, 2);
+        } else if (p.type === 'house') {
+          mg.fillStyle = '#7a4a2a';
+          mg.fillRect(Math.floor((p.x + FARMHOUSE.wallL) / 8), Math.floor((FARMHOUSE.y - FARMHOUSE.depth) / 8), Math.ceil((FARMHOUSE.wallR - FARMHOUSE.wallL) / 8), Math.ceil(FARMHOUSE.depth / 8));
+          mg.fillStyle = '#b4552f';
+          mg.fillRect(Math.floor((p.x + FARMHOUSE.wallL) / 8), Math.floor((FARMHOUSE.y - FARMHOUSE.depth) / 8), Math.ceil((FARMHOUSE.wallR - FARMHOUSE.wallL) / 8), 4);
+        } else if (p.type === 'coop') {
+          mg.fillStyle = '#6e5238';
+          mg.fillRect(Math.floor((p.x + COOP.wallL) / 8), Math.floor((COOP.y - COOP.depth) / 8), Math.ceil((COOP.wallR - COOP.wallL) / 8), Math.ceil(COOP.depth / 8));
+          mg.fillStyle = '#b4552f';
+          mg.fillRect(Math.floor((p.x + COOP.wallL) / 8), Math.floor((COOP.y - COOP.depth) / 8), Math.ceil((COOP.wallR - COOP.wallL) / 8), 2);
+        } else if (p.type === 'wheatrow') {
+          mg.fillStyle = '#b08a4a';
+          mg.fillRect(Math.floor(p.plot.x0 / 8), Math.floor(p.sortY / 8), Math.ceil((p.plot.x1 - p.plot.x0) / 8), 1);
+        } else if (p.type === 'pengate') {
+          mg.strokeStyle = '#8a7a66'; mg.lineWidth = 1;
+          mg.strokeRect(Math.floor(PEN.x0 / 8) + 0.5, Math.floor((PEN.yBack - 6) / 8) + 0.5, Math.ceil((PEN.x1 - PEN.x0) / 8) - 1, Math.ceil((PEN.yFront - PEN.yBack + 6) / 8) - 1);
+        } else if (p.type === 'fence') {
+          mg.fillStyle = '#754929';
+          mg.fillRect(Math.floor((p.x + 8) / 8), Math.floor((p.y + 8) / 8), 2, 1);
+        }
+      }
+    }
+
+    function getWaterDist(wx, wy) {
+      const x = clamp(Math.round(wx), 0, W - 1);
+      const y = clamp(Math.round(wy), 0, H - 1);
+      return waterDistHalf[y * W + x] * 0.5;
+    }
+
+    function getRoadDist(wx, wy) {
+      const x = clamp(Math.round(wx), 0, W - 1);
+      const y = clamp(Math.round(wy), 0, H - 1);
+      return roadDistHalf[y * W + x] * 0.5;
+    }
+
+    function getSurfaceType(wx, wy) {
+      const x = clamp(Math.round(wx), 0, W - 1);
+      const y = clamp(Math.round(wy), 0, H - 1);
+      const v = surfaceMap[y * W + x];
+      return surfaceKeys ? surfaceKeys[v] : v;
+    }
+
+    function getSurfaceAudioName(wx, wy) {
+      const s = getSurfaceType(wx, wy);
+      if (s === SURF.BRIDGE) return 'wood';
+      if (s === SURF.DIRT || s === SURF.YARD) return 'dirt';
+      if (s === SURF.WATER) return 'water';   // v0.46: wading
+      return 'grass';
+    }
+
+    function getWaterProximity(wx, wy) {
+      const tx = clamp(Math.floor(wx / 16), 0, CONFIG.COLS - 1);
+      const ty = clamp(Math.floor(wy / 16), 0, CONFIG.ROWS - 1);
+      return waterProxGrid[ty * CONFIG.COLS + tx];
+    }
+
+    function getZoneName(wx, wy) {
+      const s = getSurfaceType(wx, wy);
+      if (s === SURF.BRIDGE) return wy > 1200 ? 'LAKE JETTY' : 'OLD WOODEN BRIDGE';
+      if (wy > 960 && getWaterProximity(wx, wy) > 0.65) return wy < 1330 || wx > 1500 ? 'WINDING RIVERBANK' : (FOREST_LAKE.swamp(wx, wy) > 0.5 ? 'THE OLD SWAMP' : 'FOREST LAKE');
+      if (wy > 960) return FOREST_LAKE.glade(wx, wy) > 0.15 ? 'QUIET GLADE' : 'SOUTHERN WOODS';
+      if (evalYardDist(wx, wy) < 12) return 'FARM CLEARING';
+      if (wy < 225 && wx > 580 && wx < 740) return 'NORTHERN GATE';
+      if (getWaterProximity(wx, wy) > 0.65) {
+        return (wy > 730 && wy < 980 && wx > 1224) ? 'LAKESHORE' : 'WINDING RIVERBANK';
+      }
+      if (WHEAT.inside(wx, wy)) return 'WHEAT FIELDS';
+      if (wx > 1554) return 'EASTERN MEADOW';
+      if (wx < 470 && wy > 360 && wy < 820) return 'WESTERN GLADE';
+      if (wx < 220 || wx > W - 180 || wy < 210 || wy > H - 200) return 'FOREST EDGE';
+      return 'CENTRAL MEADOW';
+    }
+
+    // v0.34: the pen gate's collider - only blocks while the gate is closed
+    const gateCollider = { x: PEN.gateX + 8, y: PEN.yFront - 3, w: 40, h: 4, gate: true };
+    // v0.46: wade = deepest water (px from the shore) the mover may step into; 0/undefined = no water at all
+    function isBlocked(x, y, w, h, wade) {
+      if (x < 14 || y < 22 || x + w > W - 14 || y + h > H - 14) return true;
+
+      const pts = [
+        [x + 1, y + 1],
+        [x + w * 0.5, y + 1],
+        [x + w - 1, y + 1],
+        [x + 1, y + h - 1],
+        [x + w * 0.5, y + h - 1],
+        [x + w - 1, y + h - 1]
+      ];
+      for (let i = 0; i < pts.length; i++) {
+        const s = getSurfaceType(pts[i][0], pts[i][1]);
+        if ((s === SURF.WATER || s === SURF.BANK) && !(wade > 0 && getWaterDist(pts[i][0], pts[i][1]) >= -wade)) return true;
+      }
+
+      for (let i = 0; i < colliders.length; i++) {
+        const c = colliders[i];
+        if (c.gate && PEN.gateOpen) continue;
+        if (x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y) return true;
+      }
+      for (let i = 0; i < extraColliders.length; i++) {
+        const c = extraColliders[i];
+        if (x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y) return true;
+      }
+      return false;
+    }
+
+    // v0.39: static colliders only (house, pen, coop, trees, rocks...), not the horse - used to know where the plow may go
+    function hitsStatic(x, y, w, h) {
+      for (let i = 0; i < colliders.length; i++) {
+        const c = colliders[i];
+        if (x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y) return true;
+      }
+      return false;
+    }
+
+    // v0.66: could somebody walk in a straight line from (x0, y0) to (x1, y1)? No fence, closed gate, tree, rock, wall, haystack or
+    // deep water between. skip = a collider to ignore (the horse itself).
+    function clearWalk(x0, y0, x1, y1, wade, skip) {
+      const d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(d / 2));
+      for (let i = 0; i <= n; i++) {
+        const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
+        const s = getSurfaceType(x, y);
+        if ((s === SURF.WATER || s === SURF.BANK) && getWaterDist(x, y) < -wade) return false;
+        for (const list of [colliders, extraColliders]) for (let k = 0; k < list.length; k++) {
+          const c = list[k];
+          if (c === skip || (c.gate && PEN.gateOpen)) continue;
+          if (x - 4 < c.x + c.w && x + 4 > c.x && y - 2 < c.y + c.h && y + 2 > c.y) return false;
+        }
+      }
+      return true;
+    }
+
+    return {
+      generate,
+      isBlocked,
+      clearWalk,
+      hitsStatic,
+      addCollider: (c) => { extraColliders.push(c); },
+      getSurfaceType,
+      getSurfaceAudioName,
+      getWaterDist,
+      getRoadDist,
+      getWaterProximity,
+      getZoneName,
+      getTerrainCanvas: () => terrainCanvas,
+      getMinimapBase: () => minimapBase,
+      getProps: () => props,
+      getFlowers: () => flowers,
+      getSplines: () => [mainRiverSpline, streamSpline],
+      getFoamPoints: () => foamPoints,
+      getCurrentStreams: () => currentStreams,
+      getPondRipples: () => pondRipples
+    };
+  })();
+
+  /* v0.46: WADING - the farmer and the horse may step into SHALLOW water near the banks, never into the deep middle
+     (the river is ~80 px wide and ~38 px deep at its middle). In the water they sink a little (smoothly), move slower,
+     splash at each step, and a ripple ring sits on the waterline. */
+  const WADE = (() => {
+    const LIM = { farmer: 26, horse: 18 };   // deepest wadeable water, px from the shore line (the river is ~38 deep in its middle)
+    const SINK = { farmer: 10, horse: 12 };  // how deep the body sinks at most
+    const cur = {};                          // smoothed sink per actor
+    function depth(x, y) {
+      if (WORLD_GEN.getSurfaceType(x, y) === CONFIG.SURF.BRIDGE) return 0;   // the bridge is dry
+      const d = WORLD_GEN.getWaterDist(x, y); return d < 0 ? -d : 0;
+    }
+    function wet(x, y) { return WORLD_GEN.getSurfaceType(x, y) === CONFIG.SURF.WATER; }
+    function ok(x, y, who) { return depth(x, y) <= LIM[who]; }
+    function target(x, y, who) { return wet(x, y) ? Math.min(SINK[who], depth(x, y) * 0.9) : 0; }
+    function slow(x, y, who) { const d = depth(x, y); return d <= 0 ? 1 : 1 - 0.5 * Math.min(1, d / LIM[who]); }
+    function track(key, x, y, who, dt) {
+      const t = target(x, y, who), c = cur[key] || 0;
+      let n = c + (t - c) * Math.min(1, dt * 7);
+      if (Math.abs(n - t) < 0.05) n = t;
+      cur[key] = n; return n;
+    }
+    function sinkOf(key) { return Math.round(cur[key] || 0); }
+    function sinkAt(x, y, who) { return Math.round(target(x, y, who)); }
+    // nearest free spot (dry land first, then shallow water) - used if anything ever leaves an actor stuck
+    function rescue(x, y, w, h, lim) {
+      for (const L of [0, lim]) {
+        for (let r = 0; r <= 220; r += 3) {
+          const n = Math.max(1, Math.round(r * 0.6));
+          for (let k = 0; k < n; k++) {
+            const a = (k / n) * Math.PI * 2, nx = x + Math.cos(a) * r, ny = y + Math.sin(a) * r;
+            if (!WORLD_GEN.isBlocked(nx - w / 2, ny - h / 2, w, h, L)) return [nx, ny];
+          }
+        }
+      }
+      return null;
+    }
+    // ripple ring on the waterline: a bright line across the legs and the front half of an expanding ring
+    function ripple(g, cx, wy, hw, time, moving) {
+      cx = Math.round(cx);
+      // broken foam hugging the legs (drifts a little), a soft dark line under it
+      const sh = Math.floor(time * (moving ? 12 : 4));
+      for (let x = -hw; x < hw; x++) {
+        const n = (((x + sh) * 7) % 5 + 5) % 5;
+        if (n > 2) continue;
+        g.fillStyle = n === 0 ? 'rgba(242, 251, 255, 0.85)' : 'rgba(200, 232, 248, 0.5)';
+        g.fillRect(cx + x, wy, 1, 1);
+      }
+      g.fillStyle = 'rgba(25, 70, 100, 0.22)';
+      g.fillRect(cx - hw + 1, wy + 1, hw * 2 - 2, 1);
+      for (let ring = 0; ring < 2; ring++) {
+        const ph = (time * (moving ? 1.9 : 0.8) + ring * 0.5) % 1;
+        const rx = hw + 2 + ph * (moving ? 9 : 5), ry = Math.max(2, rx * 0.28);
+        g.globalAlpha = 0.45 * (1 - ph);
+        g.fillStyle = '#e8f7ff';
+        for (let i = 0; i <= 14; i++) {
+          const a = (i / 14) * Math.PI;
+          g.fillRect(Math.round(cx + Math.cos(a) * rx), Math.round(wy + Math.sin(a) * ry), 1, 1);
+        }
+      }
+      g.globalAlpha = 1;
+    }
+    // draw fn(dy) sunk by s px and cut at the waterline wy (screen y); the legs stay faintly visible just under the surface.
+    // x0..x1 limit the cut to a part of the picture (the plow team sinks the farmer and the horse separately)
+    // s may also be a slope {a, b, xa, xb}: sink a at screen x xa sliding to b at xb, drawn in 2-px strips, so a horse
+    // with its front legs in the water and its hind legs still on the bank tilts down smoothly (no seam through the body)
+    function drawSunk(g, s, wy, x0, x1, fn, rcx, hw, time, moving) {
+      const slope = typeof s === 'object';
+      const whole = x0 <= -4000 && x1 >= 8000;
+      if (!slope && s <= 0) {
+        if (whole) fn(0);
+        else { g.save(); g.beginPath(); g.rect(x0, wy - 4000, x1 - x0, 8000); g.clip(); fn(0); g.restore(); }
+        return;
+      }
+      const a = g.globalAlpha;
+      if (!slope) {
+        g.save(); g.beginPath(); g.rect(x0, wy - 4000, x1 - x0, 4000); g.clip(); fn(s); g.restore();
+        g.save(); g.beginPath(); g.rect(x0, wy, x1 - x0, 3); g.clip(); g.globalAlpha = a * 0.22; fn(s); g.restore();
+      } else {
+        for (let x = Math.floor(x0); x < x1; x += 2) {
+          const t = clamp((x + 1 - s.xa) / ((s.xb - s.xa) || 1), 0, 1), k = Math.round(s.a + (s.b - s.a) * t);
+          g.save(); g.beginPath(); g.rect(x, wy - 4000, 2, k > 0 ? 4000 : 8000); g.clip(); fn(k); g.restore();
+          if (k > 0) { g.save(); g.beginPath(); g.rect(x, wy, 2, 3); g.clip(); g.globalAlpha = a * 0.22; fn(k); g.restore(); }
+        }
+      }
+      g.globalAlpha = a;
+      if (hw > 0) ripple(g, rcx, wy, hw, time, moving);
+    }
+    return { LIM, SINK, depth, wet, ok, slow, track, sinkOf, sinkAt, rescue, drawSunk, ripple };
+  })();
+
+  /* v0.12: the horse - stands near the farm clearing and breathes (idle only, no riding yet) */
+  const HORSE = {
+    x: CONFIG.YARD.cx - 20,     // v0.33: moved off the coop's ramp (was cx + 64, right in front of the coop's chicken door)
+    y: CONFIG.YARD.cy + 52,     // ground line (hooves) - also the Y-sort key; now on the road junction south of house and coop
+    frameMs: 208,               // 12 frames x 208ms = 2.5s seamless breathing loop
+    riderFrameMs: 167,          // v0.14: rider sheet, 12 frames x 167ms = 2.0s loop
+    walkMs: 62,                 // v0.14: walk cycle, 14 frames x 62ms = 0.87s per gait cycle (legs match 108px/s)
+    runMs: 40,                  // gallop: the same cycle played faster (0.56s)
+    walkStart: 3,               // walk frame whose legs look most like the standing pose
+    gaitT: 0,                   // seconds spent moving since the last stop
+    frontMs: 167,               // v0.15: front horse alone, 12 frames x 167ms = 2.0s breathing loop
+    riderFrontMs: 122,          // v0.15: front rider, 12 frames x 122ms = 1.46s breathing loop
+    backMs: 187,                // v0.19: back horse alone, 12 frames x 187ms = 2.25s breathing loop
+    backWalkMs: 38,             // v0.20: back walk, 26 frames x 38ms = 0.99s per gait cycle (source speed is 1.08s)
+    backRunMs: 24,              // v0.20: gallop = the same back cycle played faster (0.62s)
+    backWalkStart: 4,           // v0.20: back walk frame whose legs look most like the standing pose
+    riderBackMs: 222,           // v0.19: back rider, 12 frames x 222ms = 2.67s breathing loop
+    frontWalkMs: 36,            // v0.16: front walk, 28 frames x 36ms = 1.0s per gait cycle
+    frontRunMs: 23,             // v0.16: gallop = the same front cycle played faster (0.64s)
+    frontWalkStart: 3,          // v0.16: front walk frame whose legs look most like the standing pose
+    side: 'right',              // v0.15: last horizontal facing (used if facing is 'down' but the front sheets are missing)
+    facing: 'right'             // 'right' | 'left' (sprites face right; left = mirrored) | 'down' (v0.15: front view, facing the camera)
+  };
+  // v0.14: riding speeds (px/s) - the farmer's own speeds are 74 walk / 126 run
+  const HORSE_SPEED = { walk: 108, run: 184 };
+  // Hoof-level blocking rectangle so the farmer walks around the horse; switched off while riding
+  HORSE.collider = { x: HORSE.x - 24, y: HORSE.y - 8, w: 48, h: 8 };
+  HORSE.setCollider = (on) => {
+    const c = HORSE.collider;
+    const hw = (HORSE.facing === 'down' || HORSE.facing === 'up') ? 15 : 24;   // v0.15: narrower when seen from the front
+    if (on) { c.x = HORSE.x - hw; c.y = HORSE.y - 8; c.w = hw * 2; c.h = 8; }
+    else { c.x = -1000; c.y = -1000; c.w = 0; c.h = 0; }
+  };
+  WORLD_GEN.addCollider(HORSE.collider);
+
+  /* v0.28: CHICKENS - 4 hens + 1 rooster with natural farm behaviour (rewritten from v0.25).
+     - ZONE: an ellipse in front of the farmhouse they forage in (the coop fence will replace it later: gate closed = fence,
+       gate open = a bigger grazing zone). They may be chased a little past it (HARD = ZONE x1.35) and drift back slowly.
+     - NO_GO: the whole house footprint incl. its steps and everything behind it (chickens only; the farmer is not affected).
+     - every walk is checked along its whole path before starting; a blocked bird stops, looks around and picks another way.
+     - fear: farmer standing very close -> step away; walking nearby -> watch him and walk away if he comes closer;
+       walking right past -> startle (short real run); running or riding nearby -> real flee, then alert, then calm.
+     - escape = best of 16 directions (away from the farmer AND open ground ahead), re-chosen when blocked.
+     - forage rhythm: mostly standing + pecking, short stop-and-go walks, loose flock (hens drift toward the group / rooster). */
+  const CHICKENS = (() => {
+    // v0.34: zones. ZONE is the zone of the bird being updated (copied from PEN_ZONE or FARM_ZONE each step):
+    // inside the closed pen -> the pen; gate open, or already outside -> the whole farm (they spread at random).
+    const PEN_ZONE = { cx: 920, cy: 494, rx: 180, ry: 74 };   // v0.36: the yard in front of and east of the coop
+    const FARM_ZONE = { cx: 700, cy: 600, rx: 520, ry: 380 };
+    const ZONE = { cx: 920, cy: 494, rx: 180, ry: 74 };
+    const outsideLife = (c) => PEN.gateOpen || !PEN.inside(c.x, c.y);
+    function useZone(c) { Object.assign(ZONE, outsideLife(c) ? FARM_ZONE : PEN_ZONE); }
+    const HARD = 1.35;                       // how far past ZONE a chased bird may go
+    const NO_GO = [                          // farmhouse footprint (feet may not enter), measured from the house sprite + 3px
+      { x0: 326, x1: 616, y0: 290, y1: 542 },   // walls and everything behind them
+      { x0: 404, x1: 536, y0: 290, y1: 556 },   // lower steps
+      { x0: 432, x1: 510, y0: 290, y1: 564 },   // upper steps (front)
+      { x0: COOP.x - COOP.ax + COOP.wallL - 3, x1: COOP.x - COOP.ax + COOP.wallR + 3, y0: COOP.y - COOP.ay, y1: COOP.y + 1 },  // v0.33: coop
+      // v0.35: inside the pen, the strip behind the coop and the narrow gap at its left are off limits (hidden / dead end)
+      { x0: PEN.x0, x1: COOP.x - COOP.ax + COOP.wallR + 3, y0: PEN.yBack - 40, y1: COOP.y - 26 }
+    ];
+    const T = {
+      hen:     { walk: 15, run: 60, walkMs: 125, runMs: 70, actMs: 83, peck: 0.9,
+                 near: 13, watch: 46, startle: 22, flee: 78, calm: 105 },
+      rooster: { walk: 17, run: 58, walkMs: 135, runMs: 80, actMs: 83, peck: 0.55,
+                 near: 10, watch: 34, startle: 16, flee: 58, calm: 85 }      // braver: reacts later, calms sooner
+    };
+    const FOOT_W = 8, FOOT_H = 3;
+    const list = [];                         // the birds outside; v0.79: a hen in the coop is only in `all` (NESTS)
+    const all = [];
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const zoneD = (x, y) => Math.hypot((x - ZONE.cx) / ZONE.rx, (y - ZONE.cy) / ZONE.ry);   // 1 = zone edge
+
+    function noGo(x, y) {
+      for (let i = 0; i < NO_GO.length; i++) {
+        const r = NO_GO[i];
+        if (x + FOOT_W / 2 > r.x0 && x - FOOT_W / 2 < r.x1 && y > r.y0 && y - FOOT_H < r.y1) return true;
+      }
+      return false;
+    }
+    // can a chicken's feet stand here?
+    function ok(x, y, limit) {
+      if (zoneD(x, y) > (limit || HARD)) return false;
+      if (noGo(x, y)) return false;
+      return !WORLD_GEN.isBlocked(x - FOOT_W / 2, y - FOOT_H, FOOT_W, FOOT_H);
+    }
+    // is the straight path clear? (sampled every 3px)
+    function pathOk(x0, y0, x1, y1, limit) {
+      const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(L / 3));
+      for (let k = 1; k <= n; k++) if (!ok(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, limit)) return false;
+      return true;
+    }
+    // how far can it go in direction (ux,uy), up to maxL
+    function clearLen(x, y, ux, uy, maxL, limit) {
+      for (let d = 4; d <= maxL; d += 4) if (!ok(x + ux * d, y + uy * d, limit)) return d - 4;
+      return maxL;
+    }
+
+    function spawn(kind, i, n) {
+      for (let tries = 0; tries < 80; tries++) {
+        const a = (i / n) * Math.PI * 2 + rnd(-0.5, 0.5), d = rnd(0.1, 0.6);
+        const x = ZONE.cx + Math.cos(a) * ZONE.rx * d, y = ZONE.cy + Math.sin(a) * ZONE.ry * d;
+        if (ok(x, y, 1) && PEN.inside(x, y)) {
+          list.push({ kind, x, y, face: Math.random() < 0.5 ? 'left' : 'right', mode: 'idle', t: rnd(0.3, 2.5),
+            tx: x, ty: y, anim: rnd(0, 8), act: null, actT: 0, moving: false, ux: 0, uy: 0, panic: 0,
+            pace: rnd(0.85, 1.15), stuckT: 0, lastD: 0, rethink: 0, walkLeft: 0, view: 'side' });
+          return;
+        }
+      }
+    }
+    function init() {
+      for (let i = 0; i < 4; i++) spawn('hen', i, 5);
+      spawn('rooster', 4, 5);
+      all.push(...list);
+    }
+    function hide(c) { const k = list.indexOf(c); if (k >= 0) list.splice(k, 1); }
+    function show(c) { if (!list.includes(c)) { list.push(c); list.sort((a, b) => all.indexOf(a) - all.indexOf(b)); } }
+
+    function flockCenter(skip) {
+      let sx = 0, sy = 0, n = 0;
+      for (let i = 0; i < list.length; i++) if (list[i] !== skip) { sx += list[i].x; sy += list[i].y; n++; }
+      return n ? { x: sx / n, y: sy / n } : { x: ZONE.cx, y: ZONE.cy };
+    }
+
+    // a short foraging walk: best of 10 candidates (clear path, inside the zone, near the flock, not onto another bird)
+    function pickForage(c) {
+      // v0.34: gate open and still in the pen -> often head for the gate, then step out through it
+      if (PEN.gateOpen && PEN.inside(c.x, c.y) && Math.random() < 0.55) {
+        const gi = PEN.gateIn(), go = PEN.gateOut(), dIn = Math.hypot(c.x - gi.x, c.y - gi.y);
+        if (dIn < 14) {
+          const ox = go.x + rnd(-6, 6), oy = go.y + rnd(0, 10);
+          if (pathOk(c.x, c.y, ox, oy, HARD)) { c.tx = ox; c.ty = oy; return true; }
+        } else {
+          const L = Math.min(dIn, rnd(15, 35)), tx = c.x + (gi.x - c.x) / dIn * L, ty = c.y + (gi.y - c.y) / dIn * L;
+          if (pathOk(c.x, c.y, tx, ty, HARD)) { c.tx = tx; c.ty = ty; return true; }
+        }
+      }
+      const roam = !PEN.inside(c.x, c.y);              // out on the farm: longer walks, loose flock -> they spread out
+      const fc = flockCenter(c);
+      const z = zoneD(c.x, c.y);
+      let best = null, bestS = -1e9;
+      for (let k = 0; k < 10; k++) {
+        const a = rnd(0, Math.PI * 2), d = roam ? rnd(12, 50) : rnd(8, 30);
+        const tx = c.x + Math.cos(a) * d, ty = c.y + Math.sin(a) * d * 0.65;
+        if (!pathOk(c.x, c.y, tx, ty, z > 1 ? HARD : 1)) continue;
+        let sc = Math.random() * 0.6;
+        // outside the zone (after a chase): prefer steps that lead back in - gently, not a straight march
+        if (z > 1) sc += (z - zoneD(tx, ty)) * 6;
+        const df = Math.hypot(tx - fc.x, ty - fc.y), d0 = Math.hypot(c.x - fc.x, c.y - fc.y);
+        if (d0 > (roam ? 150 : 70)) sc += (d0 - df) / 16;         // v0.34b: only a far-drifted bird drifts back (each forages on its own)
+        // v0.34b: hens no longer steer toward the rooster (they all ended up trailing him)
+        for (let i = 0; i < list.length; i++) { const o = list[i]; if (o === c) continue; const dd = Math.hypot(o.x - tx, o.y - ty); if (dd < 11) sc -= 1.5; else if (dd < 22) sc -= 0.4; }   // spread out
+        if (sc > bestS) { bestS = sc; best = { tx, ty }; }
+      }
+      if (!best) return false;
+      c.tx = best.tx; c.ty = best.ty; return true;
+    }
+
+    // best escape direction: away from (fx,fy) and with open ground ahead
+    function pickEscape(c, fx, fy) {
+      let ax = c.x - fx, ay = c.y - fy; const an = Math.hypot(ax, ay) || 1; ax /= an; ay /= an;
+      let best = null, bestS = -1e9;
+      for (let k = 0; k < 16; k++) {
+        const a = k * Math.PI / 8, ux = Math.cos(a), uy = Math.sin(a);
+        const room = clearLen(c.x, c.y, ux, uy, 48, HARD);
+        if (room < 6) continue;
+        let sc = (ux * ax + uy * ay) * 1.6 + (room / 48) * 1.1 + Math.random() * 0.15;
+        if (c.ux || c.uy) sc += (ux * c.ux + uy * c.uy) * 0.35;   // keep the current way (no jitter)
+        if (sc > bestS) { bestS = sc; best = { ux, uy }; }
+      }
+      if (!best) { c.ux = 0; c.uy = 0; return false; }
+      c.ux = best.ux; c.uy = best.uy; return true;
+    }
+
+    // advance a running peck/look clip; clears it when finished (or if its frames are not loaded)
+    // v0.30/v0.32: which drawn view a bird uses: 'side' (left / right by c.face), 'back' (walking away from the camera)
+    // or 'front' (walking toward it). Back / front only when the direction is mostly up / down; hysteresis
+    // (enter > 50 deg, leave < 40 deg from horizontal) so a bird heading ~45 deg does not flicker.
+    // A view is only used if that bird kind has its walk sheet.
+    // v0.78: diagonals 'frontdiag' / 'backdiag' (left / right by c.face): side < 22 deg < diagonal < 67 deg < front / back, 5 deg of hysteresis.
+    // Only if that bird has the diagonal's walk sheet (and, when it runs, its run sheet); if not, the old rule above.
+    function setView(c, dx, dy, running) {
+      if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
+      const up = Math.atan2(-dy, Math.abs(dx)) * 180 / Math.PI;     // 90 = straight up, 0 = sideways, -90 = straight down
+      const SP = PIXEL_ATLAS.sprites;
+      let v = 'side';
+      const st = up > 0 ? 'back' : 'front', dg = st + 'diag', h = Math.abs(up);
+      if (SP[c.kind + '_' + dg + '_walk8'] && (!running || SP[c.kind + '_' + dg + '_run6'])) {
+        if (h > (c.view === 'side' ? 27 : c.view === dg ? 17 : 22)) v = h > (c.view === st ? 62 : c.view === dg ? 72 : 67) ? st : dg;
+      }
+      else if (up > (c.view === 'back' ? 40 : 50)) v = 'back';
+      else if (up < -(c.view === 'front' ? 40 : 50)) v = 'front';
+      c.view = (v !== 'side' && !SP[c.kind + '_' + v + '_walk8']) ? 'side' : v;
+    }
+    // sprite key for the bird's current view (falls back to the side sheet if that view has no such clip)
+    function vkey(c, what) {
+      const SP = PIXEL_ATLAS.sprites;
+      if (c.view !== 'side' && SP[c.kind + '_' + c.view + '_' + what]) return c.kind + '_' + c.view + '_' + what;
+      return c.kind + '_' + what;
+    }
+    function stepAct(c, P, dt) {
+      if (!c.act) return;
+      c.actT += dt * 1000 / P.actMs;
+      const clip = PIXEL_ATLAS.sprites[vkey(c, c.act)];
+      if (!clip || c.actT >= clip.length) c.act = null;
+    }
+
+    function setMode(c, m, t) { c.mode = m; c.t = t; c.act = null; c.stuckT = 0; c.rethink = 0; }
+
+    function update(dt) {
+      const p = COOPDOOR.inside() ? { x: -9999, y: -9999, moving: false, mounted: false, running: false } : PLAYER.state, fast = p.mounted || p.running;   // v0.59: hidden in the coop
+      for (let i = 0; i < list.length; i++) {
+        const c = list[i], P = T[c.kind];
+        useZone(c);                                   // v0.34: pen or whole farm, for this bird
+        const dist = Math.hypot(c.x - p.x, (c.y - p.y) * 1.2);
+        const closing = dist < c.lastD - 0.05;      // the farmer is coming closer
+        c.lastD = dist;
+
+        // ---- 1. fear (strongest reaction wins; never downgrades a running flee) ----
+        const bold = c.mode === 'nest';             // v0.80: she has made up her mind: only a farmer running at her, or almost on her, stops her
+        if (fast && dist < (bold ? 26 : P.flee)) {
+          if (c.mode !== 'flee') { setMode(c, 'flee', 0); pickEscape(c, p.x, p.y); }
+          c.panic = rnd(0.7, 1.2);
+        } else if (p.moving && dist < (bold ? 8 : P.startle) && c.mode !== 'flee' && c.mode !== 'startle') {
+          setMode(c, 'startle', rnd(0.45, 0.75)); pickEscape(c, p.x, p.y);
+        } else if (!bold && c.mode !== 'flee' && c.mode !== 'startle' && c.mode !== 'away') {
+          if ((p.moving && closing && dist < P.watch) || dist < P.near) {
+            setMode(c, 'away', rnd(0.8, 1.4)); pickEscape(c, p.x, p.y);
+          } else if (p.moving && dist < P.watch * 1.25 && c.mode !== 'alert' && c.mode !== 'watch') {
+            setMode(c, 'watch', rnd(0.8, 1.6));     // stop and keep an eye on the farmer
+          }
+        }
+
+        // a ridden horse can be left standing on top of a bird: walk out from under it
+        if (c.mode === 'idle' && !ok(c.x, c.y, HARD + 0.5)) { setMode(c, 'away', 0.6); pickEscape(c, HORSE.x, HORSE.y); }
+
+        // ---- 2. behaviour ----
+        let vx = 0, vy = 0, speed = 0, running = false;
+        if (c.mode === 'flee' || c.mode === 'startle' || c.mode === 'away') {
+          running = c.mode !== 'away';
+          c.rethink -= dt;
+          if (c.rethink <= 0) { c.rethink = 0.25; pickEscape(c, p.x, p.y); }
+          vx = c.ux; vy = c.uy;
+          speed = (running ? P.run : P.walk * 1.5) * c.pace;
+          if (c.mode === 'flee') {
+            if (!(fast && dist < P.calm)) c.panic -= dt;
+            if (c.panic <= 0) setMode(c, 'alert', rnd(1.2, 2.2));
+          } else {
+            c.t -= dt;
+            if (c.t <= 0) setMode(c, c.mode === 'startle' ? 'alert' : 'watch', rnd(0.8, 1.6));
+          }
+        } else if (c.mode === 'alert' || c.mode === 'watch') {
+          // stand still, face the farmer, look around now and then
+          c.face = p.x < c.x ? 'left' : 'right';
+          if (!c.act) setView(c, p.x - c.x, p.y - c.y);   // turn toward the farmer (back view if he is above), not mid-clip
+          stepAct(c, P, dt);
+          if (!c.act && c.mode === 'alert' && Math.random() < dt * 0.9) { c.act = 'look'; c.actT = 0; }
+          c.t -= dt;
+          if (c.t <= 0 && !c.act) setMode(c, 'idle', rnd(0.5, 1.5));
+        } else if (c.mode === 'walk') {
+          const ex = c.tx - c.x, ey = c.ty - c.y, L = Math.hypot(ex, ey);
+          c.walkLeft -= dt;
+          if (L < 1.2 || c.walkLeft <= 0) setMode(c, 'idle', rnd(1.2, 4.5) * (c.kind === 'rooster' ? 1.3 : 1));
+          else { vx = ex / L; vy = ey / L; speed = P.walk * c.pace; }
+        } else if (c.mode === 'nest') {               // v0.79: on her way to the coop to lay (NESTS takes over at the ramp)
+          const g = NESTS.goal(c);
+          if (!g) setMode(c, 'idle', rnd(0.5, 1.5));
+          else { const ex = g.x - c.x, ey = g.y - c.y, L = Math.hypot(ex, ey) || 1; vx = ex / L; vy = ey / L; speed = P.walk * 1.3 * c.pace; }
+        } else { // idle: forage on the spot (peck / look), then a short walk
+          const SP = PIXEL_ATLAS.sprites;
+          if (c.act) stepAct(c, P, dt);
+          else if (SP[c.kind + '_peck'] && Math.random() < dt * P.peck) {
+            c.act = Math.random() < 0.78 ? 'peck' : 'look'; c.actT = 0;
+          }
+          if (!c.act) c.t -= dt;            // a started clip always finishes first
+          if (c.t <= 0 && !c.act) {
+            if (pickForage(c)) { setMode(c, 'walk', 0); c.walkLeft = 3; }
+            else c.t = rnd(0.4, 1.0);
+          }
+        }
+
+        // ---- 3. move: whole step must be allowed; slide along an obstacle if possible, otherwise stop & rethink ----
+        c.moving = false;
+        if (speed > 0 && (vx || vy)) {
+          const lim = (c.mode === 'walk' && zoneD(c.x, c.y) <= 1) ? 1 : HARD;
+          const sx = vx * speed * dt, sy = vy * speed * dt;
+          let mx = 0, my = 0;
+          if (!ok(c.x, c.y, HARD + 0.5)) { mx = sx; my = sy; }   // standing on bad ground (e.g. the horse was left on top of it): just walk out
+          else if (ok(c.x + sx, c.y + sy, lim)) { mx = sx; my = sy; }
+          else if (ok(c.x + sx, c.y, lim) && Math.abs(vx) > 0.35) mx = sx;
+          else if (ok(c.x, c.y + sy, lim) && Math.abs(vy) > 0.35) my = sy;
+          if (mx || my) {
+            c.x += mx; c.y += my; c.moving = true;
+            if (Math.abs(vx) > 0.2) c.face = vx < 0 ? 'left' : 'right';
+            setView(c, vx, vy, running);
+            c.anim += dt * 1000 / (running ? P.runMs : P.walkMs);
+            c.stuckT = 0;
+          } else {
+            c.stuckT += dt;
+            if (c.mode === 'walk') { setMode(c, 'idle', rnd(0.3, 0.8)); c.act = 'look'; c.actT = 0; }   // bumped: stop, look, rethink
+            else if (c.mode === 'nest') { setMode(c, 'idle', rnd(0.2, 0.5)); c.nestWait = rnd(3, 6); }   // v0.79: forages a little, then tries again
+            else if (c.stuckT > 0.15) { pickEscape(c, p.x, p.y); c.rethink = 0.25; }
+          }
+        }
+      }
+
+      // ---- 4. personal space between birds (only onto allowed ground; the fence colliders still hold) ----
+      Object.assign(ZONE, FARM_ZONE);
+      for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
+        const A = list[a], B = list[b], ex = B.x - A.x, ey = B.y - A.y, L = Math.hypot(ex, ey);
+        if (L > 0.01 && L < 12) {
+          const push = (12 - L) * 0.3, ux = ex / L * push, uy = ey / L * push;
+          if (A.mode !== 'nest' && ok(A.x - ux, A.y - uy)) { A.x -= ux; A.y -= uy; }
+          if (B.mode !== 'nest' && ok(B.x + ux, B.y + uy)) { B.x += ux; B.y += uy; }
+        }
+      }
+    }
+
+    // sprite for one bird (null until the sheet has loaded)
+    function sprite(c) {
+      const SP = PIXEL_ATLAS.sprites;
+      if (!SP[c.kind + '_walk8']) return null;
+      const walk = SP[vkey(c, 'walk8')];
+      // run: a view without its own run sheet uses its walk frames at run speed (c.anim advances by runMs)
+      const run = SP[vkey(c, 'run6')];
+      const running = c.mode === 'flee' || c.mode === 'startle';
+      if (c.moving && running && run && (c.view === 'side' || run !== SP[c.kind + '_run6'])) return run[Math.floor(c.anim * (run.length > 8 ? 1.75 : 1)) % run.length];   // v0.94: the 12-14 frame runs play faster
+      if (c.moving) return walk[Math.floor(c.anim) % walk.length];
+      const ak = c.act ? vkey(c, c.act) : null;
+      // v0.74: a view with no clip of its own just stands: it must not snap to the side picture
+      if (ak && SP[ak] && (c.view === 'side' || ak !== c.kind + '_' + c.act)) { const clip = SP[ak]; return clip[Math.min(clip.length - 1, Math.floor(c.actT))]; }
+      return SP[vkey(c, 'stand')] || walk[0];
+    }
+
+    // v0.29: save / load (positions for now; the full life record comes with the animal framework in 0b)
+    function serialize() { return all.map(c => ({ kind: c.kind, x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10, face: c.face, pace: c.pace, view: c.view })); }
+    // v0.34: saves from before the pen (no `pen` in the save) keep the birds' fresh spawn inside the pen
+    function restore(arr, penSave) {
+      if (!Array.isArray(arr) || !penSave) return;
+      Object.assign(ZONE, FARM_ZONE);                 // out on the farm is a valid saved place too
+      for (let i = 0; i < all.length && i < arr.length; i++) {
+        const c = all[i], d = arr[i];
+        if (!d || d.kind !== c.kind || !isFinite(d.x) || !isFinite(d.y) || !ok(d.x, d.y, HARD)) continue;
+        c.x = d.x; c.y = d.y; c.tx = d.x; c.ty = d.y;
+        if (d.face === 'left' || d.face === 'right') c.face = d.face;
+        if (isFinite(d.pace)) c.pace = d.pace;
+        if (['side', 'back', 'front', 'frontdiag', 'backdiag'].includes(d.view)) c.view = d.view;
+      }
+    }
+
+    return { init, update, sprite, list, all, hide, show, setMode, setView, ZONE, NO_GO, ok, serialize, restore };
+  })();
+
+  /* v0.79: NESTS - the hens' eggs. Every hen has her own laying hour (a new one each day, 80% of the days). When it comes she walks
+     to the coop, climbs the little ramp and goes in through the pop-hole: she leaves CHICKENS.list, so she is never in two places.
+     Inside the room (COOPROOM) she walks to a nest (60% her favourite, 35% another one, 5% the straw on the floor), flutters up into it
+     and sits 2-3 minutes with her legs in the straw; then she gets up, the egg is there, and she walks out again.
+     An egg's nest, place and colour are chosen when it is laid and saved. While the game is closed the laying goes on by the clock
+     (until MAX eggs wait in the coop). Room coordinates = pixels of the room picture (301 x 168). */
+  const NESTS = (() => {
+    const MAX = 12, PER = 3;
+    const RAMP = { x: 804, y: 483 }, HOLE = { x: 807, y: 465, top: 449 };   // the pop-hole of the coop picture, in the world
+    const DOOR = { x: 151, y: 186 }, HALL = [151, 150];                      // inside: the doorway at the bottom of the room
+    // x, y = the middle of the straw, where an egg lies (its lowest row); w = how far it may lie from the middle; way = the walk to it
+    // (v0.80: to the shelf up the little plank and along its ledge, the last point is where she flutters from)
+    const LEDGE = (x) => [HALL, [82, 93], [86, 85], [105, 73], [113, 77], [x, 77]];
+    const SPOTS = [
+      // v0.88: the middle of each pressed hollow of the new picture
+      ...[123, 147, 167, 189, 210].map(x => ({ x, y: 67, w: 1, way: LEDGE(x) })),
+      { x: 48, y: 85, w: 1, way: [HALL, [71, 99]] }, { x: 41, y: 106, w: 1, way: [HALL, [63, 117]] },     // the crates on the left
+      { x: 29, y: 135, w: 2, way: [HALL, [54, 146]] }, { x: 272, y: 135, w: 2, way: [HALL, [247, 146]] }, // the two front crates
+      { x: 250, y: 101, w: 3, way: [HALL, [219, 112]] },                                                  // the tire
+      { x: 68, y: 85, w: 2, way: [HALL, [78, 97]], floor: true }, { x: 247, y: 86, w: 3, way: [HALL, [224, 94]], floor: true }   // loose straw
+    ];
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    let H = null, eggs = [];            // H[i] = the laying record of hen i; eggs = { s: spot, k: place in it 0..2, dy, tone }
+
+    // ---- the laying hour ----
+    const dayOf = (m) => Math.floor(m / CLOCK.DAY);
+    function plan(h, day) {
+      while (Math.random() > 0.8) day++;
+      h.start = day * CLOCK.DAY + rnd(390, 1110);       // v0.80: between 06:30 and 18:30, so a hen is on her way again and again
+      h.dur = rnd(120, 180);                            // game minutes = real seconds
+    }
+    function taken(s, me) { return H.some(o => o !== me && o.spot === s); }
+    function pickSpot(h) {
+      const room = (s) => eggs.filter(e => e.s === s).length < (SPOTS[s].floor ? 1 : PER) && !taken(s, h);
+      const all = SPOTS.map((_, s) => s).filter(room), r = Math.random();
+      if (!all.length) return -1;
+      const nests = all.filter(s => !SPOTS[s].floor), floor = all.filter(s => SPOTS[s].floor);
+      if (r < 0.6 && room(h.fav)) return h.fav;
+      if (r >= 0.95 && floor.length) return floor[Math.floor(Math.random() * floor.length)];
+      const from = nests.length ? nests : all;
+      return from[Math.floor(Math.random() * from.length)];
+    }
+    function lay(h) {
+      if (h.spot < 0) return;
+      const free = [0, 1, 2].filter(k => !eggs.some(e => e.s === h.spot && e.k === k));
+      if (!free.length) return;
+      eggs.forEach(e => { if (e.s === h.spot) delete e.px; });
+      eggs.push({ s: h.spot, k: free[0], dy: Math.random() < 0.5 ? 0 : 1, tone: h.tone, j: Math.floor(rnd(0, 100)) });
+    }
+    const hens = () => CHICKENS.all.filter(c => c.kind === 'hen');
+    function fresh() {
+      hens().forEach(c => CHICKENS.show(c));
+      const now = CLOCK.now(), n = hens().length, favs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].sort(() => Math.random() - 0.5);
+      H = hens().map((c, i) => { const h = { fav: favs[i], tone: i % 2, spot: -1, st: 'out', t: 0 }; plan(h, dayOf(now) + 1); return h; });
+      eggs = [];
+      for (let i = 0; i < Math.min(3, n); i++) { H[i].spot = pickSpot(H[i]); lay(H[i]); H[i].spot = -1; }   // a few are already there
+      if (!CLOCK.isNight(now)) H.forEach((h, i) => { if (i < 2) h.start = now + (i ? rnd(150, 280) : rnd(20, 40)); });
+    }
+    function serialize() {
+      if (!H) return undefined;
+      return { e: eggs.map(e => [e.s, e.k, e.dy, e.tone, e.j]),
+        h: H.map(h => ({ fav: h.fav, tone: h.tone, start: Math.round(h.start), dur: Math.round(h.dur), spot: h.spot, until: ['base', 'ramp', 'in', 'hop', 'sit'].includes(h.st) ? Math.round(h.until) : 0 })) };
+    }
+    function restore(d) {
+      fresh();
+      if (!d || !Array.isArray(d.h) || !Array.isArray(d.e)) return;
+      const now = CLOCK.now();
+      eggs = d.e.filter(e => SPOTS[e[0]] && e[1] >= 0 && e[1] < PER).map(e => ({ s: e[0], k: e[1], dy: e[2] ? 1 : 0, tone: e[3] ? 1 : 0, j: isFinite(e[4]) ? e[4] : (e[0] * 37 + e[1] * 13) % 100 }));
+      H.forEach((h, i) => {
+        const o = d.h[i]; if (!o || !isFinite(o.start) || !isFinite(o.dur)) return;
+        h.start = o.start; h.dur = o.dur; h.tone = o.tone ? 1 : 0; h.spot = -1;
+        if (SPOTS[o.fav]) h.fav = o.fav;
+        if (o.until > 0 && SPOTS[o.spot]) {               // she was in her nest
+          h.spot = o.spot;
+          if (now < o.until) { seat(h, i, o.until); return; }
+          lay(h); h.spot = -1; plan(h, dayOf(h.start) + 1);
+        }
+        // what she laid while the game was closed
+        while (now > h.start + h.dur) {
+          if (eggs.length >= MAX) { plan(h, dayOf(now) + 1); break; }
+          h.spot = pickSpot(h); lay(h); h.spot = -1; plan(h, dayOf(h.start) + 1);
+        }
+        if (now >= h.start && !CLOCK.isNight(now)) { h.spot = pickSpot(h); if (h.spot >= 0) seat(h, i, h.start + h.dur); }
+      });
+    }
+    function seat(h, i, until) {       // straight into the nest (loading a save)
+      const c = hens()[i]; CHICKENS.hide(c);
+      c.x = RAMP.x; c.y = RAMP.y; h.st = 'sit'; h.until = until; h.t = 0; c.rx = SPOTS[h.spot].x; c.ry = SPOTS[h.spot].y; pose(c);
+    }
+    const end = (S) => S.way[S.way.length - 1];
+    function comeIn(h, c) { h.st = 'in'; h.t = 0; h.n = 0; c.rx = DOOR.x; c.ry = DOOR.y; c.alpha = 1; c.mode = 'walk'; c.act = null; }
+    // v0.80: the TEST HEN button: a hen goes to lay now (45 s in the nest). If the farmer is in the coop she comes straight in.
+    function test() {
+      const now = CLOCK.now(), L = hens(), inside = COOPROOM.visible();
+      let best = -1, bd = 1e9;
+      H.forEach((h, i) => {
+        if (h.st !== 'out' || L[i].mode === 'nest') return;
+        const d = inside ? i : goal(L[i]) ? Math.abs(Math.hypot(L[i].x - RAMP.x, L[i].y - RAMP.y) - 110) + (PEN.inside(L[i].x, L[i].y) ? 0 : 2000) : 1e9;   // not the nearest: one he can watch walking there
+        if (d < bd) { bd = d; best = i; }
+      });
+      if (best < 0) return H.some(h => h.st === 'out') ? 'OPEN THE GATE - THE HENS ARE OUTSIDE' : 'THE HENS ARE ALREADY IN THE COOP';
+      const h = H[best], c = L[best];
+      h.start = now; h.dur = 45; c.nestWait = 0;
+      if (inside) {
+        h.spot = pickSpot(h); if (h.spot < 0) return 'THE NESTS ARE FULL OF EGGS';
+        CHICKENS.hide(c); c.x = RAMP.x; c.y = RAMP.y; h.until = now + 60; comeIn(h, c);
+      } else { CHICKENS.setMode(c, 'idle', 3); c.act = 'look'; c.actT = 0; }   // she lifts her head, looks about, then goes
+      return 'A HEN IS GOING TO LAY';
+    }
+    function pose(c) { c.view = 'side'; c.face = Math.random() < 0.5 ? 'left' : 'right'; c.moving = false; c.mode = 'idle'; c.act = null; c.actT = 0; }
+
+    // ---- on the farm: where a hen on her way to lay should walk next (null = she cannot get in) ----
+    function goal(c) {
+      if (!PEN.inside(c.x, c.y)) {
+        if (!PEN.gateOpen) return null;
+        const a = PEN.gateOut(), b = PEN.gateIn();
+        return Math.abs(c.x - a.x) < 9 && c.y < a.y + 5 && c.y > b.y - 4 ? b : a;
+      }
+      const right = COOP.x - COOP.ax + COOP.wallR + 8;
+      if (c.x > right && c.y < COOP.y + 6) return { x: right + 8, y: COOP.y + 16 };    // round the corner of the coop
+      const left = COOP.x - COOP.ax + COOP.wallL - 8;
+      if (c.x < left + 6 && c.y < COOP.y + 2) return { x: Math.min(c.x, left), y: COOP.y + 12 };
+      return { x: RAMP.x, y: RAMP.y, end: true };
+    }
+
+    // ---- every frame ----
+    function step(c, tx, ty, v, dt) {        // in the room / on the ramp: straight on, true when there
+      const X = c.rx, Y = c.ry, dx = tx - X, dy = ty - Y, L = Math.hypot(dx, dy), m = v * dt;
+      c.moving = true; c.anim += dt * 1000 / (c.mode === 'flee' ? 70 : 125);
+      if (L <= m) { c.rx = tx; c.ry = ty; return true; }
+      if (Math.abs(dx) > 1) c.face = dx < 0 ? 'left' : 'right';
+      CHICKENS.setView(c, dx, dy, c.mode === 'flee');
+      c.rx += dx / L * m; c.ry += dy / L * m;
+      return false;
+    }
+    function hop(c, h, x0, y0, x1, y1, dt) {  // a fluttering jump (the run frames flap the wings)
+      h.t = Math.min(1, h.t + dt / 0.55); c.mode = 'flee'; c.moving = true; c.anim += dt * 1000 / 60;
+      c.face = x1 < x0 ? 'left' : 'right';
+      c.rx = x0 + (x1 - x0) * h.t; c.ry = y0 + (y1 - y0) * h.t; c.lift = Math.sin(h.t * Math.PI) * 9;
+      if (h.t < 1) return false;
+      c.lift = 0; c.mode = 'idle'; h.t = 0; return true;
+    }
+    function update(dt) {
+      if (!H) fresh();
+      const now = CLOCK.now(), list = hens();
+      for (let i = 0; i < H.length; i++) {
+        const h = H[i], c = list[i], S = SPOTS[h.spot];
+        if (h.st === 'out') {
+          if (now < h.start) { if (c.mode === 'nest') CHICKENS.setMode(c, 'idle', 1); continue; }
+          if (CLOCK.isNight(now)) {                                          // she could not get in until the night
+            plan(h, dayOf(now - 360) + 1); if (c.mode === 'nest') CHICKENS.setMode(c, 'idle', 1);
+            continue;
+          }
+          c.nestWait = Math.max(0, (c.nestWait || 0) - dt);
+          if (c.mode === 'nest') {
+            if (Math.hypot(c.x - RAMP.x, c.y - RAMP.y) < 2.5) {
+              h.spot = pickSpot(h);
+              if (h.spot < 0) { plan(h, dayOf(now) + 1); CHICKENS.setMode(c, 'idle', 1); continue; }
+              CHICKENS.hide(c); h.st = 'base'; h.t = 0; h.until = now + h.dur + 20;
+              c.rx = c.x; c.ry = c.y; c.mode = 'idle'; c.act = 'look'; c.actT = 0; c.moving = false; c.alpha = 1; c.view = 'side'; c.x = RAMP.x; c.y = RAMP.y;
+            }
+          } else if ((c.mode === 'idle' && !c.act || ['walk', 'watch', 'alert'].includes(c.mode)) && !c.nestWait && goal(c)) CHICKENS.setMode(c, 'nest', 0);
+        } else if (h.st === 'base') {
+          h.t += dt; c.actT += dt * 1000 / 110; const clip = PIXEL_ATLAS.sprites.hen_look; if (clip && c.actT >= clip.length) { c.act = null; c.actT = 0; }
+          if (h.t > 1.2) { h.st = 'ramp'; h.t = 0; c.act = null; c.mode = 'walk'; }
+        } else if (h.st === 'ramp') {
+          if (h.t === 0) { if (step(c, HOLE.x, HOLE.y, 10, dt)) h.t = 0.001; c.view = 'back'; }
+          else { h.t += dt; c.ry = Math.max(HOLE.y - 2, c.ry - dt * 5); c.anim += dt * 8; c.alpha = Math.max(0, 1 - h.t / 0.7); if (c.alpha <= 0) comeIn(h, c); }
+        } else if (h.st === 'in') {
+          if (step(c, S.way[h.n][0], S.way[h.n][1], 22, dt) && ++h.n >= S.way.length) { h.st = 'hop'; h.t = 0; const e = end(S); CHICKENS.setView(c, S.x - e[0] || 0.01, S.y - e[1], true); }
+        } else if (h.st === 'hop') {
+          const e = end(S); if (hop(c, h, e[0], e[1], S.x, S.y, dt)) { h.st = 'sit'; pose(c); }
+        } else if (h.st === 'sit') {
+          if (c.act) { c.actT += dt * 1000 / 95; const clip = PIXEL_ATLAS.sprites.hen_look; if (!clip || c.actT >= clip.length) c.act = null; }
+          else if (Math.random() < dt * 0.3) { c.act = 'look'; c.actT = 0; }
+          if (now >= h.until && !c.act) { h.st = 'up'; h.t = 0; lay(h); }
+        } else if (h.st === 'up') {          // she stands up: the egg is there
+          h.t += dt;
+          if (h.t > 1.3) { h.st = 'down'; h.t = 0; h.n = S.way.length - 2; const e = end(S); CHICKENS.setView(c, e[0] - S.x || 0.01, e[1] - S.y, true); }
+        } else if (h.st === 'down') {
+          const e = end(S); if (hop(c, h, S.x, S.y, e[0], e[1], dt)) h.st = 'leave';
+        } else if (h.st === 'leave') {
+          const w = h.n >= 0 ? S.way[h.n] : [DOOR.x, DOOR.y];
+          if (step(c, w[0], w[1], 22, dt) && h.n-- < 0) { h.st = 'peek'; h.t = 0; c.rx = HOLE.x; c.ry = HOLE.y; c.alpha = 0; c.view = 'front'; c.moving = false; c.mode = 'idle'; c.act = 'look'; c.actT = 0; }
+        } else if (h.st === 'peek') {         // her head comes out of the dark, she looks round
+          h.t += dt; c.alpha = Math.min(1, h.t / 0.6); c.actT += dt * 1000 / 95;
+          if (h.t > 1.5) { h.st = 'rampout'; h.t = 0; c.act = null; c.mode = 'walk'; c.alpha = 1; }
+        } else if (h.st === 'rampout') {
+          if (step(c, RAMP.x, RAMP.y, 12, dt)) { h.st = 'flap'; h.t = 0; }
+          c.view = 'front';
+        } else if (h.st === 'flap') {         // pleased with herself: a flap of the wings
+          h.t += dt; c.mode = 'flee'; c.moving = true; c.view = 'front'; c.anim += dt * 1000 / 75;
+          if (h.t > 0.9) {
+            c.x = RAMP.x; c.y = RAMP.y; h.st = 'out'; h.spot = -1; plan(h, dayOf(now) + 1);
+            CHICKENS.show(c); CHICKENS.setMode(c, 'idle', 0.6); c.moving = false;
+          }
+        }
+      }
+    }
+
+    // ---- drawing ----
+    function blit(g, spr, x, y, flip) {
+      const ax = spr._ax, ay = spr._ay;
+      if (!flip) { g.drawImage(spr, x - ax, y - ay); return; }
+      g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(spr, -ax, -ay); g.restore();
+    }
+    const onRamp = (h) => ['base', 'ramp', 'peek', 'rampout', 'flap'].includes(h.st);
+    function pushDraw(dl) { if (H) H.forEach((h, i) => { if (onRamp(h)) dl.push({ type: 'nesthen', c: hens()[i], sortY: COOP.y + 3 }); }); }
+    function drawRamp(g, c, cx, cy) {       // up / down the ramp; inside the hole she is cut by its hatch and swallowed by the dark
+      const spr = CHICKENS.sprite(c); if (!spr) return;
+      const x = Math.round(c.rx - cx), y = Math.round(c.ry - cy);
+      g.save(); g.beginPath(); g.rect(x - 30, Math.round(HOLE.top - cy), 60, 80); g.clip();
+      if (c.ry > RAMP.y - 3) { g.fillStyle = 'rgba(20, 30, 15, 0.22)'; g.fillRect(x - 6, y - 1, 12, 2); g.fillRect(x - 4, y - 2, 8, 4); }
+      g.globalAlpha = c.alpha === undefined ? 1 : c.alpha;
+      blit(g, spr, x, y, c.face === 'right' && !spr._noFlip);
+      g.restore();
+    }
+    // the eggs: the colours of Gemini's two eggs at the game's pixel size. v0.80: they LIE on their side in a hollow of the straw
+    // (pointing right or left), always in the middle of the nest, with a few straws across their lower edge
+    const EGG = [
+      ['.oooo..', 'ohhmmo.', 'ohhmmmo', 'ohmmmso', 'ommsso.', '.oooo..'],
+      ['..oooo.', '.ohhmmo', 'ohhmmmo', 'ohmmmso', '.ommsso', '..oooo.']
+    ];
+    const TONE = [{ o: '#63402f', h: '#fffbee', m: '#fbe7c8', s: '#e5b088' }, { o: '#5a2d22', h: '#ffd3a5', m: '#f0a976', s: '#cf7550' }];
+    const eggSpr = {}, straw = [];
+    function eggSprite(t, p) {
+      const key = t + '_' + p;
+      if (!eggSpr[key]) {
+        const E = EGG[p], c = document.createElement('canvas'); c.width = E[0].length; c.height = E.length; const g = c.getContext('2d');
+        E.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') { g.fillStyle = TONE[t][r[x]]; g.fillRect(x, y, 1, 1); } });
+        eggSpr[key] = c;
+      }
+      return eggSpr[key];
+    }
+    // one, two or three eggs of a nest: places around its middle (left edge of the lying egg, lowest row)
+    const CLUTCH = [[], [[0, 0]], [[-3, 0], [4, 0]], [[0, -3], [-4, 0], [3, 0]]];
+    function drawClutch(g, ox, oy, s, mine) {
+      const S = SPOTS[s], n = Math.min(3, mine.length), a = mine[0].j;
+      const bx = ox + S.x + (mine[0].px !== undefined || n > 1 && !(S.floor && n < 3) ? 0 : (a % (2 * S.w + 1)) - S.w), by = oy + S.y;      // the first egg's own place, never far from the middle
+      const at = n === 1 && mine[0].px !== undefined ? [[mine[0].px, 0]] : CLUTCH[n], x0 = Math.min(...at.map(q => q[0])) - 3, x1 = Math.max(...at.map(q => q[0])) + 3;
+      if (S.floor) {                                    // loose straw on the floor has no hollow of its own: shade under them
+        g.fillStyle = 'rgba(74, 34, 16, 0.42)'; g.fillRect(bx + x0 - 1, by - 2, x1 - x0 + 2, 3); g.fillRect(bx + x0, by - 4, x1 - x0, 2);
+        g.fillStyle = 'rgba(74, 34, 16, 0.25)'; g.fillRect(bx + x0 - 2, by - 1, x1 - x0 + 4, 2); g.fillRect(bx + x0 + 1, by + 1, x1 - x0 - 2, 1);
+      } else {                                          // v0.88: the picture's hollow is the shade; only the dark line where each egg touches it
+        g.fillStyle = 'rgba(52, 22, 14, 0.45)';
+        at.forEach(q => g.fillRect(bx + q[0] - 4, by + q[1] - 2, 9, 2));
+      }
+      at.forEach((q, i) => {
+        const e = mine[i], sp = eggSprite(e.tone, e.j % 2);
+        g.drawImage(sp, bx + q[0] - 3, by + q[1] - sp.height + 1);
+      });
+      if (!S.floor) g.drawImage(strawOf(s, 0), ox + S.x - 17, by);   // v0.88: the low front edge of the straw stands before them
+      // a few straws over the lower edge
+      const st = ['#ffbe5c', '#e09a40', '#ffb04a'];
+      for (let x = x0 - 1 + a % 2, k = a; x <= x1; x += 3 + (k % 3), k += 7) {
+        g.fillStyle = st[k % 3]; const d = k % 3 === 0 ? -1 : 1;
+        g.fillRect(bx + x, by, 1, 1); if (k % 2) g.fillRect(bx + x + d, by - 1, 1, 1);
+      }
+    }
+    // the straw of a nest from row `dy` (from its egg line) down: drawn again over the eggs and the sitting hen, so they lie IN it
+    function strawOf(s, dy) {
+      const key = s * 10 + dy + 5;
+      if (straw[key] === undefined) {
+        const room = PIXEL_ATLAS.sprites.coop_room, S = SPOTS[s], w = 34, h = 10 - dy;
+        const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+        g.drawImage(room, -(S.x - 17), -(S.y + dy));
+        const im = g.getImageData(0, 0, w, h), d = im.data;
+        for (let i = 0; i < d.length; i += 4) if (!(d[i] > 165 && d[i + 1] > 100 && d[i + 2] < 120 && d[i] - d[i + 2] > 85)) d[i + 3] = 0;
+        g.putImageData(im, 0, 0); straw[key] = c;
+      }
+      return straw[key];
+    }
+    function drawRoom(g, ox, oy, ry, front) {   // front = false: everything behind the farmer, true: hens walking nearer than him
+      if (!H) return;
+      const L = hens();
+      if (!front) {
+        for (let s = 0; s < SPOTS.length; s++) {
+          const mine = eggs.filter(e => e.s === s);
+          if (mine.length) drawClutch(g, ox, oy, s, mine);
+        }
+        H.forEach((h, i) => {
+          if (h.st !== 'sit' && h.st !== 'up') return;
+          const c = L[i], S = SPOTS[h.spot], spr = CHICKENS.sprite(c); if (!spr) return;
+          const up = h.st === 'up' ? Math.min(4, Math.round(h.t * 12)) : 0;
+          g.save(); g.beginPath(); g.rect(ox + S.x - 20, oy + S.y - 39, 40, 40); g.clip();      // her legs are in the straw
+          blit(g, spr, ox + S.x, oy + S.y + 5 - up, c.face === 'right'); g.restore();
+          g.drawImage(strawOf(h.spot, -1), ox + S.x - 17, oy + S.y - 1);
+        });
+      }
+      H.forEach((h, i) => {
+        if (!['in', 'hop', 'down', 'leave'].includes(h.st)) return;
+        const c = L[i], spr = CHICKENS.sprite(c); if (!spr || (c.ry > ry) !== front) return;
+        const x = ox + Math.round(c.rx), y = oy + Math.round(c.ry);
+        g.save(); g.beginPath(); g.rect(ox, oy, 301, 168); g.clip();
+        g.fillStyle = 'rgba(20, 12, 6, 0.26)'; g.fillRect(x - 6, y - 1, 12, 2); g.fillRect(x - 4, y - 2, 8, 4);
+        blit(g, spr, x, y - Math.round(c.lift || 0), c.face === 'right' && !spr._noFlip);
+        g.restore();
+      });
+    }
+    // v0.89: the farmer collects. A nest with a hen in it (or just getting in / out) is left alone
+    const hasHen = (s) => !!H && H.some(h => h.spot === s && ['hop', 'sit', 'up', 'down'].includes(h.st));
+    const ripe = (s) => hasHen(s) ? 0 : eggs.filter(e => e.s === s).length;
+    function take(s) {   // the nearest egg to his hand; the others stay exactly where they lie
+      const mine = eggs.filter(e => e.s === s); if (!mine.length) return -1;
+      const e = mine[mine.length === 2 ? 1 : 0], rest = mine.filter(o => o !== e);
+      rest.forEach(o => { delete o.px; }); if (mine.length === 2) rest[0].px = -3;
+      eggs.splice(eggs.indexOf(e), 1);
+      return e.tone;
+    }
+    return { update, goal, serialize, restore, pushDraw, drawRamp, drawRoom, state: () => ({ H, eggs }), SPOTS, test, ripe, take, TONE };
+  })();
+
+
+  /* ===========================================================================
+     SECTION 6: PARTICLES — DUST, LEAVES, BUTTERFLIES, POLLEN & FIREFLIES
+     =========================================================================== */
+  // v0.38: WHEAT FIELDS - the farm's dedicated wheat land south of the yard: 8 plots (4 x 2) separated by grass paths.
+  // Each plot has its own sowing time and grows one stage per game day (24 real minutes, the TIME button skips 3h):
+  //   -1 plowed, 0 sown, 1 sprouts, 2 tillering, 3 jointing (stems + leaves), 4 heading (green ears), 5 ripening, 6 ripe.
+  // Every clump (5-7 stalks / leaves from one root) is a little pixel sprite drawn here in code, cached per
+  // stage / variant / bend (-8..+8) / gust-lit, so moving costs one drawImage. Rows are Y-sorted props: tall wheat in
+  // front of the farmer / horse / chickens hides their lower body. Each clump is a spring: wind + gust waves sway it,
+  // bodies push it aside (young plants barely move), then it springs back.
+  const WHEAT = (() => {
+    const PW = 70, PH = 52, GX = 12, GY = 18;   // plots and the grass paths between them
+    const AREA = { x0: 452, y0: 714, x1: 452 + 4 * PW + 3 * GX, y1: 714 + 2 * PH + GY };
+    const plots = [];
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
+      const x0 = AREA.x0 + c * (PW + GX), y0 = AREA.y0 + r * (PH + GY);
+      plots.push({ x0, y0, x1: x0 + PW, y1: y0 + PH, sown: undefined, stage: -1 });
+    }
+    const STAGE_MIN = 1440;                         // one game day per stage
+    const FLEX = { 1: 0.12, 2: 0.4, 3: 0.7, 4: 1, 5: 1, 6: 1 };
+    const VARIANTS = 10, SW = 34, AX = 16, SH = 27, ROW_GAP = 6, BMAX = 8;
+
+    const RIPE = { ol: '#6a4718', sd: '#8a6220', st: '#ad832d', sl: '#cca241', lf: '#a9853a', lf2: '#c9a24a',
+      es: '#b0711a', em: '#d99a2c', el: '#f0c24e', eh: '#fcdf86', aw: '#f4d98a', core: '#4e3816' };
+    const RIPENING = { ol: '#5b5418', sd: '#7c7a2a', st: '#9c973a', sl: '#bbb24e', lf: '#8e9a3c', lf2: '#aab04a',
+      es: '#a3841f', em: '#c9ad3b', el: '#e2cb58', eh: '#f2e086', aw: '#ebe0a0', core: '#3f3a14' };
+    const HEADING = { ol: '#2a5021', sd: '#3a722d', st: '#478a36', sl: '#5a9d41', lf: '#437f33', lf2: '#5e9f44',
+      es: '#4b8131', em: '#68a243', el: '#86bb55', eh: '#a8d273', aw: '#b6d68c', core: '#213d1a' };
+    const GREEN = { d: '#2f6a2a', m: '#4c933a', l: '#6fb94c', t: '#92d562', core: '#24461e' };
+
+    let defs = null, soil = null, seeds = null;
+    const cache = new Map();
+    const rows = [];
+    let rustleCd = 0, gustT = 0;
+
+    function mkRnd(seed) { return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
+    function lighten(hex, k) {
+      const n = parseInt(hex.slice(1), 16);
+      const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+      const m = (c, t) => Math.round(c + (t - c) * k);
+      return `rgb(${m(r, 255)},${m(g, 240)},${m(b, 185)})`;
+    }
+
+    // one clump = 5-7 tillers fanning out of one root, like a real wheat plant
+    function makeDefs() {
+      const rnd = mkRnd(777), out = [];
+      for (let v = 0; v < VARIANTS; v++) {
+        const n = 5 + Math.floor(rnd() * 3), st = [];
+        for (let i = 0; i < n; i++) {
+          const f = i / (n - 1) - 0.5;
+          st.push({ fan: Math.round(f * 9 + (rnd() - 0.5) * 2), hf: rnd(), af: Math.abs(f),
+            e: 5 + Math.floor(rnd() * 2), awn: rnd() < 0.6, leaf: rnd() < 0.45 ? (rnd() < 0.5 ? -1 : 1) : 0, g: rnd() });
+        }
+        st.sort((a, b) => Math.abs(b.fan) - Math.abs(a.fan));   // outer stalks first, middle ones on top
+        out.push(st);
+      }
+      return out;
+    }
+
+    function drawPlant(g, stage, def, bend, lit) {
+      const base = SH - 2;
+      const px = (x, y, c) => { g.fillStyle = c; g.fillRect(x, y, 1, 1); };
+      const L = (c) => lit ? lighten(c, 0.2) : c;
+      if (stage === 1) {            // sprouts: 2-3 tiny shoots in the furrow
+        for (let i = 0; i < 3; i++) {
+          const s = def[def.length - 1 - i], h = 2 + (s.hf > 0.45 ? 1 : 0) + (i === 0 ? 1 : 0);
+          const x0 = AX + Math.round(s.fan * 0.25);
+          for (let k = 0; k < h; k++) px(x0 + (k === h - 1 && bend > 1 ? 1 : (k === h - 1 && bend < -1 ? -1 : 0)), base - k, k === h - 1 ? GREEN.t : (k === 0 ? GREEN.m : GREEN.l));
+        }
+        return;
+      }
+      if (stage === 2 || stage === 3) {   // tillering: a rosette of leaf blades / jointing: stems + leaves
+        px(AX, base, GREEN.core); px(AX - 1, base, GREEN.core); px(AX + 1, base, GREEN.core);
+        for (const s of def) {
+          const h = stage === 2 ? 5 + Math.round(s.hf * 3) - Math.round(s.af * 2) : 8 + Math.round(s.hf * 3) - Math.round(s.af * 3);
+          const xAt = (k) => AX + Math.round(s.fan * (stage === 2 ? 1.1 : 0.8) * Math.pow(k / h, 1.15) + bend * Math.pow(k / h, 1.6));
+          for (let k = 0; k <= h; k++) px(xAt(k), base - k, k < h * 0.35 ? GREEN.d : (k < h * 0.75 ? GREEN.m : GREEN.l));
+          const tip = xAt(h), dir = s.fan === 0 ? (s.g < 0.5 ? -1 : 1) : Math.sign(s.fan);
+          px(tip + dir, base - h, L(GREEN.t));                       // blade tip curling outward
+          if (s.af > 0.3) px(tip + 2 * dir, base - h + 1, L(GREEN.l));  // outer blades droop
+        }
+        if (stage === 3) {               // 2-3 upright stems with a flag leaf above the rosette
+          for (let i = 0; i < 3; i++) {
+            const s = def[def.length - 1 - i], h = 12 + Math.round(s.hf * 3);
+            const xAt = (k) => AX + Math.round(s.fan * 0.35 * (k / h) + bend * Math.pow(k / h, 1.7));
+            for (let k = 0; k <= h; k++) px(xAt(k), base - k, k < h * 0.5 ? GREEN.m : GREEN.l);
+            const d = i % 2 ? 1 : -1, nk = Math.round(h * 0.6);
+            px(xAt(nk) + d, base - nk, GREEN.l); px(xAt(nk) + 2 * d, base - nk, GREEN.l); px(xAt(nk) + 3 * d, base - nk + 1, GREEN.m);
+            px(xAt(h), base - h - 1, L(GREEN.t));
+          }
+        }
+        return;
+      }
+      // heading / ripening / ripe: tall stalks with ears; ripe ears are heavy and nod
+      const P0 = stage === 4 ? HEADING : (stage === 5 ? RIPENING : RIPE);
+      px(AX - 2, base, P0.core); px(AX + 2, base, P0.core); g.fillStyle = P0.core; g.fillRect(AX - 1, base - 1, 3, 2);
+      for (const s of def) {
+        const P = (stage === 5 && s.g < 0.3) ? HEADING : P0;   // some tillers of a ripening plant are still green
+        const h0 = 16 + Math.floor(s.hf * 5) - Math.round(s.af * 3) - (stage === 4 ? 1 : 0);
+        const drop = Math.round(bend * bend / (h0 * 1.1));
+        const top = h0 - drop, nod = stage === 6 ? (s.fan >= 0 ? 1 : -1) : 0;
+        const xAt = (k) => AX + Math.round(s.fan * Math.pow(k / top, 1.3) + bend * Math.pow(k / top, 1.7));
+        const stemTop = top - s.e;
+        for (let k = 0; k <= stemTop; k++) px(xAt(k), base - k, k < stemTop * 0.4 ? P.sd : (k < stemTop * 0.8 ? P.st : P.sl));
+        if (s.leaf) {
+          const lk = Math.max(3, Math.round(stemTop * 0.5)), lx = xAt(lk), ly = base - lk, d = s.leaf;
+          px(lx + d, ly, P.lf2); px(lx + 2 * d, ly, P.lf); px(lx + 3 * d, ly + 1, P.lf); px(lx + 4 * d, ly + 2, P.sd);
+        }
+        for (let j = 0; j < s.e; j++) {   // ear: 2px braided spike, light left / shaded right, dark outline right
+          const k = stemTop + 1 + j, x = xAt(k) + Math.round(nod * j / s.e), y = base - k;
+          if (j === s.e - 1) { px(x, y, L(P.eh)); px(x + 1, y, P.ol); break; }
+          const odd = j % 2 === 1;
+          px(x, y, L(odd ? P.em : P.el));
+          px(x + 1, y, L(odd ? P.es : P.em));
+          if (j === s.e - 2) px(x, y, L(P.eh));
+          px(x + 2, y, P.ol);
+          if (!odd && j > 0) px(x - 1, y, L(P.em));
+        }
+        px(xAt(stemTop + 1) + 1, base - stemTop, P.ol);
+        if (s.awn) {
+          const tx = xAt(top) + nod, ty = base - top, lean = bend > 2 ? 1 : (bend < -2 ? -1 : 0);
+          px(tx + lean, ty - 1, L(P.aw)); px(tx + lean + (s.fan < 0 ? -1 : 1), ty - 2, L(P.aw));
+        }
+      }
+    }
+
+    function sprite(stage, v, b, lit) {
+      const key = ((stage * VARIANTS + v) * 17 + b + BMAX) * 2 + (lit ? 1 : 0);
+      let c = cache.get(key);
+      if (!c) {
+        c = document.createElement('canvas'); c.width = SW; c.height = SH;
+        drawPlant(c.getContext('2d'), stage, defs[v], b, lit);
+        cache.set(key, c);
+      }
+      return c;
+    }
+
+    function build() {
+      defs = makeDefs();
+      // plowed soil: a ridge under every plant row, dark furrows between, ragged edges (same for every plot)
+      const w = PW + 4, h = PH + 9, top = 6;
+      soil = document.createElement('canvas'); soil.width = w; soil.height = h;
+      seeds = document.createElement('canvas'); seeds.width = w; seeds.height = h;
+      const g = soil.getContext('2d'), sg = seeds.getContext('2d');
+      const rnd = mkRnd(4242);
+      const shade = ['#93704a', '#7d5b3c', '#6b4c31', '#5a3d26', '#5a3d26', '#6b4c31'];   // offset from a row line: -1, 0, +1..+4
+      for (let y = 0; y < h; y++) {
+        const cut = (y < 2 || y > h - 3) ? 2 + Math.floor(rnd() * 2) : Math.floor(rnd() * 2);
+        const o = (((y - top + 1) % ROW_GAP) + ROW_GAP) % ROW_GAP;
+        for (let x = cut; x < w - cut; x++) {
+          const r = rnd();
+          g.fillStyle = r < 0.1 ? '#8c6643' : (r < 0.17 ? '#523823' : shade[o]);
+          g.fillRect(x, y, 1, 1);
+          if (o === 1 && x > 3 && x < w - 4 && rnd() < 0.22) { sg.fillStyle = rnd() < 0.5 ? '#e0cc90' : '#c9ad6a'; sg.fillRect(x, y, 1, 1); }
+        }
+      }
+    }
+
+    function generate(props) {
+      rows.length = 0;
+      const rnd = mkRnd(9137);
+      for (const p of plots) {
+        for (let y = p.y0, r = 0; y <= p.y1; y += ROW_GAP, r++) {
+          const row = { type: 'wheatrow', plot: p, stalks: [], x: p.x0 - AX - 4, y: y - SH, w: PW + SW + 8, h: SH + 2, sortY: y };
+          let x = p.x0 + 2 + (r % 2) * 3.5 + rnd() * 2;
+          const xEnd = p.x1 - 2 - rnd() * 2;
+          while (x <= xEnd) {
+            row.stalks.push({ x: Math.round(x), y, v: Math.floor(rnd() * VARIANTS), b: 0, bv: 0, lit: false });
+            x += 6.2 + rnd() * 1.6;
+          }
+          rows.push(row);
+          props.push(row);
+        }
+      }
+    }
+
+    // a new farm: the 8 plots show the whole cycle, plowed .. ripe, and keep growing from there
+    function ensureSown() {
+      if (plots[0].sown !== undefined) return;
+      const now = CLOCK.now();
+      plots.forEach((p, i) => { p.sown = i === 0 ? null : now - (i - 1) * STAGE_MIN - 60; });
+    }
+    function refreshStages() {
+      ensureSown();
+      const now = CLOCK.now();
+      for (const p of plots) p.stage = p.sown === null ? -1 : Math.min(6, Math.max(0, Math.floor((now - p.sown) / STAGE_MIN)));
+    }
+    function serialize() { ensureSown(); return plots.map(p => p.sown === null ? null : Math.round(p.sown)); }
+    function restore(arr) {
+      if (!Array.isArray(arr) || arr.length !== plots.length) return;
+      arr.forEach((v, i) => { plots[i].sown = (v === null || !isFinite(v)) ? null : v; });
+    }
+
+    function inside(x, y) { return x > AREA.x0 - 3 && x < AREA.x1 + 3 && y > AREA.y0 - 4 && y < AREA.y1 + 4; }
+    function plotAt(x, y) { return plots.find(p => x > p.x0 - 2 && x < p.x1 + 2 && y > p.y0 - 3 && y < p.y1 + 3) || null; }
+
+    function update(dt, time, bodies) {
+      if (!rows.length) return;
+      refreshStages();
+      gustT += dt;
+      const A = AREA, span = A.x1 - A.x0 + 260;
+      const gx = A.x0 - 130 + (gustT * 52) % span;   // a gust front sweeps the fields every ~11s
+      const near = bodies.filter(o => o.x + o.r > A.x0 - 4 && o.x - o.r < A.x1 + 4 && o.y + o.r > A.y0 - 6 && o.y - o.r < A.y1 + 6);
+      const k = Math.min(dt, 0.05);
+      for (const row of rows) {
+        const st0 = row.plot.stage;
+        if (st0 < 1) continue;
+        const flex = FLEX[st0], y = row.sortY;
+        for (const st of row.stalks) {
+          const gd = (st.x + (y - A.y0) * 0.45 - gx) / 26;
+          const gust = 2.6 * Math.exp(-gd * gd);
+          let target = (0.8 * Math.sin(time * 1.7 + st.x * 0.06 + y * 0.03) + 0.45 * Math.sin(time * 0.83 + st.x * 0.021) + gust) * (0.3 + 0.7 * flex);
+          for (const o of near) {
+            const dx = st.x - o.x, dy = (y - o.y) * 1.7;
+            const d = Math.hypot(dx, dy);
+            if (d < o.r) {
+              const dir = dx > 0.6 ? 1 : (dx < -0.6 ? -1 : (st.x % 2 ? 1 : -1));
+              target += dir * o.s * (1 - d / o.r) * 1.5 * flex;
+            }
+          }
+          if (target > BMAX) target = BMAX; else if (target < -BMAX) target = -BMAX;
+          st.bv += ((target - st.b) * 70 - st.bv * 7) * k;
+          st.b += st.bv * k;
+          if (st.b > BMAX) st.b = BMAX; else if (st.b < -BMAX) st.b = -BMAX;
+          st.lit = st0 >= 2 && gust > 1.1;
+        }
+      }
+      // rustle when someone moves through plants that are tall enough; ripe wheat sheds chaff
+      if (rustleCd > 0) rustleCd -= dt;
+      const mover = near.find(o => o.moving && o.loud);
+      const pl = mover && plotAt(mover.x, mover.y);
+      if (pl && pl.stage >= 3 && rustleCd <= 0) {
+        rustleCd = mover.fast ? 0.2 : 0.34;
+        AUDIO.playGrassRustle();
+        if (pl.stage >= 5) PARTICLES.spawnChaff(mover.x, mover.y - 12);
+        else PARTICLES.spawnLeafRustle(mover.x, mover.y - 4);
+      }
+    }
+
+    function drawSoil(g, cx, cy, viewW, viewH) {
+      if (!soil) return;
+      refreshStages();
+      for (const p of plots) {
+        const sx = Math.round(p.x0 - 2 - cx), sy = Math.round(p.y0 - 6 - cy);
+        if (sx > viewW || sy > viewH || sx + soil.width < 0 || sy + soil.height < 0) continue;
+        g.drawImage(soil, sx, sy);
+        if (p.stage === 0 || p.stage === 1) g.drawImage(seeds, sx, sy);
+      }
+    }
+
+    function drawRow(g, row, cx, cy) {
+      const stage = row.plot.stage;
+      if (!defs || stage < 1) return;
+      const oy = Math.round(row.sortY - cy) - (SH - 1);
+      for (const st of row.stalks) {
+        g.drawImage(sprite(stage, st.v, Math.round(st.b), st.lit), Math.round(st.x - cx) - AX, oy);
+      }
+    }
+
+    return { AREA, plots, build, generate, update, drawSoil, drawRow, inside, plotAt, serialize, restore, rows };
+  })();
+
+  // v0.39: plowing team sheets (Gemini videos -> game pixels, 255-colour PNGs; originals in assets/plow/)
+  const PLOW_SIDE_B64 = "@9:0";
+  const PLOW_TURN_B64 = "@9:1";
+  const PLOW_FRONT_B64 = "@9:2";
+  const PLOW_BACK_B64 = "@9:3";   // TEMPORARY: try1 (horse beside the farmer), redo after 12:00
+
+  /* v0.39: FARMLAND + PLOW
+     FARMLAND: the plowed ground of the whole farm, in cells of 3x6 px (one 6px row = one furrow line, the same rows
+     as the wheat). mask[] says which cell is plowed; the soil is painted once per cell into 192x192 chunk canvases
+     (made only where something is plowed) and drawn under everything. A cell can be plowed only if the ground
+     around it (3px margin) is grass: so the plowed edge follows the curve of the road / river exactly, and never
+     touches buildings, the pen, trees' trunks, rocks or the wheat plots. Saved as run-lengths.
+     PLOW: the horse + plow + farmer team (Gemini videos, see notes 2ز). PLOW button: drag on the ground to mark a
+     rectangle, choose BEDS (beds 72x54 with 12 / 18 px grass paths) or FULL, START: the team walks there (front /
+     back / side views) and plows it band by band (12px per pass), with a real U-turn at each end. STOP any time. */
+  const FARMLAND = (() => {
+    const CW = 3, CH = 6, W = CONFIG.WORLD_W, H = CONFIG.WORLD_H;
+    const GW = Math.ceil(W / CW), GH = Math.ceil(H / CH), CHUNK = 192, CPR = Math.ceil(W / CHUNK);
+    const mask = new Uint8Array(GW * GH);
+    const okCache = new Int8Array(GW * GH).fill(-1);
+    const chunks = new Map();
+    const SHADE = ['#93704a', '#7d5b3c', '#6b4c31', '#5a3d26', '#5a3d26', '#6b4c31'];   // ridge, slope, furrow
+    const MARGIN = { water: 12, road: 5 };   // v0.47: grass left between the field and the water / the road (px)
+    const hash = (x, y) => {
+      let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0;
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    };
+    let count = 0;
+
+    function plowable(i, j) {
+      if (i < 0 || j < 0 || i >= GW || j >= GH) return false;
+      const k = j * GW + i;
+      if (okCache[k] >= 0) return okCache[k] === 1;
+      const x = i * CW, y = j * CH;
+      let ok = x > 18 && y > 30 && x + CW < W - 18 && y + CH < H - 18;
+      for (let yy = y - 3; ok && yy <= y + CH + 2; yy += 2) {
+        for (let xx = x - 3; xx <= x + CW + 2; xx += 2) {
+          const sf = WORLD_GEN.getSurfaceType(xx, yy);
+          if (sf !== CONFIG.SURF.GRASS && sf !== CONFIG.SURF.YARD) { ok = false; break; }   // v0.51: the yard earth can be plowed
+        }
+      }
+      // v0.47: an even strip of grass along the water and the roads: the edge of the field runs parallel to their curves
+      if (ok && (WORLD_GEN.getWaterDist(x + CW / 2, y + CH / 2) < MARGIN.water || WORLD_GEN.getRoadDist(x + CW / 2, y + CH / 2) < MARGIN.road)) ok = false;
+      if (ok && WORLD_GEN.hitsStatic(x - 2, y - 2, CW + 4, CH + 4)) ok = false;
+      const A = WHEAT.AREA;
+      if (ok && x + CW > A.x0 - 6 && x < A.x1 + 6 && y + CH > A.y0 - 8 && y < A.y1 + 6) ok = false;
+      if (ok && x + CW > PEN.x0 - 4 && x < PEN.x1 + 4 && y + CH > PEN.yBack - 60 && y < PEN.yFront + 6) ok = false;
+      okCache[k] = ok ? 1 : 0;
+      return ok;
+    }
+    const isOn = (i, j) => i >= 0 && j >= 0 && i < GW && j < GH && mask[j * GW + i] === 1;
+
+    function chunkAt(x, y) {
+      const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK), key = cy * CPR + cx;
+      let c = chunks.get(key);
+      if (!c) {
+        c = document.createElement('canvas'); c.width = CHUNK; c.height = CHUNK;
+        c._x = cx * CHUNK; c._y = cy * CHUNK; c._g = c.getContext('2d');
+        chunks.set(key, c);
+      }
+      return c;
+    }
+
+    function paintCell(i, j) {
+      if (i < 0 || j < 0 || i >= GW || j >= GH) return;
+      const x = i * CW, y = j * CH, c = chunkAt(x, y), g = c._g, lx = x - c._x, ly = y - c._y;
+      g.clearRect(lx, ly, CW, CH);
+      if (!isOn(i, j)) return;
+      const L = !isOn(i - 1, j), R = !isOn(i + 1, j), U = !isOn(i, j - 1), D = !isOn(i, j + 1);
+      for (let yy = 0; yy < CH; yy++) {
+        for (let xx = 0; xx < CW; xx++) {
+          const wx = x + xx, wy = y + yy, h = hash(wx, wy);
+          if ((L && xx === 0 && h < 0.45) || (R && xx === CW - 1 && h < 0.45) || (U && yy === 0 && h < 0.55) || (D && yy === CH - 1 && h < 0.3)) continue;
+          g.fillStyle = h < 0.08 ? '#8c6643' : (h > 0.93 ? '#523823' : SHADE[(wy + 1) % 6]);
+          g.fillRect(lx + xx, ly + yy, 1, 1);
+        }
+      }
+    }
+
+    // plowed ground replaces the tall grass tufts that stood on it
+    function clearGrass(x0, y0, x1, y1) {
+      const props = WORLD_GEN.getProps();
+      for (let k = props.length - 1; k >= 0; k--) {
+        const q = props[k];
+        if (q.type !== 'tallgrass' && q.type !== 'flora') continue;
+        const gx = q.type === 'flora' ? q.bx : q.x + 8, gy = q.type === 'flora' ? q.by : q.y + 10;
+        if (gx > x0 - 4 && gx < x1 + 4 && gy > y0 - 4 && gy < y1 + 4 && isOn(Math.floor(gx / CW), Math.floor(gy / CH))) props.splice(k, 1);
+      }
+    }
+
+    function plowCell(i, j) {
+      if (isOn(i, j) || !plowable(i, j)) return false;
+      mask[j * GW + i] = 1; count++;
+      paintCell(i, j); paintCell(i - 1, j); paintCell(i + 1, j); paintCell(i, j - 1); paintCell(i, j + 1);
+      if (Math.random() < 0.08) clearGrass(i * CW - 8, j * CH - 8, i * CW + 11, j * CH + 14);
+      return true;
+    }
+
+    function draw(g, cx, cy, vw, vh) {
+      for (const c of chunks.values()) {
+        const sx = c._x - cx, sy = c._y - cy;
+        if (sx > vw || sy > vh || sx + CHUNK < 0 || sy + CHUNK < 0) continue;
+        g.drawImage(c, sx, sy);
+      }
+    }
+
+    function serialize() {   // run lengths, alternating unplowed / plowed, base 36
+      const out = []; let cur = 0, run = 0;
+      for (let k = 0; k < mask.length; k++) {
+        if (mask[k] === cur) run++;
+        else { out.push(run.toString(36)); cur = mask[k]; run = 1; }
+      }
+      out.push(run.toString(36));
+      return out.join('.');
+    }
+    function restore(s, gw) {
+      if (typeof s !== 'string' || !s) return;
+      const runs = s.split('.').map(v => parseInt(v, 36));
+      let k = 0, cur = 0;
+      gw = gw || 512;   // v0.53: saves before the world grew were 512 cells wide (1536 / 3) - re-map them row by row
+      for (const r of runs) {
+        if (!isFinite(r)) return;
+        if (cur) {
+          if (gw === GW) mask.fill(1, k, Math.min(mask.length, k + r));
+          else for (let q = k; q < k + r; q++) { const j = Math.floor(q / gw), i = q % gw; if (i < GW && j < GH) mask[j * GW + i] = 1; }
+        }
+        k += r; cur ^= 1;
+      }
+      count = 0;
+      for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) if (mask[j * GW + i]) { count++; paintCell(i, j); }
+      clearGrass(0, 0, W, H);
+    }
+
+    // v0.42: give plowed cells back to the grass (ERASE tool); returns how many cells were cleared
+    function unplowRect(x0, y0, x1, y1) {
+      const i0 = Math.max(0, Math.floor(Math.min(x0, x1) / CW)), i1 = Math.min(GW - 1, Math.floor(Math.max(x0, x1) / CW));
+      const j0 = Math.max(0, Math.floor(Math.min(y0, y1) / CH)), j1 = Math.min(GH - 1, Math.floor(Math.max(y0, y1) / CH));
+      let n = 0;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (isOn(i, j)) { mask[j * GW + i] = 0; count--; n++; }
+      if (n) for (let j = j0 - 1; j <= j1 + 1; j++) for (let i = i0 - 1; i <= i1 + 1; i++) paintCell(i, j);
+      return n;
+    }
+
+    return { CW, CH, GW, GH, plowable, plowCell, unplowRect, isOn, draw, serialize, restore, count: () => count };
+  })();
+
+  const PLOW = (() => {
+    // side sheet: 179x72, faces right; the plow share touches the ground at (52, 69); farmer at x 14, horse at x 140
+    const SW = 179, SHH = 72, SHARE_X = 52, GROUND = 69, FARMER_X = 14, HORSE_X = 140;
+    const FW = 64, BW = 72, VH = 88, VAY = 86;           // front 64x88 frames, feet at y 86
+    const BVH = 100, BVAY = 98;                          // v0.43: back 72x100 frames (horse ahead, team in one line), feet at y 98
+    const SIDE_MS = 118, TURN_MS = 104, FRONT_MS = 125, BACK_MS = 84;   // v0.43: new back loop = 14 frames / 1.17 s
+    const PLOW_SPEED = 26, WALK_SPEED = 32;
+    const BED = { w: 24, h: 9, pw: 4, ph: 3 };          // in cells: beds 72x54 px, paths 12 px (x) / 18 px (y)
+    const MAX_W = 360, MAX_H = 260;
+    const S = { side: null, turn: null, front: null, back: null };
+    const box = {};                                       // alpha bounding boxes used to join the turn to the passes
+    let mode = 'off';                                     // off | mark | go
+    let rect = null, drag = null, beds = true, preview = null, previewKey = '';
+    let steps = [], si = 0, team = null, soundT = 0, dustT = 0, splashT = 0;
+    let ui = {};
+
+    function load(key, b64, n, fw) {
+      const img = new Image();
+      img.onload = () => {
+        // v0.73: one canvas per frame, known to SKINS as plow_<key>, so the farmer's outfit is painted on them too
+        const frames = S[key] = PIXEL_ATLAS.sprites['plow_' + key] = [];
+        for (let k = 0; k < n; k++) {
+          const f = document.createElement('canvas'); f.width = fw; f.height = img.height;
+          f.getContext('2d').drawImage(img, -k * fw, 0); frames.push(f);
+        }
+        if (key === 'side' || key === 'turn') {
+          const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+          const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+          const bb = (k) => {
+            const d = g.getImageData(k * fw, 0, fw, img.height).data;
+            let x0 = fw, x1 = 0, y1 = 0;
+            for (let y = 0; y < img.height; y++) for (let x = 0; x < fw; x++) if (d[(y * fw + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y > y1) y1 = y; }
+            return { c: (x0 + x1) / 2, b: y1 };
+          };
+          if (key === 'side') box.side = bb(0);
+          else { box.t0 = bb(0); box.t1 = bb(n - 1); }
+        }
+      };
+      img.src = IMG(b64);
+    }
+
+    function init() {
+      LATER.add(() => load('side', PLOW_SIDE_B64, 12, SW));
+      LATER.add(() => load('turn', PLOW_TURN_B64, 31, SW));
+      LATER.add(() => load('front', PLOW_FRONT_B64, 10, FW));
+      LATER.add(() => load('back', PLOW_BACK_B64, 14, BW));
+      ui.btn = document.getElementById('plow-btn');
+      ui.panel = document.getElementById('plow-panel');
+      ui.hint = document.getElementById('plow-hint');
+      ui.overlay = document.getElementById('plow-overlay');
+      ui.beds = document.getElementById('plow-beds');
+      ui.full = document.getElementById('plow-full');
+      ui.start = document.getElementById('plow-start');
+      ui.cancel = document.getElementById('plow-cancel');
+      const tap = (el, fn) => el && el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); AUDIO.unlock(); fn(); });
+      tap(ui.btn, toggleMode);
+      tap(ui.beds, () => { beds = true; refreshUI(); });
+      tap(ui.full, () => { beds = false; refreshUI(); });
+      tap(ui.start, start);
+      tap(ui.cancel, () => { if (mode === 'go') stop('PLOWING STOPPED'); else close(); });
+      const ov = ui.overlay;
+      ov.addEventListener('pointerdown', (e) => {
+        if (mode !== 'mark') return;
+        e.preventDefault(); ov.setPointerCapture(e.pointerId);
+        const p = RENDERER.screenToWorld(e.clientX, e.clientY);
+        drag = { x: p.x, y: p.y, id: e.pointerId };
+        rect = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+        refreshUI();
+      });
+      ov.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        e.preventDefault();
+        const p = RENDERER.screenToWorld(e.clientX, e.clientY);
+        const x1 = clamp(p.x, drag.x - MAX_W, drag.x + MAX_W), y1 = clamp(p.y, drag.y - MAX_H, drag.y + MAX_H);
+        rect = { x0: Math.min(drag.x, x1), y0: Math.min(drag.y, y1), x1: Math.max(drag.x, x1), y1: Math.max(drag.y, y1) };
+      });
+      const end = (e) => { if (drag && e.pointerId === drag.id) { drag = null; refreshUI(); } };
+      ov.addEventListener('pointerup', end);
+      ov.addEventListener('pointercancel', end);
+      refreshUI();
+    }
+
+    function cellsOf(r) {
+      const C = FARMLAND;
+      const c = { i0: Math.ceil(r.x0 / C.CW), i1: Math.floor(r.x1 / C.CW) - 1, j0: Math.ceil(r.y0 / C.CH), j1: Math.floor(r.y1 / C.CH) - 1 };
+      c.reach = reachOf(c);
+      return c;
+    }
+    // v0.46: the team only plows the land it can reach on foot from where the farmer stands - never across the river
+    let reachKey = '', reachGrid = null;
+    function reachOf(c) {
+      const C = FARMLAND, st = PLAYER.state, M = 40, MJ = 30;
+      const gi0 = c.i0 - M, gj0 = c.j0 - MJ, gw = c.i1 - c.i0 + 1 + 2 * M, gh = c.j1 - c.j0 + 1 + 2 * MJ;
+      let si = Math.floor(st.x / C.CW) - gi0, sj = Math.floor(st.y / C.CH) - gj0;
+      const key = [gi0, gj0, gw, gh, si, sj].join(',');
+      if (key === reachKey && reachGrid) return reachGrid;
+      const land = (i, j) => WORLD_GEN.getWaterDist((gi0 + i + 0.5) * C.CW, (gj0 + j + 0.5) * C.CH) >= 0;
+      const g = { gi0, gj0, gw, gh, m: new Uint8Array(Math.max(1, gw * gh)) };
+      if (si < 0 || sj < 0 || si >= gw || sj >= gh) { reachKey = key; reachGrid = null; return null; }   // farmer far away: no limit
+      if (!land(si, sj)) {   // wading: start from the nearest dry cell
+        let best = null;
+        for (let r = 1; r < 12 && !best; r++) for (let dj = -r; dj <= r && !best; dj++) for (let di = -r; di <= r; di++) {
+          const a = si + di, b = sj + dj;
+          if (a >= 0 && b >= 0 && a < gw && b < gh && land(a, b)) { best = [a, b]; break; }
+        }
+        if (best) { si = best[0]; sj = best[1]; }
+      }
+      const q = [sj * gw + si]; g.m[q[0]] = 1;
+      for (let h = 0; h < q.length; h++) {
+        const k = q[h], i = k % gw, j = (k - i) / gw;
+        const nb = [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]];
+        for (const [a, b] of nb) {
+          if (a < 0 || b < 0 || a >= gw || b >= gh) continue;
+          const kk = b * gw + a;
+          if (!g.m[kk] && land(a, b)) { g.m[kk] = 1; q.push(kk); }
+        }
+      }
+      reachKey = key; reachGrid = g; return g;
+    }
+    function target(c, i, j) {
+      if (i < c.i0 || i > c.i1 || j < c.j0 || j > c.j1) return false;
+      if (beds && (((i - c.i0) % (BED.w + BED.pw)) >= BED.w || ((j - c.j0) % (BED.h + BED.ph)) >= BED.h)) return false;
+      const g = c.reach;
+      if (g && !g.m[(j - g.gj0) * g.gw + (i - g.gi0)]) return false;
+      return FARMLAND.plowable(i, j);
+    }
+    // v0.46: is this team position possible? the farmer (behind the plow) and the horse (ahead, both hoof pairs) may only wade in shallow water
+    function teamOk(x, y, d) {
+      const fx = x - d * (SHARE_X - FARMER_X), hx = x + d * (HORSE_X - SHARE_X);
+      if (WORLD_GEN.hitsStatic(fx - 4, y - 3, 8, 4) || WORLD_GEN.hitsStatic(hx - 26, y - 5, 52, 5)) return false;   // fences, trees, rocks...
+      if (WHEAT.plotAt(fx, y) || WHEAT.plotAt(hx - 22, y) || WHEAT.plotAt(hx, y) || WHEAT.plotAt(hx + 22, y)) return false;   // never trample the wheat
+      return WADE.ok(fx, y, 'farmer') && WADE.ok(hx - 22, y, 'horse') && WADE.ok(hx, y, 'horse') && WADE.ok(hx + 22, y, 'horse');
+    }
+    // v0.47: the U-turn: it starts and ends in places teamOk already accepted; on the way the horse swings round toward the
+    // camera, so what must stay free is the middle of the turning team (no deep water, nothing solid)
+    function turnOk(x0, y0, x1, y1, d) {
+      for (let k = 0; k <= 10; k++) {
+        const e = k / 10, x = x0 + (x1 - x0) * e + d * 20 * Math.sin(Math.PI * e), y = y0 + (y1 - y0) * e;
+        if (!WADE.ok(x, y, 'horse') || WORLD_GEN.hitsStatic(x - 10, y - 4, 20, 4)) return false;
+      }
+      return true;
+    }
+    function teamSlow() {
+      const st = PLAYER.state;
+      return Math.min(WADE.slow(st.x, st.y, 'farmer'), WADE.slow(HORSE.x, HORSE.y, 'horse'));
+    }
+
+    function refreshUI() {
+      if (!ui.panel) return;
+      ui.panel.classList.toggle('show', mode !== 'off');
+      ui.overlay.classList.toggle('show', mode === 'mark');
+      ui.beds.classList.toggle('on', beds); ui.full.classList.toggle('on', !beds);
+      const marking = mode === 'mark';
+      ui.beds.style.display = ui.full.style.display = ui.start.style.display = marking ? '' : 'none';
+      ui.cancel.textContent = mode === 'go' ? 'STOP' : 'CANCEL';
+      const big = rect && rect.x1 - rect.x0 >= 12 && rect.y1 - rect.y0 >= 12;
+      ui.start.disabled = !big || !!drag;
+      ui.hint.textContent = mode === 'go' ? 'PLOWING...' : (big ? 'BEDS OR FULL, THEN START' : 'DRAG ON THE GROUND TO MARK THE LAND');
+    }
+
+    function toggleMode() {
+      if (mode === 'go') return;
+      if (mode === 'mark') { close(); return; }
+      const st = PLAYER.state;
+      if (st.mountPhase !== 'none') return;
+      if (st.mounted) { GAME.showToast('GET OFF THE HORSE FIRST'); return; }
+      if (!RIDE.near()) { GAME.showToast('BRING THE HORSE CLOSER TO HITCH THE PLOW'); return; }
+      mode = 'mark'; rect = null; drag = null; preview = null; previewKey = '';
+      refreshUI();
+    }
+    function close() { mode = 'off'; rect = null; drag = null; preview = null; refreshUI(); }
+
+    // ---- the plan: walk to the first band, then pass / U-turn / pass ... top to bottom, 2 rows (12px) per pass
+    function start() {
+      if (mode !== 'mark' || !rect || ui.start.disabled) return;
+      const c = cellsOf(rect), C = FARMLAND, bands = [];
+      for (let j = c.j0; j <= c.j1; j += 2) {
+        let a = Infinity, b = -Infinity;
+        for (let i = c.i0; i <= c.i1; i++) {
+          if ((target(c, i, j) && !C.isOn(i, j)) || (j + 1 <= c.j1 && target(c, i, j + 1) && !C.isOn(i, j + 1))) { if (i < a) a = i; b = i; }
+        }
+        if (b >= a) bands.push({ j, a, b });
+      }
+      if (!bands.length) { GAME.showToast('NOTHING TO PLOW HERE'); return; }
+      const st = PLAYER.state;
+      const p0 = { x: st.x, y: st.y };
+      let dir = p0.x <= (rect.x0 + rect.x1) / 2 ? 1 : -1;
+      steps = [];
+      const bandY = (bd) => (bd.j + 2) * C.CH - 1;
+      const passFrom = (bd, d) => d > 0 ? bd.a * C.CW - 2 : (bd.b + 1) * C.CW + 2;
+      const passTo = (bd, d) => d > 0 ? (bd.b + 1) * C.CW + 2 : bd.a * C.CW - 2;
+      // v0.46: each pass only where the horse ahead and the farmer behind stay on land or in shallow water
+      // (next to the river the last stretch is left as a headland, as on a real farm)
+      const passes = [];
+      let clipped = false;
+      for (const bd of bands) {
+        const y = bandY(bd), a = passFrom(bd, dir), b = passTo(bd, dir);
+        let s0 = null, s1 = null;
+        for (let x = a; dir > 0 ? x <= b : x >= b; x += dir * 2) {
+          if (teamOk(x, y, dir)) { if (s0 === null) s0 = x; s1 = x; }
+          else if (s0 !== null) break;
+        }
+        const pv = passes[passes.length - 1];
+        if (s0 !== null && pv) while (!turnOk(pv.x1, pv.y, s0, y, pv.dir) && (dir > 0 ? s0 < s1 : s0 > s1)) s0 += dir * 2;
+        if (s0 === null || (dir > 0 ? s0 > s1 : s0 < s1)) {
+          // v0.47: a strip too narrow for the horse to walk toward the edge (the water is closer than the team is long):
+          // the team stands just outside the row and the turn on the bank plows it (rowReach)
+          s0 = null;
+          for (let x = a - dir * 2; Math.abs(x - a) <= 96; x -= dir * 2) {
+            if (teamOk(x, y, dir) && (!pv || turnOk(pv.x1, pv.y, x, y, pv.dir))) { s0 = s1 = x; break; }
+          }
+          if (s0 === null) { clipped = true; continue; }
+        }
+        bd.endX = b;
+        if (s0 !== a || Math.abs(s1 - b) > 2) clipped = true;
+        passes.push({ bd, y, x0: s0, x1: dir > 0 ? Math.min(s1, b) : Math.max(s1, b), dir });
+        dir = -dir;
+      }
+      if (!passes.length) { GAME.showToast('NO ROOM FOR THE HORSE HERE (WATER OR OBSTACLE)'); return; }
+      dir = passes[0].dir;
+      const y0 = passes[0].y, sx = passes[0].x0;
+      const w1 = { x: p0.x, y: y0 }, w2 = { x: sx - dir * 24, y: y0 };
+      // the walk to the first pass may not cross deep water
+      const walkOk = (A, B) => {
+        const n = Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 4);
+        for (let k = 0; k <= n; k++) {
+          const x = A.x + (B.x - A.x) * k / n, y = A.y + (B.y - A.y) * k / n;
+          if (!WADE.ok(x, y, 'farmer') || !WADE.ok(x, y - 8, 'horse') || WORLD_GEN.hitsStatic(x - 8, y - 4, 16, 4)) return false;
+        }
+        return true;
+      };
+      if (!walkOk(p0, w1) || !walkOk(w1, w2) || !teamOk(w2.x, w2.y, dir)) { GAME.showToast('SOMETHING IN THE WAY - LEAD THE HORSE CLOSER'); return; }
+      if (Math.abs(y0 - p0.y) > 4) steps.push({ t: 'walk', x: w1.x, y: w1.y });
+      if (Math.abs(w2.x - p0.x) > 4) steps.push({ t: 'walk', x: w2.x, y: w2.y });
+      // v0.47: how far the plow can go on its own row once the horse has turned on the bank (the farmer, now on the edge
+      // side, may wade up to his knees): the turn first takes the share there, so every row ends on the same smooth edge
+      const rowReach = (ps) => {
+        const b = ps.bd.endX;
+        if (b === undefined || (ps.dir > 0 ? b <= ps.x1 + 2 : b >= ps.x1 - 2)) return ps.x1;
+        for (let x = b; ps.dir > 0 ? x > ps.x1 : x < ps.x1; x -= ps.dir * 2) if (teamOk(x, ps.y, -ps.dir) && turnOk(ps.x1, ps.y, x, ps.y, ps.dir)) return x;
+        return ps.x1;
+      };
+      passes.forEach((ps, k) => {
+        steps.push({ t: 'pass', dir: ps.dir, y: ps.y, x0: ps.x0, x1: ps.x1, band: ps.bd, c });
+        const xm = rowReach(ps);
+        if (k < passes.length - 1) {
+          const np = passes[k + 1];
+          steps.push({ t: 'turn', dir: ps.dir, x0: ps.x1, y0: ps.y, xm, x1: np.x0, y1: np.y, c });
+        } else if (Math.abs(xm - ps.x1) > 2) {
+          steps.push({ t: 'turn', dir: ps.dir, x0: ps.x1, y0: ps.y, xm, x1: xm, y1: ps.y, c });   // the last row
+        }
+      });
+      dir = passes[passes.length - 1].dir;
+      team = { x: p0.x, y: p0.y, dir: dir, view: 'side', anim: 0, tt: 0, turn: null };
+      team.dir = steps[0].t === 'walk' ? (steps[0].x >= p0.x ? 1 : -1) : steps[0].dir;
+      si = 0; mode = 'go';
+      HORSE.setCollider(false);
+      PARTICLES.spawnDust(p0.x, p0.y + 1, 'dirt');
+      AUDIO.playClothRustle();
+      GAME.showToast(beds ? 'PLOWING BEDS - TAP STOP TO END' : 'PLOWING - TAP STOP TO END');
+      refreshUI();
+      syncActors();
+    }
+
+    // the farmer and the horse follow the team, so the camera, the save, the chickens and the wheat know where they are
+    function syncActors() {
+      if (!team) return;
+      const st = PLAYER.state, t = team;
+      if (t.view === 'turn' && t.turn && t.turn.s) {
+        const s = t.turn.s, d = s.dir, e = t.tt * t.tt * (3 - 2 * t.tt), ty = s.y0 + (s.y1 - s.y0) * e;
+        const fA = s.x0 - d * (SHARE_X - FARMER_X), fB = s.x1 + d * (SHARE_X - FARMER_X);
+        const hA = s.x0 + d * (HORSE_X - SHARE_X), hB = s.x1 - d * (HORSE_X - SHARE_X);
+        st.x = fA + (fB - fA) * e; st.y = ty;
+        HORSE.x = hA + (hB - hA) * e; HORSE.y = ty;
+        const dd = t.tt < 0.5 ? d : -d;
+        HORSE.facing = dd > 0 ? 'right' : 'left'; HORSE.side = HORSE.facing; st.dir = HORSE.facing;
+      } else if (t.view === 'side' || t.view === 'turn') {
+        const d = (t.view === 'turn' && t.turn) ? (t.tt < 0.5 ? t.turn.dir : -t.turn.dir) : t.dir;
+        st.x = t.x - d * (SHARE_X - FARMER_X); st.y = t.y;
+        HORSE.x = t.x + d * (HORSE_X - SHARE_X); HORSE.y = t.y;
+        HORSE.facing = d > 0 ? 'right' : 'left'; HORSE.side = HORSE.facing; st.dir = HORSE.facing;
+      } else {
+        st.x = t.x - 10; st.y = t.view === 'front' ? t.y - 6 : t.y + 4;
+        HORSE.x = t.x + 6; HORSE.y = t.view === 'front' ? t.y + 2 : t.y - 8;
+        HORSE.facing = t.view === 'front' ? 'down' : 'up'; st.dir = HORSE.facing;
+      }
+      st.moving = true; st.running = false;
+    }
+
+    function stop(msg) {
+      if (mode !== 'go') return;
+      syncActors();
+      const st = PLAYER.state;
+      st.moving = false;
+      if (HORSE.facing === 'up') HORSE.facing = HORSE.side || 'right';
+      // v0.46: never leave the horse or the farmer in deep water or inside something
+      if (WORLD_GEN.isBlocked(HORSE.x - 24, HORSE.y - 8, 48, 8, WADE.LIM.horse)) {
+        const r = WADE.rescue(HORSE.x, HORSE.y - 4, 48, 8, WADE.LIM.horse);
+        if (r) { HORSE.x = r[0]; HORSE.y = r[1] + 4; }
+      }
+      HORSE.setCollider(true);
+      if (WORLD_GEN.isBlocked(st.x - st.footW / 2, st.y - st.footH / 2, st.footW, st.footH, WADE.LIM.farmer)) {
+        const r = WADE.rescue(st.x, st.y, st.footW, st.footH, WADE.LIM.farmer);
+        if (r) { st.x = r[0]; st.y = r[1]; }
+      }
+      team = null; steps = []; mode = 'off'; rect = null; preview = null;
+      PARTICLES.spawnDust(st.x, st.y + 1, 'dirt');
+      GAME.showToast(msg || 'PLOWING DONE');
+      refreshUI();
+    }
+
+    function update(dt) {
+      if (mode !== 'go' || !team) return;
+      const t = team, s = steps[si];
+      if (!s) { stop('PLOWING DONE'); return; }
+      const slow = teamSlow();   // v0.46: wading makes the team heavier
+      t.anim += dt * slow;
+      if (s.t === 'walk') {
+        const dx = s.x - t.x, dy = s.y - t.y, d = Math.hypot(dx, dy), m = WALK_SPEED * dt * slow;
+        if (Math.abs(dy) > Math.abs(dx)) t.view = dy > 0 ? 'front' : 'back';
+        else { t.view = 'side'; if (Math.abs(dx) > 0.5) t.dir = dx > 0 ? 1 : -1; }
+        if (d <= m) { t.x = s.x; t.y = s.y; next(); }
+        else { t.x += dx / d * m; t.y += dy / d * m; }
+      } else if (s.t === 'pass') {
+        t.view = 'side'; t.dir = s.dir; t.y = s.y;
+        const prev = t.x;
+        t.x += s.dir * PLOW_SPEED * dt * slow;
+        const done = s.dir > 0 ? t.x >= s.x1 : t.x <= s.x1;
+        if (done) t.x = s.x1;
+        const C = FARMLAND, a = Math.floor(Math.min(prev, t.x) / C.CW), b = Math.floor(Math.max(prev, t.x) / C.CW);
+        let any = false;
+        for (let i = a; i <= b; i++) {
+          for (let j = s.band.j; j <= s.band.j + 1; j++) if (target(s.c, i, j) && C.plowCell(i, j)) any = true;
+        }
+        if (any) {
+          dustT -= dt;
+          if (dustT <= 0) { dustT = 0.22; PARTICLES.spawnDust(t.x - s.dir * 3, t.y - 1, 'dirt'); }
+          soundT -= dt;
+          if (soundT <= 0) { soundT = 0.42; AUDIO.playFootstep('dirt', false); }
+        }
+        splashT -= dt;   // v0.46: the horse splashes when it wades
+        if (splashT <= 0 && WADE.wet(HORSE.x, HORSE.y)) { splashT = 0.36 / slow; PARTICLES.spawnDust(HORSE.x + s.dir * 10, HORSE.y, 'water'); AUDIO.playFootstep('water', false); }
+        if (done) next();
+      } else if (s.t === 'turn') {
+        t.view = 'turn';
+        if (!t.turn || t.turnStep !== si) { t.turnStep = si; t.turn = { dir: s.dir, s }; t.tt = 0; }
+        const dur = 31 * TURN_MS / 1000;
+        t.tt = Math.min(1, t.tt + dt * slow / dur);
+        // v0.47: the share (t.x/t.y) goes on to the end of the row first, then over to the next row: the plow finishes the
+        // row right up to the edge while the horse turns on the bank (the picture itself still moves as before, see draw)
+        const sm = (v) => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
+        const prev = t.x, xm = s.xm === undefined ? s.x1 : s.xm;
+        if (t.tt < 0.5) { t.x = s.x0 + (xm - s.x0) * sm(t.tt / 0.5); t.y = s.y0; }
+        else { const v = sm((t.tt - 0.5) / 0.5); t.x = xm + (s.x1 - xm) * v; t.y = s.y0 + (s.y1 - s.y0) * v; }
+        if (s.c) {
+          const C = FARMLAND, a = Math.floor(Math.min(prev, t.x) / C.CW), b = Math.floor(Math.max(prev, t.x) / C.CW);
+          const jb = Math.round((t.y + 1) / C.CH) - 2;
+          let any = false;
+          for (let i = a; i <= b; i++) for (let j = jb; j <= jb + 1; j++) if (target(s.c, i, j) && C.plowCell(i, j)) any = true;
+          if (any) {
+            dustT -= dt;
+            if (dustT <= 0) { dustT = 0.22; PARTICLES.spawnDust(t.x, t.y - 1, 'dirt'); }
+          }
+        }
+        if (t.tt >= 1) { t.dir = -s.dir; t.turn = null; next(); }
+      }
+      syncActors();
+    }
+    function next() { si++; team.anim = 0; if (si >= steps.length) stop('PLOWING DONE'); }
+
+    // ---- drawing
+    function blit(g, img, k, fw, fh, ox, oy, flip) {
+      if (!img) return;
+      if (!flip) { g.drawImage(img[k], ox, oy); return; }
+      g.save(); g.translate(ox + fw, oy); g.scale(-1, 1);
+      g.drawImage(img[k], 0, 0);
+      g.restore();
+    }
+    function shadow(g, x, y, w) {
+      g.fillStyle = 'rgba(20, 30, 15, 0.22)';
+      g.fillRect(Math.round(x - w), Math.round(y - 1), w * 2, 2);
+      g.fillRect(Math.round(x - w + 3), Math.round(y - 2), w * 2 - 6, 4);
+    }
+
+    function draw(g, cx, cy, time) {
+      const t = team;
+      if (!t) return;
+      let px = t.x - cx, py = Math.round(t.y - cy);
+      const sF = WADE.sinkOf('farmer'), sH = Math.max(WADE.sinkOf('horseF'), WADE.sinkOf('horseB'));   // v0.46: the farmer and the horse sink separately
+      if (t.view === 'side') {
+        const right = t.dir > 0, ox = Math.round(px - (right ? SHARE_X : SW - SHARE_X)), oy = Math.round(py - GROUND);
+        const fx = ox + (right ? FARMER_X : SW - FARMER_X), hx = ox + (right ? HORSE_X - 6 : SW - HORSE_X + 6);
+        if (!sF) shadow(g, fx, py, 8);
+        if (!sH) shadow(g, hx, py, 26);
+        const k = Math.floor(t.anim * 1000 / SIDE_MS) % 12;
+        if (!sF && !sH) { blit(g, S.side, k, SW, SHH, ox, oy, !right); return; }
+        // the picture is cut between the plow and the horse's tail (sheet x 92): each part has its own waterline
+        const cut = right ? ox + 92 : ox + SW - 92;
+        const fn = (dy) => blit(g, S.side, k, SW, SHH, ox, oy + dy, !right);
+        WADE.drawSunk(g, sF, py, right ? ox - 2 : cut, right ? cut : ox + SW + 2, fn, fx, 6, time, true);
+        const sHF = WADE.sinkOf('horseF'), sHB = WADE.sinkOf('horseB'), d = right ? 1 : -1, hc = Math.round(HORSE.x - cx);
+        WADE.drawSunk(g, { a: sHB, b: sHF, xa: hc - d * 26, xb: hc + d * 14 }, py, right ? cut : ox - 2, right ? ox + SW + 2 : cut, fn, 0, 0, time, true);
+        if (sHF) WADE.ripple(g, hc + d * 14, py, 11, time, true);
+        if (sHB) WADE.ripple(g, hc - d * 26, py, 9, time, true);
+      } else if (t.view === 'turn' && t.turn) {
+        if (t.turn.s) {   // v0.47
+          const ts = t.turn.s, e0 = t.tt * t.tt * (3 - 2 * t.tt);
+          px = ts.x0 + (ts.x1 - ts.x0) * e0 - cx; py = Math.round(ts.y0 + (ts.y1 - ts.y0) * e0 - cy);
+        }
+        const k = Math.min(30, Math.floor(t.tt * 31)), d = t.turn.dir, sb = box.side, b0 = box.t0, b1 = box.t1;
+        // where the clip must start (= the side frame it leaves) and end (= the mirrored side frame of the next pass)
+        const s0 = { x: px - (d > 0 ? SHARE_X : SW - SHARE_X), y: py - GROUND };
+        let ax = 0, bx = 0, by = 0;
+        if (sb && b0 && b1) {
+          ax = d > 0 ? sb.c - b0.c : b0.c - sb.c;
+          bx = d > 0 ? (SW - sb.c) - b1.c : sb.c - (SW - b1.c);
+          by = sb.b - b1.b;
+        }
+        const e = t.tt * t.tt * (3 - 2 * t.tt);
+        const endOx = px - (d > 0 ? SW - SHARE_X : SHARE_X);
+        const ox = Math.round(s0.x + ax + ((endOx + bx) - (s0.x + ax)) * e), oy = Math.round(s0.y + by * e);
+        const sA = WADE.sinkAt(ox + SW / 2 + cx, py + cy, 'horse');   // the turn clip draws the team around its middle
+        if (!sA) shadow(g, ox + SW / 2, py, 34);
+        WADE.drawSunk(g, sA, py, -4000, 8000, (dy) => blit(g, S.turn, k, SW, SHH, ox, oy + dy, d < 0), ox + SW / 2, 30, time, true);
+      } else if (t.view === 'front') {
+        const sA = WADE.sinkAt(t.x, t.y, 'farmer');
+        if (!sA) shadow(g, px, py, 14);
+        WADE.drawSunk(g, sA, py, -4000, 8000, (dy) => blit(g, S.front, Math.floor(t.anim * 1000 / FRONT_MS) % 10, FW, VH, Math.round(px - FW / 2), Math.round(py - VAY) + dy, false), px, 14, time, true);
+      } else if (t.view === 'back') {
+        const sA = WADE.sinkAt(t.x, t.y, 'farmer');
+        if (!sA) shadow(g, px, py, 22);
+        WADE.drawSunk(g, sA, py, -4000, 8000, (dy) => blit(g, S.back, Math.floor(t.anim * 1000 / BACK_MS) % 14, BW, BVH, Math.round(px - BW / 2), Math.round(py - BVAY) + dy, false), px, 16, time, true);
+      }
+    }
+
+    // the marked area: brown where it will be plowed (beds or full, only on plowable ground), gold frame
+    function drawMark(g, cx, cy) {
+      if (mode !== 'mark' || !rect) return;
+      const c = cellsOf(rect), C = FARMLAND;
+      const key = [c.i0, c.i1, c.j0, c.j1, beds].join(',');
+      if (key !== previewKey) {
+        previewKey = key;
+        const w = Math.max(1, (c.i1 - c.i0 + 1) * C.CW), h = Math.max(1, (c.j1 - c.j0 + 1) * C.CH);
+        preview = document.createElement('canvas'); preview.width = w; preview.height = h;
+        const pg = preview.getContext('2d');
+        pg.fillStyle = 'rgba(122, 84, 46, 0.62)';
+        for (let j = c.j0; j <= c.j1; j++) for (let i = c.i0; i <= c.i1; i++) {
+          if (target(c, i, j) && !C.isOn(i, j)) pg.fillRect((i - c.i0) * C.CW, (j - c.j0) * C.CH, C.CW, C.CH);
+        }
+      }
+      const x = c.i0 * C.CW - cx, y = c.j0 * C.CH - cy;
+      if (preview) g.drawImage(preview, Math.round(x), Math.round(y));
+      g.strokeStyle = '#f5c84c'; g.lineWidth = 1;
+      g.setLineDash([3, 2]);
+      g.strokeRect(Math.round(rect.x0 - cx) + 0.5, Math.round(rect.y0 - cy) + 0.5, Math.round(rect.x1 - rect.x0), Math.round(rect.y1 - rect.y0));
+      g.setLineDash([]);
+    }
+
+    return {
+      init, update, draw, drawMark, toggleMode,
+      busy: () => mode === 'go',
+      active: () => mode !== 'off',
+      teamOn: () => mode === 'go' && !!team,
+      sortY: () => team ? team.y : 0,
+      stop
+    };
+  })();
+
+  /* v0.42: ERASE (temporary tool until the farm systems are finished): ERASE button / X key -> tap a haystack to remove it,
+     or drag over plowed land to give it back to the grass. DONE (or ERASE again) ends the mode. */
+  const ERASE = (() => {
+    let on = false, drag = null, rect = null;
+    const ui = {};
+    function refresh() {
+      ui.ov.classList.toggle('show', on); ui.panel.classList.toggle('show', on); ui.btn.classList.toggle('active', on);
+    }
+    function toggle(v) {
+      const want = v === undefined ? !on : v;
+      if (want && PLOW.active()) { GAME.showToast('FINISH PLOWING FIRST'); return; }
+      on = want; drag = rect = null; refresh();
+      if (on) GAME.showToast('ERASE: TAP A HAYSTACK OR DRAG OVER PLOWED LAND');
+    }
+    function finish() {
+      if (!rect) return;
+      const small = Math.abs(rect.x1 - rect.x0) < 6 && Math.abs(rect.y1 - rect.y0) < 6;
+      let msg = 'NOTHING TO REMOVE HERE';
+      if (small) {
+        const s = HAY.at(rect.x0, rect.y0);
+        if (s) { HAY.remove(s); msg = 'HAYSTACK REMOVED'; }
+        else if (FARMLAND.unplowRect(rect.x0 - 6, rect.y0 - 6, rect.x0 + 6, rect.y0 + 6)) msg = 'PLOWED LAND CLEARED';
+      } else {
+        let piles = 0;
+        for (const s of HAY.stacks.slice()) if (s.x > rect.x0 && s.x < rect.x1 && s.y > rect.y0 && s.y < rect.y1) { HAY.remove(s); piles++; }
+        const n = FARMLAND.unplowRect(rect.x0, rect.y0, rect.x1, rect.y1);
+        if (n || piles) msg = (n ? 'PLOWED LAND CLEARED' : '') + (n && piles ? ' + ' : '') + (piles ? piles + ' HAYSTACK' + (piles > 1 ? 'S' : '') + ' REMOVED' : '');
+      }
+      AUDIO.playGrassRustle();
+      GAME.showToast(msg); GAME.save();
+      rect = null;
+    }
+    function init() {
+      ui.btn = document.getElementById('btn-erase'); ui.ov = document.getElementById('erase-overlay');
+      ui.panel = document.getElementById('erase-panel'); ui.done = document.getElementById('erase-done');
+      ui.btn.addEventListener('click', () => { AUDIO.unlock(); toggle(); });
+      ui.done.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); toggle(false); });
+      ui.ov.addEventListener('pointerdown', (e) => {
+        if (!on) return;
+        e.preventDefault(); ui.ov.setPointerCapture(e.pointerId);
+        const p = RENDERER.screenToWorld(e.clientX, e.clientY);
+        drag = { x: p.x, y: p.y, id: e.pointerId }; rect = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+      });
+      ui.ov.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        e.preventDefault();
+        const p = RENDERER.screenToWorld(e.clientX, e.clientY);
+        rect = { x0: Math.min(drag.x, p.x), y0: Math.min(drag.y, p.y), x1: Math.max(drag.x, p.x), y1: Math.max(drag.y, p.y) };
+      });
+      const end = (e) => { if (drag && e.pointerId === drag.id) { drag = null; finish(); } };
+      ui.ov.addEventListener('pointerup', end);
+      ui.ov.addEventListener('pointercancel', end);
+      refresh();
+    }
+    function drawMark(g, cx, cy) {
+      if (!on || !drag || !rect) return;
+      const x = Math.round(rect.x0 - cx), y = Math.round(rect.y0 - cy), w = Math.round(rect.x1 - rect.x0), h = Math.round(rect.y1 - rect.y0);
+      g.fillStyle = 'rgba(210, 50, 30, 0.22)'; g.fillRect(x, y, w, h);
+      g.strokeStyle = '#ff7a5c'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w, h);
+    }
+    return { init, toggle, drawMark, active: () => on };
+  })();
+
+  const PARTICLES = (() => {
+    const bursts = [];
+    const butterflies = [];
+    const pollen = [];
+    const fireflies = [];
+
+    function init() {
+      const rng = createRNG(8080);
+      const bColors = ['#ffe575', '#ff9ec2', '#99e6ff', '#ffffff'];
+      for (let i = 0; i < 18; i++) {
+        butterflies.push({
+          x: 240 + rng() * (CONFIG.WORLD_W - 460),
+          y: 230 + rng() * (CONFIG.OLD_H - 420), maxY: CONFIG.OLD_H,
+          angle: rng() * Math.PI * 2,
+          turnTimer: rng() * 2,
+          wingPhase: rng() * Math.PI * 2,
+          color: bColors[Math.floor(rng() * bColors.length)]
+        });
+      }
+      for (let i = 0; i < 46; i++) {
+        pollen.push({
+          x: rng() * CONFIG.WORLD_W,
+          y: rng() * CONFIG.OLD_H,
+          phase: rng() * Math.PI * 2,
+          speed: 5 + rng() * 8
+        });
+      }
+      for (let i = 0; i < 44; i++) {
+        fireflies.push({
+          x: 180 + rng() * (CONFIG.WORLD_W - 320),
+          y: 180 + rng() * (CONFIG.OLD_H - 320),
+          phase: rng() * Math.PI * 2,
+          speed: 0.6 + rng() * 0.9
+        });
+      }
+    }
+
+    LATER.add(() => {                             // v0.104
+      const r = createRNG(1048), bc = ['#ffe575', '#ff9ec2', '#99e6ff', '#ffffff'];
+      for (let i = 0; i < 9; i++) { const g = FOREST_LAKE.GLADES[i % 3]; butterflies.push({ x: g[0] + (r() - 0.5) * 90, y: g[1] + (r() - 0.5) * 60, angle: r() * 6.28, turnTimer: r() * 2, wingPhase: r() * 6.28, color: bc[i % 4] }); }
+      for (let i = 0; i < 30; i++) pollen.push({ x: r() * CONFIG.WORLD_W, y: CONFIG.OLD_H + r() * (CONFIG.WORLD_H - CONFIG.OLD_H), phase: r() * 6.28, speed: 5 + r() * 8 });
+      for (let i = 0; i < 64; i++) { const g = i < 22 ? FOREST_LAKE.GLADES[i % 4] : null; fireflies.push({ x: g ? g[0] + (r() - 0.5) * g[2] * 1.6 : i < 44 ? 450 + r() * 300 : 500 + r() * 1000, y: g ? g[1] + (r() - 0.5) * g[3] * 1.6 : 1400 + r() * 400, phase: r() * 6.28, speed: 0.6 + r() * 0.9 }); }
+    });
+
+    function spawnDust(x, y, surface) {
+      if (surface === 'water') {   // v0.46: splash droplets that fall back
+        const wc = ['#eef9ff', '#c4e7f7', '#94cde8'];
+        for (let i = 0; i < 5; i++) {
+          bursts.push({
+            x: x + (Math.random() - 0.5) * 9, y: y - 1,
+            vx: (Math.random() - 0.5) * 26, vy: -14 - Math.random() * 18, gravity: 70,
+            life: 0.3 + Math.random() * 0.2, maxLife: 0.5, size: 1,
+            color: wc[Math.floor(Math.random() * wc.length)]
+          });
+        }
+        return;
+      }
+      const colors = surface === 'dirt' ? ['#e0be8f', '#c79a63', '#f5e2c4']
+                   : (surface === 'wood' ? ['#d4a772', '#a87544'] : ['#d9e8c5', '#a9cf82', '#e8f0d8']);
+      for (let i = 0; i < 3; i++) {
+        bursts.push({
+          x: x + (Math.random() - 0.5) * 7,
+          y: y + (Math.random() - 0.5) * 3,
+          vx: (Math.random() - 0.5) * 20,
+          vy: -8 - Math.random() * 14,
+          life: 0.26 + Math.random() * 0.22,
+          maxLife: 0.46,
+          size: Math.random() > 0.4 ? 2 : 1,
+          color: colors[Math.floor(Math.random() * colors.length)]
+        });
+      }
+    }
+
+    function spawnLeafRustle(x, y) {
+      const colors = ['#7ac458', '#4fa145', '#a1de6f'];
+      for (let i = 0; i < 5; i++) {
+        bursts.push({
+          x: x + (Math.random() - 0.5) * 8,
+          y: y - 4 + (Math.random() - 0.5) * 4,
+          vx: (Math.random() - 0.5) * 32,
+          vy: -16 - Math.random() * 20,
+          gravity: 55,
+          life: 0.35 + Math.random() * 0.3,
+          maxLife: 0.65,
+          size: Math.random() > 0.5 ? 2 : 1,
+          color: colors[Math.floor(Math.random() * colors.length)]
+        });
+      }
+    }
+
+    // v0.37: golden chaff / loose grains kicked up when walking through ripe wheat
+    function spawnChaff(x, y) {
+      const colors = ['#efc65a', '#d39b34', '#f7e2a0', '#b38a3c'];
+      for (let i = 0; i < 4; i++) {
+        bursts.push({
+          x: x + (Math.random() - 0.5) * 10,
+          y: y + (Math.random() - 0.5) * 4,
+          vx: (Math.random() - 0.5) * 26,
+          vy: -10 - Math.random() * 16,
+          gravity: 40,
+          life: 0.4 + Math.random() * 0.35,
+          maxLife: 0.75,
+          size: 1,
+          color: colors[Math.floor(Math.random() * colors.length)]
+        });
+      }
+    }
+
+    function update(dt, time) {
+      for (let i = bursts.length - 1; i >= 0; i--) {
+        const p = bursts[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          bursts.splice(i, 1);
+          continue;
+        }
+        if (p.gravity) p.vy += p.gravity * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
+
+      for (const b of butterflies) {
+        b.turnTimer -= dt;
+        if (b.turnTimer <= 0) {
+          b.turnTimer = 0.8 + Math.random() * 1.8;
+          b.angle += (Math.random() - 0.5) * 1.8;
+        }
+        b.x += Math.cos(b.angle) * 16 * dt;
+        b.y += Math.sin(b.angle) * 12 * dt + Math.sin(time * 5 + b.wingPhase) * 6 * dt;
+        if (b.x < 160) b.angle = 0;
+        if (b.x > CONFIG.WORLD_W - 160) b.angle = Math.PI;
+        if (b.y < 160) b.angle = Math.PI * 0.5;
+        if (b.y > (b.maxY || CONFIG.WORLD_H) - 160) b.angle = -Math.PI * 0.5; if (!b.maxY && b.y < 1200) b.angle = Math.PI * 0.5;
+      }
+
+      for (const m of pollen) {
+        m.x += m.speed * dt;
+        m.y += Math.sin(time * 0.8 + m.phase) * 4 * dt;
+        if (m.x > CONFIG.WORLD_W) m.x -= CONFIG.WORLD_W;
+      }
+
+      for (const f of fireflies) {
+        f.x += Math.sin(time * f.speed + f.phase) * 9 * dt;
+        f.y += Math.cos(time * f.speed * 0.85 + f.phase) * 7 * dt;
+      }
+
+      const streams = WORLD_GEN.getCurrentStreams();
+      for (let i = 0; i < streams.length; i++) {
+        const st = streams[i];
+        st.segFloat += st.speed * dt;
+        const maxS = st.spline.segments.length;
+        if (st.segFloat >= maxS) st.segFloat -= maxS;
+      }
+    }
+
+    return {
+      init, spawnDust, spawnLeafRustle, spawnChaff, update,
+      bursts, butterflies, pollen, fireflies
+    };
+  })();
+
+  /* ===========================================================================
+     SECTION 7: INPUT — KEYBOARD + 360° MOBILE THUMBSTICK + POSE/RUN BUTTONS
+     =========================================================================== */
+  const INPUT = (() => {
+    const keys = {};
+    const joy = { active: false, pointerId: null, dx: 0, dy: 0 };
+    let runTouch = false;
+    let runPointerId = null;
+
+    const isTouchLikely =
+      ('ontouchstart' in window) ||
+      (navigator.maxTouchPoints > 0) ||
+      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+
+    let touchUiShown = isTouchLikely;
+
+    function init(onShortcut) {
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (!keys[e.code] && onShortcut) onShortcut(e.code);
+        keys[e.code] = true;
+      }, { passive: false });
+
+      window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+      window.addEventListener('blur', () => {
+        for (const k in keys) keys[k] = false;
+        resetJoystick();
+        runTouch = false;
+        document.getElementById('run-btn').classList.remove('pressed');
+      });
+
+      window.addEventListener('touchstart', () => {
+        if (!touchUiShown) {
+          touchUiShown = true;
+          updateTouchVisibility(true);
+        }
+      }, { passive: true });
+
+      bindVirtualJoystick();
+      bindRunButton();
+    }
+
+    function resetJoystick() {
+      joy.active = false;
+      joy.pointerId = null;
+      joy.dx = 0;
+      joy.dy = 0;
+      const knob = document.getElementById('joy-knob');
+      if (knob) knob.style.transform = 'translate3d(0px, 0px, 0px)';
+    }
+
+    function bindVirtualJoystick() {
+      const zone = document.getElementById('joy-zone');
+      const knob = document.getElementById('joy-knob');
+
+      function updateFromClient(clientX, clientY) {
+        const rect = zone.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        const maxR = rect.width * 0.34;
+
+        let ox = clientX - cx;
+        let oy = clientY - cy;
+        const dist = Math.hypot(ox, oy);
+        if (dist > maxR) {
+          ox = (ox / dist) * maxR;
+          oy = (oy / dist) * maxR;
+        }
+        knob.style.transform = `translate3d(${ox.toFixed(1)}px, ${oy.toFixed(1)}px, 0px)`;
+
+        const norm = dist / maxR;
+        const deadzone = 0.2;
+        if (norm < deadzone) {
+          joy.dx = 0;
+          joy.dy = 0;
+        } else {
+          // v0.64: one walking speed in every direction. (ox, oy) were already cut to the ring but divided by the full distance,
+          // so the further the thumb went past the ring the SLOWER he walked - to the right there is room for that, to the left the screen ends.
+          const len = Math.hypot(ox, oy) || 1;
+          joy.dx = ox / len;
+          joy.dy = oy / len;
+        }
+      }
+
+      zone.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        AUDIO.unlock();
+        if (joy.pointerId !== null) return;
+        joy.active = true;
+        joy.pointerId = e.pointerId;
+        zone.setPointerCapture(e.pointerId);
+        updateFromClient(e.clientX, e.clientY);
+      });
+
+      zone.addEventListener('pointermove', (e) => {
+        if (!joy.active || e.pointerId !== joy.pointerId) return;
+        e.preventDefault();
+        updateFromClient(e.clientX, e.clientY);
+      });
+
+      const endJoy = (e) => {
+        if (e.pointerId !== joy.pointerId) return;
+        e.preventDefault();
+        resetJoystick();
+      };
+      zone.addEventListener('pointerup', endJoy);
+      zone.addEventListener('pointercancel', endJoy);
+    }
+
+    function bindRunButton() {
+      const btn = document.getElementById('run-btn');
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        AUDIO.unlock();
+        runPointerId = e.pointerId;
+        runTouch = true;
+        btn.setPointerCapture(e.pointerId);
+        btn.classList.add('pressed');
+      });
+      const endRun = (e) => {
+        if (e.pointerId !== runPointerId) return;
+        e.preventDefault();
+        runPointerId = null;
+        runTouch = false;
+        btn.classList.remove('pressed');
+      };
+      btn.addEventListener('pointerup', endRun);
+      btn.addEventListener('pointercancel', endRun);
+    }
+
+    function updateTouchVisibility(isPlaying) {
+      document.getElementById('touch-ui').classList.toggle('visible', isPlaying && touchUiShown);
+    }
+
+    function getMoveVector() {
+      let vx = 0, vy = 0;
+      if (RENDERER.MAP.isOpen()) return { vx: 0, vy: 0 };   // v0.55: the farmer waits while the full map is open
+      if (keys.KeyA || keys.ArrowLeft) vx -= 1;
+      if (keys.KeyD || keys.ArrowRight) vx += 1;
+      if (keys.KeyW || keys.ArrowUp) vy -= 1;
+      if (keys.KeyS || keys.ArrowDown) vy += 1;
+
+      if (vx !== 0 || vy !== 0) {
+        const len = Math.hypot(vx, vy);
+        vx /= len;
+        vy /= len;
+      } else if (joy.active) {
+        vx = joy.dx;
+        vy = joy.dy;
+      }
+
+      const sprint = Boolean(keys.ShiftLeft || keys.ShiftRight || runTouch);
+      return { vx, vy, sprint };
+    }
+
+    return { init, getMoveVector, updateTouchVisibility };
+  })();
+
+  /* ===========================================================================
+     SECTION 8: PLAYER — CUSTOM FARMER CONTROLLER, BLINK, EMOTE & BANK SLIDING
+     =========================================================================== */
+  /* v0.42: FOREST - places the Gemini trees, undergrowth, rocks and dead wood over the world (end of WORLD_GEN.generate).
+     THE FARM STAYS READABLE: no tree inside the farm bounds (FARM_BOUNDS) and a soft edge around them: first an open
+     ring with only bushes, ferns and saplings, then a band of sparse small trees, then the real forest.
+     ZONES with one dominant species (~78%) and a few from the neighbouring zones; zone borders are bent by noise so the
+     woods blend into each other: north = spruce / pine, west = oak, south = maple, east of the river = birch, willows
+     along the water. Density = forest depth x a slow noise (clumps and glades).
+     SMART DETAILS: nothing is placed where a crown would hide it; undergrowth sits in FRONT of trunks; saplings grow near
+     a parent of the same species on the forest edge; dead wood (logs, stumps, roots) lies in forest gaps with mushrooms
+     next to it; big boulders sit in open ground with small stones around them; wet stones line the banks; the farm
+     meadow only gets flowers, grass tufts and a few pebbles. Own RNG = the same world every time. */
+  const FARM_BOUNDS = { x0: 250, y0: 205, x1: 1509, y1: 915 };   // v0.53: x1 +384 (was 1125)
+  const FOREST = (() => {
+    const TREES = {
+      oak:    { big: ['oak_young_try1'], mid: ['oak_small1', 'oak_small3'], small: ['oak_small2'] },
+      pine:   { big: ['pine1'], mid: ['pine2'], small: ['pine3'] },
+      birch:  { big: ['birch1'], mid: ['birch2'], small: ['birch2'] },   // v0.105g: the small birch and the birch sapling were taken out at the user's request
+      maple:  { big: ['maple1'], mid: ['maple2'], small: ['maple3'] },
+      willow: { big: ['willow1'], mid: ['willow2'], small: ['willow3'] }
+    };
+    const SAPLING = { oak: 'sapling_oak', pine: 'sapling_spruce', birch: 'sapling_maple', maple: 'sapling_maple', willow: 'sapling_willow' };
+    const SECOND = { pine: [['oak', 5], ['birch', 4], ['maple', 2]], oak: [['maple', 5], ['pine', 3], ['birch', 2]],
+                     maple: [['oak', 5], ['birch', 3], ['pine', 2]], birch: [['pine', 4], ['maple', 4], ['oak', 2]],
+                     willow: [['birch', 6], ['oak', 4]] };
+    function makeNoise(seed, size) {
+      const h = (i, j) => { let k = Math.imul(i, 374761393) + Math.imul(j, 668265263) + seed * 1013 | 0; k = Math.imul(k ^ (k >>> 13), 1274126177); return ((k ^ (k >>> 16)) >>> 0) / 4294967296; };
+      return (x, y) => {
+        const fx = x / size, fy = y / size, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
+        const su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+        return (h(i, j) * (1 - su) + h(i + 1, j) * su) * (1 - sv) + (h(i, j + 1) * (1 - su) + h(i + 1, j + 1) * su) * sv;
+      };
+    }
+    function pick(rng, table) {
+      let t = 0; for (const e of table) t += e[1];
+      let r = rng() * t; for (const e of table) { r -= e[1]; if (r <= 0) return e[0]; }
+      return table[table.length - 1][0];
+    }
+    const UNDER = [['fern', 30], ['mush_brown', 12], ['mush_red', 6], ['berry_bush', 10], ['rock_moss', 8], ['branch', 10],
+                   ['grass_tuft', 8], ['rock_mossy', 6], ['rock_mossy_fern', 5], ['flower_bush', 5]];
+    const FARM_MEADOW = [['flowers_yellow', 26], ['flowers_purple', 22], ['grass_tuft', 30], ['pebbles', 8], ['rock_round', 5], ['rock_flat', 4], ['rock_pebbles4', 5]];
+    const WILD_MEADOW = [['flowers_yellow', 16], ['flowers_purple', 16], ['grass_tuft', 18], ['pebbles', 6], ['rock_round', 6], ['rock_flat', 5],
+                         ['rock_sandy', 6], ['rock_pointed', 5], ['rock_pair_grass', 6], ['rock_pebbles4', 4], ['branch', 4], ['flower_bush', 4], ['berry_bush', 4]];
+    const BANK = [['rock_wet_dark', 34], ['rock_round', 16], ['rock_mossy', 14], ['rock_pebbles4', 14], ['rock_flat', 10], ['pebbles', 8], ['grass_tuft', 8]];
+    const EDGE = [['berry_bush', 28], ['flower_bush', 24], ['fern', 26], ['rock_mossy_fern', 8], ['grass_tuft', 14]];
+    const DEADWOOD = [['log_mossy', 30], ['log_hollow', 22], ['stump', 22], ['stump_broken', 14], ['root_upturned', 12]];
+    const SOLID = { stump: 0.6, stump_broken: 0.6, root_upturned: 0.6, log_mossy: 0.85, log_hollow: 0.85 };
+    const BIG = ['rock_big1', 'rock_big2', 'rock_big3', 'rock_big4', 'rock_big5', 'rock_big6'];
+    const SMALLROCK = [['rock_round', 3], ['rock_flat', 3], ['rock_pebbles4', 2], ['pebbles', 2], ['rock_mossy', 2], ['rock_pointed', 1]];
+    let count = 0;
+
+    // distance from a point to the farm bounds (0 inside)
+    const FB = FARM_BOUNDS;
+    const outDist = (x, y) => Math.hypot(Math.max(FB.x0 - x, 0, x - FB.x1), Math.max(FB.y0 - y, 0, y - FB.y1));
+    const inFarm = (x, y) => x >= FB.x0 && x <= FB.x1 && y >= FB.y0 && y <= FB.y1;
+
+    function build(props, colliders, E) {
+      const F = PIXEL_ATLAS.FLORA, rng = createRNG(42042);
+      const nDen = makeNoise(11, 170), nZx = makeNoise(23, 210), nZy = makeNoise(37, 210), nMix = makeNoise(51, 90);
+      const trees = [], smalls = [];
+      const grass = (x, y) => { x = x | 0; y = y | 0; return x >= 0 && y >= 0 && x < E.W && y < E.H && E.surfaceMap[y * E.W + x] === E.SURF.GRASS; };
+      const hits = (x, y, w, h) => colliders.some(c => x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y);
+      const okGround = (x, y, road, water) => x > 20 && y > 30 && x < E.W - 20 && y < E.H - 14 && grass(x, y) &&
+        E.getRoadDist(x, y) >= road && E.getWaterDist(x, y) >= water && !E.blockedArea(x, y);
+      const nearTree = (x, y, d) => trees.some(t => Math.hypot(t.x - x, t.y - y) < d);
+      const nearest = (x, y) => { let b = null, bd = 1e9; for (const t of trees) { const d = Math.hypot(t.x - x, t.y - y); if (d < bd) { bd = d; b = t; } } return b ? { t: b, d: bd } : null; };
+      // a small thing is useless where a crown covers it (it is drawn before the tree and sits inside its picture)
+      const hidden = (x, y) => trees.some(t => y <= t.y + 1 && y > t.y - t.h * 0.9 && Math.abs(x - t.x) < t.w * 0.44);
+      const spaceOk = (x, y, r) => trees.every(t => Math.hypot(t.x - x, (t.y - y) * 1.2) > (t.r + r) * 0.78 && Math.hypot(t.x - x, t.y - y) > 18);
+      const smallOk = (x, y, d) => smalls.every(q => Math.hypot(q[0] - x, q[1] - y) > (d || 9));
+      const zoneOf = (x, y, water) => {
+        if (water < 40) return 'willow';
+        const px = x + (nZx(x, y) - 0.5) * 170, py = y + (nZy(x, y) - 0.5) * 170;
+        if (py < 215) return 'pine';
+        if (px > 1534) return 'birch';
+        if (py > 905) return 'maple';
+        if (px < 255) return 'oak';
+        return py < 560 ? 'pine' : 'maple';
+      };
+
+      function addTree(name, sp, x, y) {
+        const f = F[name], ax = f[1], ay = f[2], tw = f[3], w = f[4], h = f[5];
+        props.push({ type: 'tree', spriteKey: 'fl_' + name, x: x - ax, y: y - ay, w, h, cx: x, cy: y,
+                     canopyW: w, canopyH: Math.round(h * 0.72), sortY: y });
+        const cw = Math.max(8, Math.min(22, Math.round(tw * 0.55)));
+        colliders.push({ x: x - cw / 2, y: y - 6, w: cw, h: 7 });
+        trees.push({ x, y, r: w * 0.36, w, h, sp }); count++;
+      }
+      function addItem(name, x, y, solid) {
+        const f = F[name]; if (!f) return false;
+        const ax = f[1], ay = f[2], tw = f[3], w = f[4], h = f[5];
+        if (hidden(x, y)) return false;
+        if (solid) { const cw = Math.round(tw * solid); if (hits(x - cw / 2, y - 5, cw, 6)) return false; colliders.push({ x: x - cw / 2, y: y - 5, w: cw, h: 6 }); }
+        props.push({ type: 'flora', spriteKey: 'fl_' + name, x: x - ax, y: y - ay, w, h, bx: x, by: y, sortY: y });
+        smalls.push([x, y]); count++; return true;
+      }
+
+      // 1. old oaks standing alone in the farm meadow (farm landmarks)
+      for (const [x, y] of [[285, 290], [330, 825], [890, 315], [1659, 650]]) {
+        const sf = E.surfaceMap[y * E.W + x];   // v0.52: the farm's old shade oaks stand on the yard earth too
+        if ((sf === E.SURF.GRASS || sf === E.SURF.YARD) && E.getRoadDist(x, y) >= 34 && E.getWaterDist(x, y) >= 34 &&
+            !E.blockedArea(x, y) && !hits(x - 12, y - 8, 24, 9)) addTree('oak_try1', 'oak', x, y);
+      }
+      // 2. the forest, by zones, fading out towards the farm
+      for (let gy = 34; gy < E.H - 12; gy += 17) {
+        for (let gx = 20; gx < E.W - 18; gx += 17) {
+          const x = gx + Math.round((rng() - 0.5) * 13), y = gy + Math.round((rng() - 0.5) * 13);
+          const a = rng(), b = rng(), c = rng(), d = rng(), e = rng(), f2 = rng();
+          if (!okGround(x, y, 24, 18)) continue;
+          if (y > 160 && y < 228 && x > 262 && x < 960) continue;          // the northern fence line
+          if (x > 1589 && x < 1829 && y > 375 && y < 615) continue;        // the glade east of the river
+          const od = outDist(x, y), water = E.getWaterDist(x, y);
+          if (od < 50) continue;                                            // open ring around the farm
+          const border = Math.min(x, E.W - x, y, E.H - y);
+          let dens = od < 115 ? 0.16 : (border < 110 ? 0.66 : (border < 210 ? 0.46 : 0.3));
+          dens *= 0.28 + 1.2 * nDen(x, y);
+          if (a >= dens) continue;
+          const zone = zoneOf(x, y, water);
+          const sp = (b < 0.78 || zone === 'willow' && water < 30) ? zone : pick(() => nMix(x, y) * 0.999, SECOND[zone]);
+          if (sp === 'willow' && water >= 40) continue;
+          if (sp !== 'willow' && water < 26) continue;
+          let size = border < 100 ? (c < 0.55 ? 'big' : c < 0.88 ? 'mid' : 'small') : (c < 0.3 ? 'big' : c < 0.66 ? 'mid' : 'small');
+          if (od < 115) size = c < 0.55 ? 'small' : 'mid';                // the edge band: young trees only
+          const list = TREES[sp][size], name = list[Math.floor(d * list.length)];
+          const r = F[name][4] * 0.36;
+          if (od < 50 + r * 0.5) continue;                                  // crowns stay off the open ring
+          if (!spaceOk(x, y, r) || hits(x - 11, y - 8, 22, 9)) continue;
+          addTree(name, sp, x, y);
+          if (e < 0.5) {   // undergrowth in FRONT of the trunk (where it is seen)
+            const ux = Math.round(x + (rng() - 0.5) * 36), uy = Math.round(y + 6 + rng() * 18), un = pick(rng, UNDER);
+            if (okGround(ux, uy, 10, 12) && smallOk(ux, uy) && !hits(ux - 5, uy - 3, 10, 5)) addItem(un, ux, uy);
+          }
+          if (f2 < 0.05) rng();
+        }
+      }
+      // 3. the open ring around the farm: bushes, ferns and saplings of the nearest species (the forest "spreading")
+      for (let i = 0; i < 900; i++) {
+        const x = 30 + Math.round(rng() * (E.W - 60)), y = 40 + Math.round(rng() * (E.H - 60)), od = outDist(x, y);
+        if (od < 6 || od > 130) continue;
+        if (!okGround(x, y, 16, 18) || !smallOk(x, y, 14) || hits(x - 8, y - 4, 16, 6)) continue;
+        const n = nearest(x, y);
+        if (!n || n.d > 95 || n.d < 22) continue;
+        if (rng() < 0.42) { if (rng() < 0.6) addItem(SAPLING[n.t.sp], x, y); }
+        else addItem(pick(rng, EDGE), x, y);
+      }
+      // 4. dead wood in the gaps of the forest, with mushrooms beside it
+      let dead = 0;
+      for (let i = 0; i < 2500 && dead < 30; i++) {
+        const x = 30 + Math.round(rng() * (E.W - 60)), y = 40 + Math.round(rng() * (E.H - 60));
+        if (outDist(x, y) < 120 || !okGround(x, y, 18, 20) || nearTree(x, y, 22) || !nearTree(x, y, 60) || !smallOk(x, y, 26)) continue;
+        const nm = pick(rng, DEADWOOD);
+        if (!addItem(nm, x, y, SOLID[nm])) continue;
+        dead++;
+        if (rng() < 0.7) { const mx = x + (rng() < 0.5 ? -1 : 1) * (10 + Math.round(rng() * 8)), my = y + 2 + Math.round(rng() * 6);
+          if (okGround(mx, my, 10, 12) && smallOk(mx, my, 6)) addItem(rng() < 0.65 ? 'mush_brown' : 'mush_red', mx, my); }
+      }
+      // 5. big boulders in OPEN ground (edges, near roads, the wild glades), each with a few small stones around it
+      let big = 0;
+      for (let i = 0; i < 3000 && big < 16; i++) {
+        const x = 40 + Math.round(rng() * (E.W - 80)), y = 60 + Math.round(rng() * (E.H - 100)), od = outDist(x, y);
+        if (od < 20 && !(x > 1589 && x < 1829 && y > 375 && y < 615)) continue;
+        if (!okGround(x, y, 22, 20) || nearTree(x, y, 34) || !smallOk(x, y, 40)) continue;
+        if (!addItem(BIG[Math.floor(rng() * BIG.length)], x, y, 0.7)) continue;
+        big++;
+        const k = 1 + Math.floor(rng() * 3);
+        for (let j = 0; j < k; j++) {
+          const sx = Math.round(x + (rng() - 0.5) * 56), sy = Math.round(y + 2 + (rng() - 0.3) * 14);
+          if (Math.abs(sx - x) < 16 || !okGround(sx, sy, 10, 12) || !smallOk(sx, sy, 7)) continue;
+          addItem(pick(rng, SMALLROCK), sx, sy);
+        }
+      }
+      // 6. wet stones on the river and lake banks, in small groups
+      for (let i = 0; i < 6000; i++) {
+        const x = 30 + Math.round(rng() * (E.W - 60)), y = 40 + Math.round(rng() * (E.H - 60)), w = E.getWaterDist(x, y);
+        if (w < 9 || w > 22 || rng() > 0.3) continue;
+        if (!okGround(x, y, 10, 9) || !smallOk(x, y, 12) || hits(x - 5, y - 3, 10, 5)) continue;
+        addItem(pick(rng, BANK), x, y);
+      }
+      // 7. meadows: the farm meadow is kept tidy (flowers, grass, a few pebbles); the wild ones get more variety
+      for (let i = 0; i < 190; i++) {
+        const x0 = 40 + rng() * (E.W - 80), y0 = 50 + rng() * (E.H - 80), farm = inFarm(x0, y0);
+        const table = farm ? FARM_MEADOW : WILD_MEADOW, nm = pick(rng, table), k = 1 + Math.floor(rng() * (farm ? 3 : 2));
+        for (let j = 0; j < k; j++) {
+          const x = Math.round(x0 + (rng() - 0.5) * 30), y = Math.round(y0 + (rng() - 0.5) * 18);
+          if (!okGround(x, y, 10, 14) || nearTree(x, y, 18) || !smallOk(x, y) || hits(x - 5, y - 3, 10, 5)) continue;
+          addItem(j === 0 ? nm : pick(rng, table), x, y);
+        }
+      }
+      // 8. medium stones along the roadsides (outside the farm)
+      for (let i = 0; i < 2000; i++) {
+        const x = 40 + Math.round(rng() * (E.W - 80)), y = 60 + Math.round(rng() * (E.H - 100)), rd = E.getRoadDist(x, y);
+        if (rd < 14 || rd > 24 || inFarm(x, y) || rng() > 0.25) continue;
+        if (!okGround(x, y, 14, 14) || nearTree(x, y, 16) || !smallOk(x, y, 30)) continue;
+        addItem(pick(rng, [['rock_cracked', 30], ['rock_mossy_fern', 20], ['rock_sandy', 20], ['rock_pair_grass', 15], ['rock_pointed', 15]]), x, y);
+      }
+    }
+    /* v0.104: THE SOUTHERN WOODS around the forest lake: dense and dark, the same trees; maples in the north, birches in the east, pines in the south, oaks
+       in the west; willows on the shore, drowned dead trees in the swamp. Glades stay open; below the lake (where crowns would hide the water) only small trees */
+    function south(props, colliders, E) {
+      const F = PIXEL_ATLAS.FLORA, rng = createRNG(104104), L = FOREST_LAKE, Y0 = 1120, S = E.SURF, surf = (x, y) => E.surfaceMap[(y | 0) * E.W + (x | 0)];
+      const nDen = makeNoise(71, 150), nZx = makeNoise(73, 190), nZy = makeNoise(79, 190), nMix = makeNoise(83, 90);
+      const trees = props.filter((p) => p.type === 'tree' && p.cy > 960).map((p) => ({ x: p.cx, y: p.cy, r: p.w * 0.36, w: p.w, h: p.h, sp: 'maple' }));
+      const smalls = props.filter((p) => p.type === 'flora' && p.by > 1040).map((p) => [p.bx, p.by]);
+      const near = (x, y, w, h) => colliders.some((c) => c.y > 1000 && x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y);
+      const ok = (x, y, road, water) => x > 18 && y > Y0 - 10 && x < E.W - 18 && y < E.H - 12 && surf(x, y) === S.GRASS && E.getRoadDist(x, y) >= road && E.getWaterDist(x, y) >= water;
+      const space = (x, y, r) => trees.every((t) => Math.hypot(t.x - x, (t.y - y) * 1.2) > (t.r + r) * 0.74 && Math.hypot(t.x - x, t.y - y) > 18);
+      const nearTree = (x, y, d) => trees.some((t) => Math.hypot(t.x - x, t.y - y) < d);
+      const free = (x, y, d) => smalls.every((q) => Math.hypot(q[0] - x, q[1] - y) > (d || 9));
+      const hidden = (x, y) => trees.some((t) => y <= t.y + 1 && y > t.y - t.h * 0.9 && Math.abs(x - t.x) < t.w * 0.44);
+      const zone = (x, y, water) => {
+        if (water < 46) return 'willow';
+        const px = x + (nZx(x, y) - 0.5) * 220, py = y + (nZy(x, y) - 0.5) * 180;
+        if (py > 1780) return 'pine'; if (px > 1600) return py > 1500 ? 'pine' : 'birch'; if (px < 380) return py < 1400 ? 'oak' : 'pine';
+        return py < 1290 ? 'maple' : (px > 1480 ? 'birch' : 'oak');
+      };
+      function tree(name, sp, x, y, key, wet) {
+        const f = F[name], ax = f[1], ay = f[2], tw = f[3], w = f[4], h = f[5];
+        props.push({ type: 'tree', spriteKey: key || 'fl_' + name, x: x - ax, y: y - ay, w, h, cx: x, cy: y, canopyW: w, canopyH: Math.round(h * 0.72), sortY: y });
+        const cw = Math.max(8, Math.min(22, Math.round(tw * 0.55))); colliders.push({ x: x - cw / 2, y: y - 6, w: cw, h: 7 });
+        trees.push({ x, y, r: w * 0.36, w, h, sp }); count++;
+      }
+      function item(name, x, y, solid) {
+        const f = F[name]; if (!f || hidden(x, y)) return false;
+        if (solid) { const cw = Math.round(f[3] * solid); if (near(x - cw / 2, y - 5, cw, 6)) return false; colliders.push({ x: x - cw / 2, y: y - 5, w: cw, h: 6 }); }
+        props.push({ type: 'flora', spriteKey: 'fl_' + name, x: x - f[1], y: y - f[2], w: f[4], h: f[5], bx: x, by: y, sortY: y }); smalls.push([x, y]); count++; return true;
+      }
+      // 1. landmarks: the island's old willow, the willow of the southern spit, the two that frame the jetty
+      const I = L.ISLE;
+      for (const [n, sp, x, y] of [['willow1', 'willow', I.x - 6, I.y + 12], ['birch2', 'birch', I.x + 40, I.y + 6], ['willow3', 'willow', I.x - 44, I.y + 2], ['willow1', 'willow', 1104, 1716], ['willow2', 'willow', 908, 1352], ['willow1', 'willow', 1120, 1318]])
+        if (surf(x, y) === S.GRASS) tree(n, sp, x, y);
+      item('flower_bush', I.x + 20, I.y + 24); item('rock_mossy_fern', I.x - 28, I.y + 24); item('fern', I.x + 8, I.y + 28);
+      // 2. the woods
+      for (let gy = Y0; gy < E.H - 10; gy += 17) for (let gx = 20; gx < E.W - 18; gx += 17) {
+        const x = gx + Math.round((rng() - 0.5) * 13), y = gy + Math.round((rng() - 0.5) * 13), a = rng(), b = rng(), c = rng(), d = rng(), e = rng();
+        if (!ok(x, y, 24, 16)) continue;
+        const gl = L.glade(x, y); if (gl > 0.08) continue;
+        const water = E.getWaterDist(x, y), border = Math.min(x, E.W - x, E.H - y), isle = Math.hypot((x - I.x) / 1.5, y - I.y) < 70; if (isle) continue;
+        let above = 0; for (let k = 8; k <= 168 && !above; k += 8) if (y - k > 0 && surf(x, y - k) === S.WATER) above = k;      // water just north of here: its crown would cover it
+        let dens = (border < 110 ? 0.78 : 0.5) * (0.4 + 1.1 * nDen(x, y)); if (gl > -0.25) dens *= 0.5; if (above && above < 100) dens *= 0.28; else if (above && above < 150) dens *= 0.7;
+        if (a >= dens) continue;
+        const z = zone(x, y, water), sp = (b < 0.74 || (z === 'willow' && water < 30)) ? z : pick(() => nMix(x, y) * 0.999, SECOND[z]), mire = L.swamp(x, y) > 0.4 && water < 110;
+        if (sp === 'willow' && water >= 46) continue;
+        if (sp !== 'willow' && water < 26) continue;
+        let size = c < 0.46 ? 'big' : (c < 0.82 ? 'mid' : 'small'); if (above && above < 110) size = c < 0.75 ? 'small' : 'mid'; else if (above) size = c < 0.4 ? 'small' : 'mid'; if (gl > -0.25 && size === 'big') size = 'mid';
+        const name = TREES[sp][size][Math.floor(d * TREES[sp][size].length)];
+        if (!space(x, y, F[name][4] * 0.36) || near(x - 11, y - 8, 22, 9)) continue;
+        if (mire && b < 0.24 && water < 80) { LAKELIFE.dead(props, colliders, x, y, Math.floor(d * 3)); trees.push({ x, y, r: 18, w: 46, h: 70, sp: 'oak' }); continue; }
+        tree(name, sp, x, y, mire && sp === 'willow' ? 'lk_' + name : null);
+        if (e < 0.6) { const ux = Math.round(x + (rng() - 0.5) * 36), uy = Math.round(y + 6 + rng() * 18), un = pick(rng, UNDER); if (ok(ux, uy, 10, 12) && free(ux, uy) && !near(ux - 5, uy - 3, 10, 5)) item(un, ux, uy); }
+      }
+      // 3. undergrowth where the light falls in: ferns, bushes, saplings, mushrooms
+      for (let i = 0; i < 620; i++) {
+        const x = 24 + Math.round(rng() * (E.W - 48)), y = Y0 + Math.round(rng() * (E.H - Y0 - 24)), r = rng();
+        if (!ok(x, y, 14, 16) || !free(x, y, 16) || near(x - 8, y - 4, 16, 6) || !nearTree(x, y, 80) || nearTree(x, y, 16)) continue;
+        if (r < 0.22) { const t = trees.find((q) => Math.hypot(q.x - x, q.y - y) < 80); item(SAPLING[t.sp] || 'sapling_oak', x, y); } else item(pick(rng, r < 0.6 ? EDGE : UNDER), x, y);
+      }
+      // 4. dead wood
+      let dead = 0;
+      for (let i = 0; i < 3000 && dead < 34; i++) {
+        const x = 30 + Math.round(rng() * (E.W - 60)), y = Y0 + Math.round(rng() * (E.H - Y0 - 30));
+        if (!ok(x, y, 18, 18) || nearTree(x, y, 22) || !nearTree(x, y, 64) || !free(x, y, 24)) continue;
+        const nm = pick(rng, DEADWOOD); if (!item(nm, x, y, SOLID[nm])) continue; dead++;
+        if (rng() < 0.75) { const mx = x + (rng() < 0.5 ? -1 : 1) * (10 + Math.round(rng() * 8)), my = y + 2 + Math.round(rng() * 6); if (ok(mx, my, 10, 12) && free(mx, my, 6)) item(rng() < 0.6 ? 'mush_brown' : 'mush_red', mx, my); }
+      }
+      // 5. boulders
+      let big = 0;
+      for (let i = 0; i < 3000 && big < 14; i++) {
+        const x = 40 + Math.round(rng() * (E.W - 80)), y = Y0 + Math.round(rng() * (E.H - Y0 - 40));
+        if (!ok(x, y, 22, 18) || nearTree(x, y, 30) || !free(x, y, 34)) continue;
+        if (!item(BIG[Math.floor(rng() * BIG.length)], x, y, 0.7)) continue; big++;
+        for (let j = 0; j < 3; j++) { const sx = Math.round(x + (rng() - 0.5) * 56), sy = Math.round(y + 2 + (rng() - 0.3) * 14); if (Math.abs(sx - x) > 15 && ok(sx, sy, 10, 12) && free(sx, sy, 7)) item(pick(rng, SMALLROCK), sx, sy); }
+      }
+      // 6. stones on the shore; flowers and grass in the glades; the ring of mushrooms
+      for (let i = 0; i < 9000; i++) {
+        const x = 420 + Math.round(rng() * 1300), y = 1150 + Math.round(rng() * 730), w = E.getWaterDist(x, y);
+        if (w < 8 || w > 22 || rng() > 0.2 || !ok(x, y, 14, 8) || !free(x, y, 15) || near(x - 5, y - 3, 10, 5)) continue; item(pick(rng, BANK), x, y);
+      }
+      for (let k = 0; k < 11; k++) { const a = k / 11 * 6.283, x = Math.round(1690 + Math.cos(a) * 34), y = Math.round(1606 + Math.sin(a) * 21); if (ok(x, y, 10, 14)) item(k % 3 ? 'mush_red' : 'mush_brown', x, y); }
+      for (const [gx, gy, rx, ry] of L.GLADES) for (let i = 0; i < 46; i++) {
+        const a = rng() * 6.283, q = Math.sqrt(rng()), x = Math.round(gx + Math.cos(a) * q * rx), y = Math.round(gy + Math.sin(a) * q * ry), nm = pick(rng, WILD_MEADOW);
+        if (!ok(x, y, 12, 14) || !free(x, y, 11) || L.busy(x, y) || near(x - 5, y - 3, 10, 5)) continue; item(nm, x, y);
+      }
+    }
+    return { build, south, count: () => count };
+  })();
+
+  /* v0.44: PEN GATE ANIMATION. Opening: latch up, the leaf swings OUT toward the camera (its strap hinges are on the
+     front face), and the gate counts as open (chickens may leave) only once it is fully open. Closing: it blocks at once,
+     swings back and the latch drops. While nothing moves, a closed gate is the plain fence row, an open one frame 12. */
+  const GATE = (() => {
+    const OPEN = [[1, 110], [2, 110], [3, 110], [4, 75], [5, 75], [6, 75], [7, 75], [8, 75], [9, 75], [10, 75], [11, 75]];
+    const CLOSE = [[13, 75], [14, 75], [15, 75], [16, 75], [17, 75], [18, 75], [19, 75], [20, 75], [21, 140], [22, 120]];
+    let seq = null, k = 0, t = 0, opening = false;
+    function start(open) {
+      opening = open; seq = open ? OPEN : CLOSE; k = 0; t = 0;
+      if (!open) PEN.gateOpen = false;           // closing blocks the gateway at once
+      AUDIO.playClothRustle();
+    }
+    function update(dt) {
+      if (!seq) return;
+      t += dt * 1000;
+      while (seq && t >= seq[k][1]) {
+        t -= seq[k][1]; k++;
+        if (k >= seq.length) { if (opening) PEN.gateOpen = true; seq = null; }
+      }
+    }
+    // which picture of the gate to draw now (null = the plain closed fence row)
+    function frame() {
+      if (seq) return seq[k][0];
+      return PEN.gateOpen ? 12 : null;
+    }
+    return { start, update, frame, busy: () => !!seq };
+  })();
+
+  /* v0.45: THE FARMER OPENS THE GATE HIMSELF (from outside, seen from behind). OPEN pressed outside the closed gate ->
+     he walks to his spot in front of the latch, then the Gemini clip plays (he lifts the latch, pulls the gate open - it
+     swings out and folds flat against the fence on the left - and steps to the right of the right post), with the clip's
+     own sound. Then the gate is open (and stays drawn folded flat) and the farmer is free, standing beside the post.
+     Clip placement: frame top-left = fence row top-left + (105, 2); his feet start at (+68, +63) and end at (+97, +63). */
+  const GATECLIP = (() => {
+    const N = 51, FPS = 12, OX = 133, OY = 2;          // 12 fps = the video's own speed (every 2nd frame), so the sound stays in sync
+    const FEET0 = [39, 63], FEET1 = [39, 63];            // v0.48: he never steps - his feet end where they start
+    const SND = "@9:4";
+    // v0.57: from inside the pen (the farmer faces the camera behind the gate): closing = the clip, opening = backwards
+    const IN = { NO: 19, NC: 17, OX: 133, OY: -18, FEET: [31, 59], MOVE: 7, SHUT: 14 };   // v0.58: MOVE: the gate starts to swing; SHUT: it hits the post
+    const SND_IN_CREAK = "@10:0";
+    const SND_IN_KNOCK = "@10:1";
+    const SND_CREAK = "@10:2";
+    const SND_CLICK = "@10:3";
+    let phase = 'off', t = 0, target = null, hold = null, closing = false, sndA = false, sndB = false, inside = false;
+    const inReady = () => { const S = PIXEL_ATLAS.sprites; return S.gate_in_open && S.gate_in_open.length === IN.NO && S.gate_in_close && S.gate_in_close.length === IN.NC; };
+    const isIn = (st) => st.y <= PEN.yFront - 2 && st.y > PEN.yBack;
+    function canStartIn(st) { return !PEN.gateOpen && !GATE.busy() && isIn(st) && inReady(); }
+    function canCloseIn(st) { return PEN.gateOpen && !GATE.busy() && isIn(st) && inReady(); }
+    function startIn(st, close) {
+      phase = 'walk'; t = 0; closing = close; hold = null; inside = true; sndA = sndB = false;
+      target = { x: rowX() + IN.OX + IN.FEET[0], y: rowY() + IN.OY + IN.FEET[1] };
+      AUDIO.loadSample('gate_in_creak', SND_IN_CREAK); AUDIO.loadSample('gate_in_knock', SND_IN_KNOCK);
+    }
+    const rowX = () => PEN.x0 + 13, rowY = () => PEN.yFront - 53;
+    function canStart(st) {
+      return !PEN.gateOpen && !GATE.busy() && st.y > PEN.yFront && PIXEL_ATLAS.sprites.gate_clip && PIXEL_ATLAS.sprites.gate_clip.length === N;
+    }
+    function start(st) {
+      phase = 'walk'; t = 0; closing = false; hold = null; inside = false;
+      target = { x: rowX() + OX + FEET0[0], y: rowY() + OY + FEET0[1] + 1 };
+      AUDIO.loadSample('gate_open', SND);
+    }
+    // v0.49: closing from outside = the opening clip played backwards (his feet never move, so it reads as him swinging the
+    // door shut and dropping the latch); the sound is not reversed: the door's creak plays while it swings, then the click
+    function canClose(st) {
+      return PEN.gateOpen && !GATE.busy() && st.y > PEN.yFront && PIXEL_ATLAS.sprites.gate_clip && PIXEL_ATLAS.sprites.gate_clip.length === N;
+    }
+    function startClose(st) {
+      phase = 'walk'; t = 0; closing = true; hold = null; sndA = sndB = false; inside = false;
+      target = { x: rowX() + OX + FEET1[0], y: rowY() + OY + FEET1[1] + 1 };
+      AUDIO.loadSample('gate_creak', SND_CREAK); AUDIO.loadSample('gate_click', SND_CLICK);
+    }
+    function update(dt) {
+      const st = PLAYER.state;
+      if (phase === 'walk') {
+        const dx = target.x - st.x, dy = target.y - st.y, d = Math.hypot(dx, dy), step = 58 * dt;
+        if (d <= step) {
+          st.x = target.x; st.y = target.y; st.dir = inside ? 'down' : 'up'; st.moving = false;
+          phase = 'clip'; t = 0;
+          if (!closing && !inside) AUDIO.playSample('gate_open', SND, 0.85);
+        } else {
+          st.x += dx / d * step; st.y += dy / d * step; st.moving = true; st.running = false;
+          PLAYER.face(dx, dy, dt);
+          st.animTimer += dt * 7.2;
+        }
+      } else if (phase === 'clip') {
+        t += dt;
+        if (inside) {   // v0.57: the creak while the gate swings, the knock when it shuts (opening: no knock, it rests at the post)
+          const tMove = IN.MOVE / FPS, tShut = IN.SHUT / FPS, NN = closing ? IN.NC : IN.NO;
+          if (!sndA && t >= tMove) { sndA = true; AUDIO.playSample('gate_in_creak', SND_IN_CREAK, 0.8); }
+          if (closing && !sndB && t >= tShut) { sndB = true; AUDIO.playSample('gate_in_knock', SND_IN_KNOCK, 0.85); }
+          if (t * FPS >= NN) {
+            phase = 'off'; inside = false;
+            PEN.gateOpen = !closing;
+            st.x = rowX() + IN.OX + IN.FEET[0]; st.y = rowY() + IN.OY + IN.FEET[1]; st.dir = 'down'; st.moving = false;
+            hold = { spr: (PIXEL_ATLAS.sprites.farmer_down_idle6 || [])[0], dir: 'down', open: !closing };   // the clip ends on this picture
+            GAME.save();
+          }
+          return;
+        }
+        if (closing) {
+          if (!sndA && t >= 0.15) { sndA = true; AUDIO.playSample('gate_creak', SND_CREAK, 0.85); }
+          if (!sndB && t >= 2.5) { sndB = true; AUDIO.playSample('gate_click', SND_CLICK, 0.9); }
+        }
+        if (t * FPS >= N) {
+          phase = 'off';
+          PEN.gateOpen = !closing;                               // open: the chickens may go out now; closed: shut again
+          const F = closing ? FEET0 : FEET1;
+          st.x = rowX() + OX + F[0]; st.y = rowY() + OY + F[1] + 1; st.dir = 'up'; st.moving = false;
+          hold = { key: closing ? 'farmer_hold0' : 'farmer_hold', dir: 'up', open: !closing };   // he keeps standing exactly as the clip leaves him
+          GAME.save();
+        }
+      }
+    }
+    // the current clip picture and where it goes (null when the farmer is not in the clip)
+    function clipFrame() {
+      if (phase !== 'clip') return null;
+      if (inside) {
+        const fr = PIXEL_ATLAS.sprites[closing ? 'gate_in_close' : 'gate_in_open'];
+        return { spr: fr[Math.min(fr.length - 1, Math.floor(t * FPS))], x: rowX() + IN.OX, y: rowY() + IN.OY };
+      }
+      const k = Math.min(N - 1, Math.floor(t * FPS));
+      return { spr: PIXEL_ATLAS.sprites.gate_clip[closing ? N - 1 - k : k], x: rowX() + OX, y: rowY() + OY };
+    }
+    // v0.48: after the clip the farmer is drawn with the clip's last picture of him until he moves (then the game sprites take over)
+    function holdSprite() {
+      if (!hold) return null;
+      const st = PLAYER.state;
+      if (st.moving || st.mounted || st.mountPhase !== 'none' || st.dir !== hold.dir || PEN.gateOpen !== hold.open) { hold = null; return null; }
+      return hold.spr || PIXEL_ATLAS.sprites[hold.key] || null;
+    }
+    // v0.57: from inside, the clip (farmer behind the gate) is drawn after the fence row, so its gate leaf lies in front
+    const sortY = () => (inside ? PEN.yFront + 0.5 : PLAYER.state.y);
+    return { canStart, start, canClose, startClose, canStartIn, canCloseIn, startIn, update, clipFrame, holdSprite, sortY,
+      active: () => phase !== 'off', hidesFarmer: () => phase === 'clip', OX, OY };
+  })();
+
+  /* v0.59: COOPDOOR - the farmer goes into the coop and comes out by himself (two Gemini clips, tools/build_coop_door.py).
+     Like the pen gate (v0.48): the clip starts from the exact game picture and ends on it, so there is no jump.
+     He stands beside the door on the handle side (feet at coop-sprite (98, 130)); ENTER: he walks there, faces the door,
+     the clip plays (he opens it, ducks in, pulls it shut) and he stays INSIDE (hidden; the coop interior comes later);
+     EXIT: the door opens from the dark (v0.59b: no arm is seen), he ducks out, closes it behind him and stands there facing the camera.
+     Sound: only the door (latch, creak open, creak shut, latch) - tools/coop_door_audio.py. */
+  const COOPDOOR = (() => {
+    const FPS = 12, OX = 30, OY = 58, FX = 98, FY = 130;
+    const SND_ENTER = "@10:4";
+    const SND_EXIT = "@10:5";
+    let phase = 'off', t = 0, target = null;   // off | walk | enter | inside | exit
+    const x0 = () => COOP.x - COOP.ax, y0 = () => COOP.y - COOP.ay;
+    const spot = () => ({ x: x0() + FX, y: y0() + FY });
+    const ready = () => { const S = PIXEL_ATLAS.sprites; return !!(S.coop_enter && S.coop_exit); };
+    function near(st) {
+      if (st.mounted || st.mountPhase !== 'none' || phase !== 'off') return false;
+      // v0.66: the whole strip in front of the coop, wall to wall, not only beside the door
+      return st.x > x0() - 6 && st.x < x0() + COOP.w + 6 && st.y > COOP.y - 3 && st.y < COOP.y + 42 && PEN.inside(st.x, st.y);
+    }
+    function canUse(st) { return phase === 'inside' || (near(st) && ready()); }
+    let fade = 0;   // v0.60: black over the farm (dithered) while going into / coming out of the room
+    function toggle(st) {
+      if (phase === 'inside') {   // come out: he walks to the doorway inside, the room fades out, then the exit clip
+        if (COOPROOM.leave()) GAME.showToast('LEAVING THE COOP');
+        return;
+      }
+      if (phase !== 'off' || !near(st) || !ready()) return;
+      AUDIO.loadSample('coop_enter', SND_ENTER); AUDIO.loadSample('coop_exit', SND_EXIT);
+      phase = 'walk'; t = 0; target = spot();
+      GAME.showToast('GOING INTO THE COOP');
+    }
+    function startExit() {   // called by the room once it is black
+      const st = PLAYER.state, sp = spot();
+      st.x = sp.x; st.y = sp.y; st.moving = false; st.running = false;
+      phase = 'exit'; t = 0; fade = 1;
+      AUDIO.loadSample('coop_exit', SND_EXIT);
+      AUDIO.playSample('coop_exit', SND_EXIT, 0.9);
+    }
+    function update(dt) {
+      const st = PLAYER.state;
+      if (phase === 'walk') {
+        const dx = target.x - st.x, dy = target.y - st.y, d = Math.hypot(dx, dy), step = 58 * dt;
+        if (d <= step) {
+          st.x = target.x; st.y = target.y; st.dir = 'up'; st.moving = false; st.running = false;
+          t = 0; fade = 0;
+          if (BASKET.inHand()) { phase = 'switch'; AUDIO.playClothRustle(); }   // v0.91: his left hand opens the door: first the basket goes over to the right one
+          else { phase = 'enter'; AUDIO.playSample('coop_enter', SND_ENTER, 0.9); }
+        } else {
+          st.x += dx / d * step; st.y += dy / d * step; st.moving = true; st.running = false;
+          PLAYER.face(dx, dy, dt);
+          st.animTimer += dt * 7.2;
+        }
+      } else if (phase === 'enter') {
+        t += dt;
+        const n = PIXEL_ATLAS.sprites.coop_enter.length;
+        // the door is shut: the farm fades to black over the last frames (dithered, eased), then the room
+        const f0 = (n - 6) / FPS;
+        if (t > f0) fade = Math.min(1, (t - f0) / 0.55);
+        if (t * FPS >= n && fade >= 1) {
+          const sp = spot(); st.x = sp.x; st.y = sp.y; st.moving = false; st.running = false; st.dir = 'up';
+          phase = 'inside'; COOPROOM.enter(true); fade = 0;
+          GAME.save();
+        }
+      } else if (phase === 'switch') {
+        t += dt;
+        if (t >= BASKET.SWITCH) { phase = 'enter'; t = 0; AUDIO.playSample('coop_enter', SND_ENTER, 0.9); }
+      } else if (phase === 'exit') {
+        t += dt;
+        fade = Math.max(0, 1 - t / 0.6);   // the farm comes back from black while the door is still shut
+        const fr = PIXEL_ATLAS.sprites.coop_exit;
+        if (t * FPS >= fr.length) {
+          const sp = spot(); st.x = sp.x; st.y = sp.y; st.moving = false; st.running = false;
+          phase = 'off'; st.dir = 'down'; fade = 0;   // the clip ends on the game's own standing picture (facing the camera)
+          GAME.save();
+        }
+      } else if (phase === 'inside') COOPROOM.update(dt);
+    }
+    function clipFrame() {
+      if (phase !== 'enter' && phase !== 'exit') return null;
+      const fr = PIXEL_ATLAS.sprites[phase === 'enter' ? 'coop_enter' : 'coop_exit'];
+      const k = Math.min(fr.length - 1, Math.floor(t * FPS));
+      return { spr: fr[k], x: x0() + OX, y: y0() + OY, k, row: phase === 'enter' ? 0 : 1 };
+    }
+    // a saved game left inside the coop starts inside it
+    function restore(d) { if (d && d.inside) { const sp = spot(), st = PLAYER.state; st.x = sp.x; st.y = sp.y; st.dir = 'up'; phase = 'inside'; COOPROOM.enter(false); } }
+    return { near, canUse, toggle, update, clipFrame, restore, startExit, worldFade: () => fade,
+      active: () => phase !== 'off', inside: () => phase === 'inside',
+      hidesFarmer: () => phase === 'enter' || phase === 'exit' || phase === 'inside',
+      switching: () => phase === 'switch' ? t : -1,   // v0.91
+      clipOn: () => phase === 'enter' || phase === 'exit', sortY: () => spot().y };
+  })();
+
+  /* v0.60: COOPROOM - the inside of the coop. After the enter clip the farm fades to black (ordered 4x4 dither, so the
+     fade itself is pixel art) and he is in the room: he steps in from the doorway at the bottom while it fades in,
+     then walks freely (same sprites, speeds and wooden footsteps); the nests, crates, tire and walls stop him.
+     EXIT (or F): he walks back down through the doorway, the room fades to black, then the exit clip plays on the farm
+     (fading in while the door is still shut). Light follows the farm clock: in the day the window lets a little light
+     on the room; at dusk / night the room darkens and the lantern glows in stepped rings; the window goes dark at night.
+     Room coordinates = pixels of the room picture (301 x 168 since v0.60b; it sits in the middle of the screen with
+     black around it when the screen is larger, like the interiors of classic farm games). */
+  const COOPROOM = (() => {
+    const RW = 301, RH = 168, DOOR_X = 151;   // v0.60b: the room at 0.55x (was 548x306: the farmer looked tiny)
+    const WIN = { x: 141, y: 20, w: 20, h: 18 }, LAMP = { x: 98, y: 21 };
+    // where his feet may not go (sprite bounds of the crates and the tire, so he is never hidden behind them)
+    const BLOCK = [
+      { x: 33, y: 72, w: 30, h: 34 },    // crate, back left
+      { x: 24, y: 95, w: 31, h: 33 },    // crate, middle left
+      { x: 10, y: 122, w: 35, h: 36 },   // crate, front left
+      { x: 256, y: 122, w: 35, h: 36 },  // crate, front right
+      { x: 226, y: 80, w: 48, h: 37 }    // tire
+    ];
+    const BACK = 94, FRONT = 156;       // in front of the nest shelf .. behind the low front wall
+    let on = false, phase = 'off', fade = 0, rx = DOOR_X, ry = 165, camX = 0, camY = 0, camInit = false;
+    const st = () => PLAYER.state;
+    const sideL = (y) => 33 - (y - 77) * 0.2667, sideR = (y) => 268.4 + (y - 77) * 0.2667;
+    function free(x, y) {
+      const hw = 6, hh = 3;
+      for (const [px, py] of [[x - hw, y - hh], [x + hw, y - hh], [x - hw, y + hh], [x + hw, y + hh]]) {
+        const inDoor = Math.abs(px - DOOR_X) < 22;
+        if (py < BACK || (py > FRONT && !inDoor) || py > RH - 4) return false;
+        if (px < sideL(py) + 2 || px > sideR(py) - 2) return false;
+        for (const b of BLOCK) if (px > b.x && px < b.x + b.w && py > b.y && py < b.y + b.h) return false;
+      }
+      return true;
+    }
+    function enter(withFade) {
+      on = true; rx = DOOR_X; ry = withFade ? 165 : 140; camInit = false;
+      phase = withFade ? 'in' : 'free'; fade = withFade ? 1 : 0;
+      const s = st(); s.dir = 'up'; s.moving = false; s.running = false;
+    }
+    function leave() {
+      if (!on || phase !== 'free') return false;
+      phase = 'out'; return true;
+    }
+    function walkTo(tx, ty, dt, speed) {
+      const s = st(), dx = tx - rx, dy = ty - ry, d = Math.hypot(dx, dy), step = speed * dt;
+      if (d <= step) { rx = tx; ry = ty; return true; }
+      rx += dx / d * step; ry += dy / d * step; s.moving = true; s.running = false;
+      PLAYER.face(dx, dy, dt);
+      s.animTimer += dt * 7.2;
+      return false;
+    }
+    let stepT = 0;
+    function steps(dt, running) {
+      stepT -= dt;
+      if (stepT <= 0) { AUDIO.playFootstep('wood', running); stepT = running ? 0.24 : 0.36; }
+    }
+    function update(dt) {
+      if (!on) return;
+      const s = st();
+      PLAYER.updateBlink(dt);
+      if (phase === 'in') {
+        fade = Math.max(0, fade - dt / 0.7);
+        const done = walkTo(DOOR_X, 140, dt, 40); steps(dt, false);
+        if (done) { s.moving = false; s.dir = 'up'; if (fade <= 0) phase = 'free'; }
+      } else if (phase === 'free') {
+        const { vx, vy, sprint } = INPUT.getMoveVector();
+        const mag = Math.hypot(vx, vy);
+        s.moving = mag > 0.05; s.running = s.moving && sprint && !BASKET.inHand();   // v0.89: nobody runs with eggs
+        if (s.moving) {
+          PLAYER.face(vx, vy, dt);
+          const sp = s.running ? CONFIG.PLAYER_RUN_SPEED : CONFIG.PLAYER_WALK_SPEED;
+          const dx = vx * sp * dt, dy = vy * sp * dt;
+          if (free(rx + dx, ry + dy)) { rx += dx; ry += dy; }
+          else { if (free(rx + dx, ry)) rx += dx; if (free(rx, ry + dy)) ry += dy; }
+          s.animTimer += dt * (s.running ? 11.2 : 7.2);
+          steps(dt, s.running);
+        } else { s.animTimer += dt * 1.85; stepT = 0.08; }
+      } else if (phase === 'collect') {   // v0.89: he walks to the nest and takes its eggs one by one
+        const w = BASKET.stand();
+        if (w) { if (walkTo(w.x, w.y, dt, 58)) { s.moving = false; s.dir = 'up'; s.diag = 'up_right'; BASKET.arrived(); } else steps(dt, false); }
+        else if (BASKET.work(dt)) { phase = 'free'; s.moving = false; s.dir = 'up'; s.diag = 'up_right'; }
+      } else if (phase === 'out') {
+        // to the doorway, then down through it while the room fades to black
+        if (ry < FRONT - 2 && Math.abs(rx - DOOR_X) > 1) walkTo(DOOR_X, Math.max(ry, FRONT - 8), dt, 70);
+        else walkTo(DOOR_X, RH + 30, dt, 46);
+        steps(dt, false);
+        if (Math.abs(rx - DOOR_X) < 2 && ry > FRONT - 8) fade = Math.min(1, fade + dt / 0.6);
+        if (fade >= 1) { on = false; phase = 'off'; s.moving = false; COOPDOOR.startExit(); }
+      }
+    }
+
+    // ---- drawing ----
+    const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    const pats = [];
+    function dither(g, w, h, a) {   // a = 0..1 black, as an ordered 4x4 dither (crisp pixels, 17 steps)
+      if (a <= 0.001) return;
+      if (a >= 0.999) { g.fillStyle = '#05050a'; g.fillRect(0, 0, w, h); return; }
+      const lv = Math.max(1, Math.min(15, Math.round(a * 16)));
+      if (!pats[lv]) {
+        const c = document.createElement('canvas'); c.width = c.height = 4;
+        const cg = c.getContext('2d'); cg.fillStyle = '#05050a';
+        for (let i = 0; i < 16; i++) if (BAYER[i] < lv) cg.fillRect(i % 4, i >> 2, 1, 1);
+        pats[lv] = g.createPattern(c, 'repeat');
+      }
+      g.fillStyle = pats[lv]; g.fillRect(0, 0, w, h);
+    }
+    const lc = document.createElement('canvas'), lg = lc.getContext('2d');
+    function draw(g, vw, vh, time, tod) {
+      const S = PIXEL_ATLAS.sprites, room = S.coop_room;
+      g.fillStyle = '#05050a'; g.fillRect(0, 0, vw, vh);
+      if (!room) return;
+      // camera: centred on the farmer, held inside the room (centred when the room is smaller than the screen)
+      const tx = RW > vw ? Math.max(0, Math.min(RW - vw, rx - vw / 2)) : (RW - vw) / 2;
+      const ty = RH > vh ? Math.max(0, Math.min(RH - vh, ry - 33 - vh / 2)) : (RH - vh) / 2;   // a little above him: the nests stay in view
+      if (!camInit) { camX = tx; camY = ty; camInit = true; } else { camX += (tx - camX) * 0.12; camY += (ty - camY) * 0.12; }
+      const ox = -Math.round(camX), oy = -Math.round(camY);
+      g.drawImage(room, ox, oy);
+      const night = Math.max(0, Math.min(1, (tod.darkAlpha || 0) / 0.72)), lamp = Math.max(night, tod.lantern || 0);
+      // the window's glass goes dark at night (by day the picture's own bright window is the light)
+      if (night > 0.02) { g.globalAlpha = 0.82 * night; g.fillStyle = '#1a2440'; g.fillRect(ox + WIN.x, oy + WIN.y, WIN.w, WIN.h); g.globalAlpha = 1; }
+      NESTS.drawRoom(g, ox, oy, ry, false);   // v0.79: eggs, sitting hens
+      // the farmer (same sprite as outside, anchored at his feet)
+      const spr = (phase === 'collect' && BASKET.workSprite()) || PLAYER.getSprite();
+      if (spr) {
+        const fx = Math.round(rx) + ox, fy = Math.round(ry) + oy;
+        g.fillStyle = 'rgba(20, 12, 6, 0.28)'; g.fillRect(fx - 7, fy - 1, 14, 2); g.fillRect(fx - 5, fy - 2, 10, 4);
+        g.drawImage(spr, fx - (spr._ax || 16), fy - (spr._ay || 39));
+      }
+      NESTS.drawRoom(g, ox, oy, ry, true);
+      g.save(); g.beginPath(); g.rect(ox, oy, RW, RH); g.clip();   // v0.60b: light and colour only on the room, never on the black around it
+      // dawn / sunset colour, a touch softer than outside
+      if ((tod.tintAlpha || 0) > 0.005) { const [r, gg, b] = tod.tint; g.fillStyle = `rgba(${r},${gg},${b},${(tod.tintAlpha * 0.6).toFixed(3)})`; g.fillRect(0, 0, vw, vh); }
+      // darkness with the lantern's light cut out in steps (pixel-art bands, gentle flicker)
+      const dark = 0.12 + 0.6 * night;
+      if (lc.width !== vw || lc.height !== vh) { lc.width = vw; lc.height = vh; }
+      lg.globalCompositeOperation = 'source-over'; lg.clearRect(0, 0, vw, vh);
+      lg.fillStyle = `rgba(8, 10, 26, ${dark.toFixed(3)})`; lg.fillRect(0, 0, vw, vh);
+      const fl = 1 + 0.035 * Math.sin(time * 9.1) + 0.02 * Math.sin(time * 23.7);
+      const Lx = ox + LAMP.x, Ly = oy + LAMP.y;
+      if (lamp > 0.01) {
+        lg.globalCompositeOperation = 'destination-out';
+        for (const [r, a] of [[84, 0.22], [60, 0.22], [40, 0.24], [22, 0.26]]) {
+          lg.fillStyle = `rgba(0,0,0,${(a * lamp).toFixed(3)})`;
+          lg.beginPath(); lg.arc(Lx, Ly, Math.round(r * fl), 0, Math.PI * 2); lg.fill();
+        }
+      }
+      g.drawImage(lc, 0, 0);
+      if (lamp > 0.01) {
+        g.globalCompositeOperation = 'lighter';
+        for (const [r, a] of [[36, 0.045], [19, 0.06], [7, 0.10]]) {
+          g.fillStyle = `rgba(255, 168, 70, ${(a * lamp).toFixed(3)})`;
+          g.beginPath(); g.arc(Lx, Ly, Math.round(r * fl), 0, Math.PI * 2); g.fill();
+        }
+        g.globalCompositeOperation = 'source-over';
+      }
+      g.restore();
+      dither(g, vw, vh, ease(fade));
+    }
+    const ease = (a) => a * a * (3 - 2 * a);
+    const collect = () => { if (on && phase === 'free') phase = 'collect'; };   // v0.89
+    return { enter, leave, collect, update, draw, dither, ease, visible: () => on, phase: () => phase, pos: () => ({ x: rx, y: ry }) };
+  })();
+
+  /* v0.40: HAYSTACKS - loose traditional straw piles the player places anywhere on free grass. A pile grows through 6
+     drawn stages as straw is added (no scaling of the pixel art) and shrinks back when straw is taken (the horse, later).
+     Stage limits by amount (cap 100): 1-9 / 10-19 / 20-34 / 35-44 / 45-64 / 65-100 (stage 3 has the narrowest band because
+     its picture is only a little bigger than stage 2). Stages 0-1 lie flat (walkable), from stage 2 the pile blocks.
+     Straw comes from threshing later; until then the HAY+ button / H key is a TEST ONLY source (+5). */
+  const HAY = (() => {
+    const CAP = 100, LIMITS = [1, 10, 20, 35, 45, 65];
+    const stacks = [];   // { x, y (ground at the pile base), amt, stage, bump, col }
+    const stageOf = (amt) => { let k = -1; for (let i = 0; i < LIMITS.length; i++) if (amt >= LIMITS[i]) k = i; return k; };
+    const spr = (k) => (PIXEL_ATLAS.sprites.hay || [])[k];
+    const BW = [32, 19, 26, 33, 38, 52];   // body width at the base row, per stage (same as HAY_ANCH)
+    const REACH = 30;
+
+    function setCollider(s) {
+      const k = s.stage, w = k >= 2 ? Math.round(BW[k] * 0.72) : 0;
+      s.col.x = s.x - w / 2; s.col.y = s.y - 5; s.col.w = w; s.col.h = w ? 6 : 0;
+    }
+    function make(x, y, amt) {
+      const s = { x, y, amt: 0, stage: -1, bump: 0, col: { x: 0, y: 0, w: 0, h: 0 } };
+      WORLD_GEN.addCollider(s.col);
+      stacks.push(s); setAmt(s, amt, true); return s;
+    }
+    function setAmt(s, amt, quiet) {
+      s.amt = Math.max(0, Math.min(CAP, Math.round(amt)));
+      const k = stageOf(s.amt), grew = k > s.stage;
+      if (k !== s.stage) { s.stage = k; setCollider(s); }
+      if (!quiet) { s.bump = 0.32; puff(s, grew ? 16 : 8); }
+      if (s.amt <= 0) { s.col.w = s.col.h = 0; stacks.splice(stacks.indexOf(s), 1); }
+    }
+    function puff(s, n) {
+      const sp = spr(Math.max(0, s.stage)), h = sp ? sp._ay : 8, w = sp ? sp._bw : 20;
+      for (let i = 0; i < n / 4; i++) PARTICLES.spawnChaff(s.x + (Math.random() - 0.5) * w * 0.8, s.y - Math.random() * h * 0.9);
+    }
+    // a new pile goes on the ground in front of the farmer; its spot must hold the FULL pile later (52 x 12 base)
+    function spotOk(x, y) {
+      if (WORLD_GEN.isBlocked(x - 28, y - 9, 56, 12)) return false;
+      for (const [dx, dy] of [[0, 0], [-26, -6], [26, -6], [-26, 2], [26, 2], [0, -8]]) {
+        const sf = WORLD_GEN.getSurfaceType(x + dx, y + dy);
+        if (sf !== CONFIG.SURF.GRASS && sf !== CONFIG.SURF.YARD) return false;   // v0.51: hay also goes on the yard earth
+        if (FARMLAND.isOn(Math.floor((x + dx) / FARMLAND.CW), Math.floor((y + dy) / FARMLAND.CH))) return false;
+        if (WHEAT.plotAt(x + dx, y + dy)) return false;
+      }
+      if (x > PEN.x0 - 30 && x < PEN.x1 + 30 && y > PEN.yBack - 10 && y < PEN.yFront + 16) return false;
+      if (FARMHOUSE && Math.abs(x - FARMHOUSE.x) < 160 && y > FARMHOUSE.y - 80 && y < FARMHOUSE.y + 40) return false;   // keep the door yard free
+      for (const o of stacks) if (Math.abs(o.x - x) < 60 && Math.abs(o.y - y) < 30) return false;
+      const p = PLAYER.state;
+      if (Math.abs(p.x - x) < 25 && Math.abs(p.y - y) < 10) return false;   // the full pile's collider must not land on the farmer
+      return true;
+    }
+    function near() {
+      const p = PLAYER.state; let best = null, bd = 1e9;
+      for (const s of stacks) {
+        const sp = spr(Math.max(0, s.stage)), hw = (sp ? sp._bw : 20) / 2;
+        const dx = Math.max(0, Math.abs(p.x - s.x) - hw), dy = p.y - s.y, d = Math.hypot(dx, dy * 1.2);
+        if (d < REACH && d < bd) { bd = d; best = s; }
+      }
+      return best;
+    }
+    // the farmer puts n straw down: on the pile he stands at, or a new pile in front of him
+    function add(n) {
+      const p = PLAYER.state;
+      if (p.mounted) { GAME.showToast('GET OFF THE HORSE FIRST'); return false; }
+      let s = near();
+      if (s) {
+        if (s.amt >= CAP) { GAME.showToast('THIS HAYSTACK IS FULL - START A NEW ONE'); return false; }
+        const before = s.amt; setAmt(s, s.amt + n);
+        AUDIO.playGrassRustle();
+        GAME.showToast('HAYSTACK ' + s.amt + ' / ' + CAP + (s.amt - before < n ? ' (FULL)' : ''));
+        return true;
+      }
+      const off = { right: [34, 0], left: [-34, 0], down: [0, 22], up: [0, -14] }[p.dir] || [0, 22];
+      const x = Math.round(p.x + off[0]), y = Math.round(p.y + off[1]);
+      if (!spotOk(x, y)) { GAME.showToast('NO ROOM FOR A HAYSTACK HERE'); return false; }
+      s = make(x, y, Math.min(CAP, n)); s.bump = 0.32; puff(s, 16);
+      AUDIO.playGrassRustle();
+      GAME.showToast('NEW HAYSTACK ' + s.amt + ' / ' + CAP);
+      return true;
+    }
+    // straw taken from a pile (the horse eating, later); returns how much was really taken
+    function take(s, n) { const t = Math.min(n, s.amt); setAmt(s, s.amt - t); return t; }
+
+    function update(dt) { for (const s of stacks) if (s.bump > 0) s.bump = Math.max(0, s.bump - dt); }
+    function pushDraw(list, cx, cy, viewW, viewH) {
+      for (const s of stacks) {
+        if (s.x + 40 < cx || s.x - 40 > cx + viewW || s.y + 10 < cy || s.y - 70 > cy + viewH) continue;
+        list.push({ type: 'hay', s, sortY: s.y });
+      }
+    }
+    function draw(ctx, s, cx, cy, time) {
+      const sp = spr(s.stage); if (!sp) return;
+      const bump = s.bump > 0.16 ? -1 : 0;   // a 1 px hop when straw lands on it
+      const x0 = Math.round(s.x - cx - sp._ax), y0 = Math.round(s.y - cy - sp._ay) + bump;
+      // soft contact shadow under the body
+      if (s.stage >= 1) {
+        ctx.fillStyle = 'rgba(20, 30, 10, 0.22)';
+        const w = sp._bw + 4, sx = Math.round(s.x - cx - w / 2), sy = Math.round(s.y - cy);
+        ctx.fillRect(sx + 2, sy - 1, w - 4, 1); ctx.fillRect(sx, sy, w, 2); ctx.fillRect(sx + 3, sy + 2, w - 6, 1);
+      }
+      const p = PLAYER.state;
+      const behind = s.stage >= 3 && p.y < s.y - 3 && p.y > s.y - sp._ay + 10 && Math.abs(p.x - s.x) < sp._bw / 2 + 4;
+      if (behind) ctx.globalAlpha = 0.6;
+      ctx.drawImage(sp, x0, y0);
+      // straws on the crown swaying in the wind
+      if (s.stage >= 1 && sp._tips) {
+        ctx.fillStyle = '#e9c45c';
+        sp._tips.forEach((t, i) => {
+          const sw = Math.sin(time * 1.6 + i * 1.9 + s.x * 0.05);
+          if (sw > 0.25) ctx.fillRect(x0 + t[0] + (sw > 0.7 ? 1 : 0), y0 + t[1] - 1, 1, 1);
+        });
+      }
+      if (behind) ctx.globalAlpha = 1.0;
+    }
+    function serialize() { return stacks.map(s => [Math.round(s.x), Math.round(s.y), s.amt]); }
+    function restore(arr) {
+      if (!Array.isArray(arr)) return;
+      for (const v of arr) {
+        if (!Array.isArray(v) || !isFinite(v[0]) || !isFinite(v[1]) || !(v[2] > 0)) continue;
+        if (WORLD_GEN.isBlocked(v[0] - 28, v[1] - 9, 56, 12)) continue;   // something was built there since
+        make(v[0], v[1], Math.min(CAP, v[2]));
+      }
+    }
+    // v0.42: the pile whose picture covers a point (ERASE tool), and removing a whole pile
+    function at(x, y) {
+      for (let k = stacks.length - 1; k >= 0; k--) {
+        const s = stacks[k], sp = spr(Math.max(0, s.stage)); if (!sp) continue;
+        if (x > s.x - sp._ax - 2 && x < s.x - sp._ax + sp.width + 2 && y > s.y - sp._ay - 2 && y < s.y - sp._ay + sp.height + 2) return s;
+      }
+      return null;
+    }
+    function remove(s) { s.col.w = s.col.h = 0; const k = stacks.indexOf(s); if (k >= 0) stacks.splice(k, 1); }
+    return { add, take, near, at, remove, update, pushDraw, draw, serialize, restore, stacks, CAP, stageOf };
+  })();
+
+  const PLAYER = (() => {
+    const state = {
+      x: CONFIG.YARD.cx,
+      y: CONFIG.YARD.cy,
+      footW: 12,
+      footH: 6,
+      dir: 'down',
+      moving: false,
+      running: false,
+      animTimer: 0,
+      stepTimer: 0,
+      dustTimer: 0,
+      blinkCooldown: 3.4,
+      blinkTimer: 0,
+      // v0.14: riding
+      mounted: false,
+      mountPhase: 'none',   // 'none' | 'mounting' | 'dismounting'
+      mountT: 0,
+      jumpFromX: 0, jumpFromY: 0, jumpToX: 0, jumpToY: 0
+    };
+
+    // v0.61: 8-way facing. state.dir keeps its 4 values (doors, horse, hay, saving); state.diag is the diagonal picture on top of it.
+    // Anything that sets state.dir directly (gate, coop, mounting...) drops the diagonal by itself.
+    let _dir = state.dir;
+    state.diag = null;
+    Object.defineProperty(state, 'dir', { enumerable: true, get: () => _dir, set: (v) => { _dir = v; state.diag = null; } });
+    const WAY8 = ['right', 'up_right', 'up', 'up_left', 'left', 'down_left', 'down', 'down_right'];
+    let offDiagT = 0;
+    function face(vx, vy, dt) {
+      const straight = Math.abs(vx) > Math.abs(vy) * 1.05 ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'down' : 'up');
+      if (state.mounted) { state.dir = straight; return; }
+      const a = (Math.atan2(-vy, vx) * 180 / Math.PI + 360) % 360;
+      const cur = WAY8.indexOf(state.diag || state.dir);
+      const off = Math.abs(((a - cur * 45) % 360 + 540) % 360 - 180);
+      let w = WAY8[off <= 28.5 ? cur : Math.round(a / 45) % 8];      // 6 degrees of hold past the sector's edge: no flicker
+      // the two keys of a diagonal are never let go on the same frame: hold it a moment so he stops facing the diagonal
+      if (state.diag && w !== state.diag && state.diag.includes(w)) { offDiagT += dt; if (offDiagT < 0.07) w = state.diag; }
+      else offDiagT = 0;
+      if (w.includes('_') && PIXEL_ATLAS.sprites[`farmer_${w}_walk8`]) { state.dir = w.split('_')[0]; state.diag = w; }
+      else state.dir = w.includes('_') ? straight : w;
+    }
+
+    function trySlideMove(dx, dy) {
+      const hw = state.footW * 0.5;
+      const hh = state.footH * 0.5;
+      const lim = WADE.LIM[state.mounted ? 'horse' : 'farmer'];   // v0.46: shallow water is walkable
+
+      if (!WORLD_GEN.isBlocked(state.x + dx - hw, state.y + dy - hh, state.footW, state.footH, lim)) {
+        state.x += dx;
+        state.y += dy;
+        return;
+      }
+
+      let moved = false;
+      if (Math.abs(dx) > 0.001 && !WORLD_GEN.isBlocked(state.x + dx - hw, state.y - hh, state.footW, state.footH, lim)) {
+        state.x += dx;
+        moved = true;
+      }
+      if (Math.abs(dy) > 0.001 && !WORLD_GEN.isBlocked(state.x - hw, state.y + dy - hh, state.footW, state.footH, lim)) {
+        state.y += dy;
+        moved = true;
+      }
+      if (moved) return;
+
+      // Curved riverbank tangent glide assist
+      const step = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
+      const offsets = [0.55, -0.55, 1.05, -1.05];
+      for (let i = 0; i < offsets.length; i++) {
+        const a = ang + offsets[i];
+        const nx = state.x + Math.cos(a) * step * 0.75;
+        const ny = state.y + Math.sin(a) * step * 0.75;
+        if (!WORLD_GEN.isBlocked(nx - hw, ny - hh, state.footW, state.footH, lim)) {
+          state.x = nx;
+          state.y = ny;
+          return;
+        }
+      }
+    }
+
+    function updateBlink(dt) {
+      if (state.blinkTimer > 0) {
+        state.blinkTimer -= dt;
+      } else {
+        state.blinkCooldown -= dt;
+        if (state.blinkCooldown <= 0) {
+          state.blinkTimer = 0.14;
+          state.blinkCooldown = 2.6 + Math.random() * 3.4;
+        }
+      }
+    }
+
+    function update(dt) {
+      updateBlink(dt);
+
+      // v0.14: mount / dismount jump is driven by RIDE.update - no free movement meanwhile
+      if (state.mountPhase !== 'none') { state.moving = false; state.running = false; return; }
+
+      // v0.46: never stay stuck (e.g. left in deep water or inside a collider) - step to the nearest free spot
+      {
+        const w = WADE.LIM[state.mounted ? 'horse' : 'farmer'];
+        if (WORLD_GEN.isBlocked(state.x - state.footW / 2, state.y - state.footH / 2, state.footW, state.footH, w)) {
+          const r = WADE.rescue(state.x, state.y, state.footW, state.footH, w);
+          if (r) { state.x = r[0]; state.y = r[1]; PARTICLES.spawnDust(state.x, state.y + 1, WORLD_GEN.getSurfaceAudioName(state.x, state.y)); }
+        }
+      }
+
+      const { vx, vy, sprint } = INPUT.getMoveVector();
+      const mag = Math.hypot(vx, vy);
+      state.moving = mag > 0.05;
+      state.running = state.moving && sprint && (state.mounted || !BASKET.inHand());   // v0.89: nobody runs with eggs
+
+      if (state.moving) {
+        face(vx, vy, dt);
+
+        if (state.mounted) {
+          // v0.15: the horse turns to face the way it is ridden. v0.19: 'up' shows the back view once both back sheets are loaded; until then it keeps the last side view
+          const SPb = PIXEL_ATLAS.sprites;
+          if (state.dir === 'down') HORSE.facing = 'down';
+          else if (state.dir === 'up') {
+            if (SPb.horse_back_idle12 && SPb.rider_back_idle12) HORSE.facing = 'up';
+            else if (HORSE.facing === 'down') HORSE.facing = HORSE.side;
+          }
+          else { HORSE.facing = state.dir; HORSE.side = state.dir; }
+        }
+        if (state.mounted) HORSE.gaitT += dt;
+        const wslow = WADE.slow(state.x, state.y, state.mounted ? 'horse' : 'farmer');   // v0.46: water makes every step heavier
+        const speed = (state.mounted
+          ? (state.running ? HORSE_SPEED.run : HORSE_SPEED.walk)
+          : (state.running ? CONFIG.PLAYER_RUN_SPEED : CONFIG.PLAYER_WALK_SPEED)) * wslow;
+        trySlideMove(vx * speed * dt, vy * speed * dt);
+
+        state.animTimer += dt * (state.running ? 11.2 : 7.2) * wslow;
+        if (state.mounted && wslow < 1) HORSE.gaitT -= dt * (1 - wslow);
+
+        // Surface-aware footsteps
+        state.stepTimer -= dt * wslow;
+        if (state.stepTimer <= 0) {
+          const surface = WORLD_GEN.getSurfaceAudioName(state.x, state.y);
+          AUDIO.playFootstep(surface, state.running);
+          if (surface === 'water') PARTICLES.spawnDust(state.x, state.y, 'water');
+          state.stepTimer = state.mounted ? (state.running ? 0.17 : 0.30) : (state.running ? 0.24 : 0.36);
+        }
+
+        // Puffing boot dust particles when running
+        if (state.running) {
+          state.dustTimer -= dt;
+          if (state.dustTimer <= 0) {
+            const surface = WORLD_GEN.getSurfaceAudioName(state.x, state.y);
+            PARTICLES.spawnDust(state.x - vx * 5, state.y + 1, surface);
+            state.dustTimer = 0.12;
+          }
+        }
+      } else {
+        HORSE.gaitT = 0;
+        state.animTimer += dt * 1.85;
+        state.stepTimer = 0.08;
+      }
+
+      // v0.14: while riding, the horse is exactly where the farmer is
+      if (state.mounted) { HORSE.x = state.x; HORSE.y = state.y; }
+
+      // Interactive swaying & rustling tall grass
+      const props = WORLD_GEN.getProps();
+      for (let i = 0; i < props.length; i++) {
+        const p = props[i];
+        if (p.type !== 'tallgrass') continue;
+        if (p.rustleCooldown > 0) p.rustleCooldown -= dt;
+
+        const dist = Math.hypot(state.x - p.cx, state.y - p.cy);
+        if (dist < 12 && state.moving) {
+          const pushDir = (state.x < p.cx) ? 1 : -1;
+          p.bendVel += pushDir * 28 * dt;
+          if (p.rustleCooldown <= 0) {
+            p.rustleCooldown = 0.45;
+            AUDIO.playGrassRustle();
+            PARTICLES.spawnLeafRustle(p.cx, p.cy);
+          }
+        }
+        p.bendVel += (-p.bend * 42 - p.bendVel * 7.5) * dt;
+        p.bend = clamp(p.bend + p.bendVel * dt, -3.5, 3.5);
+      }
+    }
+
+    const NOBODY = document.createElement('canvas'); NOBODY.width = NOBODY.height = 1;   // until his pictures are decoded (a blink at the start)
+    function getSprite() {
+      const S = PIXEL_ATLAS.sprites, way = state.diag || state.dir;   // v0.61: the diagonal picture when he faces one
+      if (COOPDOOR.switching() >= 0 && S.carry_switch) return BASKET.switchSprite(COOPDOOR.switching());   // v0.91
+      if (BASKET.inHand() && S.carry_down_idle6) return BASKET.carry(way, state.moving ? Math.floor(state.animTimer * 2) % 8 : -1);   // v0.89
+      const walk8 = S[`farmer_${way}_walk8`] || S[`farmer_${state.dir}_walk8`], idle6 = S[`farmer_${way}_idle6`] || S[`farmer_${state.dir}_idle6`];
+      if (state.moving && walk8) return walk8[Math.floor(state.animTimer * 2) % 8];
+      if (idle6) return idle6[Math.floor(performance.now() / (idle6.ms || 312)) % idle6.length];  // v0.7/v0.8: real idle (breathing)
+      if (walk8) return walk8[(way === 'right' || way === 'left') ? 3 : 0];
+      return S.farmer_down_idle6 ? S.farmer_down_idle6[0] : NOBODY;
+    }
+
+    function isBlinking() {
+      return state.blinkTimer > 0;
+    }
+
+    return { state, update, updateBlink, getSprite, isBlinking, face };
+  })();
+
+  /* v0.89: BASKET - the farmer collects the eggs. His basket waits on the ground beside the steps of the house (TAKE BASKET); he carries it in
+     his LEFT hand, walking only. In the coop, at a box of the nest shelf with eggs and no hen in it: COLLECT - he takes them one by one
+     (Gemini, 2 videos) until the box is empty or the basket full; moving the stick stops him after the egg in his hand. At home PUT DOWN
+     brings the eggs in (the EGGS counter). At the pen gate he needs both hands: the basket stands beside him during the clip; at the
+     coop door (v0.91) it goes over to his right hand first, for the left one opens the door; coming out it is in the left. The crates, the tire and the floor nests still need their own movement. */
+  const BASKET = (() => {
+    const MAX = 12, HOME = { x: 512, y: 566 }, SHELF = [0, 1, 2, 3, 4], DX = 17, STAND_Y = 99;
+    const MS = [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 140, 75, 75, 75, 75, 70, 70, 70, 70, 70, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60], GRAB = 11, LAID = 30;                    // taking: ms of each frame; frame at which the egg is in his hand / in the basket
+    const ART = ['....xxxxx....', '...xAaaAAx...', '..xAxxxxxAx..', '.xAx.....xAx.', '.xAxoooooxAx.', 'oAytyyytyytAo', 'otyuytyuytyuo', 'owtwuwtwwuwdo', 'owwvwwvwwvwdo', '.owvwwvwwvdo.', '.ovwvvwvvwdo.', '..oddvddvdo..', '...ooooooo...'];
+    const INK = { o: '#19110d', x: '#19110d', A: '#a2632f', a: '#c98a48', y: '#f2c060', t: '#d99c42', u: '#b47c34', w: '#b06e38', v: '#94582c', d: '#744224' };
+    const WAYS = ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'];
+    let hand = false, eggs = [], total = 0;                 // eggs = tone (0 light, 1 brown) of each egg in the basket
+    let spot = -1, k = 0, t = 0, held = -1, again = false, let_go = false, at = null;   // the work at a nest
+    const st = () => PLAYER.state;
+
+    // ---- pictures ----
+    const layers = {};
+    function layer(key, tones, inHand) {                    // the key picture in the colours of these eggs
+      const src = PIXEL_ATLAS.sprites[key]; if (!src) return null;
+      const id = key + tones.join('') + '|' + inHand;
+      if (!layers[id]) {
+        const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const g = c.getContext('2d'); g.drawImage(src, 0, 0);
+        const im = g.getImageData(0, 0, c.width, c.height), d = im.data, shade = ['o', 'h', 'm', 's'];
+        for (let i = 0; i < d.length; i += 4) {
+          if (!d[i + 3]) continue;
+          const n = Math.floor(d[i] / 60), tone = n === 3 ? inHand : tones[n];
+          if (tone === undefined || tone < 0) { d[i + 3] = 0; continue; }
+          const v = parseInt(NESTS.TONE[tone][shade[Math.floor(d[i + 1] / 60)]].slice(1), 16), l = d[i + 2] ? d[i + 2] / 255 : 1;   // v0.91: B = the light on it (0 = full)
+          d[i] = (v >> 16) * l; d[i + 1] = ((v >> 8) & 255) * l; d[i + 2] = (v & 255) * l;
+        }
+        g.putImageData(im, 0, 0); layers[id] = c;
+      }
+      return layers[id];
+    }
+    const scratch = [document.createElement('canvas'), document.createElement('canvas')];
+    function dress(base, key, cx, cy, inHand, n) {          // a frame of him + the eggs to be seen in it
+      const w = base.width, h = base.height, c = scratch[w === 64 ? 1 : 0], g = c.getContext('2d');
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else g.clearRect(0, 0, w, h);
+      c._ax = base._ax; c._ay = base._ay; g.drawImage(base, 0, 0);
+      const shown = eggs.slice(0, n).slice(0, 3), l = (shown.length || inHand >= 0) && layer(key, shown, inHand);
+      if (l) g.drawImage(l, cx, cy, w, h, 0, 0, w, h);
+      return c;
+    }
+    function carry(way, step) {                             // step -1 = standing
+      const S = PIXEL_ATLAS.sprites, r = Math.max(0, WAYS.indexOf(way)), w = WAYS[r], own = S['farmer_' + w + '_idle6'];
+      const i = step >= 0 ? step : Math.floor(performance.now() / ((own && own.ms) || 312)) % 6;
+      return dress(S['carry_' + w + (step >= 0 ? '_walk8' : '_idle6')][i], 'carry_eggs', (step >= 0 ? 0 : 384) + i * 48, r * 60, -1, eggs.length);
+    }
+    // v0.91: at the coop door: from the left hand to the right one in front of him, then over the pictures of the clips
+    const SW_MS = [110, 90, 110, 100, 170], SWITCH = SW_MS.reduce((a, b) => a + b, 0) / 1000;
+    function switchSprite(sec) {
+      let i = 0, ms = sec * 1000; while (i < SW_MS.length - 1 && ms >= SW_MS[i]) { ms -= SW_MS[i]; i++; }
+      return dress(PIXEL_ATLAS.sprites.carry_switch[i], 'carry_eggs', i * 48, 480, -1, eggs.length);
+    }
+    function drawDoor(g, c, x, y) {                         // c = COOPDOOR.clipFrame(), x, y = where its picture is on the screen
+      const S = PIXEL_ATLAS.sprites; if (!hand || !S.door_basket || (c.k + 1) * 48 > S.door_basket.width) return;
+      const draw = (p) => p && g.drawImage(p, c.k * 48, c.row * 77, 48, 77, x + 40, y, 48, 77);
+      draw(S.door_basket); if (eggs.length) draw(layer('door_eggs', eggs.slice(0, 3), -1));
+    }
+    let art = null;
+    function picture() {
+      if (!art) {
+        art = document.createElement('canvas'); art.width = art.height = 13; const g = art.getContext('2d');
+        ART.forEach((row, y) => { for (let x = 0; x < 13; x++) if (row[x] !== '.') { g.fillStyle = INK[row[x]]; g.fillRect(x, y, 1, 1); } });
+      }
+      return art;
+    }
+    function drawGround(g, x, y) {                          // standing on the ground (x, y = the middle of its bottom)
+      g.fillStyle = 'rgba(20, 30, 15, 0.22)'; g.fillRect(x - 6, y - 1, 13, 2);
+      g.drawImage(picture(), x - 6, y - 13);
+      const cap = ['.oo.', 'ohho', 'ohmo', 'hmms'];
+      [2, 1, 0].forEach((n) => { if (eggs[n] === undefined) return; const T = NESTS.TONE[eggs[n]];
+        cap.forEach((row, j) => { for (let i = 0; i < 4; i++) if (row[i] !== '.') { g.fillStyle = T[row[i]]; g.fillRect(x - 6 + [3, 6, 4][n] + i, y - 13 + [3, 3, 1][n] + j, 1, 1); } }); });
+    }
+    // where it stands when it is not in his hand; during the gate clip: beside him
+    const down = () => !hand ? HOME : (GATECLIP.hidesFarmer() ? { x: st().x + 17, y: st().y + (st().y > PEN.yFront ? 1 : -2) } : null);
+    function pushDraw(dl) { const p = down(); if (p) dl.push({ type: 'basket', x: p.x, y: p.y, sortY: p.y }); }
+
+    // ---- what he can do here and now ----
+    function nest() {                                       // the shelf box in front of him he can take eggs from
+      const p = COOPROOM.pos(); let best = -1, bd = 22;
+      if (p.y > 116) return -1;
+      for (const s of SHELF) { const d = Math.abs(p.x - (NESTS.SPOTS[s].x - 8)); if (d < bd && NESTS.ripe(s)) { bd = d; best = s; } }
+      return best;
+    }
+    const atHome = () => Math.hypot(st().x - HOME.x, (st().y - HOME.y) * 1.2) < 30;
+    function now() {
+      if (COOPDOOR.inside()) return hand && COOPROOM.phase() === 'free' && PIXEL_ATLAS.sprites.egg_take && nest() >= 0 ? (eggs.length < MAX ? 'collect' : 'full') : null;
+      if (st().mounted) return null;
+      return atHome() ? (hand ? 'put' : 'take') : null;
+    }
+    function run(what) {
+      if (what === 'take') { hand = true; AUDIO.playClothRustle(); GAME.showToast(total || eggs.length ? 'BASKET IN HAND' : 'BASKET IN HAND - THE EGGS ARE IN THE COOP'); GAME.save(); }
+      else if (what === 'put') {
+        const n = eggs.length; hand = false; total += n; eggs = []; AUDIO.playClothRustle();
+        GAME.showToast(n ? '+' + n + (n === 1 ? ' EGG' : ' EGGS') : 'BASKET PUT DOWN'); GAME.save();
+      } else if (what === 'full') GAME.showToast('THE BASKET IS FULL - TAKE IT HOME');
+      else if (what === 'collect') { spot = nest(); if (spot < 0) return; at = { x: NESTS.SPOTS[spot].x - DX, y: STAND_Y }; COOPROOM.collect(); }
+    }
+
+    // ---- at the nest ----
+    const stand = () => at;                                 // still walking to his place
+    function arrived() { at = null; k = 0; t = 0; held = -1; again = true; let_go = false; }
+    function work(dt) {                                     // true = done
+      const mv = INPUT.getMoveVector(), push = Math.hypot(mv.vx, mv.vy);
+      if (push < 0.2) let_go = true; else if (push > 0.4 && let_go) again = false;   // the stick may still be held when the button is tapped
+      t += dt * 1000;
+      while (k < MS.length && t >= MS[k]) {
+        t -= MS[k]; k++;
+        if (k < GRAB && !NESTS.ripe(spot)) return true;      // a hen came back first
+        if (k < GRAB && !again) return true;
+        if (k === GRAB) { held = NESTS.take(spot); if (held < 0) return true; eggs.push(held); AUDIO.playGrassRustle(); }
+        if (k === LAID) { held = -1; AUDIO.playClothRustle(); }
+      }
+      if (k < MS.length) return false;
+      GAME.save();
+      if (again && eggs.length < MAX && NESTS.ripe(spot)) { k = 2; t = 0; return false; }
+      if (eggs.length >= MAX) GAME.showToast('THE BASKET IS FULL - TAKE IT HOME');
+      return true;
+    }
+    function workSprite() {
+      const A = PIXEL_ATLAS.sprites.egg_take; if (at || !A) return null;
+      const i = Math.min(k, A.length - 1);
+      return dress(A[i], 'take_eggs', i * 64, 0, held, held >= 0 ? eggs.length - 1 : eggs.length);
+    }
+
+    function hud() {
+      const el = document.getElementById('hud-eggs'), s = (hand || eggs.length ? 'BASKET ' + (eggs.length - (held >= 0 ? 1 : 0)) + '/' + MAX : '') + (total ? (hand || eggs.length ? ' \u00b7 ' : '') + 'EGGS ' + total : '');
+      if (el.textContent !== s) { el.textContent = s; el.style.display = s ? '' : 'none'; }
+    }
+    const serialize = () => ({ hand, eggs: eggs.join(''), total });
+    function restore(d) {
+      if (!d) return;
+      hand = !!d.hand; total = d.total > 0 ? Math.floor(d.total) : 0;
+      eggs = String(d.eggs || '').split('').filter((c) => c === '0' || c === '1').slice(0, MAX).map(Number);
+    }
+    return { inHand: () => hand, carry, switchSprite, SWITCH, drawDoor, drawGround, pushDraw, now, run, stand, arrived, work, workSprite, hud, serialize, restore, HOME, MAX, state: () => ({ hand, eggs, total }) };
+  })();
+
+  /* ===========================================================================
+     SECTION 8b: RIDE — MOUNT / DISMOUNT THE HORSE (v0.14)
+     =========================================================================== */
+  const RIDE = (() => {
+    const st = PLAYER.state;
+    const SHOW_R = 22, HIDE_R = 30;      // v0.66: px from the horse itself (its hooves' rectangle): close enough to touch it / too far again
+    const SEAT_LIFT = 22;                // how high the farmer rises toward the saddle (px)
+    const SEAT_DX = 7;                   // saddle is a little ahead of the horse's hoof centre
+    const UP_SEC = 0.36, DOWN_SEC = 0.32;
+    let near = false;
+
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    const smooth = (t) => t * t * (3 - 2 * t);
+    const seatX = () => HORSE.x + (HORSE.facing === 'left' ? -SEAT_DX : ((HORSE.facing === 'down' || HORSE.facing === 'up') ? 0 : SEAT_DX));
+    const horseHW = () => (HORSE.facing === 'down' || HORSE.facing === 'up') ? 15 : 24;
+    const horseDist = () => Math.hypot(Math.max(0, Math.abs(st.x - HORSE.x) - horseHW()), Math.max(0, st.y - HORSE.y, HORSE.y - 8 - st.y));
+    // v0.66: can he really get to it? Straight to where it stands AND straight to its nearest side, with nothing between
+    function horseReach() {
+      const hw = horseHW(), nx = clamp(st.x, HORSE.x - hw, HORSE.x + hw), L = WADE.LIM.horse;
+      return WORLD_GEN.clearWalk(st.x, st.y, HORSE.x, HORSE.y, L, HORSE.collider) && WORLD_GEN.clearWalk(st.x, st.y, nx, HORSE.y, L, HORSE.collider);
+    }
+    function trackNear() {
+      near = !st.mounted && st.mountPhase === 'none' && horseDist() < (near ? HIDE_R : SHOW_R) && horseReach();
+    }
+
+    // v0.34: the farmer (on foot) opens and closes the pen gate when he stands at it
+    const atGate = () => !st.mounted && st.mountPhase === 'none' && PEN.nearGate(st.x, st.y);
+    function toggleGate() {
+      if (PEN.gateOpen) {
+        const gx = PEN.gateX + 8;
+        if (st.x + 6 > gx && st.x - 6 < gx + 40 && st.y > PEN.yFront - 6 && st.y - 6 < PEN.yFront + 1) { GAME.showToast('STEP OUT OF THE GATEWAY'); return; }
+        if (HORSE.x + 24 > gx && HORSE.x - 24 < gx + 40 && HORSE.y > PEN.yFront - 8 && HORSE.y - 8 < PEN.yFront + 3) { GAME.showToast('THE HORSE IS IN THE GATEWAY'); return; }   // v0.66
+      }
+      if (GATE.busy() || GATECLIP.active()) return;   // v0.44: let the gate finish moving
+      if (GATECLIP.canStart(st)) { GATECLIP.start(st); GAME.showToast('OPENING THE GATE'); return; }   // v0.45: he opens it himself
+      if (GATECLIP.canClose(st)) { GATECLIP.startClose(st); GAME.showToast('CLOSING THE GATE'); return; }   // v0.49: and closes it himself
+      if (GATECLIP.canStartIn(st)) { GATECLIP.startIn(st, false); GAME.showToast('OPENING THE GATE'); return; }   // v0.57: from inside
+      if (GATECLIP.canCloseIn(st)) { GATECLIP.startIn(st, true); GAME.showToast('CLOSING THE GATE'); return; }
+      const wasOpen = PEN.gateOpen;
+      GATE.start(!wasOpen);
+      GAME.showToast(wasOpen ? 'GATE CLOSED' : 'GATE OPEN - THE CHICKENS CAN GO OUT');
+    }
+    function toggle() {   // v0.66: only the horse (the doors have their own button)
+      if (st.mountPhase !== 'none' || PLOW.active() || COOPDOOR.active() || GATECLIP.active()) return false;
+      if (st.mounted) { dismount(); return true; }
+      if (!near) return false;
+      mount(); return true;
+    }
+
+    function mount() {
+      st.moving = false; st.running = false;
+      st.mountPhase = 'mounting'; st.mountT = 0;
+      st.jumpFromX = st.x; st.jumpFromY = st.y;
+      st.jumpToX = seatX(); st.jumpToY = HORSE.y;
+      const dx = st.jumpToX - st.x;
+      st.dir = Math.abs(dx) > 6 ? (dx > 0 ? 'right' : 'left') : (HORSE.y < st.y ? 'up' : 'down');
+      AUDIO.playClothRustle();
+      finish();   // v0.14b: instant - the farmer appears on the horse at once (no visible jump)
+    }
+
+    function dismount() {
+      HORSE.setCollider(true);   // test landing spots against the horse's own hoof rectangle
+      const spots = (HORSE.facing === 'down' || HORSE.facing === 'up')
+        ? [[-30, 4], [30, 4], [0, 16], [-34, 18], [34, 18], [0, 30], [0, -14], [-46, 4], [46, 4], [-24, -4], [24, -4], [0, 10]]
+        : [[0, 14], [-32, 4], [32, 4], [0, 28], [-34, 18], [34, 18], [0, -14], [-46, 4], [46, 4], [-32, -4], [32, -4], [0, 10]];
+      let spot = null;
+      for (let i = 0; i < spots.length; i++) {
+        const tx = HORSE.x + spots[i][0], ty = HORSE.y + spots[i][1];
+        if (!WORLD_GEN.isBlocked(tx - 6, ty - 3, 12, 6) && WORLD_GEN.clearWalk(HORSE.x, HORSE.y, tx, ty, WADE.LIM.horse, HORSE.collider)) { spot = [tx, ty]; break; }   // v0.66: never over a fence
+      }
+      if (!spot) {
+        HORSE.setCollider(false);
+        GAME.showToast('NO ROOM TO DISMOUNT HERE');
+        return;
+      }
+      st.mounted = false; st.footW = 12; st.footH = 6;
+      st.moving = false; st.running = false;
+      st.mountPhase = 'dismounting'; st.mountT = 0;
+      st.jumpFromX = seatX(); st.jumpFromY = HORSE.y;
+      st.jumpToX = spot[0]; st.jumpToY = spot[1];
+      st.dir = spot[0] < HORSE.x - 1 ? 'left' : (spot[0] > HORSE.x + 1 ? 'right' : 'down');
+      st.x = st.jumpFromX; st.y = st.jumpFromY;
+      AUDIO.playClothRustle();
+    }
+
+    function finish() {
+      if (st.mountPhase === 'mounting') {
+        st.x = HORSE.x; st.y = HORSE.y;
+        st.mounted = true;
+        st.footH = 6;
+        HORSE.setCollider(false);   // the horse no longer blocks its own rider
+        st.footW = WORLD_GEN.isBlocked(HORSE.x - 9, HORSE.y - 3, 18, 6) ? 8 : 18;
+        PARTICLES.spawnDust(HORSE.x, HORSE.y + 1, WORLD_GEN.getSurfaceAudioName(HORSE.x, HORSE.y));
+        GAME.showToast('RIDING - TAP GET OFF TO DISMOUNT');
+      } else {
+        st.x = st.jumpToX; st.y = st.jumpToY;
+        st.dir = 'down';
+        PARTICLES.spawnDust(st.x, st.y + 1, WORLD_GEN.getSurfaceAudioName(st.x, st.y));
+      }
+      st.mountPhase = 'none'; st.mountT = 0;
+    }
+
+    function update(dt) {
+      if (st.mountPhase !== 'none') {
+        st.mountT += dt / (st.mountPhase === 'mounting' ? UP_SEC : DOWN_SEC);
+        const t = clamp01(st.mountT), e = smooth(t);
+        st.x = st.jumpFromX + (st.jumpToX - st.jumpFromX) * e;
+        st.y = st.jumpFromY + (st.jumpToY - st.jumpFromY) * e;
+        if (t >= 1) finish();
+      }
+      trackNear();
+    }
+
+    // 0..1 : how visible the "farmer on horse" sprite is (cross-fades with the jumping farmer)
+    function riderAlpha() {
+      if (st.mountPhase === 'mounting') return clamp01((st.mountT - 0.7) / 0.3);
+      if (st.mountPhase === 'dismounting') return 1 - clamp01(st.mountT / 0.3);
+      return st.mounted ? 1 : 0;
+    }
+    function farmerAlpha() {
+      if (st.mountPhase !== 'none') return 1 - riderAlpha();
+      return st.mounted ? 0 : 1;
+    }
+    // vertical lift (px) of the jumping farmer toward / away from the saddle
+    function lift() {
+      if (st.mountPhase === 'mounting') {
+        const t = clamp01(st.mountT);
+        return smooth(t) * SEAT_LIFT + Math.sin(Math.PI * t) * 8;
+      }
+      if (st.mountPhase === 'dismounting') {
+        const t = clamp01(st.mountT);
+        return (1 - smooth(t)) * SEAT_LIFT + Math.sin(Math.PI * t) * 6;
+      }
+      return 0;
+    }
+
+    return { update, toggle, atGate, toggleGate, remount: () => mount(), near: () => near, trackNear, riderAlpha, farmerAlpha, lift };
+  })();
+
+  /* v0.66: ACTIONS - the buttons that appear only while they can be used, so the screen stays clean and the player sees what he can do here
+     and now. Each action has a fixed place (see .act-btn) and a now() that gives its current state (a key of `labels`) or null = not on the
+     screen. A new action = one more entry here + its button.
+       ride : RIDE beside the horse (within reach, nothing between) / GET OFF while riding
+       plow : PLOW beside the horse, on foot
+       door : OPEN / CLOSE at the pen gate, ENTER anywhere in front of the coop, EXIT inside it
+       basket (v0.89): TAKE BASKET / PUT DOWN at the house, COLLECT at a nest of the shelf */
+  const ACTIONS = (() => {
+    const st = PLAYER.state;
+    const busy = () => st.mountPhase !== 'none' || PLOW.active() || GATECLIP.active() || COOPDOOR.active();
+    const list = {
+      ride: {
+        id: 'ride-btn', labels: { ride: ['RIDE'], off: ['GET', 'OFF'] }, calm: 'off',
+        now: () => busy() ? null : (st.mounted ? 'off' : (RIDE.near() && !BASKET.inHand() ? 'ride' : null)),   // v0.89: not with the basket
+        run: () => RIDE.toggle()
+      },
+      plow: {
+        id: 'plow-btn', labels: { plow: ['PLOW'] }, calm: 'plow',
+        now: () => !busy() && !st.mounted && RIDE.near() && !BASKET.inHand() ? 'plow' : null,
+        run: null   // PLOW listens to its own button
+      },
+      door: {
+        id: 'door-btn', labels: { open: ['OPEN', 'GATE'], close: ['CLOSE', 'GATE'], enter: ['ENTER', 'COOP'], exit: ['EXIT'] }, calm: 'exit',
+        now: () => {
+          if (COOPDOOR.inside()) return COOPROOM.phase() === 'free' ? 'exit' : null;
+          if (busy() || st.mounted) return null;
+          if (RIDE.atGate()) return GATE.busy() ? null : (PEN.gateOpen ? 'close' : 'open');
+          return COOPDOOR.canUse(st) ? 'enter' : null;
+        },
+        run: (k) => { if (k === 'open' || k === 'close') RIDE.toggleGate(); else COOPDOOR.toggle(st); }
+      },
+      basket: {   // v0.89
+        id: 'basket-btn', labels: { take: ['TAKE', 'BASKET'], put: ['PUT', 'DOWN'], collect: ['COLLECT'], full: ['BASKET', 'FULL'] }, calm: 'full',
+        now: () => busy() && !COOPDOOR.inside() ? null : BASKET.now(),
+        run: (k) => BASKET.run(k)
+      }
+    };
+    function init() {
+      for (const n in list) {
+        const a = list[n];
+        a.el = document.getElementById(a.id); a.key = null;
+        if (a.run) a.el.addEventListener('pointerdown', (e) => { e.preventDefault(); AUDIO.unlock(); use(n); });
+      }
+    }
+    function use(n) {   // true = something was done
+      const a = list[n], k = a.now();
+      if (!k || !a.run) return false;
+      a.run(k); return true;
+    }
+    function update() {
+      for (const n in list) {
+        const a = list[n], k = a.now();
+        if (k === a.key) continue;
+        a.key = k;
+        if (k) a.el.innerHTML = a.labels[k].map((w) => `<span>${w}</span>`).join('');
+        a.el.classList.toggle('pulse', !!k && k !== a.calm);
+        a.el.classList.toggle('show', !!k);
+      }
+    }
+    return { init, use, update };
+  })();
+
+  /* ===========================================================================
+     SECTION 9: RENDERER — ADAPTIVE PIXEL-PERFECT VIEWPORT, Y-SORTING & LIGHTING
+     =========================================================================== */
+  /* v0.82: CLOUDS - the shadows of the clouds on the land (they were plain ovals). One big seamless picture of the sky (1280 x 960,
+     made by tools/build_clouds.py): irregular cumulus clouds with billowing edges and scraps that broke off. It drifts over the farm
+     with the wind. The edge of a shadow is soft (the sun is not a point): 8 bands of whole pixels, so it stays pixel art. */
+  const CLOUDS_B64 = "@10:6";
+  const CLOUDS = (() => {
+    const TW = 1280, TH = 960;
+    const WIND = { x: 8.5, y: 2.2 };                       // px a second
+    const sx0 = Math.random() * TW, sy0 = Math.random() * TH;
+    let tile = null;
+    LATER.add(() => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = TW; c.height = TH;
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+        const im = g.getImageData(0, 0, TW, TH), d = im.data;
+        for (let k = 0; k < d.length; k += 4) { const a = Math.min(255, Math.round(d[k] / 224 * 255)); d[k] = 14; d[k + 1] = 26; d[k + 2] = 44; d[k + 3] = a; }   // the cool blue of open shade
+        g.putImageData(im, 0, 0); tile = c;
+      };
+      img.src = IMG(CLOUDS_B64);
+    });
+    function draw(g, cx, cy, vw, vh, time, alpha) {
+      if (!tile) return;
+      const lull = 0.82 + 0.18 * Math.sin(time * 0.021 + sx0);      // the sky is not always the same: now and then the clouds are thinner
+      const ox = Math.floor(sx0 + time * WIND.x) - cx, oy = Math.floor(sy0 + time * WIND.y) - cy;
+      const x0 = ((ox % TW) + TW) % TW - TW, y0 = ((oy % TH) + TH) % TH - TH;
+      g.globalAlpha = Math.min(0.4, alpha * 1.9 * lull);
+      for (let y = y0; y < vh; y += TH) for (let x = x0; x < vw; x += TW) {
+        const l = Math.max(0, -x), t = Math.max(0, -y), w = Math.min(TW, vw - x) - l, h = Math.min(TH, vh - y) - t;
+        if (w > 0 && h > 0) g.drawImage(tile, l, t, w, h, x + l, y + t, w, h);
+      }
+      g.globalAlpha = 1;
+    }
+    return { draw, ready: () => !!tile, tile: () => tile };
+  })();
+
+  /* v0.85: BANKS - what lives along the water: clumps of reeds and cattails swaying in the wind (a gust walks through them), stones
+     the current breaks on, stones along the shore, round lily leaves with their blossoms in the quiet water. Pictures: tools/build_banks.py;
+     the stones are the forest's. Own RNG, so it is the same river every time. */
+  const BANKS_B64 = "@11:0";
+  const BANKS = (() => {
+    const RW = 44, RH = 56, FR = 12, LEAF = [[0, 21, 14], [22, 17, 12], [40, 17, 12], [58, 13, 10], [72, 11, 9]], FLOWERS = [[84, 13, 9], [98, 13, 9]];
+    let sheet = null;
+    LATER.add(() => { const img = new Image(); img.onload = () => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0); sheet = c; }; img.src = IMG(BANKS_B64); });
+
+    function build(props, colliders, E) {
+      const F = PIXEL_ATLAS.FLORA, rnd = createRNG(85085), W = E.W, H = E.H, S = E.SURF, B = CONFIG.BRIDGE;
+      const surf = (x, y) => E.surfaceMap[Math.round(y) * W + Math.round(x)], wd = E.getWaterDist;
+      const bridge = (x, y, r) => Math.abs(x - (B.x + B.w / 2)) < B.w / 2 + r && Math.abs(y - (B.y + B.h / 2)) < B.h / 2 + r;
+      const inMap = (x, y) => x > 1240 && x < W - 14 && y > 16 && y < H - 12;
+      const mid = (x, y) => { let m = 999; for (const p of E.river.pts) { const d = Math.hypot(p.x - x, p.y - y); if (d < m) m = d; } return m; };   // how far from the middle of the current
+      const underBank = (x, y) => { for (let k = 1; k <= 5; k++) if (surf(x, y - k) === S.BANK) return true; return false; };
+      const far = (list, x, y, d) => list.every((q) => Math.hypot(q[0] - x, q[1] - y) > d);
+      const spot = () => [1240 + rnd() * (W - 1254), 16 + rnd() * (H - 28)];
+
+      // 1. stones in the water: a big one with its small ones; the water foams round them (see WATER)
+      const groups = [], stones = [], bigs = [];
+      const stone = (name, x, y, cut, solid) => {
+        x = Math.round(x); y = Math.round(y); const f = F[name], w = f[4], h = f[5];
+        props.push({ type: 'wrock', spriteKey: 'fl_' + name, x: x - (w >> 1), y: y - (h - cut), w, h: h - cut, bx: x, by: y, hw: w / 2, arc: Math.max(1.5, w * 0.13), sortY: y });
+        stones.push([x, y]); if (w > 20) bigs.push([x, y]);
+        if (solid) colliders.push({ x: x - Math.round(w * 0.38), y: y - 6, w: Math.round(w * 0.76), h: 7 });
+      };
+      const BIG = [['rock_big4', 4], ['rock_cracked', 1], ['rock_big1', 5], ['rock_moss', 1], ['rock_big6', 3], ['rock_cracked', 1], ['rock_moss', 1], ['rock_big2', 4], ['rock_cracked', 1], ['rock_moss', 1]];
+      const SMALL = ['rock_wet_dark', 'rock_round', 'rock_moss', 'rock_mossy', 'rock_wet_dark', 'rock_cracked'];
+      for (let i = 0; i < 20000 && groups.length < 18; i++) {
+        const [x, y] = spot(), d = wd(x, y);
+        if (!inMap(x, y) || y < 50 || d > -9 || d < -25 || bridge(x, y, 56) || !far(groups, x, y, 74) || Math.hypot(x - 1629, y - 435) < 56) continue;
+        const [name, cut] = BIG[groups.length % BIG.length];
+        if (F[name][4] > 20 && (d > -14 || mid(x, y) > 110 || (x > 1660 && y < 440) || surf(x - 20, y) !== S.WATER || surf(x + 20, y) !== S.WATER)) continue;
+        groups.push([x, y]); stone(name, x, y, cut, true);
+        const wide = F[name][4] / 2;
+        for (let k = 0, n = 1 + Math.floor(rnd() * 3); k < n; k++) {
+          const a = rnd() * 6.28, r = wide + 5 + rnd() * 9, sx = x + Math.cos(a) * r, sy = y + Math.sin(a) * r * 0.6 + 3;
+          if (surf(sx, sy) === S.WATER && wd(sx, sy) < -3 && far(stones, sx, sy, 9)) stone(SMALL[Math.floor(rnd() * SMALL.length)], sx, sy, 1, false);
+        }
+      }
+      // 2. stones along the shore, half in the water
+      let heaps = 0;
+      for (let i = 0; i < 9000 && heaps < 44; i++) {
+        const [x, y] = spot(), d = wd(x, y);
+        if (!inMap(x, y) || d < -4 || d > 2 || underBank(x, y) || bridge(x, y, 30) || E.getRoadDist(x, y) < 20 || !far(stones, x, y, 34)) continue;
+        heaps++;
+        for (let k = 0, n = 1 + Math.floor(rnd() * 3.4); k < n; k++) {
+          const sx = Math.round(x + (k ? (rnd() - 0.5) * 24 : 0)), sy = Math.round(y + (k ? (rnd() - 0.5) * 14 : 0)), sd = wd(sx, sy), s = surf(sx, sy);
+          if (k && !far(stones, sx, sy, 7)) continue;
+          const name = SMALL[Math.floor(rnd() * SMALL.length)];
+          if (s === S.WATER && sd > -8) stone(name, sx, sy, 1, false);
+          else if (s === S.GRASS && sd < 5) { const f = F[name]; props.push({ type: 'flora', spriteKey: 'fl_' + name, x: sx - f[1], y: sy - f[2], w: f[4], h: f[5], bx: sx, by: sy, sortY: sy }); stones.push([sx, sy]); }
+        }
+      }
+      // 3. reeds: at the water's edge, in beds, with open shore between them
+      const beds = [], reeds = [];
+      const edge = (x, y) => { const d = wd(x, y), s = surf(x, y); return (s === S.WATER && (d > -6.5 || underBank(x, y))) || (s === S.GRASS && d >= 0 && d < 1.6); };
+      for (let i = 0; i < 30000 && beds.length < 26; i++) {
+        const [x, y] = spot();
+        if (!inMap(x, y) || !edge(x, y) || bridge(x, y, 34) || E.getRoadDist(x, y) < 30 || !far(beds, x, y, 80)) continue;
+        beds.push([x, y]);
+        const lake = mid(x, y) > 60, n = (lake ? 4 : 2) + Math.floor(rnd() * 4.4);
+        for (let k = 0, t = 0; k < n && t < 60; t++) {
+          const rx = Math.round(x + (rnd() + rnd() - 1) * 30), ry = Math.round(y + (rnd() + rnd() - 1) * 24);
+          if (!inMap(rx, ry) || !edge(rx, ry) || bridge(rx, ry, 26) || E.getRoadDist(rx, ry) < 24 || !far(reeds, rx, ry, 8) || !far(stones, rx, ry, 8) || !far(bigs, rx, ry, 38)) continue;
+          reeds.push([rx, ry]); k++;
+          props.push({ type: 'reed', x: rx - RW / 2, y: ry - RH + 3, w: RW, h: RH, v: Math.floor(rnd() * 4), wet: (surf(rx - 9, ry) === S.WATER ? 1 : 0) + (surf(rx, ry) === S.WATER ? 2 : 0) + (surf(rx + 9, ry) === S.WATER ? 4 : 0), sortY: ry });
+        }
+      }
+      // 4. lilies: families of leaves in the lake, out of the current
+      const fam = [], leaves = [];
+      for (let i = 0; i < 20000 && fam.length < 11; i++) {
+        const x = 1256 + rnd() * 320, y = 762 + rnd() * 210;
+        if (surf(x, y) !== S.WATER || wd(x, y) > -11 || mid(x, y) < 46 || !far(fam, x, y, 42)) continue;
+        fam.push([x, y]);
+        for (let k = 0, t = 0, n = 3 + Math.floor(rnd() * 4); k < n && t < 40; t++) {
+          const lx = Math.round(x + (k ? (rnd() - 0.5) * 52 : 0)), ly = Math.round(y + (k ? (rnd() - 0.5) * 32 : 0)), sz = k === 0 ? 0 : 1 + Math.floor(rnd() * 4);
+          if (surf(lx - 10, ly) !== S.WATER || surf(lx + 10, ly) !== S.WATER || surf(lx, ly - 9) !== S.WATER || mid(lx, ly) < 40) continue;
+          if (!leaves.every((q) => Math.abs(q[0] - lx) > 15 || Math.abs(q[1] - ly) > 9) || !far(stones, lx, ly, 20)) continue;
+          leaves.push([lx, ly]); k++;
+          const [, w, h] = LEAF[sz];
+          props.push({ type: 'lily', leaf: sz, flower: (sz < 3 && rnd() < 0.42) ? (rnd() < 0.62 ? 0 : 1) : -1, x: lx - (w >> 1), y: ly - (h >> 1), w, h, sortY: ly - 14, phase: rnd() * 6.28 });
+        }
+      }
+    }
+
+    /* v0.104: the shores of the forest lake: reed beds (thick in the swamp and the bays), lilies, stones in the shallows */
+    function south(props, colliders, E) {
+      const F = PIXEL_ATLAS.FLORA, rnd = createRNG(10485), W = E.W, S = E.SURF, L = FOREST_LAKE, J = L.JETTY, wd = E.getWaterDist;
+      const surf = (x, y) => E.surfaceMap[Math.round(y) * W + Math.round(x)], far = (list, x, y, d) => list.every((q) => Math.hypot(q[0] - x, q[1] - y) > d);
+      const underBank = (x, y) => { for (let k = 1; k <= 5; k++) if (surf(x, y - k) === S.BANK) return true; return false; };
+      const jet = (x, y, r) => Math.abs(x - J.x) < J.dw + r && y > 1300 && y < J.y1 + J.dh + r + 10;
+      const spot = () => [430 + rnd() * 1270, 1150 + rnd() * 730];
+      const SMALL = ['rock_wet_dark', 'rock_round', 'rock_moss', 'rock_mossy', 'rock_wet_dark', 'rock_cracked'], BIGS = [['rock_big4', 4], ['rock_big1', 5], ['rock_big6', 3], ['rock_big2', 4]];
+      const stones = [], beds = [], reeds = [], leaves = [], fam = [];
+      const stone = (name, x, y, cut, solid) => { x = Math.round(x); y = Math.round(y); const f = F[name], w = f[4], h = f[5]; stones.push([x, y]);
+        props.push({ type: 'wrock', spriteKey: 'fl_' + name, x: x - (w >> 1), y: y - (h - cut), w, h: h - cut, bx: x, by: y, hw: w / 2, arc: Math.max(1.5, w * 0.13), sortY: y });
+        if (solid) colliders.push({ x: x - Math.round(w * 0.38), y: y - 6, w: Math.round(w * 0.76), h: 7 }); };
+      for (let i = 0, n = 0; i < 9000 && n < 15; i++) {
+        const [x, y] = spot(), d = wd(x, y); if (surf(x, y) !== S.WATER || d > -10 || d < -26 || jet(x, y, 40) || !far(stones, x, y, 90) || surf(x - 18, y) !== S.WATER || surf(x + 18, y) !== S.WATER || surf(x, y - 26) !== S.WATER) continue;
+        const [nm, cut] = BIGS[n % 4]; n++; stone(nm, x, y, cut, true);
+        for (let k = 0; k < 3; k++) { const a = rnd() * 6.28, r = F[nm][4] / 2 + 5 + rnd() * 10, sx = x + Math.cos(a) * r, sy = y + Math.sin(a) * r * 0.6 + 3; if (surf(sx, sy) === S.WATER && wd(sx, sy) < -3 && far(stones, sx, sy, 9)) stone(SMALL[Math.floor(rnd() * 6)], sx, sy, 1, false); }
+      }
+      for (let i = 0, n = 0; i < 12000 && n < 70; i++) {
+        const [x, y] = spot(), d = wd(x, y); if (d < -5 || d > 2 || underBank(x, y) || jet(x, y, 16) || !far(stones, x, y, 26)) continue; n++;
+        for (let k = 0, m = 1 + Math.floor(rnd() * 3); k < m; k++) { const sx = Math.round(x + (k ? (rnd() - 0.5) * 24 : 0)), sy = Math.round(y + (k ? (rnd() - 0.5) * 14 : 0)), sf = surf(sx, sy), nm = SMALL[Math.floor(rnd() * 6)]; if (k && !far(stones, sx, sy, 7)) continue;
+          if (sf === S.WATER && wd(sx, sy) > -8) stone(nm, sx, sy, 1, false); else if (sf === S.GRASS && wd(sx, sy) < 5) { const f = F[nm]; props.push({ type: 'flora', spriteKey: 'fl_' + nm, x: sx - f[1], y: sy - f[2], w: f[4], h: f[5], bx: sx, by: sy, sortY: sy }); stones.push([sx, sy]); } }
+      }
+      const edge = (x, y) => { const d = wd(x, y), s = surf(x, y); return (s === S.WATER && (d > -7 || underBank(x, y))) || (s === S.GRASS && d >= 0 && d < 1.6); };
+      for (let i = 0; i < 60000 && beds.length < 62; i++) {
+        const [x, y] = spot(), mire = L.swamp(x, y); if (!edge(x, y) || jet(x, y, 14) || E.getRoadDist(x, y) < 26 || !far(beds, x, y, mire > 0.4 ? 34 : 66) || L.beach(x, y) > 4) continue; beds.push([x, y]);
+        const n = mire > 0.4 ? 6 + Math.floor(rnd() * 5) : 3 + Math.floor(rnd() * 5);
+        for (let k = 0, t = 0; k < n && t < 70; t++) { const rx = Math.round(x + (rnd() + rnd() - 1) * 34), ry = Math.round(y + (rnd() + rnd() - 1) * 26); if (!edge(rx, ry) || jet(rx, ry, 10) || E.getRoadDist(rx, ry) < 22 || !far(reeds, rx, ry, 8) || !far(stones, rx, ry, 9)) continue;
+          reeds.push([rx, ry]); k++; props.push({ type: 'reed', x: rx - RW / 2, y: ry - RH + 3, w: RW, h: RH, v: Math.floor(rnd() * 4), wet: (surf(rx - 9, ry) === S.WATER ? 1 : 0) + (surf(rx, ry) === S.WATER ? 2 : 0) + (surf(rx + 9, ry) === S.WATER ? 4 : 0), sortY: ry }); }
+      }
+      for (let i = 0; i < 40000 && fam.length < 34; i++) {
+        const [x, y] = spot(), d = wd(x, y), mire = L.swamp(x, y); if (surf(x, y) !== S.WATER || x > 1440 || y < 1340 || d > -10 || d < (mire > 0.4 ? -60 : -30) || jet(x, y, 30) || !far(fam, x, y, mire > 0.4 ? 34 : 64)) continue; fam.push([x, y]);
+        for (let k = 0, t = 0, n = 3 + Math.floor(rnd() * 5); k < n && t < 40; t++) { const lx = Math.round(x + (k ? (rnd() - 0.5) * 56 : 0)), ly = Math.round(y + (k ? (rnd() - 0.5) * 34 : 0)), sz = k === 0 ? 0 : 1 + Math.floor(rnd() * 4);
+          if (surf(lx - 10, ly) !== S.WATER || surf(lx + 10, ly) !== S.WATER || surf(lx, ly - 9) !== S.WATER || !leaves.every((q) => Math.abs(q[0] - lx) > 15 || Math.abs(q[1] - ly) > 9) || !far(stones, lx, ly, 20)) continue;
+          leaves.push([lx, ly]); k++; const [, w, h] = LEAF[sz]; props.push({ type: 'lily', leaf: sz, flower: (sz < 3 && rnd() < 0.4) ? (rnd() < 0.6 ? 0 : 1) : -1, x: lx - (w >> 1), y: ly - (h >> 1), w, h, sortY: ly - 14, phase: rnd() * 6.28 }); }
+      }
+    }
+
+    function drawReed(g, p, cx, cy, time) {
+      if (!sheet) return;
+      const wind = time * 0.36 - (p.x + p.y * 0.4) * 0.0045, f = Math.floor((wind - Math.floor(wind)) * FR);
+      const x = Math.round(p.x - cx), y = Math.round(p.y - cy);
+      if (p.wet) {                                        // the little ring where the stems leave the water
+        const r = Math.sin(time * 2.1 + p.x) > 0 ? 1 : 0;
+        if (p.wet & 2) { g.fillStyle = 'rgba(16, 52, 84, 0.45)'; g.fillRect(x + 15, y + RH - 4, 14, 3); }
+        g.fillStyle = 'rgba(200, 240, 240, 0.75)';
+        if (p.wet & 1) g.fillRect(x + 12 - r, y + RH - 3, 5, 1);
+        if (p.wet & 4) g.fillRect(x + 27 + r, y + RH - 3, 5, 1);
+        if (p.wet & 2) g.fillRect(x + 17, y + RH - 2, 10, 1);
+      }
+      g.drawImage(sheet, f * RW, p.v * RH, RW, RH, x, y, RW, RH);
+    }
+    function drawLily(g, p, cx, cy, time) {
+      if (!sheet) return;
+      const L = LEAF[p.leaf], x = Math.round(p.x - cx + Math.sin(time * 0.5 + p.phase * 2) * 1.2), y = Math.round(p.y - cy + Math.sin(time * 1.1 + p.phase) * 0.7);
+      g.drawImage(sheet, L[0], RH * 4, L[1], L[2], x, y, L[1], L[2]);
+      if (p.flower >= 0) { const q = FLOWERS[p.flower]; g.drawImage(sheet, q[0], RH * 4, q[1], q[2], x + ((L[1] - q[1]) >> 1) - 1, y - 4, q[1], q[2]); }
+    }
+    // a stone standing in water: the waterline cuts it in a curve, not straight across; its foot is wet and dark
+    const cuts = {};
+    function drawStone(g, p, cx, cy) {
+      const key = p.spriteKey + p.h; let c = cuts[key];
+      if (!c) {
+        const s = PIXEL_ATLAS.sprites[p.spriteKey]; if (!s) return;
+        c = cuts[key] = document.createElement('canvas'); c.width = p.w; c.height = p.h;
+        const q = c.getContext('2d'); q.drawImage(s, 0, 0);
+        for (let x = 0; x < p.w; x++) {
+          const u = (x + 0.5 - p.hw) / p.hw, end = Math.round(p.h - p.arc * (1 - Math.sqrt(Math.max(0, 1 - u * u))));
+          q.clearRect(x, end, 1, p.h);
+          q.globalCompositeOperation = 'source-atop'; q.fillStyle = 'rgba(14, 34, 52, 0.42)'; q.fillRect(x, end - (p.w > 20 ? 3 : 2), 1, 4); q.globalCompositeOperation = 'source-over';
+        }
+      }
+      g.drawImage(c, Math.round(p.x - cx), Math.round(p.y - cy));
+    }
+    return { build, south, drawReed, drawLily, drawStone, ready: () => !!sheet };
+  })();
+
+  /* v0.105b: WIND - the trees move like real trees, by code (no videos): the trunk and the branches stay where they are; only the leaves move,
+     and not all together: a wave runs through the crown, so each clump of leaves shifts its own whole pixel at its own moment (as if the wind
+     ruffled it). Leaf pixels are found by their colour once per picture (green / teal / yellow-green; berries and the dark outline inside the
+     crown go with the leaves), then 6 frames are made for each of 3 strengths of wind and kept (pictures not drawn for a while are freed).
+     Each kind moves its own way: willow fronds swing slowly at their tips, birches flutter, pines barely stir. Every 8-16 s a gust crosses
+     the world from west to east: the crowns it reaches rustle harder, lean their leaves east and lose a few. */
+  const WIND = (() => {
+    // per kind: frames per second, leaf push for calm / breeze / gust (px), lean east in a gust (px), vertical share
+    const K = { pine: [4.5, [0.7, 1.05, 1.6], 1.0, 0.3], oak: [5, [0.8, 1.2, 1.7], 1.1, 0.45], maple: [5, [0.8, 1.2, 1.7], 1.1, 0.45], birch: [7, [0.95, 1.4, 1.9], 1.2, 0.5], willow: [3.6, [1.1, 1.6, 2.3], 1.5, 0.3], dead: [3, [0.6, 0.9, 1.2], 0.5, 0.6] };
+    const NF = 6, PAD = 3;
+    let front = -1e5, speed = 0, power = 0, next = 4, last = -1, leaves = [], trees = null, spawnT = 0, budget = 0, sweepT = 0;
+    const kind = (it) => it._k || (it._k = (/(pine|oak|maple|birch|willow|dead)/.exec(it.spriteKey || '') || [0, 'oak'])[1]);
+    const gust = (x, y) => { const d = x + y * 0.35 - front; return power * Math.exp(-d * d / 52000); };
+    function update(time) {
+      const dt = last < 0 ? 0 : clamp(time - last, 0, 0.1); last = time;
+      if (speed) { front += speed * dt; if (front > CONFIG.WORLD_W + CONFIG.WORLD_H * 0.35 + 600) speed = 0; }
+      else if ((next -= dt) < 0) { next = 8 + Math.random() * 8; front = -600; speed = 150 + Math.random() * 90; power = 0.6 + Math.random() * 0.4; }
+      return dt;
+    }
+    // which pixels are leaves
+    function leafMask(s) {
+      const w = s.width, h = s.height, d = s.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, L = new Uint8Array(w * h), op = new Uint8Array(w * h);
+      for (let i = 0; i < w * h; i++) {
+        const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2]; if (d[i * 4 + 3] < 128) continue; op[i] = 1;
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx < 34) { op[i] = 2; continue; }          // dark outline: decided below
+        if (mx - mn < 14 || (mx > 140 && (mx - mn) / mx < 0.36)) continue;                                   // white, cream or grey bark (birch): never a leaf
+        let hu = mx === r ? ((g - b) / (mx - mn)) * 60 : mx === g ? (2 + (b - r) / (mx - mn)) * 60 : (4 + (r - g) / (mx - mn)) * 60; if (hu < 0) hu += 360;
+        if (hu > 46 && hu < 200) L[i] = 1; else if ((hu < 14 || hu > 330) && mx > 120 && (mx - mn) / mx > 0.45) op[i] = 3;   // red berries: decided below
+      }
+      // v0.105d: the trunk is every bark pixel joined to the foot of the tree (8 neighbours, through bark only): it never moves, however thin.
+      // Bark not joined to it (pale specks, bits of branch seen between leaves) goes with the leaves. Dark outline next to the trunk stays;
+      // the rest of the outline, and berries, go with what is around them.
+      const T = new Uint8Array(w * h), st = [];
+      for (let y = Math.floor(h * 0.85); y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (op[i] === 1 && !L[i]) { T[i] = 1; st.push(i); } }
+      while (st.length) { const i = st.pop(), x = i % w, y = (i / w) | 0;
+        for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const X = x + u, Y = y + v; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const k = Y * w + X; if (!T[k] && op[k] === 1 && !L[k]) { T[k] = 1; st.push(k); } } }
+      // v0.105e: ...and up into the crown: a pixel touching the trunk whose colour is nearer the bark's than the leaves' (the thin top of a
+      // birch, where bark and leaves blend) is trunk too
+      { let bn = 0, ln = 0; const B = [0, 0, 0], G = [0, 0, 0];
+        for (let i = 0; i < w * h; i++) { const t = T[i] ? B : (L[i] ? G : null); if (!t) continue; t[0] += d[i * 4]; t[1] += d[i * 4 + 1]; t[2] += d[i * 4 + 2]; if (T[i]) bn++; else ln++; }
+        if (bn && ln) { for (let c = 0; c < 3; c++) { B[c] /= bn; G[c] /= ln; } }
+        if (bn && ln && B[0] + B[1] + B[2] > 420) {     // pale bark only (birch): dark bark grows into dark willow fronds
+          const dd = (i, C) => (d[i * 4] - C[0]) ** 2 + (d[i * 4 + 1] - C[1]) ** 2 + (d[i * 4 + 2] - C[2]) ** 2;
+          for (let i = 0; i < w * h; i++) if (T[i]) st.push(i);
+          while (st.length) { const i = st.pop(), x = i % w, y = (i / w) | 0;
+            for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const X = x + u, Y = y + v; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const k = Y * w + X;
+              if (!T[k] && op[k] === 1 && dd(k, B) < dd(k, G) * 0.8) { T[k] = 1; st.push(k); } } } } }
+      const out = L.slice();
+      for (let i = 0; i < w * h; i++) if (T[i]) out[i] = 0; else if (op[i] === 1 && !L[i]) out[i] = 1;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x; if (op[i] < 2) continue;
+        if (op[i] === 2 && ((x > 0 && T[i - 1]) || (x < w - 1 && T[i + 1]) || (y > 0 && T[i - w]) || (y < h - 1 && T[i + w]))) continue;
+        let n = 0, l = 0;
+        for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const X = x + u, Y = y + v; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const k = Y * w + X; if (op[k] === 1 && k !== i) { n++; l += out[k]; } }
+        if (n && l / n > 0.5) out[i] = 1;
+      }
+      // how far each pixel is from the trunk (0..3): leaves right against it barely move, so nothing tears where wood meets leaves
+      const D = new Uint8Array(w * h).fill(3); for (let i = 0; i < w * h; i++) if (T[i]) D[i] = 0;
+      for (let r = 1; r < 3; r++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (D[i] <= r) continue; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const X = x + u, Y = y + v; if (X >= 0 && Y >= 0 && X < w && Y < h && D[Y * w + X] === r - 1) D[i] = r; } }
+      return { d, L: out, D, w, h };
+    }
+    // a picture's 18 frames are made a few at a time (never a stall when one walks into the woods); until then it is drawn still
+    const cache = new Map();
+    function start(it, s) {
+      const k = K[kind(it)], M = leafMask(s), w = M.w, h = M.h, W = w + PAD * 2, H = h + PAD * 2, wil = kind(it) === 'willow', mid = w / 2, n = W * H;
+      const base = new Uint8ClampedArray(n * 4), wg = new Float32Array(n), s1 = new Float32Array(n), c1 = new Float32Array(n), s2 = new Float32Array(n), c2 = new Float32Array(n), s3 = new Float32Array(n), c3 = new Float32Array(n);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (M.d[i * 4 + 3] >= 128 && !M.L[i]) base.set(M.d.subarray(i * 4, i * 4 + 4), ((y + PAD) * W + x + PAD) * 4); }
+      for (let y = 0, q = 0; y < H; y++) for (let x = 0; x < W; x++, q++) {
+        const sx = x - PAD, sy = y - PAD, up = clamp(1 - sy / h, 0, 1), a = sx * 0.33 + sy * 0.21, b = sx * 0.17 - sy * 0.29;
+        wg[q] = (wil ? 0.45 + 0.55 * clamp(Math.abs(sx - mid) / mid, 0, 1) * (0.6 + 0.4 * (1 - up)) : 0.35 + 0.65 * up) * (sx < 0 || sy < 0 || sx >= w || sy >= h ? 1 : [0, 0.4, 0.75, 1][M.D[sy * w + sx]]);
+        s1[q] = Math.sin(a); c1[q] = Math.cos(a); s2[q] = Math.sin(b + 1.1); c2[q] = Math.cos(b + 1.1); s3[q] = Math.sin(b + 2.2); c3[q] = Math.cos(b + 2.2);
+      }
+      return { k, M, w, h, W, H, base, wg, s1, c1, s2, c2, s3, c3, set: [], used: 0 };
+    }
+    function frame(e) {
+      const n = e.set.length, lv = Math.floor(n / NF), f = n % NF, k = e.k, M = e.M, w = e.w, h = e.h, W = e.W, H = e.H;
+      const im = new ImageData(new Uint8ClampedArray(e.base), W, H), q = im.data, A = k[1][lv], bias = lv ? k[2] * (lv === 1 ? 0.45 : 1) : 0, t = f / NF * 6.2832;
+      const st = Math.sin(t), ct = Math.cos(t), s2t = Math.sin(2 * t), c2t = Math.cos(2 * t), V = k[3];
+      for (let y = 0, p = 0; y < H; y++) for (let x = 0; x < W; x++, p++) {
+        const g = e.wg[p];
+        const dx = Math.round(g * (A * (0.65 * (st * e.c1[p] + ct * e.s1[p]) + 0.35 * (s2t * e.c2[p] + c2t * e.s2[p])) + bias));
+        const dy = Math.round(g * A * V * (st * e.c3[p] + ct * e.s3[p]));
+        const X = x - PAD - dx, Y = y - PAD - dy; if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+        const i = Y * w + X; if (!M.L[i]) continue;
+        const o = p * 4; q[o] = M.d[i * 4]; q[o + 1] = M.d[i * 4 + 1]; q[o + 2] = M.d[i * 4 + 2]; q[o + 3] = 255;
+      }
+      const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').putImageData(im, 0, 0); e.set.push(c);
+      if (e.set.length === NF * 3) { e.base = e.wg = e.s1 = e.c1 = e.s2 = e.c2 = e.s3 = e.c3 = e.M = null; }
+    }
+    function drawTree(g, s, x, y, it, time) {
+      let e = cache.get(it.spriteKey);
+      if (!e) { if (budget < 3) { g.drawImage(s, x, y); return; } budget -= 3; e = start(it, s); cache.set(it.spriteKey, e); }
+      e.used = time;
+      while (e.set.length < NF * 3 && budget > 0) { budget--; frame(e); }
+      if (e.set.length < NF * 3) { g.drawImage(s, x, y); return; }
+      const k = e.k, ph = it._ph !== undefined ? it._ph : (it._ph = hash2D(it.cx | 0, it.cy | 0) / 255 * NF), gs = gust(it.cx, it.cy);
+      const lv = gs > 0.55 ? 2 : (gs > 0.2 ? 1 : 0), f = Math.floor(time * k[0] * (1 + lv * 0.35) + ph) % NF;
+      g.drawImage(e.set[lv * NF + f], x - PAD, y - PAD);
+    }
+    // once a frame: one new picture may be prepared; pictures unused for 40 s are freed
+    function tick(time) {
+      budget = 3;
+      if (time - sweepT > 10) { sweepT = time; for (const [key, e] of cache) if (time - e.used > 40) cache.delete(key); }
+    }
+    // leaves torn off by a gust, falling and drifting east, then lying a moment on the ground
+    function air(g, cx, cy, vw, vh, time) {
+      const dt = update(time); tick(time); if (SNAP_OK()) return;
+      if (!trees) trees = WORLD_GEN.getProps().filter((p) => p.type === 'tree' && kind(p) !== 'pine');
+      if (power > 0.05 && speed && (spawnT -= dt) < 0 && leaves.length < 14) {
+        spawnT = 0.12;
+        for (let i = 0; i < 5; i++) {
+          const t = trees[Math.floor(Math.random() * trees.length)];
+          if (t.cx < cx - 40 || t.cx > cx + vw + 40 || t.cy < cy || t.y > cy + vh || gust(t.cx, t.cy) < 0.4) continue;
+          leaves.push({ x: t.cx + (Math.random() - 0.5) * t.w * 0.6, y: t.y + t.h * (0.15 + Math.random() * 0.35), gy: t.cy + Math.random() * 22, vx: 16 + Math.random() * 18, ph: Math.random() * 6.3, c: [2, 2, 0, 1][Math.floor(Math.random() * 4)], age: 0 });
+          break;
+        }
+      }
+      const SP = PIXEL_ATLAS.sprites;
+      for (const l of leaves) {
+        l.age += dt;
+        if (l.y < l.gy) { l.x += (l.vx + 30 * gust(l.x, l.y)) * dt; l.y += (9 + 4 * Math.sin(time * 3 + l.ph)) * dt; if (l.y >= l.gy) l.land = l.age; }
+        const s = SP['lk_leaf' + l.c + (l.land ? 0 : Math.floor(time * 4 + l.ph) % 3)]; if (!s) continue;
+        const x = Math.round(l.x + (l.land ? 0 : Math.sin(time * 2.4 + l.ph) * 4) - cx), y = Math.round(l.y - cy);
+        if (x < -4 || y < -4 || x > vw + 4 || y > vh + 4) continue;
+        if (l.land) g.globalAlpha = clamp(1 - (l.age - l.land - 3) / 2, 0, 1);
+        g.drawImage(s, x - 1, y - 1); g.globalAlpha = 1;
+      }
+      leaves = leaves.filter((l) => l.age < 40 && (!l.land || l.age - l.land < 5));
+    }
+    let SNAP_OK = () => false;
+    return { leafMask, drawTree, air, tick, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
+  })();
+
+  const LAKE_B64 = "@11:1";
+  const LAKE_CELLS = {"dead1":[0,0,66,93,55,85],"dead2":[67,0,53,77,20,71],"dead3":[121,0,46,60,8,55],"post_lamp":[168,0,18,37,4,35],"carp4":[187,0,22,30,7,19],"carp0":[210,0,22,29,9,10],"trout0":[233,0,16,25,6,9],"trout4":[0,94,17,24,6,15],"carp3":[18,94,28,24,9,14],"carp1":[47,94,29,23,11,7],"boat":[77,94,63,22,31,20],"trout1":[141,94,24,19,9,7],"perch0":[166,94,12,19,5,7],"carp2":[179,94,30,19,11,10],"post":[210,94,9,18,4,16],"trout3":[220,94,24,18,9,11],"perch4":[0,119,15,18,6,11],"perch1":[16,119,18,16,7,6],"perch3":[35,119,19,15,7,9],"perch2":[55,119,20,13,8,7],"trout2":[76,119,26,12,10,6],"frog1":[103,119,11,8,5,6],"frog2":[115,119,11,8,5,6],"frog3":[127,119,15,7,7,5],"leaf00":[143,119,3,3,1,1],"leaf01":[147,119,4,3,1,1],"leaf02":[152,119,3,3,1,1],"leaf10":[156,119,3,3,1,1],"leaf11":[160,119,4,3,1,1],"leaf12":[165,119,3,3,1,1],"leaf20":[169,119,3,3,1,1],"leaf21":[173,119,4,3,1,1],"leaf22":[178,119,3,3,1,1],"leaf30":[182,119,3,3,1,1],"leaf31":[186,119,4,3,1,1],"leaf32":[191,119,3,3,1,1]};   // tools/build_lake.py: x, y, w, h, anchor
+  /* v0.104: LAKELIFE - the forest lake's own things (dead trees, the jetty's posts and lantern, the boat) and all that moves there */
+  const LAKELIFE = (() => {
+    LATER.add(() => { const img = new Image(); img.onload = () => {
+        const SP = PIXEL_ATLAS.sprites, cut = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+        for (const k in LAKE_CELLS) { const [x, y, w, h, ax, ay] = LAKE_CELLS[k], c = cut(w, h); c.getContext('2d').drawImage(img, x, y, w, h, 0, 0, w, h); c._ax = ax; c._ay = ay; SP['lk_' + k] = c; }
+        // the swamp's willows: the same trees, murkier
+        const murky = () => { let left = 0; for (const n of ['willow1', 'willow2', 'willow3']) { const s = SP['fl_' + n]; if (!s) { left++; continue; } if (SP['lk_' + n]) continue;
+            const c = cut(s.width, s.height), q = c.getContext('2d', { willReadFrequently: true }); q.drawImage(s, 0, 0); const im = q.getImageData(0, 0, c.width, c.height), d = im.data;
+            for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i + 1] > d[i + 2] + 18 && d[i + 1] >= d[i] - 6) { d[i] = d[i] * 0.60 + 8; d[i + 1] = d[i + 1] * 0.66; d[i + 2] = d[i + 2] * 0.72 + 10; } else if (d[i + 3]) { d[i] *= 0.78; d[i + 1] *= 0.80; d[i + 2] *= 0.84; }
+            q.putImageData(im, 0, 0); SP['lk_' + n] = c; }
+          if (left) setTimeout(murky, 300); };
+        murky();
+      }; img.src = IMG(LAKE_B64); });
+    const thing = (props, k, x, y, o) => { const c = LAKE_CELLS[k]; props.push(Object.assign({ type: 'flora', spriteKey: 'lk_' + k, x: x - c[4], y: y - c[5], w: c[2], h: c[3], bx: x, by: y, sortY: y }, o)); };
+    function dead(props, colliders, x, y, v) {
+      const k = 'dead' + (v + 1), c = LAKE_CELLS[k];
+      props.push({ type: 'tree', spriteKey: 'lk_' + k, x: x - c[4], y: y - c[5], w: c[2], h: c[3], cx: x, cy: y, canopyW: c[2] * 0.7, canopyH: c[3] * 0.8, sortY: y, foot: 1 });
+      colliders.push({ x: x - 6, y: y - 6, w: 12, h: 7 });
+    }
+    function place(props, colliders, E) {
+      const J = FOREST_LAKE.JETTY, yd = J.y1 + J.dh, rnd = createRNG(10477), surf = (x, y) => E.surfaceMap[Math.round(y) * E.W + Math.round(x)];
+      // the jetty: posts along the walkway, on the deck's corners, the lantern at its end, the boat beside it
+      for (const y of [J.y0 + 12]) for (const x of [J.x - J.hw, J.x + J.hw - 1]) thing(props, 'post', x, y);
+      for (const [x, y] of [[J.x - J.dw + 2, J.y1 + 4], [J.x + J.dw - 3, J.y1 + 4], [J.x - J.dw + 2, yd + 1]]) thing(props, 'post', x, y);
+      thing(props, 'post_lamp', J.x + J.dw - 3, yd + 1);
+      for (const x of [J.x - J.hw - 2, J.x + J.hw - 2]) colliders.push({ x, y: J.y0 + 10, w: 4, h: J.y1 - J.y0 - 12 });      // one does not walk off the sides
+      thing(props, 'boat', J.x + J.dw + 54, J.y1 + 20, { type: 'boat' });
+      // the swamp's drowned trees
+      const at = [];
+      for (let i = 0; i < 6000 && at.length < 11; i++) {
+        const x = Math.round(440 + rnd() * 320), y = Math.round(1430 + rnd() * 350), d = E.getWaterDist(x, y);
+        if (surf(x, y) !== E.SURF.WATER || d > -9 || d < -46 || FOREST_LAKE.swamp(x, y) < 0.5 || at.some((q) => Math.hypot(q[0] - x, q[1] - y) < 50)) continue;
+        at.push([x, y]); dead(props, colliders, x, y, at.length % 3);
+      }
+    }
+
+    /* ---------------- what moves ---------------- */
+    const SURF = CONFIG.SURF, wetAt = (x, y) => WORLD_GEN.getSurfaceType(x, y) === SURF.WATER, wd = (x, y) => WORLD_GEN.getWaterDist(x, y);
+    let last = -1, dt = 0, made = false; const rnd = createRNG(90210);
+    let shoal = [], drift = [], falling = [], rings = [], flies = [], frogs = [], leap = null, leapIn = 6, fallIn = 1, croakIn = 4;
+    const ring = (x, y, r, w) => { if (rings.length < 24) rings.push({ x, y, r: r || 10, age: -(w || 0) }); };
+    function make() {
+      made = true;
+      const spot = (a, b, f) => { for (let i = 0; i < 400; i++) { const x = 450 + rnd() * 1040, y = 1340 + rnd() * 460, d = wd(x, y); if (wetAt(x, y) && d <= a && d >= b && (!f || f(x, y))) return [x, y]; } return null; };
+      for (let i = 0; i < 14; i++) { const p = spot(-20, -60); if (p) shoal.push({ x: p[0], y: p[1], a: rnd() * 6.28, len: i < 4 ? 15 : 8 + Math.floor(rnd() * 5), v: 7 + rnd() * 6, ph: rnd() * 6, turn: 0, rise: 4 + rnd() * 20, dash: 0 }); }
+      for (let i = 0; i < 54; i++) { const p = i < 34 ? spot(-3.5, -13) : spot(-16, -60); if (p) drift.push({ x: p[0], y: p[1], c: Math.floor(rnd() * 4), j: Math.floor(rnd() * 3), ph: rnd() * 6.28, amp: i < 34 ? 2 : 9 }); }
+      for (let i = 0; i < 9; i++) { const p = spot(-4, -24); if (p) flies.push({ x: p[0], y: p[1], hx: p[0], hy: p[1], tx: p[0], ty: p[1], wait: rnd() * 2, c: i % 3, a: 0 }); }
+      const pads = WORLD_GEN.getProps().filter((p) => p.type === 'lily' && p.leaf < 3 && p.flower < 0 && p.y > 1300);
+      for (let i = 0; i < 12 && pads.length; i++) { const p = pads.splice(Math.floor(rnd() * pads.length), 1)[0]; frogs.push({ p, x: p.x + p.w / 2, y: p.y + p.h / 2, flip: rnd() < 0.5, ph: rnd() * 6, gone: 0, hop: -1 }); }
+    }
+    const near = (cx, cy, vw, vh) => cy + vh > 1300 && cx < 1580 && cx + vw > 400;
+
+    function step(cx, cy, vw, vh, time, tod) {
+      dt = last < 0 ? 0 : clamp(time - last, 0, 0.1); last = time;
+      const P = PLAYER.state, seen = (x, y, m) => x > cx - m && x < cx + vw + m && y > cy - m && y < cy + vh + m, loud = (x, y) => clamp(1 - Math.hypot(x - P.x, y - P.y) / 260, 0, 1);
+      // fish under the surface
+      for (const f of shoal) {
+        f.turn += (rnd() - 0.5) * dt * 5; f.turn *= 1 - dt * 0.6; f.dash = Math.max(0, f.dash - dt);
+        const hx = f.x + Math.cos(f.a) * 30, hy = f.y + Math.sin(f.a) * 22;
+        if (!wetAt(hx, hy) || wd(hx, hy) > -13 || hx > 1470 || hx < 700) { const c = Math.atan2(1580 - f.y, 1120 - f.x); f.turn = Math.sin(c - f.a) >= 0 ? 1.7 : -1.7; }
+        const pd = Math.hypot(P.x - f.x, P.y - f.y); if (pd < 54 && f.dash <= 0 && pd > 1) { f.a = Math.atan2(f.y - P.y, f.x - P.x); f.dash = 0.9; }
+        f.a += f.turn * dt; const sp = f.v * (f.dash > 0 ? 4 : 1), nx = f.x + Math.cos(f.a) * sp * dt, ny = f.y + Math.sin(f.a) * sp * 0.75 * dt;
+        if (wetAt(nx, ny) && wd(nx, ny) < -8) { f.x = nx; f.y = ny; } else f.a += 2.4 * dt;
+        f.ph += dt * (f.dash > 0 ? 18 : 6.5);
+        if ((f.rise -= dt) < 0) { f.rise = 7 + rnd() * 22; if (seen(f.x, f.y, 0)) { ring(f.x, f.y, 8); ring(f.x, f.y, 5, 0.3); } }
+      }
+      // one leaps now and then
+      if (leap) { leap.t += dt / leap.dur; if (leap.t >= 1) { const x = leap.x + leap.dx; ring(x, leap.y, 15); ring(x, leap.y, 9, 0.22); for (let i = 0; i < 9; i++) splash(x, leap.y); AUDIO.playPlop(0.22 * loud(x, leap.y)); leap = null; } }
+      else if ((leapIn -= dt) < 0) {
+        leapIn = 9 + rnd() * 16;
+        for (let i = 0; i < 24; i++) { const x = cx + 30 + rnd() * (vw - 60), y = cy + 40 + rnd() * (vh - 60), dx = (rnd() < 0.5 ? -1 : 1) * (20 + rnd() * 14);
+          if (wetAt(x, y) && wd(x, y) < -20 && wetAt(x + dx, y) && wd(x + dx, y) < -16 && Math.hypot(x - P.x, y - P.y) > 46 && x < 1480) { const k = ['trout', 'perch', 'trout', 'carp'][Math.floor(rnd() * 4)]; leap = { k, x, y, dx, t: 0, dur: 0.8, h: 22 + rnd() * 12 }; ring(x, y, 12); for (let n = 0; n < 7; n++) splash(x, y); AUDIO.playPlop(0.14 * loud(x, y)); break; } }
+      }
+      // leaves come down
+      if ((fallIn -= dt) < 0 && falling.length < 9) {
+        fallIn = 1.1 + rnd() * 2.2;
+        for (let i = 0; i < 12; i++) { const x = cx + rnd() * vw, y = cy + rnd() * vh; if (wetAt(x, y) && wd(x, y) > -54) { falling.push({ x, y, z: 70 + rnd() * 40, c: Math.floor(rnd() * 4), ph: rnd() * 6, age: 0 }); break; } }
+      }
+      for (const l of falling) { if (l.z > 0) { l.z -= 17 * dt; if (l.z <= 0) { l.z = 0; l.x += Math.sin(l.ph + time * 1.9) * 8; if (wetAt(l.x, l.y)) ring(l.x, l.y, 6); else l.age = 99; } } else { l.age += dt; l.x += 2.2 * dt; l.y += Math.sin(time * 0.5 + l.ph) * 0.8 * dt; } }
+      falling = falling.filter((l) => l.age < 16);
+      for (const r of rings) r.age += dt; rings = rings.filter((r) => r.age < 1.5);
+      // dragonflies
+      for (const d of flies) {
+        if ((d.wait -= dt) < 0) { d.wait = 0.7 + rnd() * 1.8; for (let i = 0; i < 6; i++) { const x = d.hx + (rnd() - 0.5) * 90, y = d.hy + (rnd() - 0.5) * 60; if (wetAt(x, y)) { d.tx = x; d.ty = y; break; } } d.a = Math.atan2(d.ty - d.y, d.tx - d.x); }
+        const k = 1 - Math.exp(-dt * 5.5); d.x += (d.tx - d.x) * k; d.y += (d.ty - d.y) * k;
+      }
+      // frogs
+      for (const f of frogs) {
+        const pd = Math.hypot(P.x - f.x, P.y - f.y);
+        if (f.hop >= 0) { f.hop += dt / 0.42; if (f.hop >= 1) { f.hop = -1; f.gone = 18 + rnd() * 14; ring(f.x + f.hx, f.y + f.hy, 11); ring(f.x + f.hx, f.y + f.hy, 7, 0.2); for (let n = 0; n < 6; n++) splash(f.x + f.hx, f.y + f.hy); AUDIO.playPlop(0.2 * loud(f.x, f.y)); } }
+        else if (f.gone > 0) { f.gone -= dt; if (f.gone <= 0 && pd < 110) f.gone = 3; }
+        else if (pd < 50 && seen(f.x, f.y, 20)) { const a = Math.atan2(f.y - P.y, f.x - P.x); f.hx = Math.cos(a) * 22; f.hy = Math.sin(a) * 14; if (!wetAt(f.x + f.hx, f.y + f.hy)) { f.hx = -f.hx; f.hy = -f.hy; } f.flip = f.hx > 0; f.hop = 0; }
+      }
+      const dusk = Math.max(tod.darkAlpha, tod.fireflies || 0);
+      if ((croakIn -= dt) < 0) { croakIn = (dusk > 0.3 ? 1.2 : 5) + rnd() * (dusk > 0.3 ? 3 : 9); const f = frogs[Math.floor(rnd() * frogs.length)]; if (f && f.gone <= 0 && f.hop < 0) { const v = loud(f.x, f.y); if (v > 0.05) { AUDIO.playCroak(v * (dusk > 0.3 ? 0.11 : 0.06)); f.puff = 0.5; } } }
+      for (const f of frogs) if (f.puff > 0) f.puff -= dt;
+    }
+    function splash(x, y) { PARTICLES.bursts.push({ x: x + (rnd() - 0.5) * 7, y: y - 1, vx: (rnd() - 0.5) * 34, vy: -18 - rnd() * 24, gravity: 84, life: 0.35 + rnd() * 0.25, maxLife: 0.6, size: 1, color: ['#eef9ff', '#c4e7f7', '#94cde8'][Math.floor(rnd() * 3)] }); }
+
+    // on the water, under everything else: fish, rings, leaves, the lantern's light
+    function drawWater(g, cx, cy, vw, vh, time, tod) {
+      const main = WATER.main();
+      if (!near(cx, cy, vw, vh)) { last = -1; if (main && cx + vw > 1200) riverLeaves(g, main, cx, cy, vw, vh, time); return; }
+      if (!WATER.ready()) return;
+      if (!made) make();
+      step(cx, cy, vw, vh, time, tod);
+      for (const f of shoal) {
+        if (f.x < cx - 30 || f.x > cx + vw + 30 || f.y < cy - 20 || f.y > cy + vh + 20) continue;
+        const c = Math.cos(f.a), s = Math.sin(f.a) * 0.8, L = f.len, W = L * 0.17; g.fillStyle = 'rgba(8, 30, 58, 0.36)';
+        const cells = new Set();
+        for (let k = 0; k <= L; k += 0.5) {
+          const u = k / L, wag = Math.sin(f.ph - u * 4.2) * u * u * L * 0.2, w = u < 0.78 ? W * Math.sin(Math.PI * Math.min(1, u * 0.95 + 0.14)) + 0.4 : (u - 0.78) / 0.22 * W * 0.9 + 0.3;
+          const X = f.x - c * k - s * wag - cx, Y = f.y - s * k + c * wag - cy;
+          for (let q = -w; q <= w; q += 0.7) { const x = Math.round(X - s * q), y = Math.round(Y + c * q * 0.85); cells.add(x * 4096 + y); }
+        }
+        for (const v of cells) { const x = Math.floor(v / 4096), y = v - x * 4096; if (y >= 0 && wetAt(x + cx, y + cy)) g.fillRect(x, y, 1, 1); }
+      }
+      // the lantern on the water
+      for (const l of lights(tod)) {
+        const x0 = l.x - cx, y0 = FOREST_LAKE.JETTY.y1 + FOREST_LAKE.JETTY.dh + 9 - cy; if (x0 < -20 || x0 > vw + 20) continue;
+        for (let k = 0; k < 34; k += 2) { const w = 3 + k * 0.12 + Math.sin(time * 3.1 + k * 0.9) * 2, a = l.a * (1 - k / 34) * 0.5; if (Math.sin(time * 2.3 + k * 1.7) < -0.55) continue; g.fillStyle = `rgba(255, 206, 110, ${a.toFixed(2)})`; g.fillRect(Math.round(x0 - w / 2 + Math.sin(time * 1.7 + k * 0.5) * 1.6), Math.round(y0 + k), Math.round(w), 1); }
+      }
+      for (const r of rings) {
+        if (r.age < 0) continue; const t = r.age / 1.5, rx = 2 + t * r.r, ry = rx * 0.42; g.fillStyle = `rgba(226, 248, 250, ${((1 - t) * 0.7).toFixed(2)})`;
+        const n = Math.max(10, Math.round(rx * 4)); let px = null; for (let i = 0; i < n; i++) { const a = i / n * 6.283, x = Math.round(r.x - cx + Math.cos(a) * rx), y = Math.round(r.y - cy + Math.sin(a) * ry); if (px === x * 999 + y) continue; px = x * 999 + y; if (wetAt(x + cx, y + cy)) g.fillRect(x, y, 1, 1); }
+      }
+      if (main) riverLeaves(g, main, cx, cy, vw, vh, time);
+      for (const l of drift) leaf(g, l.c, (l.j + Math.floor(time * 0.1 + l.ph)) % 3, l.x + Math.sin(time * 0.13 + l.ph) * l.amp - cx, l.y + Math.cos(time * 0.10 + l.ph * 2) * l.amp * 0.5 - cy, vw, vh);
+      for (const l of falling) if (l.z <= 0) { g.globalAlpha = clamp((16 - l.age) / 3, 0, 1); leaf(g, l.c, Math.floor(l.ph) % 3, l.x - cx, l.y - cy, vw, vh); g.globalAlpha = 1; } else { g.fillStyle = 'rgba(10, 34, 60, 0.28)'; g.fillRect(Math.round(l.x - cx + Math.sin(l.ph + time * 1.9) * 8), Math.round(l.y - cy), 2, 1); }
+    }
+    function leaf(g, c, j, x, y, vw, vh) {
+      if (x < -4 || y < -4 || x > vw + 4 || y > vh + 4) return; const s = PIXEL_ATLAS.sprites['lk_leaf' + c + j]; if (!s) return; x = Math.round(x); y = Math.round(y);
+      g.fillStyle = 'rgba(10, 40, 70, 0.3)'; g.fillRect(x - 1, y + 2, 3, 1); g.drawImage(s, x - 1, y - 1);
+    }
+    // leaves carried by the river, all the way to the lake
+    function riverLeaves(g, P, cx, cy, vw, vh, time) {
+      const n = 34;
+      for (let i = 0; i < n; i++) {
+        const u = (i / n + hash2D(i, 3) / 2550 + time * 18 / P.length) % 1, k = Math.floor(u * (P.length - 1)), p = P[k], v = (hash2D(i, 77) / 127.5 - 1) * p[4] * 0.6 + Math.sin(time * 0.5 + i) * 3, x = p[0] + p[2] * v, y = p[1] + p[3] * v;
+        if (x < cx - 4 || y < cy - 4 || x > cx + vw + 4 || y > cy + vh + 4 || !wetAt(x, y) || !wetAt(x, y - 3)) continue;
+        if (u > 0.97) g.globalAlpha = (1 - u) / 0.03; leaf(g, i % 4, Math.floor(time * 0.5 + i) % 3, x - cx, y - cy, vw, vh); g.globalAlpha = 1;
+      }
+    }
+
+    // above it: the leaping fish, leaves in the air, frogs, dragonflies, the mist
+    let mistTile = null, mistMask = null, mc = null;
+    function drawAir(g, cx, cy, vw, vh, time, tod) {
+      if (!made || !near(cx, cy, vw, vh)) return;
+      const SP = PIXEL_ATLAS.sprites;
+      for (const f of frogs) {
+        if (f.gone > 0 && f.hop < 0) continue; const t = Math.max(0, f.hop), s = SP[f.hop >= 0 ? 'lk_frog3' : (f.puff > 0 || Math.sin(time * 2.2 + f.ph) > 0.93 ? 'lk_frog2' : 'lk_frog1')]; if (!s) continue;
+        const bob = f.hop < 0 ? Math.sin(time * 1.1 + f.p.phase) * 0.7 : 0, sx = f.hop < 0 ? Math.sin(time * 0.5 + f.p.phase * 2) * 1.2 : 0;
+        const x = Math.round(f.x + sx + (f.hx || 0) * t - cx), y = Math.round(f.y - 1 + bob + (f.hy || 0) * t - Math.sin(Math.PI * t) * 12 - cy); if (x < -12 || y < -12 || x > vw + 12 || y > vh + 12) continue;
+        if (f.flip) { g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(s, -s._ax, -s._ay); g.restore(); } else g.drawImage(s, x - s._ax, y - s._ay);
+      }
+      if (leap) {
+        const t = leap.t, k = t < 0.2 ? 0 : t < 0.42 ? 1 : t < 0.58 ? 2 : t < 0.8 ? 3 : 4, s = SP['lk_' + leap.k + k];
+        if (s) { const x = Math.round(leap.x + leap.dx * t - cx), z = Math.sin(Math.PI * t) * leap.h, y = Math.round(leap.y - z - cy), cut = Math.max(0, Math.round(s.height - s._ay - z)), h = s.height - cut;   // the water hides what is still in it
+          g.fillStyle = 'rgba(10, 34, 60, 0.25)'; g.fillRect(x - 7, Math.round(leap.y - cy), 14, 2);
+          if (h > 0) { g.save(); g.translate(x, y); if (leap.dx > 0) g.scale(-1, 1); g.drawImage(s, 0, 0, s.width, h, -s._ax, -s._ay, s.width, h); g.restore(); } }
+      }
+      for (const l of falling) if (l.z > 0) leafAir(g, l, cx, cy, vw, vh, time);
+      if (tod.darkAlpha < 0.35) for (const d of flies) {
+        const x = Math.round(d.x - cx), y = Math.round(d.y - cy - 9 + Math.sin(time * 3 + d.c) * 1.3); if (x < -6 || y < -6 || x > vw + 6 || y > vh + 8) continue;
+        g.fillStyle = 'rgba(10, 34, 60, 0.22)'; g.fillRect(x - 2, y + 10, 4, 1);
+        const l = Math.cos(d.a) < 0 ? -1 : 1, C = [['#1f5f86', '#4cc3dc'], ['#8a2f2a', '#e0603c'], ['#2f6a34', '#86c84a']][d.c];
+        g.fillStyle = Math.floor(time * 22 + d.c) & 1 ? 'rgba(240, 252, 255, 0.8)' : 'rgba(220, 244, 252, 0.45)'; if (Math.floor(time * 22 + d.c) & 1) { g.fillRect(x - 1, y - 3, 1, 3); g.fillRect(x + 1, y - 3, 1, 3); } else { g.fillRect(x - 2, y - 1, 2, 1); g.fillRect(x + 1, y + 1, 2, 1); g.fillRect(x - 1, y - 2, 1, 1); }
+        g.fillStyle = C[0]; g.fillRect(x - l * 4 - (l < 0 ? 0 : 0), y, 1, 1); g.fillRect(Math.min(x, x - l * 3), y, 4, 1); g.fillStyle = C[1]; g.fillRect(x, y, 1, 1); g.fillRect(x + l, y, 1, 1);
+      }
+      mist(g, cx, cy, vw, vh, time, tod);
+    }
+    function leafAir(g, l, cx, cy, vw, vh, time) { const s = PIXEL_ATLAS.sprites['lk_leaf' + l.c + (Math.floor(time * 3 + l.ph) % 3)]; if (s) g.drawImage(s, Math.round(l.x + Math.sin(l.ph + time * 1.9) * 8 - cx), Math.round(l.y - l.z - cy + Math.abs(Math.sin(l.ph + time * 1.9)) * -3)); }
+
+    // mist: low soft banks over the swamp by night and at dawn, thin over the lake at dawn; whole pixels, four strengths
+    function mistMake() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'), im = g.createImageData(256, 128), h = (x, y, sx, sy) => { const n = (i, j) => hash2D(((i % sx) + sx) % sx * 7 + 3, ((j % sy) + sy) % sy * 13 + 5) / 255, fx = x / 256 * sx, fy = y / 128 * sy, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (n(i, j) * (1 - a) + n(i + 1, j) * a) * (1 - b) + (n(i, j + 1) * (1 - a) + n(i + 1, j + 1) * a) * b; };
+      for (let y = 0; y < 128; y++) for (let x = 0; x < 256; x++) { const v = h(x, y, 4, 6) * 0.55 + h(x, y, 9, 14) * 0.3 + h(x, y, 22, 30) * 0.15, q = clamp((v - 0.42) * 3.4, 0, 1), o = (y * 256 + x) * 4; im.data[o] = 214; im.data[o + 1] = 228; im.data[o + 2] = 226; im.data[o + 3] = Math.round(q * 9) / 9 * 150; }
+      g.putImageData(im, 0, 0); mistTile = c;
+      const L = FOREST_LAKE, K = 6, w = Math.ceil((L.X1 - L.X0) / K), hh = Math.ceil((L.Y1 - L.Y0) / K);
+      mistMask = [0, 1].map((k) => { const m = document.createElement('canvas'); m.width = w; m.height = hh; const q = m.getContext('2d'), d = q.createImageData(w, hh);
+        for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) { const X = L.X0 + x * K, Y = L.Y0 + y * K, e = clamp((34 - wd(X, Y)) / 46, 0, 1) * clamp((X - L.X0) / 60, 0, 1) * clamp((L.X1 - X) / 60, 0, 1) * clamp((Y - 1310) / 40, 0, 1), sw = clamp((760 - X) / 120, 0, 1); d.data[(y * w + x) * 4 + 3] = 255 * e * (k ? 1 : sw); }
+        q.putImageData(d, 0, 0); return m; });
+    }
+    function mist(g, cx, cy, vw, vh, time, tod) {
+      const h = CLOCK.minuteOfDay() / 60, dawn = clamp((h - 4) / 1.2, 0, 1) * clamp((8.2 - h) / 1.6, 0, 1), night = h > 12 ? clamp((h - 20.6) / 1.4, 0, 1) : clamp((5.5 - h) / 1, 0, 1);
+      const a = [0.55 * Math.max(dawn, night), 0.45 * dawn];
+      if (Math.max(a[0], a[1]) < 0.03 || (a[1] < 0.03 && cx > 800)) return;
+      if (!mistTile) mistMake();
+      // painted at a third of the size, eight times a second (a phone must not pay for it every frame)
+      const L = FOREST_LAKE, K = 3, w = Math.ceil(vw / K) + 2, hh = Math.ceil(vh / K) + 2, ox = Math.floor(cx / K), oy = Math.floor(cy / K), tk = Math.floor(time * 8);
+      if (!mc) mc = [0, 1].map(() => document.createElement('canvas'));
+      for (let k = 0; k < 2; k++) {
+        if (a[k] < 0.03 || (k === 0 && cx > 800)) continue;
+        const c = mc[k];
+        if (c.width !== w || c.height !== hh) { c.width = w; c.height = hh; c._k = ''; }
+        const key = ox + '|' + oy + '|' + tk;
+        if (c._k !== key) {
+          c._k = key; const q = c.getContext('2d'); q.globalCompositeOperation = 'source-over'; q.globalAlpha = 1; q.clearRect(0, 0, w, hh);
+          for (const [sp, dy, al] of [[1.8, 0, 1], [-1.1, 47, 0.7]]) { const x0 = -((Math.floor(ox + tk / 8 * sp) % 256) + 256) % 256, y0 = -(((oy + dy) % 128) + 128) % 128; q.globalAlpha = al; for (let y = y0; y < hh; y += 128) for (let x = x0; x < w; x += 256) q.drawImage(mistTile, x, y); }
+          q.globalAlpha = 1; q.globalCompositeOperation = 'destination-in'; q.imageSmoothingEnabled = true; q.drawImage(mistMask[k], Math.round(L.X0 / K) - ox, Math.round(L.Y0 / K) - oy, mistMask[k].width * 2, mistMask[k].height * 2);
+        }
+        g.globalAlpha = a[k]; g.imageSmoothingEnabled = false; g.drawImage(c, ox * K - cx, oy * K - cy, w * K, hh * K); g.globalAlpha = 1;
+      }
+    }
+    const LAMP = { x: FOREST_LAKE.JETTY.x + FOREST_LAKE.JETTY.dw + 6, y: FOREST_LAKE.JETTY.y1 + FOREST_LAKE.JETTY.dh - 24 };
+    function lights(tod) { const a = clamp((tod.darkAlpha - 0.08) / 0.3, 0, 1); return a > 0.03 ? [{ x: LAMP.x, y: LAMP.y, r: 92, a }] : []; }
+    return { place, dead, drawWater, drawAir, lights, _t: () => ({ shoal, frogs, leapNow: () => { leapIn = 0; }, mist: () => !!mistTile }) };
+  })();
+
+  /* v0.84: WATER - the river, its stream and the lake as living pixel-art water (they were flat blue stripes with a few dashes).
+     Every water pixel knows its depth (organic: warped by noise, shallow on the inside of a bend, pebbles on the bed near the banks)
+     and its place in the current (distance along the river, distance across it). Two seamless wave patterns run over those at
+     different speeds, so the pattern never repeats to the eye: it follows every bend, and only stirs gently in the lake. Depth and wave
+     choose one colour out of a small palette: whole pixels, no transparency. On top: hand-shaped wavelets carried by the current and
+     sun glints. Drawn FPS times a second into one picture a little larger than the view. */
+  const WATER = (() => {
+    const W = CONFIG.WORLD_W, H = CONFIG.WORLD_H, SURF = CONFIG.SURF;
+    const FPS = 20, M = 10;                       // M = spare pixels around the view, so that walking does not repaint it every frame
+    const TU = 256, TV = 128;                     // the wave patterns: along x across, seamless both ways
+    let ready = false, started = false, waited = 0;
+    let spans = null;                             // spans[y] = [x0, x1, first pixel's number, ...]
+    let uvA, uvB, mix, dep, shade, kind;          // one value per water pixel
+    let plain = null, zone = null, weed = null, lutM = null;    // v0.104: 0 = clear ... 4 = swamp water; duckweed (thickness << 2 | shade); the swamp's colours, one table for each strength
+    let T1, T2, L1, L2, lut, lutS;
+    let glyphs = null, pool = [], lakePool = [], bigPool = [];
+    let buf = null, bctx = null, img = null, px = null, bx = 0, by = 0, tick = -1, any = false, wx0 = 0, wx1 = 0, wy0 = 0, wy1 = 0, cost = 0;
+
+    const rgb = (c) => (255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0];
+    let FOOT0 = 0, FOOT1 = 0;                      // the waterline under a standing bank
+    let WEED = null;
+    let G0 = 0, G1 = 0, GC = null;                 // the colours of glints and wavelets
+    const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+    /* seamless cell pattern (distance between the two nearest of scattered points): bright, thin, broken lines = crests */
+    function cells(cu, cv, seed, sharp) {
+      const nu = TU / cu, nv = TV / cv, pts = [], out = new Uint8Array(TU * TV);
+      for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) pts.push([(i + 0.12 + 0.76 * hash2D(i + seed, j * 3 + 1) / 255) * cu, (j + 0.12 + 0.76 * hash2D(i * 5 + seed, j + 77) / 255) * cv]);
+      for (let v = 0; v < TV; v++) for (let u = 0; u < TU; u++) {
+        const gi = Math.floor(u / cu), gj = Math.floor(v / cv); let a = 9, b = 9;
+        for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+          const i = gi + di, j = gj + dj, p = pts[((j % nv + nv) % nv) * nu + (i % nu + nu) % nu];
+          const du = (u - (p[0] + Math.floor(i / nu) * TU)) / cu, dv = (v - (p[1] + Math.floor(j / nv) * TV)) / cv, d = Math.sqrt(du * du + dv * dv);
+          if (d < a) { b = a; a = d; } else if (d < b) b = d;
+        }
+        out[v * TU + u] = Math.round(31 * Math.pow(1 - Math.min(1, (b - a) / sharp), 1.5));
+      }
+      return out;
+    }
+
+    function ramp(d) {                            // depth in px -> palette step
+      const T = [0, 3.2, 5.6, 8.8, 12.8, 17.6, 23.2, 30]; let k = 0;
+      while (k < T.length && d >= T[k]) k++;
+      return k;
+    }
+    /* v0.86: the water takes its colours from the sky: [day], gold and violet at sunset, rose at dawn, moonlit blue at night */
+    const SKY = {
+      // the evening and morning tints are warm, and warm over blue turns grey: the water under them must be a purer, deeper blue to stay water
+      sunset: [[236, 246, 255], [124, 212, 242], [90, 186, 238], [66, 160, 230], [50, 136, 218], [42, 114, 204], [38, 96, 190], [36, 82, 174], [34, 70, 158], [32, 62, 144]],
+      dawn:   [[240, 246, 255], [128, 212, 232], [94, 190, 228], [70, 166, 220], [54, 144, 210], [46, 124, 198], [40, 106, 184], [36, 92, 168], [32, 80, 152], [30, 70, 138]],
+      night:  [[206, 230, 255], [140, 190, 238], [100, 158, 220], [72, 132, 202], [54, 110, 184], [42, 92, 166], [34, 77, 148], [28, 65, 132], [24, 56, 118], [21, 49, 106]]
+    };
+    const sky = { sunset: 0, dawn: 0, night: 0, key: '', h: 12 };
+    function readSky() {
+      const h = CLOCK.minuteOfDay() / 60; sky.h = h;
+      sky.sunset = smooth(18.7, 20.1, h) * (1 - smooth(20.9, 22, h)); sky.dawn = smooth(4.6, 5.6, h) * (1 - smooth(6.1, 7.2, h));
+      sky.night = h > 12 ? smooth(20.9, 22.3, h) : 1 - smooth(4.2, 5.5, h);
+      return Math.round(sky.sunset * 20) + '|' + Math.round(sky.dawn * 20) + '|' + Math.round(sky.night * 20);
+    }
+    let steps = null;                             // depth and wave -> palette step (bit 7: the dark strip under the bank)
+    function makeSteps() {
+      const n = WATER_PAL.length; steps = new Uint8Array(64 * 64); lut = new Uint32Array(64 * 64); lutS = new Uint32Array(64 * 64);
+      for (let d = 0; d < 64; d++) for (let w = 0; w < 64; w++) {
+        const dd = d * 0.75;
+        let k = ramp(dd - (w - 20) * 0.085 * Math.min(1, dd / 7));
+        if (dd > 3) { if (w >= 47) k -= 2; else if (w >= 38) k -= 1; else if (w <= 5) k += 1; }
+        k = clamp(k, 1, n - 1);
+        if (dd < (w > 34 ? 2.9 : w > 18 ? 2.1 : 1.4)) k = 0;          // the edge laps: the foam is wider where a crest reaches the bank
+        else if (dd < (w > 30 ? 3.8 : 2.9)) k = Math.min(k, 2);
+        steps[d * 64 + w] = k;
+      }
+    }
+    function makeLut() {
+      if (!steps) makeSteps();
+      const P = WATER_PAL.map((c, i) => { let q = c; for (const [nm, f] of [['dawn', 0.7], ['sunset', 0.9], ['night', 0.85]]) { const w = sky[nm] * f; if (w > 0) q = q.map((v, j) => v + (SKY[nm][i][j] - v) * w); } return q.map(Math.round); });
+      const n = P.length, A = P.map(rgb), S = P.map((c, k) => { const q = P[Math.min(n - 1, k + 3)]; return rgb([Math.round(q[0] * 0.8), Math.round(q[1] * 0.88), Math.round(q[2] * 0.8)]); });
+      // v0.87: in the evening the crests catch the light - gold at sunset, rose at dawn, silver at night: three soft tones, strongest over the
+      // deep middle of the river, nothing at its edges. They are the waves themselves, so they run with the current
+      const LIGHT = [['sunset', [255, 232, 176], 0.62], ['dawn', [255, 226, 216], 0.85], ['night', [190, 218, 255], 0.85]];
+      for (let i = 0; i < 4096; i++) {
+        const w = i & 63, dd = (i >> 6) * 0.75, lv = dd < 5 ? 0 : w >= 52 ? 3 : w >= 47 ? 2 : w >= 41 ? 1 : 0;
+        lutS[i] = S[steps[i]];
+        if (!lv) { lut[i] = A[steps[i]]; continue; }
+        let q = P[steps[i]]; const deep = clamp((dd - 4) / 10, 0.25, 1);
+        for (const [nm, c, f] of LIGHT) { const a = sky[nm] * f * deep * [0, 0.1, 0.34, 0.76][lv]; if (a > 0) q = q.map((v, j) => v + (c[j] - v) * a); }
+        lut[i] = rgb(q.map(Math.round));
+      }
+      FOOT0 = A[5]; FOOT1 = A[2];
+      // v0.104: the swamp takes a third of the sky's colour; its crests are dull
+      const MIRE = [[150, 168, 112], [126, 150, 94], [108, 136, 86], [92, 122, 80], [78, 109, 75], [67, 97, 70], [58, 87, 66], [51, 78, 61], [45, 70, 57], [41, 64, 54]];
+      const MC = MIRE.map((c, i) => { let q = c; for (const [nm, f] of [['dawn', 0.3], ['sunset', 0.4], ['night', 0.42]]) { const w = sky[nm] * f; if (w > 0) q = q.map((v, j) => v + (SKY[nm][i][j] * 0.8 - v) * w); } return rgb(q.map(Math.round)); });
+      lutM = [null]; const mixc = (a, b, t) => { const f = (k) => Math.round(((a >>> k) & 255) * (1 - t) + ((b >>> k) & 255) * t); return ((255 << 24) | (f(16) << 16) | (f(8) << 8) | f(0)) >>> 0; };
+      for (let z = 1; z < 5; z++) { const T = new Uint32Array(4096); for (let i = 0; i < 4096; i++) T[i] = mixc(lut[i], MC[steps[i]], z / 4); lutM.push(T); }
+      const dk = 1 - sky.night * 0.25, gd = sky.sunset * 0.25; WEED = [[104, 144, 50], [112, 152, 56], [92, 132, 46], [76, 112, 44]].map((c) => rgb([c[0] * dk + gd * 60, c[1] * dk, c[2] * dk].map(Math.round)));
+      const warm = Math.max(sky.sunset, sky.dawn * 0.8) * 0.9, mx = (a, b, c) => rgb([a, b, c].map((v, i) => Math.round(v + ([255, 224, 196][i] - v) * warm)));
+      GC = [0, mx(233, 251, 250), mx(165, 223, 228), mx(116, 195, 212), A[7]]; G0 = mx(250, 255, 255); G1 = mx(190, 234, 238);
+    }
+
+    // points 1 px apart along a spline: x, y, left normal, bend (1 / radius)
+    function walk(sp) {
+      const S = sp.segments, out = []; let carry = 0;
+      for (const s of S) { const L = Math.sqrt(s.lenSq); for (let t = carry; t < L; t += 0.5) out.push([s.ax + s.tx * t, s.ay + s.ty * t, s.nx, s.ny, s.ar + (s.br - s.ar) * t / L, s.tx, s.ty]); carry = 0.5 - ((L - carry) % 0.5); if (carry >= 0.5) carry = 0; }
+      const n = out.length, R = 24;               // smooth the direction, so that the current does not kink where two segments meet
+      const ax = new Float64Array(n + 1), ay = new Float64Array(n + 1);
+      for (let i = 0; i < n; i++) { ax[i + 1] = ax[i] + out[i][5]; ay[i + 1] = ay[i] + out[i][6]; }
+      for (let i = 0; i < n; i++) { const a = Math.max(0, i - R), b = Math.min(n, i + R + 1); let tx = ax[b] - ax[a], ty = ay[b] - ay[a]; const l = Math.hypot(tx, ty); tx /= l; ty /= l; out[i][5] = tx; out[i][6] = ty; out[i][2] = -ty; out[i][3] = tx; }
+      for (let i = 0; i < n; i++) { const p = out[Math.max(0, i - 40)], q = out[Math.min(n - 1, i + 40)]; out[i][7] = (p[5] * q[6] - p[6] * q[5]) / ((Math.min(n - 1, i + 40) - Math.max(0, i - 40)) * 0.5); }
+      return out;
+    }
+
+    function* build() {
+      const X0 = 420, BW = W - X0;                // v0.104: (was 1200) the forest lake lies further west
+      const deck = PIXEL_ATLAS.sprites.bridge_deck, B = CONFIG.BRIDGE, dk = deck.getContext('2d').getImageData(0, 0, deck.width, deck.height).data;
+      const solid = (x, y) => x >= B.x && y >= B.y && x < B.x + deck.width && y < B.y + deck.height && dk[((y - B.y) * deck.width + x - B.x) * 4 + 3] > 40;
+      // 1. which pixels are water
+      const num = new Int32Array(BW * H).fill(-1); spans = []; let n = 0;
+      for (let y = 0; y < H; y++) {
+        const r = []; let x = X0;
+        while (x < W) {
+          while (x < W && (WORLD_GEN.getSurfaceType(x, y) !== SURF.WATER || solid(x, y))) x++;
+          if (x >= W) break;
+          const a = x; while (x < W && WORLD_GEN.getSurfaceType(x, y) === SURF.WATER && !solid(x, y)) x++;
+          r.push(a, x, n); for (let k = a; k < x; k++) num[y * BW + k - X0] = n++;
+        }
+        spans.push(r); if ((y & 127) === 127) yield;
+      }
+      // 2. the current: every pixel's place along / across the river and the stream
+      const main = walk(WORLD_GEN.getSplines()[0]), strm = walk(WORLD_GEN.getSplines()[1]);
+      const mU = new Float32Array(n), mV = new Float32Array(n).fill(99), mK = new Float32Array(n), sU = new Float32Array(n), sV = new Float32Array(n).fill(99);
+      const lay = function* (P, U, V, K, rad) {
+        for (let i = 0; i < P.length; i++) {
+          const p = P[i];
+          for (let v = -rad; v <= rad; v += 0.5) {
+            const x = Math.round(p[0] + p[2] * v) - X0, y = Math.round(p[1] + p[3] * v);
+            if (x < 0 || x >= BW || y < 0 || y >= H) continue;
+            const q = num[y * BW + x]; if (q < 0) continue;
+            if (Math.abs(v) < Math.abs(V[q])) { V[q] = v; U[q] = i * 0.5; if (K) K[q] = p[7]; }
+          }
+          if ((i & 511) === 511) yield;
+        }
+      };
+      yield* lay(main, mU, mV, mK, 56); yield* lay(strm, sU, sV, null, 34);
+      // 3. depth, shade of the bank, and the two currents that mix at the junction and around the lake
+      uvA = new Uint16Array(n); uvB = new Uint16Array(n); mix = new Uint8Array(n); dep = new Uint8Array(n); shade = new Uint8Array(n); kind = new Uint8Array(n); zone = new Uint8Array(n); weed = new Uint8Array(n);
+      const ME = main.length * 0.5, J = FOREST_LAKE.JETTY, JY = J.y1 + J.dh;
+      for (let y = 0; y < H; y++) {
+        const r = spans[y];
+        for (let s = 0; s < r.length; s += 3) for (let x = r[s], q = r[s + 2]; x < r[s + 1]; x++, q++) {
+          const d = -WORLD_GEN.getWaterDist(x, y), v = mV[q], far = Math.abs(v) > 90;
+          const bend = far ? 0 : clamp(mK[q] * v * 26, -0.3, 0.42) * (1 - smooth(34, 52, Math.abs(v)));
+          dep[q] = clamp(Math.round(waterDepth(x, y, d) * (1 - bend * clamp((d - 4) / 8, 0, 1)) / 0.75), 0, 63);
+          const sand = d < 16 ? beachWidth(x, y) * (1 - d / 16) : 0; if (sand > 1 && d > 2.2) dep[q] = Math.max(4, Math.round(dep[q] - sand * 0.9));   // the sand goes on under water
+          const onMain = (1 - smooth(30, 46, Math.abs(v))) * (far ? 1 : 1 - smooth(ME - 300, ME - 60, mU[q])), isS = Math.abs(sV[q]) < 90 && y < 560;
+          const wp = (vnoise(x, y, 40) - 0.5) * 10;   // the current itself is never ruler-straight
+          const A = (((v + 64 + wp) & (TV - 1)) << 8) | (Math.round(mU[q]) & 255);
+          if (isS) uvB[q] = (((Math.round(sV[q] * 1.0) + 64) & (TV - 1)) << 8) | (Math.round(sU[q]) & 255); else uvB[q] = ((y & (TV - 1)) << 8) | (x & 255);
+          kind[q] = isS ? 0 : 1; uvA[q] = A; mix[q] = Math.round(onMain * 16);
+          if (y > 1380 && x < 860) {                // v0.104: the swamp: murky water, rafts of duckweed
+            const m = FOREST_LAKE.swamp(x, y);
+            if (m > 0.02) {
+              zone[q] = clamp(Math.round(m * 4.4 + (bayer2(x, y) - 1.5) * 0.16), 0, 4); if (zone[q] > 1) dep[q] = Math.min(dep[q], 46 - zone[q] * 4);
+              const X = x + (vnoise(x + 5, y + 40, 22) - 0.5) * 30, Y = (y + (vnoise(x + 80, y + 4, 22) - 0.5) * 22) * 1.5;
+              const w = vnoise(X + 900, Y + 30, 37) * 0.55 + vnoise(X + 31, Y + 77, 16) * 0.3 + vnoise(x + 3, y + 9, 5) * 0.15 + (d < 12 ? (12 - d) * 0.010 : 0) - (1 - m) * 0.5;
+              if (w > 0.575) weed[q] = (clamp(Math.round((w - 0.575) * 420), 1, 60) << 2) | (vnoise(x + 60, y + 20, 6) > 0.5 ? 0 : 2) | (hash2D(x, y) & 1);
+            }
+          }
+          // the dark strip under a bank that stands above the water, and the shadow of the bridge
+          let up = 0; while (up < 9 && y - up > 0 && num[(y - up) * BW + x - X0] >= 0) up++;
+          if (up < 8 && WORLD_GEN.getSurfaceType(x, y - up) === SURF.BANK) shade[q] = up === 1 ? 12 : 9 - up;
+          if (x >= B.x + 2 && x < B.x + B.w - 2 && y >= B.y + B.h - 6 && y < B.y + B.h + 11 && shade[q] !== 12) shade[q] = Math.max(shade[q], Math.min(9, B.y + B.h + 12 - y));
+          if (y > 1340 && y < JY + 24 && Math.abs(x - J.x) < J.dw + 9) {     // v0.104: the jetty's shadow
+            if (y >= JY && x >= J.x - J.dw && x < J.x + J.dw + 4) shade[q] = Math.max(shade[q], Math.min(9, JY + 20 - y));
+            else if ((y < J.y1 && x >= J.x + J.hw && x < J.x + J.hw + 7) || (y >= J.y1 && x >= J.x + J.dw && x < J.x + J.dw + 6)) shade[q] = Math.max(shade[q], 6);
+          }
+        }
+        if ((y & 31) === 31) yield;
+      }
+      // v0.85: the water breaks on the stones: foam round each, and two lines of it trailing downstream
+      for (const p of WORLD_GEN.getProps()) {
+        if (p.type !== 'wrock') continue;
+        const at = (x, y) => (x >= X0 && x < W && y >= 0 && y < H) ? num[Math.round(y) * BW + Math.round(x) - X0] : -1;
+        // foam along the curved waterline (its front and sides), then clear shallow water, 1-3 px wide
+        const ey = p.by - p.arc;
+        for (let y = Math.floor(ey - 2); y <= p.by + 5; y++) for (let x = Math.floor(p.bx - p.hw - 4); x <= p.bx + p.hw + 4; x++) {
+          const q = at(x, y); if (q < 0) continue;
+          const u = Math.min(1, Math.abs(x + 0.5 - p.bx) / p.hw), line = ey + p.arc * Math.sqrt(1 - u * u);
+          const o = y < line ? (Math.abs(x + 0.5 - p.bx) > p.hw ? Math.abs(x + 0.5 - p.bx) - p.hw + (ey - y > 0 ? ey - y : 0) : 0) : Math.hypot(y - line, Math.max(0, Math.abs(x + 0.5 - p.bx) - p.hw));
+          if (o < 1.3) dep[q] = 2; else if (o < 2.6) dep[q] = Math.min(dep[q], 4); else if (o < 4) dep[q] = Math.min(dep[q], 8);
+        }
+        const q0 = at(p.bx, p.by); if (q0 < 0 || Math.abs(mV[q0]) > 42) continue;
+        const f = main[Math.min(main.length - 1, Math.round(mU[q0] * 2))], len = 5 + p.hw * 1.3;
+        for (let k = 1; k < len; k += 0.5) for (const sd of [-1, 1]) {
+          const o = p.hw * (0.8 - 0.25 * (k / len) ** 2) + k * 0.16 + Math.sin(k * 0.8 + p.bx) * 0.8, X = p.bx + f[5] * k + f[2] * sd * o, Y = ey + f[6] * k + f[3] * sd * o * 0.6;
+          for (const [ox, oy] of [[0, 0], [1, 0]]) { const q = at(X + ox, Y + oy); if (q >= 0) dep[q] = Math.min(dep[q], k < len * 0.4 ? 3 : (ox ? 14 : 6)); }
+        }
+      }
+      for (const p of WORLD_GEN.getProps()) if (p.foot) for (let y = p.cy - 3; y <= p.cy + 5; y++) for (let x = p.cx - 14; x <= p.cx + 14; x++) {
+        const q = num[y * BW + x - X0], e = Math.hypot((x - p.cx) / 13, (y - p.cy + 1) / 4.6); if (q < 0 || e > 1.15) continue;
+        dep[q] = e > 0.86 && e < 1.04 ? 3 : Math.min(dep[q], 8); weed[q] = 0;
+      }
+      yield;
+      // 4. pebbles on the bed, only where one can see it
+      const rnd = createRNG(8401);
+      for (let i = 0; i < 15000; i++) {
+        const x = 1200 + Math.floor(rnd() * (W - 1200)), y = 3 + Math.floor(rnd() * (CONFIG.OLD_H - 6)), q = num[y * BW + x - X0], big = rnd() < 0.5;
+        if (q < 0) continue;
+        const d = dep[q] * 0.75; if (d < 2.2 || d > 11 || vnoise(x + 40, y + 9, 22) < 0.5) continue;
+        const put = (dx, dy, k) => { const o = (y + dy) * BW + x + dx - X0, w = num[o]; if (w >= 0 && x + dx < W) dep[w] = clamp(dep[w] + k, 3, 60); };
+        if (big) { for (const [a, b] of [[0, 0], [1, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [2, 1], [3, 1], [0, 2], [1, 2], [2, 2]]) put(a, b, b === 2 ? 13 : 6); put(0, 0, -11); put(1, 0, -11); }
+        else { put(0, 0, -6); put(1, 0, 3); put(0, 1, 8); put(1, 1, 8); }
+      }
+      yield;
+      for (let i = 0; i < 14000; i++) {           // v0.104: and on the bed of the lake and the new river
+        const x = 440 + Math.floor(rnd() * 1260), y = 1154 + Math.floor(rnd() * 690), q = num[y * BW + x - X0], k = rnd();
+        if (q < 0 || zone[q]) continue; const d = dep[q] * 0.75; if (d < 2.2 || d > 11 || vnoise(x + 40, y + 9, 22) < 0.5) continue;
+        for (const [a, b, v] of k < 0.5 ? [[0, 0, -6], [1, 0, 3], [0, 1, 8], [1, 1, 8]] : [[0, 0, -8], [1, 0, -5], [2, 0, 6], [-1, 1, 6], [0, 1, 6], [1, 1, 6], [2, 1, 9], [0, 2, 12], [1, 2, 12]]) { const w = num[(y + b) * BW + x + a - X0]; if (w >= 0) dep[w] = clamp(dep[w] + v, 3, 60); }
+      }
+      yield;
+      T1 = cells(32, 16, 11, 0.62); yield; T2 = cells(64 / 3 * 1.5, 12.8, 57, 0.7); yield;
+      L1 = cells(32, 16, 301, 0.6); yield; L2 = cells(25.6, 12.8, 811, 0.66); yield;
+      makeLut();
+      // 5. wavelets: where the current can carry one
+      pool = []; for (const [P, rr] of [[main, 0.74], [strm, 0.66]]) pool.push({ P, rr });
+      for (let y = 760; y < 960; y += 2) { const r = spans[y]; for (let s = 0; s < r.length; s += 3) for (let x = r[s]; x < r[s + 1]; x += 2) { const q = r[s + 2] + x - r[s]; if (kind[q] === 1 && mix[q] < 8 && dep[q] > 12) lakePool.push([x, y]); } }
+      for (let y = 1344; y < 1810; y += 4) { const r = spans[y]; for (let s = 0; s < r.length; s += 3) for (let x = r[s]; x < r[s + 1]; x += 5) { const q = r[s + 2] + x - r[s]; if (mix[q] < 8 && dep[q] > 12 && !zone[q]) bigPool.push([x, y]); } }
+      plain = new Uint8Array(n); for (let y = 1301; y < H; y++) { const r = spans[y]; for (let s = 0; s < r.length; s += 3) for (let q = r[s + 2], e = q + r[s + 1] - r[s]; q < e; q++) plain[q] = mix[q] === 0 && kind[q] === 1 && shade[q] === 0 && zone[q] === 0 && dep[q] > 3 ? 1 : 0; }
+      glyphs = makeGlyphs(); ready = true; tick = -1;
+      yield* reflections(num, X0, BW, n);
+    }
+
+    /* v0.86: REFLECTIONS of what does not move (trees, bushes, reeds, stones, the bridge): every picture is turned upside down at its foot,
+       paler the higher it stood; each water pixel keeps the colour it mirrors. paint() reads it a little to the left or right, as the waves
+       push, and lets the crests break it */
+    function* reflections(num, X0, BW, n) {
+      const c = document.createElement('canvas'); c.width = BW; c.height = H;
+      const g = c.getContext('2d', { willReadFrequently: true }), t = document.createElement('canvas'), tg = t.getContext('2d'), u = document.createElement('canvas'), ug = u.getContext('2d');
+      const wet = (x0, x1, y0, y1) => { for (let y = Math.max(0, y0 | 0); y < Math.min(H, y1); y += 5) for (let x = Math.max(X0, x0 | 0); x < Math.min(W, x1); x += 5) if (num[y * BW + x - X0] >= 0) return true; return false; };
+      const list = WORLD_GEN.getProps().filter((p) => (p.type === 'tree' || p.type === 'flora' || p.type === 'reed' || p.type === 'wrock' || p.type === 'boat') && p.x + p.w > X0).sort((p, q) => p.sortY - q.sortY);
+      let done = 0;
+      for (const p of list) {
+        const foot = p.type === 'tree' ? p.cy : (p.by !== undefined ? p.by : p.sortY), tall = Math.round(foot - p.y), off = p.type === 'wrock' || p.wet ? -1 : 3;
+        if (!wet(p.x, p.x + p.w, foot, foot + tall + 4)) continue;
+        t.width = p.w; t.height = p.h;            // (clears it)
+        if (p.type === 'reed') BANKS.drawReed(tg, { x: 0, y: 0, v: p.v, wet: 0 }, 0, 0, 0);
+        else if (p.type === 'wrock') BANKS.drawStone(tg, Object.assign({}, p, { x: 0, y: 0 }), 0, 0);
+        else { const sp = PIXEL_ATLAS.sprites[p.spriteKey]; if (!sp) continue; tg.drawImage(sp, 0, 0); }
+        // seen in moving water a thing keeps its masses and colours, not its outlines: shrink it softly, then draw it large again
+        u.width = Math.max(2, Math.ceil(p.w / 2.5)); u.height = Math.max(2, Math.ceil(p.h / 2.5)); ug.imageSmoothingEnabled = true; ug.imageSmoothingQuality = 'high';
+        ug.drawImage(t, 0, 0, p.w, p.h, 0, 0, u.width, u.height);
+        tg.clearRect(0, 0, p.w, p.h); tg.imageSmoothingEnabled = true; tg.drawImage(u, 0, 0, u.width, u.height, 0, 0, p.w, p.h);
+        const gr = tg.createLinearGradient(0, tall, 0, 0); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.45, 'rgba(0,0,0,0.85)'); gr.addColorStop(1, 'rgba(0,0,0,0.25)');
+        tg.globalCompositeOperation = 'destination-in'; tg.fillStyle = gr; tg.fillRect(0, 0, p.w, p.h);
+        g.setTransform(1, 0, 0, -1, -X0, 2 * foot + off); g.globalAlpha = p.type === 'tree' ? 0.8 : 1; g.drawImage(t, Math.round(p.x), Math.round(p.y)); g.globalAlpha = 1;
+        if ((++done & 3) === 0) yield;
+      }
+      // the bridge: its posts, the dark underside of the deck, its front rail
+      const B = CONFIG.BRIDGE, yw = B.y + B.h + 9;
+      g.setTransform(1, 0, 0, 1, -X0, 0);
+      for (const x of [44, 72]) { g.fillStyle = '#4a2c17'; g.fillRect(B.x + x, yw - 1, 6, 9); g.fillStyle = '#7d5230'; g.fillRect(B.x + x + 1, yw - 1, 2, 9); }
+      const band = (y, h, c) => { g.fillStyle = c; g.fillRect(B.x + 2, yw + y, B.w - 4, h); };
+      band(3, 4, '#2a1a10'); band(7, 2, '#6e4526'); band(9, 5, '#9c673a'); band(14, 2, '#c9935b'); band(16, 1, '#5a371d');
+      for (const x of [2, 24, 48, 72, 96, B.w - 7]) { g.fillStyle = '#7d5230'; g.fillRect(B.x + x, yw + 8, 5, 11); }
+      { const J = FOREST_LAKE.JETTY, yj = J.y1 + J.dh + 7, jb = (y, h, c) => { g.fillStyle = c; g.fillRect(J.x - J.dw + 1, yj + y, J.dw * 2 - 2, h); };   // v0.104: the jetty
+        for (const x of [J.x - J.dw + 4, J.x - 3, J.x + J.dw - 9]) { g.fillStyle = '#5d3a20'; g.fillRect(x, yj + 3, 5, 12); }
+        jb(0, 3, '#2a1a10'); jb(3, 3, '#6e4526'); jb(6, 2, '#9c673a'); }
+      yield;
+      const R = new Uint32Array(n);
+      for (let y = 0; y < H; y += 48) {            // read in bands, so that no moment is long
+        const h = Math.min(48, H - y), d = g.getImageData(0, y, BW, h).data;
+        for (let yy = 0; yy < h; yy++) {
+          const r = spans[y + yy];
+          for (let s = 0; s < r.length; s += 3) for (let x = r[s], q = r[s + 2]; x < r[s + 1]; x++, q++) {
+            const o = (yy * BW + x - X0) * 4, a0 = d[o + 3]; if (!a0 || dep[q] < 4) continue;
+            const al = a0 === 255 ? 255 : a0 + (vnoise(x, y + yy, 8) - 0.5) * 110 + (vnoise(x + 70, y + yy + 30, 3) - 0.5) * 50;   // it thins out raggedly, not along a line
+            if (al < 66) continue;
+            const l = (d[o] * 2 + d[o + 1] * 5 + d[o + 2]) / 8, z = l < 44 ? 1 : 0.82, lv = (v) => Math.round((v * z + 12) / 20) * 20;   // few tones, no black
+            if (al === 255 && d[o] > d[o + 1] * 1.2) R[q] = ((255 << 24) | (d[o + 2] * 0.4 + 22 << 16) | (d[o + 1] * 0.5 + 6 << 8) | d[o] * 0.72) >>> 0;   // the warm wood of the bridge
+            else R[q] = (((al > 182 ? 255 : al > 124 ? 120 : 60) << 24) | (Math.min(255, lv(d[o + 2]) * 0.7 + 66) << 16) | (Math.min(255, lv(d[o + 1]) * 0.92 + 34) << 8) | Math.min(255, lv(d[o]) * 0.6)) >>> 0;
+          }
+        }
+        yield;
+      }
+      refl = R; tick = -1;
+    }
+    let refl = null;
+
+    /* one wavelet: a small crest that swells, curls and breaks up. 6 pictures, 3 sizes. L = light, w = white, d = the dark hollow under it */
+    function makeGlyphs() {
+      const COL = { w: 1, L: 2, l: 3, d: 4 };
+      const mk = (rows) => { const p = [], hw = rows[0].length >> 1; rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (COL[r[x]]) p.push(x - hw, y - 1, COL[r[x]]); }); p.hw = hw; return p; };
+      const big = [
+        ['.............', '.....lll.....', '.............'],
+        ['.............', '....lLLLl....', '..ll.....l...'],
+        ['....lLLLl....', '..LL....LLl..', 'l....ddd...l.'],
+        ['...lLwwwLl...', '.lL......LLl.', 'l...ddddd...l'],
+        ['...lLL.LLl...', '.lL.......Ll.', 'l....dd......'],
+        ['....ll..l....', '.l.........l.', '.............'],
+      ], mid = [
+        ['........', '...ll...', '........'],
+        ['........', '..lLl...', '.....l..'],
+        ['..lLLl..', 'lL...Ll.', '...dd...'],
+        ['..LwwL..', 'lL...LLl', '..ddd...'],
+        ['..lL.L..', 'l.....l.', '........'],
+        ['...l.l..', '........', '........'],
+      ];
+      return [big.map(mk), mid.map(mk)];
+    }
+
+    function paint() {
+      const t = tick / FPS, w = img.width, h = img.height; any = false;
+      wx0 = w; wx1 = 0; wy0 = h; wy1 = 0;        // only the box that holds water is painted and copied
+      for (let sy = Math.max(0, -by); sy < h && by + sy < H; sy++) {
+        const r = spans[by + sy];
+        for (let s = 0; s < r.length; s += 3) { const a = Math.max(r[s] - bx, 0), b = Math.min(r[s + 1] - bx, w); if (a >= b) continue; if (a < wx0) wx0 = a; if (b > wx1) wx1 = b; if (sy < wy0) wy0 = sy; wy1 = sy + 1; }
+      }
+      if (wx1 <= wx0) return;
+      any = true; px.fill(0, wy0 * w, wy1 * w);
+      const r1 = tick, r2 = tick >> 1;             // whole pixels at an even pace: 20 and 10 px a second
+      const q1 = Math.floor(t * 3.1), q2 = Math.floor(t * -2.3), q3 = Math.floor(t * 1.4), vv = Math.floor(Math.sin(t * 0.5) * 3);
+      const key = readSky(); if (key !== sky.key) { sky.key = key; makeLut(); }
+      const R = refl, s1 = (256 - (r1 & 255)) & 255, s2 = (256 - (r2 & 255)) & 255, l1 = q1 & 255, l2 = q2 & 255;
+      for (let sy = wy0; sy < wy1; sy++) {
+        const y = by + sy, rdx = Math.round(Math.sin(y * 0.55 + t * 2.3) * 1.3);
+        const r = spans[y];
+        for (let s = 0; s < r.length; s += 3) {
+          const a = Math.max(r[s], bx), b = Math.min(r[s + 1], bx + w); if (a >= b) continue;
+          let q = r[s + 2] + a - r[s], o = sy * w + a - bx;
+          const qa = r[s + 2], qb = qa + r[s + 1] - r[s] - 1;
+          const yA = ((y + q3) & 127) << 8, yB = ((y - q3) & 127) << 8;
+          for (let x = a; x < b; x++, q++, o++) {
+            if (plain[q]) {                       // v0.104: open lake: no current, no shade, no swamp - the short way (same colours)
+              const k = ((L1[yA | ((x + l1) & 255)] + L2[yB | ((x + l2) & 255)]) * 13) >> 4; let c = lut[(dep[q] << 6) | k];
+              if (R && k < 44) {
+                let m2 = q + rdx + (k >> 5); if (m2 < qa) m2 = qa; else if (m2 > qb) m2 = qb;
+                const v = R[m2]; if (v) { const w0 = (c & 0xfefefe) >>> 1; c = ((v & 0xfefefe) >>> 1) + w0; if (v < 0xC8000000) { c = ((c & 0xfefefe) >>> 1) + w0; if (v < 0x50000000) c = ((c & 0xfefefe) >>> 1) + w0; } c |= 0xff000000; }
+              }
+              px[o] = c; continue;
+            }
+            const m = mix[q]; let k;
+            const A = uvA[q], B = uvB[q];
+            if (m > 0) k = T1[(A & 0x7F00) | ((A + s1) & 255)] + T2[((A + 0x2500 + (vv << 8)) & 0x7F00) | ((A + s2) & 255)];
+            if (m < 16) {
+              const k2 = kind[q] ? L1[((B + (q3 << 8)) & 0x7F00) | ((B + l1) & 255)] + L2[((B - (q3 << 8)) & 0x7F00) | ((B + l2) & 255)]
+                                 : T1[(B & 0x7F00) | ((B + s1) & 255)] + T2[((B + 0x2500) & 0x7F00) | ((B + s2) & 255)];
+              k = m > 0 ? (k * m + k2 * (16 - m)) >> 4 : (y > 1300 ? (k2 * 13) >> 4 : k2);   // (v0.104: the big lake is calmer)
+            }
+            const e = shade[q];
+            let c = e === 0 ? lut[(dep[q] << 6) | k] : (e === 12 ? (k > 17 ? FOOT1 : FOOT0) : (e > 2 + (k >> 3) ? lutS[(dep[q] << 6) | k] : lut[(dep[q] << 6) | k]));
+            const zn = zone[q];
+            if (zn) {                             // v0.104: the swamp; a raft of duckweed opens where a wave lifts it, its edge breathes
+              const we = weed[q] >> 2; if (we && we > (k >> 3)) { px[o] = we < 3 + (k >> 4) ? WEED[3] : WEED[weed[q] & 3]; continue; }
+              c = lutM[zn][((e > 3 ? Math.min(63, dep[q] + 14) : dep[q]) << 6) | k];
+            }
+            if (R && k < 44) {                    // v0.86: what this pixel mirrors, pushed sideways by the wave; half of it, or a quarter
+              let m2 = q + rdx + (k >> 5); if (m2 < qa) m2 = qa; else if (m2 > qb) m2 = qb;
+              const v = R[m2];
+              if (v && dep[q] > 3) { const w0 = (c & 0xfefefe) >>> 1; c = ((v & 0xfefefe) >>> 1) + w0; if (v < 0xC8000000) { c = ((c & 0xfefefe) >>> 1) + w0; if (v < 0x50000000) c = ((c & 0xfefefe) >>> 1) + w0; } c |= 0xff000000; }
+            }
+            px[o] = c;
+          }
+        }
+      }
+      moonlight(t); wavelets(t); glints(t);
+      bctx.putImageData(img, 0, 0, wx0, wy0, wx1 - wx0, wy1 - wy0);
+    }
+
+    function isWater(x, y) { if (y < 0 || y >= H) return false; const r = spans[y]; for (let s = 0; s < r.length; s += 3) if (x >= r[s] && x < r[s + 1]) { const q = r[s + 2] + x - r[s]; return dep[q] > 12 && shade[q] < 3 && !zone[q]; } return false; }
+
+    const dot = (x, y, c) => { if (x >= 0 && y >= 0 && x < img.width && y < img.height && px[y * img.width + x]) px[y * img.width + x] = c; };   // only ever on water
+
+    // wavelets: each one lives LIFE seconds at a place drawn from its number and its turn - nothing to store, nothing to update
+    function wavelets(t) {
+      const w = img.width, h = img.height;
+      const one = (x, y, age, size) => {
+        x = Math.round(x) - bx; y = Math.round(y) - by;
+        if (x < -10 || y < -4 || x > w + 10 || y > h + 4) return;
+        const gl = glyphs[size][Math.min(5, Math.floor(age * 6))], hw = gl.hw;
+        if (!isWater(x + bx - hw, y + by) || !isWater(x + bx + hw, y + by) || !isWater(x + bx, y + by - 3) || !isWater(x + bx, y + by + 3)) return;
+        for (let i = 0; i < gl.length; i += 3) dot(x + gl[i], y + gl[i + 1], GC[gl[i + 2]]);
+      };
+      for (let k = 0; k < pool.length; k++) {
+        const { P, rr } = pool[k], n = Math.round(P.length / (k ? 34 : 20));
+        for (let i = 0; i < n; i++) {
+          const life = 1.5 + hash2D(i, 5 + k) / 255 * 1.1, tt = t / life + hash2D(i, 91 + k) / 255, turn = Math.floor(tt), age = tt - turn;
+          const j = Math.floor((i + hash2D(i * 7 + turn, 13 + k) / 255) / n * P.length) + Math.floor(age * life * FPS + 0.01) * 2, p = P[Math.min(P.length - 1, j)];
+          if (p[1] < by - 60 || p[1] > by + h + 60 || p[0] < bx - 60 || p[0] > bx + w + 60) continue;
+          const v = (hash2D(i + turn, 47 + k) / 127.5 - 1) * p[4] * rr;
+          one(p[0] + p[2] * v, p[1] + p[3] * v, age, hash2D(i, turn + 3) < 120 && !k ? 0 : 1);
+        }
+      }
+      for (let i = 0; i < 40 && lakePool.length; i++) {
+        const life = 2.2 + hash2D(i, 205) / 255 * 1.6, tt = t / life + hash2D(i, 191) / 255, turn = Math.floor(tt), age = tt - turn;
+        const p = lakePool[(hash2D(i * 3 + turn, 213) * 256 + hash2D(i + turn, 229)) % lakePool.length];
+        one(p[0] + age * 4, p[1], age, hash2D(i, turn + 9) < 90 ? 0 : 1);
+      }
+      if (by + h > 1330) for (let i = 0; i < 260 && bigPool.length; i++) {   // v0.104: the forest lake
+        const life = 2.4 + hash2D(i, 305) / 255 * 1.8, tt = t / life + hash2D(i, 291) / 255, turn = Math.floor(tt), age = tt - turn;
+        const p = bigPool[(hash2D(i * 3 + turn, 313) * 256 + hash2D(i + turn, 329)) % bigPool.length];
+        if (p[0] < bx - 12 || p[0] > bx + w + 12 || p[1] < by - 6 || p[1] > by + h + 6) continue;
+        one(p[0] + age * 4, p[1], age, hash2D(i, turn + 9) < 90 ? 0 : 1);
+      }
+    }
+
+    // sun glints: a point of light that flares for a third of a second
+    function glints(t) {
+      const w = img.width, h = img.height, GX = 34, GY = 22;
+      for (let j = Math.floor(by / GY); j * GY < by + h; j++) for (let i = Math.floor(bx / GX); i * GX < bx + w; i++) {
+        const per = 2.4 + hash2D(i, j) / 255 * 3, tt = t / per + hash2D(i + 9, j) / 255, turn = Math.floor(tt), age = (tt - turn) * per;
+        if (age > 0.4) continue;
+        const x = i * GX + hash2D(i * 3 + turn, j) % GX, y = j * GY + hash2D(i, j * 3 + turn) % GY;
+        if (!isWater(x - 2, y) || !isWater(x + 2, y) || !isWater(x, y - 2) || !isWater(x, y + 2)) continue;
+        const X = x - bx, Y = y - by;
+        if (age > 0.12 && age < 0.28) { dot(X - 1, Y, G1); dot(X + 1, Y, G1); dot(X, Y - 1, G1); dot(X, Y + 1, G1); }
+        dot(X, Y, G0);
+      }
+    }
+
+    function start() {
+      if (started) return;
+      if (!BANKS.ready() && waited++ < 60) { setTimeout(start, 100); return; }   // the reeds are mirrored too
+      started = true;
+      const it = build(), step = () => { const t0 = performance.now(); let d; do { d = it.next(); } while (!d.done && performance.now() - t0 < 6); if (!d.done) setTimeout(step, 0); };
+      step();
+    }
+
+    function draw(g, cx, cy, vw, vh, time) {
+      if (!ready) return false;
+      let tk = Math.floor(time * FPS); if (cost > 7) tk &= ~1;   // a slow phone: every second picture
+      const nw = vw + 2 * M, nh = vh + 2 * M;
+      if (!buf || buf.width !== nw || buf.height !== nh) {
+        buf = document.createElement('canvas'); buf.width = nw; buf.height = nh; bctx = buf.getContext('2d'); img = bctx.createImageData(nw, nh); px = new Uint32Array(img.data.buffer); tick = -1;
+      }
+      const out = cx < bx || cy < by || cx + vw > bx + nw || cy + vh > by + nh;
+      if (tk !== tick || out) { tick = tk; bx = cx - M; by = cy - M; const t0 = performance.now(); paint(); cost += (performance.now() - t0 - cost) * 0.05; }
+      if (any) {
+        g.drawImage(buf, wx0, wy0, wx1 - wx0, wy1 - wy0, bx - cx + wx0, by - cy + wy0, wx1 - wx0, wy1 - wy0);
+        for (const m of seen) mirror(g, m, cx, cy, time);
+      }
+      seen.length = 0;
+      return any;
+    }
+
+    // v0.86: the renderer tells what it drew (who, where, how deep in the water); the next picture of the water mirrors it
+    const seen = [];
+    let mc = null, mg = null;
+    function saw(spr, x, y, sink, flip, alpha) { if (ready && spr && spr._ax && (x > 1180 || y > 1240)) seen.push({ spr, x, y, sink, flip, alpha }); }
+    function mirror(g, m, cx, cy, time) {
+      const x = Math.round(m.x), y = Math.round(m.y) + (m.sink > 0 ? 0 : 3), spr = m.spr, w = spr.width, tall = Math.min(spr._ay, spr.height) - m.sink;
+      if (WORLD_GEN.getSurfaceType(m.x, m.y) === SURF.BRIDGE) return;
+      let near = false; for (let k = 2; k < tall && !near; k += 6) near = WORLD_GEN.getSurfaceType(x - 8, y + k) === SURF.WATER || WORLD_GEN.getSurfaceType(x + 8, y + k) === SURF.WATER;
+      if (!near) return;
+      const cw = w + 8, left = x - (m.flip ? w - spr._ax : spr._ax) - 4;
+      const bx0 = Math.max(left, bx + wx0), by0 = Math.max(y, by + wy0), bx1 = Math.min(left + cw, bx + wx1), by1 = Math.min(y + tall, by + wy1);   // only where the picture of the water is fresh
+      if (bx1 <= bx0 || by1 <= by0) return;
+      if (!mc) { mc = document.createElement('canvas'); mg = mc.getContext('2d'); }
+      if (mc.width < cw || mc.height < tall) { mc.width = Math.max(mc.width, cw); mc.height = Math.max(mc.height, tall); }
+      mg.setTransform(1, 0, 0, 1, 0, 0); mg.globalCompositeOperation = 'source-over'; mg.globalAlpha = 1; mg.clearRect(0, 0, mc.width, mc.height); mg.imageSmoothingEnabled = false;
+      const ts = Math.floor(time * FPS) / FPS;
+      for (let j = 0; j < tall; j += 2) {
+        const dx = Math.round(Math.sin((y + j) * 0.6 + ts * 2.3) * 1.1 + Math.sin((y + j) * 0.23 - ts * 3.1) * 0.5);
+        mg.globalAlpha = 1 - 0.5 * j / tall;
+        const sy = Math.max(0, tall - 2 - j), sh = tall - j - sy;                        // two rows at a time, upside down
+        mg.setTransform(m.flip ? -1 : 1, 0, 0, -1, m.flip ? w + 4 + dx : 4 + dx, j + sh);
+        mg.drawImage(spr, 0, sy, w, sh, 0, 0, w, sh);
+      }
+      mg.setTransform(1, 0, 0, 1, 0, 0); mg.globalAlpha = 1;
+      mg.globalCompositeOperation = 'source-atop'; mg.fillStyle = 'rgba(22, 62, 112, 0.26)'; mg.fillRect(0, 0, cw, tall);
+      mg.globalCompositeOperation = 'destination-in'; mg.drawImage(buf, bx0 - bx, by0 - by, bx1 - bx0, by1 - by0, bx0 - left, by0 - y, bx1 - bx0, by1 - by0);   // on the water only
+      g.globalAlpha = 0.6 * m.alpha; g.drawImage(mc, 0, 0, cw, tall, left - cx, y - cy, cw, tall); g.globalAlpha = 1;
+    }
+
+    /* v0.87: the moon in the lake. It lies in one place, under the lilies, round and quiet: its lower half trembles, a pale ring around it.
+       (v0.86 drew a path of white dashes and a moon that followed the screen: the user rightly saw them as a fault of the game) */
+    const MOONS = [{ x: 1424, y: 868, r: 10 }, { x: 1200, y: 1560, r: 14 }];   // v0.104: and one in the forest lake
+    const blend = (o, r, g, b, a) => { const c = px[o]; if (!c) return; const f = (v, w) => Math.round(v + (w - v) * a); px[o] = ((255 << 24) | (f((c >> 16) & 255, b) << 16) | (f((c >> 8) & 255, g) << 8) | f(c & 255, r)) >>> 0; };
+    function moonlight(t) {
+      const power = sky.night; if (power < 0.04) return;
+      for (const MOON of MOONS) moonIn(MOON, t, power);
+    }
+    function moonIn(MOON, t, power) {
+      const w = img.width, h = img.height, R = MOON.r, mx = MOON.x - bx, my = MOON.y - by, ts = Math.floor(t * 10) / 10;
+      if (mx < -20 || my < -20 || mx > w + 20 || my > h + 20) return;
+      for (let j = -R - 5; j <= R + 5; j++) {
+        const y = my + j; if (y < 0 || y >= h) continue;
+        const low = Math.max(0, j + 2) / R, dx = Math.round(Math.sin(y * 0.0 + (MOON.y + j) * 0.75 + ts * 1.6) * (0.3 + low * 1.1));
+        const thin = low > 0.35 && Math.sin((MOON.y + j) * 1.9 - ts * 1.3) > 0.45 ? 0.45 : 1;       // a ripple passes over it
+        for (let i = -R - 5; i <= R + 5; i++) {
+          const x = mx + i + dx; if (x < 0 || x >= w) continue;
+          const e = Math.sqrt(i * i + j * j);
+          if (e <= R + 0.3) {
+            const sea = (i + 3) * (i + 3) + (j + 3) * (j + 3) < 8 || (i - 3) * (i - 3) + (j - 1) * (j - 1) < 5 || (i + 1) * (i + 1) + (j - 5) * (j - 5) < 3;
+            if (e > R - 1.3) blend(y * w + x, 206, 224, 250, 0.85 * power * thin); else if (sea) blend(y * w + x, 222, 232, 248, 0.94 * power * thin); else blend(y * w + x, 250, 252, 255, 0.96 * power * thin);
+          } else if (e < R + 2.4) blend(y * w + x, 150, 190, 240, 0.34 * power); else if (e < R + 4.8) blend(y * w + x, 130, 176, 232, 0.16 * power);
+        }
+      }
+    }
+    // for the lighting: the night is a little less dark around it (null = not now)
+    const moons = () => ready && sky.night > 0.04 ? MOONS.map((m) => ({ x: m.x, y: m.y, power: sky.night })) : [];
+
+    return { saw, moons, main: () => pool.length ? pool[0].P : null, start, draw, ready: () => ready, size: () => dep && dep.length };
+  })();
+
+  const RENDERER = (() => {
+    const stageEl = document.getElementById('stage');
+    const canvas = document.getElementById('game-canvas');
+    let ctx = canvas.getContext('2d');   // v0.55: 'let' - the map snapshot renders the whole world through the same code
+    ctx.imageSmoothingEnabled = false;
+    let SNAP = false;                    // v0.55: true while rendering the map snapshot (no actors, no effects, no HUD)
+
+    const mmCanvas = document.getElementById('minimap-canvas');
+    const mmCtx = mmCanvas.getContext('2d');
+    mmCtx.imageSmoothingEnabled = false;
+
+    const hudPortraitCanvas = document.getElementById('portrait-canvas');
+    const hudPortraitCtx = hudPortraitCanvas.getContext('2d');
+    hudPortraitCtx.imageSmoothingEnabled = false;
+
+    const titlePortraitCanvas = document.getElementById('title-portrait-canvas');
+    const titlePortraitCtx = titlePortraitCanvas.getContext('2d');
+    titlePortraitCtx.imageSmoothingEnabled = false;
+
+    const lightCanvas = document.createElement('canvas');
+    const lCtx = lightCanvas.getContext('2d');
+
+    let zoomIndex = 1; // Starts at 1.5x (Classic) so custom farmer is sharp & heroic!
+    let viewW = 432;
+    let viewH = 240;
+    let camX = PLAYER.state.x - viewW * 0.5;
+    let camY = PLAYER.state.y - viewH * 0.5;
+    let lastPortraitBlink = null;
+
+    function resize() {
+      const rect = stageEl.getBoundingClientRect();
+      const cw = Math.max(240, rect.width);
+      const ch = Math.max(200, rect.height);
+      const baseShort = CONFIG.ZOOMS[zoomIndex].baseShort;
+
+      // Scale based on shortest screen dimension so pixel size stays crisp in BOTH landscape & portrait!
+      const scale = Math.min(cw, ch) / baseShort;
+      viewW = clamp(Math.round(cw / scale), 160, CONFIG.WORLD_W);
+      viewH = clamp(Math.round(ch / scale), 150, CONFIG.WORLD_H);
+
+      canvas.width = viewW;
+      canvas.height = viewH;
+      ctx.imageSmoothingEnabled = false;
+
+      lightCanvas.width = viewW;
+      lightCanvas.height = viewH;
+
+      camX = clamp(camX, 0, Math.max(0, CONFIG.WORLD_W - viewW));
+      camY = clamp(camY, 0, Math.max(0, CONFIG.WORLD_H - viewH));
+    }
+
+    function setZoomIndex(idx) {
+      zoomIndex = idx % CONFIG.ZOOMS.length;
+      resize();
+      // Recenter smoothly right away so zoom feels anchored on the farmer
+      camX = clamp(PLAYER.state.x - viewW * 0.5, 0, Math.max(0, CONFIG.WORLD_W - viewW));
+      camY = clamp(PLAYER.state.y - viewH * 0.5, 0, Math.max(0, CONFIG.WORLD_H - viewH));
+    }
+
+    // v0.39: a finger / mouse position on the screen -> world pixels (used to mark the land to plow)
+    function screenToWorld(clientX, clientY) {
+      const r = canvas.getBoundingClientRect();
+      return { x: camX + (clientX - r.left) / r.width * viewW, y: camY + (clientY - r.top) / r.height * viewH };
+    }
+
+    function updatePortraits() {
+      const blink = PLAYER.isBlinking();
+      if (blink === lastPortraitBlink) return;
+      lastPortraitBlink = blink;
+      const spr = blink ? PIXEL_ATLAS.sprites.portrait_blink : PIXEL_ATLAS.sprites.portrait_open;
+      hudPortraitCtx.clearRect(0, 0, 48, 48);
+      hudPortraitCtx.drawImage(spr, 0, 0);
+      titlePortraitCtx.clearRect(0, 0, 48, 48);
+      titlePortraitCtx.drawImage(spr, 0, 0);
+    }
+
+    function updateCamera(dt, isTitleMode, time) {
+      let targetX, targetY;
+      if (isTitleMode) {
+        // Gentle scenic pan between the Farmer in the clearing and the Winding River Bridge!
+        targetX = (850 + Math.sin(time * 0.24) * 195) - viewW * 0.5;
+        targetY = (565 + Math.cos(time * 0.17) * 65) - viewH * 0.5;
+      } else {
+        targetX = PLAYER.state.x - viewW * 0.5;
+        targetY = (PLAYER.state.y - 12) - viewH * 0.5;
+      }
+
+      targetX = clamp(targetX, 0, Math.max(0, CONFIG.WORLD_W - viewW));
+      targetY = clamp(targetY, 0, Math.max(0, CONFIG.WORLD_H - viewH));
+
+      const t = 1 - Math.exp(-CONFIG.CAMERA_LERP * dt);
+      camX += (targetX - camX) * t;
+      camY += (targetY - camY) * t;
+    }
+
+    function renderAnimatedWater(cx, cy, time) {
+      if (SNAP) return;
+      if (WATER.draw(ctx, cx, cy, viewW, viewH, time)) { bridgeRipples(cx, cy, time); return; }
+      if (WATER.ready()) return;
+      const SURF = CONFIG.SURF;
+
+      // Pulsing pixel shoreline foam along smooth banks
+      const foam = WORLD_GEN.getFoamPoints();
+      ctx.fillStyle = 'rgba(222, 250, 255, 0.72)';
+      for (let i = 0; i < foam.length; i++) {
+        const fp = foam[i];
+        const sx = fp.x - cx;
+        const sy = fp.y - cy;
+        if (sx < -4 || sx > viewW + 4 || sy < -4 || sy > viewH + 4) continue;
+        const pulse = Math.sin(time * 2.5 + fp.phase);
+        if (pulse > 0.12) {
+          ctx.fillRect(sx, sy, pulse > 0.65 ? 2 : 1, 1);
+        }
+      }
+
+      // Flowing river current streaks following spline tangents
+      const streams = WORLD_GEN.getCurrentStreams();
+      for (let i = 0; i < streams.length; i++) {
+        const st = streams[i];
+        const segIdx = Math.floor(st.segFloat);
+        const frac = st.segFloat - segIdx;
+        const seg = st.spline.segments[segIdx];
+        if (!seg) continue;
+
+        const rad = seg.ar + (seg.br - seg.ar) * frac;
+        const wx = seg.ax + seg.dx * frac + seg.nx * (st.lateral * rad);
+        const wy = seg.ay + seg.dy * frac + seg.ny * (st.lateral * rad);
+
+        const sx = wx - cx;
+        const sy = wy - cy;
+        if (sx < -10 || sx > viewW + 10 || sy < -10 || sy > viewH + 10) continue;
+        if (WORLD_GEN.getSurfaceType(wx, wy) !== SURF.WATER) continue;
+
+        const alpha = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(time * 3.0 + st.phase));
+        ctx.fillStyle = `rgba(196, 245, 252, ${alpha.toFixed(2)})`;
+        for (let k = 0; k < st.len; k++) {
+          ctx.fillRect(Math.round(sx + seg.tx * k), Math.round(sy + seg.ty * k), 1, 1);
+        }
+      }
+
+      // Calm lake shimmer ripples
+      const pondRips = WORLD_GEN.getPondRipples();
+      for (let i = 0; i < pondRips.length; i++) {
+        const pr = pondRips[i];
+        const sx = Math.round(pr.x - cx);
+        const sy = Math.round(pr.y - cy);
+        if (sx < -8 || sx > viewW + 8 || sy < -4 || sy > viewH + 4) continue;
+        const wave = Math.sin(time * 2.0 + pr.phase);
+        if (wave > 0.2) {
+          ctx.fillStyle = `rgba(194, 244, 252, ${(wave * 0.55).toFixed(2)})`;
+          ctx.fillRect(sx + Math.round(Math.sin(time + pr.phase)), sy, pr.w, 1);
+        }
+      }
+
+      bridgeRipples(cx, cy, time);
+    }
+
+    // Water ripples around bridge pilings
+    function bridgeRipples(cx, cy, time) {
+      const B = CONFIG.BRIDGE;
+      const postXs = [44, 72];   // v0.84: only the two that stand in the water
+      const rip = Math.sin(time * 3.4) > 0 ? 1 : 0;
+      ctx.fillStyle = 'rgba(210, 248, 255, 0.65)';
+      for (let i = 0; i < postXs.length; i++) {
+        const rx = B.x + postXs[i] - cx;
+        const ry = B.y + B.h + 8 - cy;
+        if (rx < -8 || rx > viewW + 8 || ry < -8 || ry > viewH + 8) continue;
+        ctx.fillRect(rx - 1 - rip, ry, 8 + rip * 2, 1);
+      }
+    }
+
+    function drawTallGrass(g, p, cx, cy, time) {
+      const sx = Math.round(p.x - cx);
+      const sy = Math.round(p.y - cy);
+      const sway = Math.sin(time * 2.1 + p.phase) * 0.9 + p.bend;
+      const tipShift = Math.round(sway);
+      const midShift = Math.round(sway * 0.5);
+
+      const blades = [
+        [2, 13, 6, '#397032', '#64b04c'],
+        [5, 14, 8, '#30632b', '#7bc456'],
+        [8, 13, 7, '#3a7533', '#6ab54e'],
+        [11, 14, 6, '#30632b', '#76bf54'],
+        [4, 15, 5, '#417d37', '#89d160'],
+        [9, 15, 6, '#417d37', '#80cc58']
+      ];
+      for (const [bx, by, h, darkCol, hiCol] of blades) {
+        const half = Math.floor(h * 0.5);
+        g.fillStyle = darkCol;
+        g.fillRect(sx + bx, sy + by - half, 2, half);
+        g.fillStyle = hiCol;
+        g.fillRect(sx + bx + midShift, sy + by - h + 2, 1, half - 1);
+        g.fillRect(sx + bx + tipShift, sy + by - h, 1, 2);
+      }
+    }
+
+    // v0.14: draw a horse sprite, mirrored horizontally when the horse faces left
+    function blitHorse(g, spr, hx, hy, flip) {
+      if (!flip) { g.drawImage(spr, hx - spr._ax, hy - spr._ay); return; }
+      g.save();
+      g.translate(hx, hy);
+      g.scale(-1, 1);
+      g.drawImage(spr, -spr._ax, -spr._ay);
+      g.restore();
+    }
+
+    /* v0.55: MAP - the user wanted "a very professional map where we see the farmer move; tap it to see the whole area;
+       the animals and things shown professionally - a real step up". The world is rendered ONCE through render() itself
+       (SNAP: terrain, water, plowed land, wheat, buildings, fences, trees, hay - no actors, no light) and scaled to half
+       size with high-quality smoothing: a painted aerial picture of the actual game. It is re-taken (at most every 4 s)
+       when the land changes (plowing, wheat stages, hay, the gate). On top, every frame: live markers (the farmer as a
+       gold arrow facing where he walks, chickens, the rooster, the horse), the time-of-day tint, a compass. The HUD map
+       follows the farmer; tapping it opens the full map (labels, legend, the camera's view). */
+    const MAP = (() => {
+      const S = 0.5;
+      let base = null, sig = '', snapT = -1e9, open = false;
+      const big = document.getElementById('bigmap'), bigC = document.getElementById('bigmap-canvas');
+      const bg = bigC.getContext('2d');
+      const signature = () => FARMLAND.count() + '|' + WHEAT.plots.map(p => p.stage).join('') + '|' +
+        HAY.stacks.map(h => Math.round(h.x) + ':' + h.amt).join(',') + '|' + PEN.gateOpen;
+      function snapshot(tod) {
+        const W = CONFIG.WORLD_W, H = CONFIG.WORLD_H;
+        const off = document.createElement('canvas'); off.width = W; off.height = H;
+        const g = off.getContext('2d'); g.imageSmoothingEnabled = false;
+        const sv = [ctx, viewW, viewH, camX, camY];
+        ctx = g; viewW = W; viewH = H; camX = 0; camY = 0; SNAP = true;
+        try { render(0.6, tod, false); } finally { [ctx, viewW, viewH, camX, camY] = sv; SNAP = false; }
+        const h = document.createElement('canvas'); h.width = W * S; h.height = H * S;
+        const hg = h.getContext('2d'); hg.imageSmoothingEnabled = true; hg.imageSmoothingQuality = 'high';
+        hg.drawImage(off, 0, 0, W * S, H * S);
+        base = h;
+      }
+      function ensure(tod) {
+        const now = performance.now(), sg = signature();
+        if (!base || (sg !== sig && now - snapT > 4000)) { snapshot(tod); sig = sg; snapT = now; }
+      }
+      // --- markers (pixel shapes with a dark outline, so they read on any ground) ---
+      function box(g, x, y, w, h, c) { g.fillStyle = '#1c120a'; g.fillRect(x - 1, y - 1, w + 2, h + 2); g.fillStyle = c; g.fillRect(x, y, w, h); }
+      function chicken(g, x, y, k, rooster) {
+        x = Math.round(x); y = Math.round(y);
+        box(g, x - k, y - k, 2 * k + 1, 2 * k, rooster ? '#c0482a' : '#f3e6c8');
+        g.fillStyle = '#d23b26'; g.fillRect(x - k + (rooster ? 0 : 1), y - k - 1, Math.max(1, k), 1);   // comb
+      }
+      function horse(g, x, y, k) {
+        x = Math.round(x); y = Math.round(y);
+        box(g, x - 3 * k, y - 2 * k, 6 * k, 2 * k, '#8a5530'); box(g, x + 2 * k, y - 4 * k, 2 * k, 2 * k, '#8a5530');
+        g.fillStyle = '#3b2414'; g.fillRect(x + 2 * k, y - 4 * k, k, k);
+      }
+      function farmer(g, x, y, dir, k, time) {
+        const a = { up: -Math.PI / 2, down: Math.PI / 2, left: Math.PI, right: 0 }[dir] ?? Math.PI / 2;
+        const r = (3.4 + Math.sin(time * 4) * 0.8) * k;
+        g.strokeStyle = 'rgba(255, 240, 168, 0.75)'; g.lineWidth = k; g.beginPath(); g.arc(x, y, r + 2.5 * k, 0, Math.PI * 2); g.stroke();
+        g.save(); g.translate(x, y); g.rotate(a);
+        g.beginPath(); g.moveTo(4.6 * k, 0); g.lineTo(-3.2 * k, -3.4 * k); g.lineTo(-1.6 * k, 0); g.lineTo(-3.2 * k, 3.4 * k); g.closePath();
+        g.fillStyle = '#f5c84c'; g.fill(); g.lineWidth = Math.max(1, 0.9 * k); g.strokeStyle = '#24140b'; g.stroke();
+        g.restore();
+      }
+      // v0.56 (user: "the horse does not look professional on the map"): the horse and the chickens are drawn with
+      // their real, current game pictures at the map's own scale (as in the aerial picture), with a soft ground shadow
+      function real(g, spr, x, y, flip, shadowW) {
+        if (!spr) return false;
+        g.fillStyle = 'rgba(20, 14, 6, 0.28)'; g.beginPath(); g.ellipse(x, y, shadowW * S, shadowW * S * 0.32, 0, 0, Math.PI * 2); g.fill();
+        g.save(); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+        g.translate(x, y); if (flip) g.scale(-1, 1);
+        g.drawImage(spr, -spr._ax * S, -spr._ay * S, spr.width * S, spr.height * S);
+        g.restore(); return true;
+      }
+      function horseSprite(time) {
+        const SP = PIXEL_ATLAS.sprites, f = HORSE.facing;
+        const set = (f === 'down' && SP.horse_front_idle12) ? SP.horse_front_idle12 : (f === 'up' && SP.horse_back_idle12) ? SP.horse_back_idle12 : SP.horse_idle12;
+        return set ? set[Math.floor(time * 1000 / HORSE.frameMs) % set.length] : null;
+      }
+      function actors(g, ox, oy, k, time) {
+        const pS = PLAYER.state, mounted = pS.mounted || PLOW.teamOn();
+        if (!mounted) {
+          const hs = horseSprite(time);
+          if (!real(g, hs, HORSE.x * S - ox, HORSE.y * S - oy, HORSE.facing === 'left', 22)) horse(g, HORSE.x * S - ox, HORSE.y * S - oy, k);
+        }
+        for (const ck of CHICKENS.list) {
+          const sp = CHICKENS.sprite(ck);
+          if (!real(g, sp, ck.x * S - ox, ck.y * S - oy, sp && ck.face === 'right' && !sp._noFlip, 6)) chicken(g, ck.x * S - ox, ck.y * S - oy - k, k, ck.kind === 'rooster');
+        }
+        farmer(g, pS.x * S - ox, (pS.y - 10) * S - oy, pS.dir, k, time);
+      }
+      function tint(g, w, h, tod) {
+        if (tod.darkAlpha > 0.01) { g.fillStyle = `rgba(12, 20, 48, ${(tod.darkAlpha * 0.55).toFixed(3)})`; g.fillRect(0, 0, w, h); }
+        if (tod.tintAlpha > 0.01) { const [r, gg, b] = tod.tint; g.fillStyle = `rgba(${r}, ${gg}, ${b}, ${(tod.tintAlpha * 0.6).toFixed(3)})`; g.fillRect(0, 0, w, h); }
+      }
+      function compass(g, x, y) {
+        g.font = '7px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = 'rgba(36, 20, 11, 0.78)'; g.beginPath(); g.arc(x, y, 8, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#d4a36a'; g.lineWidth = 1; g.stroke();
+        g.fillStyle = '#f5c84c'; g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 2.5, y - 1); g.lineTo(x - 2.5, y - 1); g.closePath(); g.fill();
+        g.fillStyle = '#f7eed6'; g.fillText('N', x, y + 3);
+      }
+      function drawMini(time, tod) {
+        ensure(tod);
+        const mw = mmCanvas.width, mh = mmCanvas.height, pS = PLAYER.state;
+        const ox = clamp(pS.x * S - mw / 2, 0, base.width - mw), oy = clamp(pS.y * S - mh / 2, 0, base.height - mh);
+        mmCtx.imageSmoothingEnabled = false;
+        mmCtx.drawImage(base, ox, oy, mw, mh, 0, 0, mw, mh);
+        tint(mmCtx, mw, mh, tod);
+        actors(mmCtx, ox, oy, 1.4, time);
+        const vg = mmCtx.createRadialGradient(mw / 2, mh / 2, mh * 0.42, mw / 2, mh / 2, mw * 0.62);
+        vg.addColorStop(0, 'rgba(20, 10, 4, 0)'); vg.addColorStop(1, 'rgba(20, 10, 4, 0.45)');
+        mmCtx.fillStyle = vg; mmCtx.fillRect(0, 0, mw, mh);
+        compass(mmCtx, 12, 12);
+      }
+      const LABELS = [
+        ['FARMHOUSE', () => [FARMHOUSE.x, FARMHOUSE.y - FARMHOUSE.ay - 6]],
+        ['CHICKEN PEN', () => [(PEN.x0 + PEN.x1) / 2, PEN.yBack - 82]],
+        ['WHEAT FIELD', () => [(WHEAT.AREA.x0 + WHEAT.AREA.x1) / 2, WHEAT.AREA.y1 + 18]],
+        ['OLD BRIDGE', () => [CONFIG.BRIDGE.x + 60, CONFIG.BRIDGE.y - 26]],
+        ['POND', () => [1426, 930]],
+        ['FOREST LAKE', () => [1190, 1610]],
+        ['OLD SWAMP', () => [600, 1600]],
+        ['NORTH ROAD', () => [660, 70]]
+      ];
+      function drawBig(time, tod) {
+        ensure(tod);
+        const g = bg, W = bigC.width, H = bigC.height;
+        g.imageSmoothingEnabled = false;
+        g.drawImage(base, 0, 0);
+        tint(g, W, H, tod);
+        // what the screen shows right now
+        g.strokeStyle = 'rgba(255, 246, 210, 0.7)'; g.lineWidth = 1; g.setLineDash([3, 2]);
+        g.strokeRect(Math.round(camX * S) + 0.5, Math.round(camY * S) + 0.5, Math.round(viewW * S), Math.round(viewH * S));
+        g.setLineDash([]);
+        const k = clamp(W / (bigC.clientWidth || W), 1, 3.4);   // v0.104: the names stay readable when a phone shows the map small
+        g.font = Math.round(6 + 3.6 * k) + 'px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+        for (const [t, f] of LABELS) {
+          const [x, y] = f(); g.lineWidth = 2.5 + 1.5 * k; g.strokeStyle = 'rgba(36, 20, 11, 0.92)';
+          g.strokeText(t, Math.round(x * S), Math.round(y * S)); g.fillStyle = '#fff0a8'; g.fillText(t, Math.round(x * S), Math.round(y * S));
+        }
+        actors(g, 0, 0, 2.2 * clamp(k / 1.5, 1, 2), time);
+        compass(g, W - 16, 16);
+      }
+      function legendIcons() {   // v0.56: the legend shows the real animals, like the map
+        const SP = PIXEL_ATLAS.sprites;
+        for (const c of document.querySelectorAll('#bigmap .lgc')) {
+          const k = c.dataset.k, set = k === 'horse' ? SP.horse_idle12 : SP[k + '_walk8'];
+          const spr = set && set[0]; if (!spr) continue;
+          const g = c.getContext('2d'), sc = Math.min(c.width / spr.width, c.height / spr.height);
+          g.clearRect(0, 0, c.width, c.height); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+          g.drawImage(spr, (c.width - spr.width * sc) / 2, (c.height - spr.height * sc) / 2, spr.width * sc, spr.height * sc);
+        }
+      }
+      function setOpen(v) {
+        open = !!v; big.classList.toggle('open', open);
+        if (open) legendIcons();
+        if (open) bigC.focus?.();
+      }
+      document.getElementById('minimap-wrap').addEventListener('click', () => setOpen(true));
+      document.getElementById('bm-close').addEventListener('click', (e) => { e.stopPropagation(); setOpen(false); });
+      big.addEventListener('click', (e) => { if (e.target === big) setOpen(false); });
+      return { drawMini, drawBig, isOpen: () => open, setOpen, snapshot: (tod) => { snapshot(tod); sig = signature(); snapT = performance.now(); } };
+    })();
+
+    function render(time, tod, minimapOpen) {
+      const cx = Math.round(camX);
+      const cy = Math.round(camY);
+      if (!SNAP && COOPROOM.visible()) { COOPROOM.draw(ctx, viewW, viewH, time, tod); return; }   // v0.60: inside the coop
+
+      if (!SNAP) updatePortraits();
+
+      // 1. Pre-baked Smooth Pixel-Art Terrain Canvas
+      ctx.drawImage(WORLD_GEN.getTerrainCanvas(), cx, cy, viewW, viewH, 0, 0, viewW, viewH);
+
+      // 2. Dynamic Animated Curved Water Foam & River Currents
+      renderAnimatedWater(cx, cy, time);
+      if (!SNAP) LAKELIFE.drawWater(ctx, cx, cy, viewW, viewH, time, tod);   // v0.104
+
+      // 3. Swaying Meadow Wildflowers
+      const flowers = WORLD_GEN.getFlowers();
+      for (let i = 0; i < flowers.length; i++) {
+        const fl = flowers[i];
+        const fx = fl.x - cx;
+        const fy = fl.y - cy;
+        if (fx < -16 || fx > viewW || fy < -16 || fy > viewH) continue;
+        const frame = Math.sin(time * 2.2 + fl.phase) > 0.2 ? 1 : 0;
+        ctx.drawImage(PIXEL_ATLAS.sprites[`flower_${fl.kind}_${frame}`], fx, fy);
+      }
+
+      FARMLAND.draw(ctx, cx, cy, viewW, viewH);     // v0.39: plowed ground (under everything, flowers included)
+      WHEAT.drawSoil(ctx, cx, cy, viewW, viewH);   // v0.38: plowed soil of the wheat plots
+      if (!SNAP) { PLOW.drawMark(ctx, cx, cy); ERASE.drawMark(ctx, cx, cy); }   // v0.39 / v0.42: marks being dragged
+
+      // 4. Y-Sorted Props & Our High-Detail 32x42 Custom Farmer!
+      const drawList = [];
+      const props = WORLD_GEN.getProps();
+      for (let i = 0; i < props.length; i++) {
+        const p = props[i];
+        if (p.x + (p.w || 124) < cx || p.x - 16 > cx + viewW || p.y + (p.h || 62) < cy || p.y - 24 > cy + viewH) continue;   // v0.23: tall trees use their own height
+        drawList.push(p);
+      }
+      const plowing = PLOW.teamOn();   // v0.39: the farmer and the horse are drawn as the plowing team
+      if (SNAP) { /* v0.55: the map snapshot holds the world only; the farmer, horse and chickens are live map markers */ }
+      else if (plowing) drawList.push({ type: 'plowteam', sortY: PLOW.sortY() });
+      else if (COOPDOOR.hidesFarmer()) { if (COOPDOOR.clipOn()) drawList.push({ type: 'coopclip', sortY: COOPDOOR.sortY() }); }   // v0.59: in the clip / inside the coop
+      else if (!GATECLIP.hidesFarmer()) drawList.push({ type: 'player', sortY: PLAYER.state.y + (PLAYER.state.mountPhase !== 'none' ? 1 : 0) });
+      else drawList.push({ type: 'gateclip', sortY: GATECLIP.sortY() });   // v0.45: the farmer is inside the clip picture
+      if (!SNAP && !plowing && PIXEL_ATLAS.sprites.horse_idle12 && HORSE.x + 60 > cx && HORSE.x - 60 < cx + viewW && HORSE.y + 8 > cy && HORSE.y - 90 < cy + viewH) {
+        drawList.push({ type: 'horse', sortY: HORSE.y });
+      }
+      HAY.pushDraw(drawList, cx, cy, viewW, viewH);   // v0.40: haystacks
+      // v0.25: chickens (Y-sorted by their feet)
+      for (let i = 0; !SNAP && i < CHICKENS.list.length; i++) {
+        const ck = CHICKENS.list[i];
+        if (ck.x + 20 > cx && ck.x - 20 < cx + viewW && ck.y + 6 > cy && ck.y - 30 < cy + viewH) drawList.push({ type: 'chicken', ck, sortY: ck.y });
+      }
+      if (!SNAP) NESTS.pushDraw(drawList);   // v0.79: a hen on the coop's little ramp
+      if (!SNAP) BASKET.pushDraw(drawList);   // v0.89
+      drawList.sort((a, b) => a.sortY - b.sortY);
+
+      const pState = PLAYER.state;
+      for (let i = 0; i < drawList.length; i++) {
+        const item = drawList[i];
+        if (item.type === 'player') {
+          const px = Math.round(pState.x - cx);
+          const py = Math.round(pState.y - cy);
+          // Drawn 1:1 pixel-perfect (32x42) with ZERO mixels or blur!
+          // v0.14: hidden while riding (the rider sprite is part of the horse), lifted during the mount jump
+          const fAlpha = RIDE.farmerAlpha();
+          if (fAlpha > 0) {
+            const lift = RIDE.lift();
+            const farmerSpr = (BASKET.inHand() ? null : GATECLIP.holdSprite()) || PLAYER.getSprite();   // v0.48: no change at the hand-over from the gate clip
+            if (fAlpha < 1) ctx.globalAlpha = fAlpha;
+            // v0.46: in shallow water he sinks a little and the waterline cuts his legs
+            const fs = (lift > 0 || pState.mounted) ? 0 : WADE.sinkOf('farmer');
+            if (!lift) WATER.saw(farmerSpr, pState.x, pState.y, fs, false, fAlpha);   // v0.86: his reflection
+            WADE.drawSunk(ctx, fs, py, -4000, 8000, (dy) => ctx.drawImage(farmerSpr, px - (farmerSpr._ax || 16), py - (farmerSpr._ay || 39) - lift + dy), px, 7, time, pState.moving);
+            ctx.globalAlpha = 1;
+          }
+        } else if (item.type === 'basket') {
+          BASKET.drawGround(ctx, Math.round(item.x - cx), Math.round(item.y - cy));
+        } else if (item.type === 'nesthen') {
+          NESTS.drawRamp(ctx, item.c, cx, cy);
+        } else if (item.type === 'chicken') {
+          const ck = item.ck, spr = CHICKENS.sprite(ck);
+          if (spr) {
+            const kx = Math.round(ck.x - cx), ky = Math.round(ck.y - cy);
+            ctx.fillStyle = 'rgba(20, 30, 15, 0.22)';
+            const sw = ck.kind === 'rooster' ? 7 : 6;
+            ctx.fillRect(kx - sw, ky - 1, sw * 2, 2);
+            ctx.fillRect(kx - sw + 2, ky - 2, sw * 2 - 4, 4);
+            blitHorse(ctx, spr, kx, ky, ck.face === 'right' && !spr._noFlip);   // side sheets face left (right = mirrored); back view never mirrored
+          }
+        } else if (item.type === 'horse') {
+          const SP = PIXEL_ATLAS.sprites;
+          // v0.15: front view (facing the camera) when the horse faces 'down' and the front sheets are loaded
+          const frontOK = HORSE.facing === 'down' && SP.horse_front_idle12 && SP.rider_front_idle12;
+          // v0.19: back view (tail toward the camera) when the horse faces 'up' and both back sheets are loaded
+          const backOK = !frontOK && HORSE.facing === 'up' && SP.horse_back_idle12 && SP.rider_back_idle12;
+          const narrow = frontOK || backOK;
+          const hf = frontOK ? SP.horse_front_idle12 : (backOK ? SP.horse_back_idle12 : SP.horse_idle12);
+          const rf = frontOK ? SP.rider_front_idle12 : (backOK ? SP.rider_back_idle12 : SP.rider_idle12);
+          const hx = Math.round(HORSE.x - cx);
+          const hy = Math.round(HORSE.y - cy);
+          const flip = !narrow && (HORSE.facing === 'left' || (HORSE.facing === 'down' && HORSE.side === 'left'));
+          const rAlpha = rf ? RIDE.riderAlpha() : 0;
+          const ridingMove = pState.mounted && pState.moving;
+          const hs = WADE.sinkOf('horse');   // v0.46: wading
+          // soft pixel ground shadow (stacked rects, no blur); narrower seen from the front - none on the water
+          ctx.fillStyle = 'rgba(20, 30, 15, 0.22)';
+          if (hs > 0) { /* no shadow on water */ }
+          else if (narrow) {
+            ctx.fillRect(hx - 18, hy - 2, 36, 4);
+            ctx.fillRect(hx - 14, hy - 4, 28, 8);
+          } else {
+            ctx.fillRect(hx - 30, hy - 2, 60, 4);
+            ctx.fillRect(hx - 24, hy - 4, 48, 8);
+          }
+          let hSpr = null, rSpr = null, bob = 0;
+          if (rAlpha < 1) {
+            hSpr = hf[Math.floor(time * 1000 / (frontOK ? HORSE.frontMs : (backOK ? HORSE.backMs : HORSE.frameMs))) % hf.length];
+          }
+          if (rAlpha > 0) {
+            // v0.14: real side walk cycle while moving (the same cycle, faster, when galloping); standing breathing otherwise
+            // v0.16: real FRONT walk cycle (rider_front_walk28); if that sheet is not loaded yet, the front standing rider glides with a small hoof-beat bob instead
+            // v0.20: real BACK walk cycle (rider_back_walk26); if that sheet is not loaded yet, the standing back rider glides with a small hoof-beat bob instead (as in v0.19)
+            const wf = frontOK ? SP.rider_front_walk28 : (backOK ? SP.rider_back_walk26 : SP.rider_walk14);
+            if (ridingMove && wf) {
+              const ms = frontOK ? (pState.running ? HORSE.frontRunMs : HORSE.frontWalkMs)
+                                 : (backOK ? (pState.running ? HORSE.backRunMs : HORSE.backWalkMs)
+                                           : (pState.running ? HORSE.runMs : HORSE.walkMs));
+              const w0 = frontOK ? HORSE.frontWalkStart : (backOK ? HORSE.backWalkStart : HORSE.walkStart);
+              rSpr = wf[(w0 + Math.floor(HORSE.gaitT * 1000 / ms)) % wf.length];
+              if (pState.running) bob = -Math.round(Math.abs(Math.sin(time * 17)));   // 1px extra hoof-beat bounce at a gallop
+            } else {
+              rSpr = rf[Math.floor(time * 1000 / (frontOK ? HORSE.riderFrontMs : (backOK ? HORSE.riderBackMs : HORSE.riderFrameMs))) % rf.length];
+              if (ridingMove && narrow) bob = -Math.round(Math.abs(Math.sin(HORSE.gaitT * (pState.running ? 17 : 11))));
+            }
+          }
+          const hfn = (dy) => {
+            if (hSpr) blitHorse(ctx, hSpr, hx, hy + dy, flip);
+            if (rSpr) {
+              const a0 = ctx.globalAlpha;
+              if (rAlpha < 1) ctx.globalAlpha = a0 * rAlpha;
+              blitHorse(ctx, rSpr, hx, hy + bob + dy, flip);
+              ctx.globalAlpha = a0;
+            }
+          };
+          const hsF = WADE.sinkOf('horseF'), hsB = WADE.sinkOf('horseB');
+          WATER.saw(rSpr || hSpr, HORSE.x, HORSE.y, hs, flip, 1);
+          if (narrow || hsF === hsB) WADE.drawSunk(ctx, narrow ? hs : hsF, hy, -4000, 8000, hfn, hx, narrow ? 12 : 26, time, ridingMove);
+          else {   // front legs in the water, hind legs still on the bank (or the other way): the body tilts
+            const fwd = flip ? -1 : 1;
+            WADE.drawSunk(ctx, { a: hsB, b: hsF, xa: hx - fwd * 26, xb: hx + fwd * 14 }, hy, hx - 60, hx + 60, hfn, 0, 0, time, ridingMove);
+            if (hsF) WADE.ripple(ctx, hx + fwd * 14, hy, 11, time, ridingMove);
+            if (hsB) WADE.ripple(ctx, hx - fwd * 26, hy, 9, time, ridingMove);
+          }
+        } else if (item.type === 'tree') {
+          const behindTree =
+            pState.y < item.cy &&
+            pState.y > item.cy - item.canopyH - 8 &&
+            Math.abs(pState.x - item.cx) < item.canopyW * 0.48;
+          const ts = PIXEL_ATLAS.sprites[item.spriteKey];   // v0.41: the forest sprites load asynchronously
+          if (!ts) continue;
+          if (behindTree) ctx.globalAlpha = 0.72;
+          if (SNAP) ctx.drawImage(ts, Math.round(item.x - cx), Math.round(item.y - cy));
+          else WIND.drawTree(ctx, ts, Math.round(item.x - cx), Math.round(item.y - cy), item, time);   // v0.105: the trees sway
+          if (behindTree) ctx.globalAlpha = 1.0;
+        } else if (item.type === 'house') {
+          const hs = PIXEL_ATLAS.sprites.farmhouse;
+          if (hs) {
+            const behind = pState.y < FARMHOUSE.y - FARMHOUSE.depth + 4 && pState.y > item.y + 6 &&
+              pState.x > item.x + FARMHOUSE.wallL - 12 && pState.x < item.x + FARMHOUSE.wallR + 12;
+            if (behind) ctx.globalAlpha = 0.6;
+            ctx.drawImage(hs, Math.round(item.x - cx), Math.round(item.y - cy));
+            if (behind) ctx.globalAlpha = 1.0;
+          }
+        } else if (item.type === 'penpiece') {
+          const ps = PIXEL_ATLAS.sprites[item.spriteKey];
+          if (ps && item.cw) ctx.drawImage(ps, 0, 0, item.cw, ps.height, Math.round(item.x - cx), Math.round(item.y - cy), item.cw, ps.height);
+          else if (ps) ctx.drawImage(ps, Math.round(item.x - cx), Math.round(item.y - cy));
+        } else if (item.type === 'penside') {
+          const bs = PIXEL_ATLAS.sprites[item.spriteKey];
+          if (bs) {
+            const bx = Math.round(item.x - cx);
+            for (let yy = item.y0; yy < item.y1; yy += bs.height) {
+              const hh = Math.min(bs.height, item.y1 - yy);
+              ctx.drawImage(bs, 0, 0, bs.width, hh, bx, Math.round(yy - cy), bs.width, hh);
+            }
+          }
+        } else if (item.type === 'pengate') {
+          // v0.36: the whole front fence row; open = the same row without the gate leaf (until the gate video)
+          const gk = GATE.frame(), ga = PIXEL_ATLAS.sprites.gate_anim;   // v0.44: animated gate leaf over the row without its leaf
+          const fs = PIXEL_ATLAS.sprites[(gk !== null && ga) || PEN.gateOpen || GATECLIP.hidesFarmer() ? 'fence_frontOpen' : 'fence_front'];
+          if (fs) ctx.drawImage(fs, Math.round(item.x - cx), Math.round(item.y - cy));
+          const flat = PIXEL_ATLAS.sprites.gate_open_flat;
+          if (GATECLIP.hidesFarmer()) { /* the clip (drawn with the farmer, Y-sorted) holds the gate */ }
+          else if (gk === 12 && flat) ctx.drawImage(flat, Math.round(item.x + GATECLIP.OX - cx), Math.round(item.y + GATECLIP.OY - cy));   // v0.45: open = folded flat, as the farmer leaves it
+          else if (gk !== null && ga && ga[gk]) ctx.drawImage(ga[gk], Math.round(item.x + 135 - cx), Math.round(item.y + 2 - cy));   // aligned on the row's gate (tools/build_gate.py)
+        } else if (item.type === 'coop') {
+          const cs = PIXEL_ATLAS.sprites.coop;
+          if (cs) {
+            const behind = pState.y < COOP.y - COOP.depth + 4 && pState.y > item.y + 6 &&
+              pState.x > item.x + COOP.wallL - 12 && pState.x < item.x + COOP.wallR + 12;
+            if (behind) ctx.globalAlpha = 0.6;
+            ctx.drawImage(cs, Math.round(item.x - cx), Math.round(item.y - cy));
+            if (behind) ctx.globalAlpha = 1.0;
+          }
+        } else if (item.type === 'lily') {
+          BANKS.drawLily(ctx, item, cx, cy, time);
+        } else if (item.type === 'flora') {
+          // v0.41: undergrowth / rocks (not drawn once the ground under them is plowed)
+          const fs = PIXEL_ATLAS.sprites[item.spriteKey];
+          if (fs && !FARMLAND.isOn(Math.floor(item.bx / FARMLAND.CW), Math.floor(item.by / FARMLAND.CH))) ctx.drawImage(fs, Math.round(item.x - cx), Math.round(item.y - cy));
+        } else if (item.type === 'coopclip') {
+          const cf = COOPDOOR.clipFrame();   // v0.59: drawn over the coop (its unchanged pixels are transparent)
+          if (cf && cf.spr) { ctx.drawImage(cf.spr, Math.round(cf.x - cx), Math.round(cf.y - cy)); BASKET.drawDoor(ctx, cf, Math.round(cf.x - cx), Math.round(cf.y - cy)); }
+        } else if (item.type === 'gateclip') {
+          const cf = GATECLIP.clipFrame();
+          if (cf && cf.spr) ctx.drawImage(cf.spr, Math.round(cf.x - cx), Math.round(cf.y - cy));
+        } else if (item.type === 'hay') {
+          HAY.draw(ctx, item.s, cx, cy, time);   // v0.40
+        } else if (item.type === 'plowteam') {
+          PLOW.draw(ctx, cx, cy, time);
+        } else if (item.type === 'wheatrow') {
+          WHEAT.drawRow(ctx, item, cx, cy);
+        } else if (item.type === 'tallgrass') {
+          drawTallGrass(ctx, item, cx, cy, time);
+        } else if (item.type === 'reed') {
+          BANKS.drawReed(ctx, item, cx, cy, time);
+        } else if (item.type === 'boat') {
+          const bs = PIXEL_ATLAS.sprites[item.spriteKey]; if (bs) ctx.drawImage(bs, Math.round(item.x - cx), Math.round(item.y - cy + (SNAP ? 0 : Math.sin(time * 1.1) * 0.9)));
+        } else if (item.type === 'wrock') {
+          BANKS.drawStone(ctx, item, cx, cy);
+        } else {
+          ctx.drawImage(PIXEL_ATLAS.sprites[item.spriteKey], Math.round(item.x - cx), Math.round(item.y - cy));
+        }
+      }
+
+      if (SNAP) return;   // v0.55: the map snapshot ends here
+
+      LAKELIFE.drawAir(ctx, cx, cy, viewW, viewH, time, tod);   // v0.104
+      if (!SNAP) WIND.air(ctx, cx, cy, viewW, viewH, time);     // v0.105: leaves torn off by the gusts
+
+      // 5. Dust Puffs, Leaf Rustles
+      for (const b of PARTICLES.bursts) {
+        const sx = Math.round(b.x - cx);
+        const sy = Math.round(b.y - cy);
+        if (sx < -4 || sx > viewW + 4 || sy < -4 || sy > viewH + 4) continue;
+        ctx.globalAlpha = clamp(b.life / (b.maxLife * 0.75), 0, 1);
+        ctx.fillStyle = b.color;
+        ctx.fillRect(sx, sy, b.size, b.size);
+      }
+      ctx.globalAlpha = 1;
+
+      // 6. Floating Sunlit Pollen Motes
+      if (tod.darkAlpha < 0.5) {
+        for (const m of PARTICLES.pollen) {
+          const sx = Math.round(m.x - cx);
+          const sy = Math.round(m.y - cy);
+          if (sx < 0 || sx > viewW || sy < 0 || sy > viewH) continue;
+          ctx.fillStyle = `rgba(255, 245, 190, ${(0.25 + 0.3 * Math.sin(time * 2 + m.phase)).toFixed(2)})`;
+          ctx.fillRect(sx, sy, 1, 1);
+        }
+      }
+
+      // 7. Fluttering Butterflies
+      if (tod.butterflies > 0.05) {
+        ctx.globalAlpha = tod.butterflies;
+        for (const bf of PARTICLES.butterflies) {
+          const sx = Math.round(bf.x - cx);
+          const sy = Math.round(bf.y - cy);
+          if (sx < -6 || sx > viewW + 6 || sy < -6 || sy > viewH + 6) continue;
+          const flap = Math.sin(time * 16 + bf.wingPhase) > 0;
+          ctx.fillStyle = bf.color;
+          if (flap) {
+            ctx.fillRect(sx - 2, sy - 1, 2, 2);
+            ctx.fillRect(sx + 1, sy - 1, 2, 2);
+          } else {
+            ctx.fillRect(sx - 1, sy, 3, 1);
+          }
+          ctx.fillStyle = '#2e221a';
+          ctx.fillRect(sx, sy, 1, 2);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // 8. Drifting cloud shadows (v0.82: real cloud shapes)
+      if (tod.cloudAlpha > 0.01) CLOUDS.draw(ctx, cx, cy, viewW, viewH, time, tod.cloudAlpha);
+
+      // 9. Atmospheric Time-of-Day Color Grading & Lantern Lighting
+      renderLighting(cx, cy, time, tod);
+
+      // 10. Warm Glowing Dusk/Night Fireflies
+      if (tod.fireflies > 0.05) {
+        for (const ff of PARTICLES.fireflies) {
+          const sx = Math.round(ff.x - cx);
+          const sy = Math.round(ff.y - cy);
+          if (sx < -4 || sx > viewW + 4 || sy < -4 || sy > viewH + 4) continue;
+          const glow = (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(time * 2.8 + ff.phase))) * tod.fireflies;
+          ctx.fillStyle = `rgba(255, 232, 115, ${(glow * 0.35).toFixed(2)})`;
+          ctx.fillRect(sx - 1, sy - 1, 3, 3);
+          ctx.fillStyle = `rgba(255, 250, 190, ${glow.toFixed(2)})`;
+          ctx.fillRect(sx, sy, 1, 1);
+        }
+      }
+
+      // v0.60: going into / coming out of the coop - the farm fades to / from black (ordered dither)
+      COOPROOM.dither(ctx, viewW, viewH, COOPROOM.ease(COOPDOOR.worldFade()));
+
+      // 11. v0.55: the live minimap (a painted aerial picture of the real world + live markers)
+      if (minimapOpen) MAP.drawMini(time, tod);
+      if (MAP.isOpen()) MAP.drawBig(time, tod);
+    }
+
+    function renderLighting(cx, cy, time, tod) {
+      if (tod.tintAlpha > 0.005) {
+        const [r, g, b] = tod.tint;
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${tod.tintAlpha})`;
+        ctx.fillRect(0, 0, viewW, viewH);
+      }
+
+      if (tod.darkAlpha > 0.01) {
+        lCtx.clearRect(0, 0, viewW, viewH);
+        lCtx.globalCompositeOperation = 'source-over';
+        lCtx.fillStyle = `rgba(12, 20, 48, ${tod.darkAlpha})`;
+        lCtx.fillRect(0, 0, viewW, viewH);
+
+        const lx = Math.round(PLAYER.state.x - cx);
+        const ly = Math.round(PLAYER.state.y - cy - 16);
+        const flick = Math.sin(time * 11) * 2.2 + Math.cos(time * 17.3) * 1.1;
+
+        if (tod.lantern > 0.05) {
+          const rad = (58 + tod.lantern * 48) + flick;
+          lCtx.globalCompositeOperation = 'destination-out';
+          const hole = lCtx.createRadialGradient(lx, ly, 8, lx, ly, rad);
+          hole.addColorStop(0, `rgba(0, 0, 0, ${clamp(tod.lantern * 0.96, 0, 1)})`);
+          hole.addColorStop(0.55, `rgba(0, 0, 0, ${clamp(tod.lantern * 0.55, 0, 1)})`);
+          hole.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          lCtx.fillStyle = hole;
+          lCtx.beginPath();
+          lCtx.arc(lx, ly, rad, 0, Math.PI * 2);
+          lCtx.fill();
+        }
+
+        for (const mn of WATER.moons()) {         // v0.87: moonlight on the lake
+          const ux = mn.x - cx, uy = mn.y - cy, ur = 84;
+          if (ux > -ur && uy > -ur && ux < viewW + ur && uy < viewH + ur) {
+            lCtx.globalCompositeOperation = 'destination-out';
+            const gl = lCtx.createRadialGradient(ux, uy, 6, ux, uy, ur), pw = mn.power * Math.min(1, tod.darkAlpha / 0.6);
+            gl.addColorStop(0, `rgba(0, 0, 0, ${(0.86 * pw).toFixed(3)})`); gl.addColorStop(0.15, `rgba(0, 0, 0, ${(0.6 * pw).toFixed(3)})`); gl.addColorStop(0.45, `rgba(0, 0, 0, ${(0.22 * pw).toFixed(3)})`); gl.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            lCtx.fillStyle = gl; lCtx.fillRect(ux - ur, uy - ur, ur * 2, ur * 2);
+          }
+        }
+
+        for (const l of LAKELIFE.lights(tod)) {   // v0.104: the jetty's lantern
+          const ux = l.x - cx, uy = l.y - cy, ur = l.r + flick;
+          if (ux < -ur || uy < -ur || ux > viewW + ur || uy > viewH + ur) continue;
+          lCtx.globalCompositeOperation = 'destination-out';
+          const gl = lCtx.createRadialGradient(ux, uy, 4, ux, uy, ur); gl.addColorStop(0, `rgba(0, 0, 0, ${0.92 * l.a})`); gl.addColorStop(0.5, `rgba(0, 0, 0, ${0.42 * l.a})`); gl.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          lCtx.fillStyle = gl; lCtx.fillRect(ux - ur, uy - ur, ur * 2, ur * 2);
+        }
+
+        ctx.drawImage(lightCanvas, 0, 0);
+
+        for (const l of LAKELIFE.lights(tod)) {
+          const ux = l.x - cx, uy = l.y - cy, ur = l.r * 0.8; if (ux < -ur || uy < -ur || ux > viewW + ur || uy > viewH + ur) continue;
+          ctx.save(); ctx.globalCompositeOperation = 'lighter';
+          const wg = ctx.createRadialGradient(ux, uy, 1, ux, uy, ur); wg.addColorStop(0, `rgba(255, 204, 102, ${0.42 * l.a})`); wg.addColorStop(0.4, `rgba(235, 132, 46, ${0.13 * l.a})`); wg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = wg; ctx.fillRect(ux - ur, uy - ur, ur * 2, ur * 2); ctx.restore();
+        }
+
+        if (tod.lantern > 0.1) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const glowR = 50 + tod.lantern * 30 + flick;
+          const warm = ctx.createRadialGradient(lx, ly, 2, lx, ly, glowR);
+          warm.addColorStop(0, `rgba(255, 204, 102, ${(0.28 * tod.lantern).toFixed(3)})`);
+          warm.addColorStop(0.5, `rgba(235, 132, 46, ${(0.12 * tod.lantern).toFixed(3)})`);
+          warm.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = warm;
+          ctx.fillRect(lx - glowR, ly - glowR, glowR * 2, glowR * 2);
+          ctx.restore();
+        }
+      }
+    }
+
+    return { resize, setZoomIndex, updateCamera, render, screenToWorld, MAP };
+  })();
+
+  /* ===========================================================================
+     v0.29: CLOCK - the farm's own continuous time (ROOTS decision, 2026-12-02)
+       1 real second = 1 game minute  ->  day = 24 real min (day 06:00-22:00 = 16 min, night 22:00-06:00 = 8 min)
+       week = 2h48, month (30 days) = 12h, year (365 days) = 6 days 2h of real time.
+     Time is anchored to the real clock (Date.now), so it keeps running while the tab is hidden or the
+     game is closed - nothing runs in the background; on return the clock is simply computed.
+     All animals (later phases) read their time from here.
+     =========================================================================== */
+  const CLOCK = (() => {
+    const MIN_PER_SEC = 1;
+    const DAY = 1440, DAY_START = 6 * 60, NIGHT_START = 22 * 60;
+    const START_MIN = 7 * 60;                 // a new farm starts on day 1 at 07:00
+    let anchorMin = START_MIN, anchorReal = Date.now();
+
+    const now = () => anchorMin + (Date.now() - anchorReal) / 1000 * MIN_PER_SEC;   // total game minutes since day 1 00:00
+    const minuteOfDay = (m = now()) => ((m % DAY) + DAY) % DAY;
+    const dayNumber = (m = now()) => Math.floor(m / DAY) + 1;
+    const isNight = (m = now()) => { const d = minuteOfDay(m); return d >= NIGHT_START || d < DAY_START; };
+    function timeLabel(m = now()) {
+      const d = Math.floor(minuteOfDay(m)), h = Math.floor(d / 60), mm = d % 60;
+      return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm;
+    }
+    // jump forward (test button now; sleeping later) - keeps the real-time anchor
+    function advance(minutes) { anchorMin += minutes; }
+
+    // ---- lighting: blend the four hand-made presets by the hour (no more hard switches) ----
+    const P = (id) => CONFIG.TIMES.find(t => t.id === id);
+    const KEYS = [[0, 'night'], [4.5, 'night'], [5.5, 'dawn'], [7, 'day'], [19, 'day'], [20.5, 'sunset'], [22, 'night'], [24, 'night']];
+    const NUM = ['tintAlpha', 'darkAlpha', 'lantern', 'fireflies', 'butterflies', 'cloudAlpha'];
+    const out = { id: 'day', label: 'DAY', dotColor: '#f5c84c', tint: [0, 0, 0] };
+    function lighting(m = now()) {
+      const h = minuteOfDay(m) / 60;
+      let k = 0;
+      while (k < KEYS.length - 2 && h >= KEYS[k + 1][0]) k++;
+      const [h0, a] = KEYS[k], [h1, b] = KEYS[k + 1];
+      const t = h1 > h0 ? (h - h0) / (h1 - h0) : 0;
+      const A = P(a), B = P(b);
+      for (let i = 0; i < NUM.length; i++) out[NUM[i]] = A[NUM[i]] + (B[NUM[i]] - A[NUM[i]]) * t;
+      // tint colour: blend only where it is visible (night's tint has alpha 0)
+      const wa = A.tintAlpha, wb = B.tintAlpha, w = (wa * (1 - t) + wb * t) || 1;
+      for (let c = 0; c < 3; c++) out.tint[c] = Math.round((A.tint[c] * wa * (1 - t) + B.tint[c] * wb * t) / w);
+      const near = t < 0.5 ? A : B;
+      out.id = near.id; out.label = near.label; out.dotColor = near.dotColor;
+      return out;
+    }
+
+    function serialize() { return { min: now(), real: Date.now() }; }
+    // restore: the clock continues from the saved moment by the real time that passed since then
+    function restore(c) {
+      if (!c || !isFinite(c.min) || !isFinite(c.real)) return 0;
+      const away = Math.max(0, Date.now() - c.real);
+      anchorMin = c.min; anchorReal = c.real;
+      return away;
+    }
+
+    return { now, minuteOfDay, dayNumber, isNight, timeLabel, advance, lighting, serialize, restore, DAY, DAY_START, NIGHT_START, MIN_PER_SEC };
+  })();
+
+  /* ===========================================================================
+     SECTION 10: GAME — LIFECYCLE, ZONE TOASTS, HUD & MAIN 60FPS LOOP
+     =========================================================================== */
+  const GAME = (() => {
+    let started = false;
+    let zoomIndex = 1; // Start at 1.5x Classic so the custom pixel-art farmer shines!
+    let minimapOpen = true;
+    let time = 0;
+    let lastTs = 0;
+    let hudTimer = 0;
+    let lastZone = 'FARM CLEARING';
+    let toastTimer = 0;
+
+    function showZoneToast(label) {
+      const el = document.getElementById('zone-toast');
+      el.textContent = label;
+      el.classList.add('show');
+      toastTimer = 2.4;
+    }
+
+    // v0.29: the HUD shows the farm clock (day number + time); the dot follows the light
+    let lastDot = '', wasNight = null;
+    function applyTodUI() {
+      const tod = CLOCK.lighting();
+      document.getElementById('hud-tod-label').textContent = 'DAY ' + CLOCK.dayNumber() + ' \u00b7 ' + CLOCK.timeLabel();
+      if (tod.dotColor !== lastDot) {
+        lastDot = tod.dotColor;
+        const dot = document.getElementById('tod-dot');
+        dot.style.background = tod.dotColor;
+        dot.style.boxShadow = `0 0 7px ${tod.dotColor}`;
+      }
+      BASKET.hud();   // v0.89
+      const night = CLOCK.isNight();
+      if (wasNight !== null && night !== wasNight && started) showZoneToast(night ? 'NIGHT FALLS' : 'GOOD MORNING - DAY ' + CLOCK.dayNumber());
+      wasNight = night;
+    }
+
+    // v0.29: TIME button / T key = TEST ONLY: jump the clock 3 hours forward (time now flows by itself)
+    function cycleTimeOfDay() {
+      CLOCK.advance(180);
+      wasNight = CLOCK.isNight();
+      applyTodUI();
+      showZoneToast('TEST: +3 HOURS  (' + CLOCK.timeLabel() + ')');
+      saveGame();
+    }
+
+    /* ---- v0.29: SAVE / LOAD (localStorage, one JSON record; the same shape can later move to a server) ----
+       autosave every 10s while playing, and whenever the page is hidden or closed. ?reset=1 in the URL starts a new farm. */
+    const SAVE_KEY = 'sunvale_save_v1';
+    let saveTimer = 0, loadedSave = null, lightOn = true;
+    function saveGame() {
+      try {
+        const p = PLAYER.state;
+        const data = {
+          v: 1, game: 'ROOTS', savedAt: Date.now(),
+          clock: CLOCK.serialize(),
+          player: { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, dir: p.dir, mounted: !!p.mounted },
+          horse: { x: Math.round(HORSE.x * 10) / 10, y: Math.round(HORSE.y * 10) / 10, facing: HORSE.facing, side: HORSE.side },
+          pen: { gateOpen: PEN.gateOpen },
+          coop: { inside: COOPDOOR.inside() },   // v0.59
+          wheat: WHEAT.serialize(),
+          hay: HAY.serialize(),   // v0.40: [x, y, amount] per haystack
+          farm: FARMLAND.serialize(), farmGW: FARMLAND.GW,   // v0.39: plowed cells (run lengths)   // v0.38: sowing time of each plot (null = only plowed)
+          chickens: CHICKENS.serialize(),
+          nests: NESTS.serialize(),   // v0.79: the eggs and the hens' laying hours
+          basket: BASKET.serialize(),   // v0.89
+          ui: { zoom: zoomIndex, minimap: minimapOpen, skin: SKINS.id(), light: lightOn }
+        };
+        localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      } catch (e) { /* storage full / blocked: the game keeps running without saving */ }
+    }
+    function readSave() {
+      try {
+        if (/[?&]reset=1/.test(location.search)) { localStorage.removeItem(SAVE_KEY); return null; }
+        const raw = localStorage.getItem(SAVE_KEY);
+        const d = raw ? JSON.parse(raw) : null;
+        return (d && d.v === 1) ? d : null;
+      } catch (e) { return null; }
+    }
+    // everything except mounting (that needs RIDE ready) is applied right after the world is built
+    function applySave(d) {
+      if (!d) return;
+      CLOCK.restore(d.clock);
+      WHEAT.restore(d.wheat);
+      HAY.restore(d.hay);   // v0.40: before the horse / farmer / chickens, so their spots are checked against the piles
+      FARMLAND.restore(d.farm, d.farmGW);   // v0.39   // v0.38: an old save without wheat = the demo plots, sown relative to the restored clock
+      if (d.ui) {
+        if (Number.isInteger(d.ui.zoom) && d.ui.zoom >= 0 && d.ui.zoom < CONFIG.ZOOMS.length) zoomIndex = d.ui.zoom;
+        if (typeof d.ui.minimap === 'boolean') minimapOpen = d.ui.minimap;
+        if (d.ui.skin) SKINS.set(d.ui.skin);   // v0.68
+        if (typeof d.ui.light === 'boolean') lightOn = d.ui.light;   // v0.72
+      }
+      if (d.horse && isFinite(d.horse.x) && isFinite(d.horse.y)) {
+        HORSE.setCollider(false);
+        if (!WORLD_GEN.isBlocked(d.horse.x - 24, d.horse.y - 8, 48, 8, WADE.LIM.horse)) {
+          HORSE.x = d.horse.x; HORSE.y = d.horse.y;
+          if (['right', 'left', 'down', 'up'].includes(d.horse.facing)) HORSE.facing = d.horse.facing;
+          if (d.horse.side === 'left' || d.horse.side === 'right') HORSE.side = d.horse.side;
+        }
+        HORSE.setCollider(true);
+      }
+      const p = PLAYER.state;
+      if (d.player && isFinite(d.player.x) && isFinite(d.player.y) && !WORLD_GEN.isBlocked(d.player.x - 6, d.player.y - 3, 12, 6, WADE.LIM.farmer)) {
+        p.x = d.player.x; p.y = d.player.y;
+        if (['right', 'left', 'down', 'up'].includes(d.player.dir)) p.dir = d.player.dir;
+      }
+      if (d.pen) PEN.gateOpen = !!d.pen.gateOpen;   // v0.34: before the birds, so their zones are right
+      COOPDOOR.restore(d.coop);   // v0.59
+      CHICKENS.restore(d.chickens, !!d.pen);
+      NESTS.restore(d.nests);   // v0.79: after the clock and the birds
+      BASKET.restore(d.basket);   // v0.89
+    }
+
+    function cycleZoom() {
+      zoomIndex = (zoomIndex + 1) % CONFIG.ZOOMS.length;
+      RENDERER.setZoomIndex(zoomIndex);
+      const z = CONFIG.ZOOMS[zoomIndex];
+      const btn = document.getElementById('btn-zoom');
+      btn.textContent = z.label;
+      btn.classList.toggle('active', zoomIndex > 0);
+      showZoneToast(`ZOOM: ${z.label} (${z.name.toUpperCase()})`);
+    }
+
+    function toggleMinimap() {
+      minimapOpen = !minimapOpen;
+      document.getElementById('minimap-wrap').classList.toggle('open', minimapOpen);
+      document.getElementById('btn-map').classList.toggle('active', minimapOpen);
+    }
+
+    function toggleSound() {
+      AUDIO.unlock();
+      const on = AUDIO.toggle();
+      const btn = document.getElementById('btn-sfx');
+      btn.textContent = on ? 'SFX: ON' : 'SFX: OFF';
+      btn.classList.toggle('active', on);
+    }
+
+    // v0.72: the light around the farmer at night can be switched off (some players like the night dark)
+    function showLight() {
+      const btn = document.getElementById('btn-light');
+      btn.textContent = lightOn ? 'LIGHT: ON' : 'LIGHT: OFF';
+      btn.classList.toggle('active', lightOn);
+    }
+    function toggleLight() { lightOn = !lightOn; showLight(); showZoneToast(lightOn ? 'LIGHT: ON' : 'LIGHT: OFF'); saveGame(); }
+
+    function enterFarm() {
+      if (started) return;
+      started = true;
+      AUDIO.unlock();
+      document.getElementById('title-overlay').classList.add('hidden');
+      document.getElementById('hud').classList.add('visible');
+      INPUT.updateTouchVisibility(true);
+      showZoneToast('WELCOME TO PIXEL FARM');
+    }
+
+    function bindUI() {
+      document.getElementById('btn-enter').addEventListener('click', enterFarm);
+      document.getElementById('btn-tod').addEventListener('click', () => { AUDIO.unlock(); cycleTimeOfDay(); });
+      document.getElementById('btn-hay').addEventListener('click', () => { AUDIO.unlock(); if (HAY.add(5)) saveGame(); });   // v0.40: TEST ONLY until threshing
+      document.getElementById('btn-zoom').addEventListener('click', () => { AUDIO.unlock(); cycleZoom(); });
+      document.getElementById('btn-map').addEventListener('click', () => { AUDIO.unlock(); toggleMinimap(); });
+      document.getElementById('btn-sfx').addEventListener('click', toggleSound);
+      document.getElementById('btn-light').addEventListener('click', () => { AUDIO.unlock(); toggleLight(); });
+      showLight();
+      {   // v0.65: the settings menu: its button opens / closes it; a tap on the farm or choosing ERASE (it needs the screen) closes it
+        const sb = document.getElementById('btn-settings'), sm = document.getElementById('settings-menu');
+        const kb = document.getElementById('btn-skins'), kl = document.getElementById('skins-list');   // v0.68
+        const skinsOpen = (v) => { kl.classList.toggle('open', v); kb.classList.toggle('active', v); kb.setAttribute('aria-expanded', v); };
+        kb.addEventListener('click', () => { AUDIO.unlock(); skinsOpen(!kl.classList.contains('open')); });
+        SKINS.bind((k) => { AUDIO.unlock(); showZoneToast('SKIN: ' + k.name); saveGame(); });
+        const setOpen = (v) => { sm.classList.toggle('open', v); sb.classList.toggle('active', v); sb.setAttribute('aria-expanded', v); document.getElementById('hud').classList.toggle('menu', v); if (!v) skinsOpen(false); };
+        sb.addEventListener('click', () => { AUDIO.unlock(); setOpen(!sm.classList.contains('open')); });
+        document.getElementById('btn-erase').addEventListener('click', () => setOpen(false));
+        document.getElementById('btn-hen').addEventListener('click', () => { AUDIO.unlock(); setOpen(false); showZoneToast(NESTS.test()); });   // v0.80: TEST ONLY
+        document.getElementById('game-canvas').addEventListener('pointerdown', () => setOpen(false));
+      }
+
+      document.getElementById('minimap-wrap').classList.toggle('open', minimapOpen);
+      document.getElementById('btn-map').classList.toggle('active', minimapOpen);
+      document.getElementById('btn-zoom').textContent = CONFIG.ZOOMS[zoomIndex].label;
+      applyTodUI();
+
+      window.addEventListener('resize', () => RENDERER.resize());
+      window.addEventListener('orientationchange', () => setTimeout(() => RENDERER.resize(), 120));
+    }
+
+    function onKeyShortcut(code) {
+      if (!started) {
+        if (code === 'Enter' || code === 'Space') enterFarm();
+        return;
+      }
+      if (code === 'KeyT') cycleTimeOfDay();
+      else if (code === 'KeyM') RENDERER.MAP.setOpen(!RENDERER.MAP.isOpen());   // v0.55: M opens / closes the full map
+      else if (code === 'Escape' && RENDERER.MAP.isOpen()) RENDERER.MAP.setOpen(false);
+      else if (code === 'KeyZ') cycleZoom();
+      else if (code === 'KeyL') toggleLight();   // v0.72
+      else if (code === 'KeyE') ACTIONS.use('door');   // v0.66: E = gate / coop door, F = the horse (or the door when there is no horse)
+      else if (code === 'KeyF') { if (!ACTIONS.use('ride')) ACTIONS.use('door'); }
+      else if (code === 'KeyC') ACTIONS.use('basket');   // v0.89
+      else if (code === 'KeyP') { if (!BASKET.inHand()) PLOW.toggleMode(); }   // v0.39
+      else if (code === 'KeyX') ERASE.toggle();      // v0.42
+      else if (code === 'KeyH') { if (HAY.add(5)) saveGame(); }   // v0.40: TEST ONLY
+    }
+
+    function frame(ts) {
+      if (!lastTs) lastTs = ts;
+      const dt = clamp((ts - lastTs) / 1000, 0.001, 0.05);
+      lastTs = ts;
+      time += dt;
+      SKINS.tick();   // v0.68
+
+      if (toastTimer > 0) {
+        toastTimer -= dt;
+        if (toastTimer <= 0) {
+          document.getElementById('zone-toast').classList.remove('show');
+        }
+      }
+
+      if (started) {
+        saveTimer += dt;
+        if (saveTimer >= 10) { saveTimer = 0; saveGame(); }
+        if (GATECLIP.active()) GATECLIP.update(dt);   // v0.45: the farmer opens the gate (no control meanwhile)
+        else if (COOPDOOR.active()) COOPDOOR.update(dt);   // v0.59: walking to the coop door / the clip / inside the coop
+        else if (PLOW.active()) PLOW.update(dt);   // v0.39: marking / plowing - the farmer does not walk by himself
+        else PLAYER.update(dt);
+        RIDE.update(dt);
+        ACTIONS.update();   // v0.66
+        HAY.update(dt);   // v0.40
+        WADE.track('farmer', PLAYER.state.x, PLAYER.state.y, PLAYER.state.mounted ? 'horse' : 'farmer', dt);   // v0.46
+        WADE.track('horse', HORSE.x, HORSE.y, 'horse', dt);
+        { const hd = HORSE.facing === 'right' ? 1 : (HORSE.facing === 'left' ? -1 : 0);   // side view: front and hind legs sink separately
+          WADE.track('horseF', HORSE.x + hd * 14, HORSE.y, 'horse', dt);
+          WADE.track('horseB', HORSE.x - hd * 26, HORSE.y, 'horse', dt); }
+        GATE.update(dt);  // v0.44
+        CHICKENS.update(dt);
+        NESTS.update(dt);   // v0.79
+        hudTimer += dt;
+        if (hudTimer >= 0.14) {
+          hudTimer = 0;
+          applyTodUI();
+          const zone = WORLD_GEN.getZoneName(PLAYER.state.x, PLAYER.state.y);
+          document.getElementById('hud-zone-label').textContent = zone;
+          if (zone !== lastZone) {
+            lastZone = zone;
+            showZoneToast(zone);
+          }
+        }
+      } else {
+        PLAYER.updateBlink(dt);
+        PLAYER.state.animTimer += dt * 1.8;
+      }
+
+      {   // v0.38: everything that pushes the wheat aside (the fields also sway on the title screen)
+        const ps = PLAYER.state, bodies = [];
+        if (started) {
+          if (ps.mounted) bodies.push({ x: HORSE.x, y: HORSE.y, r: 20, s: 8, moving: ps.moving, loud: true, fast: ps.running });
+          else {
+            bodies.push({ x: ps.x, y: ps.y, r: 11, s: ps.moving ? (ps.running ? 7 : 6) : 4, moving: ps.moving, loud: true, fast: ps.running });
+            bodies.push({ x: HORSE.x, y: HORSE.y, r: 18, s: 6 });
+          }
+          for (const ck of CHICKENS.list) bodies.push({ x: ck.x, y: ck.y, r: 6, s: 3 });
+        }
+        WHEAT.update(dt, time, bodies);
+      }
+      PARTICLES.update(dt, time);
+      RENDERER.updateCamera(dt, !started, time);
+
+      const waterProx = WORLD_GEN.getWaterProximity(PLAYER.state.x, PLAYER.state.y);
+      AUDIO.updateAmbience(time, started ? waterProx * FOREST_LAKE.hush(PLAYER.state.x, PLAYER.state.y) : 0.32);   // v0.104: a lake does not babble like a river
+
+      const tod = CLOCK.lighting();   // v0.29: light follows the farm clock
+      RENDERER.render(time, lightOn ? tod : Object.assign({}, tod, { lantern: 0 }), started && minimapOpen);
+
+      requestAnimationFrame(frame);
+    }
+
+    function boot() {
+      PIXEL_ATLAS.init();
+      WHEAT.build();     // v0.37
+      WORLD_GEN.generate();
+      CHICKENS.init();   // v0.25: after the world (colliders) exists
+      loadedSave = readSave();
+      applySave(loadedSave);   // v0.29: clock, farmer, horse, chickens, zoom
+      PARTICLES.init();
+      RENDERER.setZoomIndex(zoomIndex);
+      INPUT.init(onKeyShortcut);
+      PLOW.init();   // v0.39
+      ERASE.init();  // v0.42
+      bindUI();
+      ACTIONS.init();   // v0.66
+      if (loadedSave && loadedSave.player && loadedSave.player.mounted) {
+        // he was riding when the game closed: back in the saddle (the horse is where it was saved)
+        PLAYER.state.x = HORSE.x; PLAYER.state.y = HORSE.y + 2;
+        RIDE.remount();
+      }
+      document.addEventListener('visibilitychange', () => { if (document.hidden && started) saveGame(); });
+      window.addEventListener('pagehide', () => { if (started) saveGame(); });
+      LATER.add(() => WATER.start());
+      requestAnimationFrame((ts) => { frame(ts); LATER.go(); });
+      window.PF_UP = 1;
+      if (window.PF_ENTER) enterFarm();   // v0.67: ENTER was tapped while the farm was still loading
+    }
+
+    return { boot, started: () => started, showToast: showZoneToast, save: saveGame };
+  })();
+
+  // v0.67: start as soon as the code is here (it used to wait for the page's 'load' event: every picture and the fonts)
+  const startGame = () => {
+    try {
+      GAME.boot();
+    } catch (err) {
+      console.error('Pixel Farm boot error:', err);
+    }
+  };
+  if (PF) PF.ready.then(startGame, (e) => PF.failed(e)); else startGame();
+  
