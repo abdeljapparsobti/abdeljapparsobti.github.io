@@ -604,6 +604,23 @@
       return outLP;
     }
     function setInside(v) { if (!outBus()) return; const t = ctx.currentTime; outLP.frequency.setTargetAtTime(v ? 650 : 20000, t, 0.35); outGain.gain.setTargetAtTime(v ? 0.5 : 1, t, 0.35); }
+    // v0.124: a soft rain made by code (filtered noise + a few drops), until the recording of the rain comes (through the outside bus:
+    // muffled in the coop, where it sounds like rain on the roof)
+    let rainG = null, rainLP = null, rainV = 0;
+    function setRainSynth(v) {
+      if (!ctx || !noiseBuf) return;
+      if (!rainG) {
+        const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+        const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 500;
+        rainLP = ctx.createBiquadFilter(); rainLP.type = 'lowpass'; rainLP.frequency.value = 6000;
+        rainG = ctx.createGain(); rainG.gain.value = 0;
+        src.connect(hp); hp.connect(rainLP); rainLP.connect(rainG); rainG.connect(outBus()); src.start();
+      }
+      rainV = v;
+      rainG.gain.setTargetAtTime(0.11 * Math.pow(v, 0.8), ctx.currentTime, 0.6);
+      rainLP.frequency.setTargetAtTime(3500 + 4500 * v, ctx.currentTime, 0.6);
+      if (v > 0.05 && enabled && Math.random() < v * 0.5) playNoiseBurst(0.02 + Math.random() * 0.03, 'bandpass', 2500 + Math.random() * 3500, 1800, 1.4, 0.025 + Math.random() * 0.04 * v);   // a drop near by
+    }
     function dropSample(key) { delete sampleBufs[key]; samplePending[key] = false; }   // v0.118: free the memory of a sound not needed now
     function sampleBuf(key, b64) { if (!ctx) return null; if (!sampleBufs[key]) loadSample(key, b64); return sampleBufs[key] || null; }
     function synth(which, on) { if (which === 'wind') synthWind = on ? 1 : 0; else synthWater = on ? 1 : 0; }
@@ -624,7 +641,7 @@
     window.addEventListener('pointerup', () => { away = false; if (ctx && ctx.state !== 'running' && !document.hidden) hush(); }, true);
 
     return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, playCroak, playPlop, toggle, loadSample, playSample, state: () => ctx ? ctx.state : 'none',
-      ctx: () => ctx, outBus, setInside, sampleBuf, dropSample, synth };   // v0.110: for AMBIENCE
+      ctx: () => ctx, outBus, setInside, sampleBuf, dropSample, synth, setRainSynth };   // v0.110: for AMBIENCE
   })();
 
   /* v0.83: SCREEN - on a phone the game is always sideways (landscape). In the app the lock usually works at once; a browser only
@@ -6838,11 +6855,12 @@
       leaves = leaves.filter((l) => l.age < 40 && (!l.land || l.age - l.land < 5));
     }
     let SNAP_OK = () => false;
-    return { leafMask, drawTree, air, tick, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
+    return { leafMask, drawTree, air, tick, gustAt: gust, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
   })();
 
-  const LAKE_B64 = "@11:1";
-  const LAKE_CELLS = {"dead1":[0,0,66,93,55,85],"dead2":[67,0,53,77,20,71],"dead3":[121,0,46,60,8,55],"post_lamp":[168,0,18,37,4,35],"carp4":[187,0,22,30,7,19],"carp0":[210,0,22,29,9,10],"trout0":[233,0,16,25,6,9],"trout4":[0,94,17,24,6,15],"carp3":[18,94,28,24,9,14],"carp1":[47,94,29,23,11,7],"boat":[77,94,63,22,31,20],"trout1":[141,94,24,19,9,7],"perch0":[166,94,12,19,5,7],"carp2":[179,94,30,19,11,10],"post":[210,94,9,18,4,16],"trout3":[220,94,24,18,9,11],"perch4":[0,119,15,18,6,11],"perch1":[16,119,18,16,7,6],"perch3":[35,119,19,15,7,9],"perch2":[55,119,20,13,8,7],"trout2":[76,119,26,12,10,6],"frog1":[103,119,11,8,5,6],"frog2":[115,119,11,8,5,6],"frog3":[127,119,15,7,7,5],"leaf00":[143,119,3,3,1,1],"leaf01":[147,119,4,3,1,1],"leaf02":[152,119,3,3,1,1],"leaf10":[156,119,3,3,1,1],"leaf11":[160,119,4,3,1,1],"leaf12":[165,119,3,3,1,1],"leaf20":[169,119,3,3,1,1],"leaf21":[173,119,4,3,1,1],"leaf22":[178,119,3,3,1,1],"leaf30":[182,119,3,3,1,1],"leaf31":[186,119,4,3,1,1],"leaf32":[191,119,3,3,1,1]};   // tools/build_lake.py: x, y, w, h, anchor
+  const TROUT_B64 = "@11:1";   // v0.125: assets/lake/leap/trout_leap_sheet.png
+  const LAKE_B64 = "@11:2";
+  const LAKE_CELLS = {"dead1":[0,0,66,93,55,85],"dead2":[67,0,53,77,20,71],"dead3":[121,0,46,60,8,55],"post_lamp":[168,0,18,37,4,35],"boat":[77,94,63,22,31,20],"post":[210,94,9,18,4,16],"frog1":[103,119,11,8,5,6],"frog2":[115,119,11,8,5,6],"frog3":[127,119,15,7,7,5],"leaf00":[143,119,3,3,1,1],"leaf01":[147,119,4,3,1,1],"leaf02":[152,119,3,3,1,1],"leaf10":[156,119,3,3,1,1],"leaf11":[160,119,4,3,1,1],"leaf12":[165,119,3,3,1,1],"leaf20":[169,119,3,3,1,1],"leaf21":[173,119,4,3,1,1],"leaf22":[178,119,3,3,1,1],"leaf30":[182,119,3,3,1,1],"leaf31":[186,119,4,3,1,1],"leaf32":[191,119,3,3,1,1]};   // tools/build_lake.py: x, y, w, h, anchor
   /* v0.104: LAKELIFE - the forest lake's own things (dead trees, the jetty's posts and lantern, the boat) and all that moves there */
   const LAKELIFE = (() => {
     LATER.add(() => { const img = new Image(); img.onload = () => {
@@ -6882,7 +6900,7 @@
     /* ---------------- what moves ---------------- */
     const SURF = CONFIG.SURF, wetAt = (x, y) => WORLD_GEN.getSurfaceType(x, y) === SURF.WATER, wd = (x, y) => WORLD_GEN.getWaterDist(x, y);
     let last = -1, dt = 0, made = false; const rnd = createRNG(90210);
-    let shoal = [], drift = [], falling = [], rings = [], flies = [], frogs = [], leap = null, leapIn = 6, fallIn = 1, croakIn = 4;
+    let shoal = [], drift = [], falling = [], rings = [], flies = [], frogs = [], fallIn = 1, croakIn = 4;   // v0.125: the leaps are TROUT's now
     const ring = (x, y, r, w) => { if (rings.length < 24) rings.push({ x, y, r: r || 10, age: -(w || 0) }); };
     function make() {
       made = true;
@@ -6908,13 +6926,6 @@
         if (wetAt(nx, ny) && wd(nx, ny) < -8) { f.x = nx; f.y = ny; } else f.a += 2.4 * dt;
         f.ph += dt * (f.dash > 0 ? 18 : 6.5);
         if ((f.rise -= dt) < 0) { f.rise = 7 + rnd() * 22; if (seen(f.x, f.y, 0)) { ring(f.x, f.y, 8); ring(f.x, f.y, 5, 0.3); } }
-      }
-      // one leaps now and then
-      if (leap) { leap.t += dt / leap.dur; if (leap.t >= 1) { const x = leap.x + leap.dx; ring(x, leap.y, 15); ring(x, leap.y, 9, 0.22); for (let i = 0; i < 9; i++) splash(x, leap.y); AUDIO.playPlop(0.22 * loud(x, leap.y)); leap = null; } }
-      else if ((leapIn -= dt) < 0) {
-        leapIn = 9 + rnd() * 16;
-        for (let i = 0; i < 24; i++) { const x = cx + 30 + rnd() * (vw - 60), y = cy + 40 + rnd() * (vh - 60), dx = (rnd() < 0.5 ? -1 : 1) * (20 + rnd() * 14);
-          if (wetAt(x, y) && wd(x, y) < -20 && wetAt(x + dx, y) && wd(x + dx, y) < -16 && Math.hypot(x - P.x, y - P.y) > 46 && x < 1480) { const k = ['trout', 'perch', 'trout', 'carp'][Math.floor(rnd() * 4)]; leap = { k, x, y, dx, t: 0, dur: 0.8, h: 22 + rnd() * 12 }; ring(x, y, 12); for (let n = 0; n < 7; n++) splash(x, y); AUDIO.playPlop(0.14 * loud(x, y)); break; } }
       }
       // leaves come down
       if ((fallIn -= dt) < 0 && falling.length < 9) {
@@ -6987,7 +6998,7 @@
       }
     }
 
-    // above it: the leaping fish, leaves in the air, frogs, dragonflies, the mist
+    // above it: leaves in the air, frogs, dragonflies, the mist
     let mistTile = null, mistMask = null, mc = null;
     function drawAir(g, cx, cy, vw, vh, time, tod) {
       if (!made || !near(cx, cy, vw, vh)) return;
@@ -6997,12 +7008,6 @@
         const bob = f.hop < 0 ? Math.sin(time * 1.1 + f.p.phase) * 0.7 : 0, sx = f.hop < 0 ? Math.sin(time * 0.5 + f.p.phase * 2) * 1.2 : 0;
         const x = Math.round(f.x + sx + (f.hx || 0) * t - cx), y = Math.round(f.y - 1 + bob + (f.hy || 0) * t - Math.sin(Math.PI * t) * 12 - cy); if (x < -12 || y < -12 || x > vw + 12 || y > vh + 12) continue;
         if (f.flip) { g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(s, -s._ax, -s._ay); g.restore(); } else g.drawImage(s, x - s._ax, y - s._ay);
-      }
-      if (leap) {
-        const t = leap.t, k = t < 0.2 ? 0 : t < 0.42 ? 1 : t < 0.58 ? 2 : t < 0.8 ? 3 : 4, s = SP['lk_' + leap.k + k];
-        if (s) { const x = Math.round(leap.x + leap.dx * t - cx), z = Math.sin(Math.PI * t) * leap.h, y = Math.round(leap.y - z - cy), cut = Math.max(0, Math.round(s.height - s._ay - z)), h = s.height - cut;   // the water hides what is still in it
-          g.fillStyle = 'rgba(10, 34, 60, 0.25)'; g.fillRect(x - 7, Math.round(leap.y - cy), 14, 2);
-          if (h > 0) { g.save(); g.translate(x, y); if (leap.dx > 0) g.scale(-1, 1); g.drawImage(s, 0, 0, s.width, h, -s._ax, -s._ay, s.width, h); g.restore(); } }
       }
       for (const l of falling) if (l.z > 0) leafAir(g, l, cx, cy, vw, vh, time);
       if (tod.darkAlpha < 0.35) for (const d of flies) {
@@ -7049,7 +7054,180 @@
     }
     const LAMP = { x: FOREST_LAKE.JETTY.x + FOREST_LAKE.JETTY.dw + 6, y: FOREST_LAKE.JETTY.y1 + FOREST_LAKE.JETTY.dh - 24 };
     function lights(tod) { const a = clamp((tod.darkAlpha - 0.08) / 0.3, 0, 1); return a > 0.03 ? [{ x: LAMP.x, y: LAMP.y, r: 92, a }] : []; }
-    return { place, dead, drawWater, drawAir, lights, _t: () => ({ shoal, frogs, leapNow: () => { leapIn = 0; }, mist: () => !!mistTile }) };
+    return { place, dead, drawWater, drawAir, lights, _t: () => ({ shoal, frogs, leapNow: () => TROUT.leapNow(), mist: () => !!mistTile }) };
+  })();
+
+  /* v0.125: TROUT - one real rainbow trout leap, from a Gemini green-screen video (tools/build_trout_leap.py). The video gives only
+     the POSE (61 frames: the body turning and flexing from take-off to dive, head to the left); the code throws it on a real
+     parabola, so it rises out of the water and goes back in by itself (what is below the water line is not drawn). The water
+     answers: a swirl just before, a splash and rings where it breaks out, drops off its tail that ring where they fall, its
+     shadow on the water under it, then a crown of spray, foam and wide rings where it dives.
+     The farm pond: two trout swim in it as shadows; one dashes, leaps from where it is, and swims on from where it dived.
+     The lake: a trout leaps now and then where one looks (not in the swamp). Size: 22 px long (half the farmer's height). */
+  const TROUT = (() => {
+    const C = 28, N = 61, PEAK = 35, frames = [];
+    LATER.add(() => { const img = new Image(); img.onload = () => { for (let i = 0; i < N; i++) { const c = document.createElement('canvas'); c.width = C; c.height = C; c.getContext('2d').drawImage(img, i * C, 0, C, C, 0, 0, C, C); frames.push(c); } }; img.src = IMG(TROUT_B64); });
+    const SURF = CONFIG.SURF, wetAt = (x, y) => WORLD_GEN.getSurfaceType(x, y) === SURF.WATER, wd = (x, y) => WORLD_GEN.getWaterDist(x, y);
+    const rnd = createRNG(4711), PA = { cx: 1376, cy: 852, rx: 108, ry: 74 }, PB = { cx: 1476, cy: 878, rx: 86, ry: 66 }, P0 = { cx: 1420, cy: 862, rx: 150, ry: 82 };   // the farm pond = WORLD_GEN's POND_A + POND_B
+    const inPond = (x, y, k) => Math.min(((x - PA.cx) / PA.rx) ** 2 + ((y - PA.cy) / PA.ry) ** 2, ((x - PB.cx) / PB.rx) ** 2 + ((y - PB.cy) / PB.ry) ** 2) < (k || 0.62) && wetAt(x, y) && wd(x, y) < -12;
+    const inLake = (x, y) => y > 1330 && x > 440 && x < 1480 && wetAt(x, y) && wd(x, y) < -20 && FOREST_LAKE.swamp(x, y) < 0.25;
+    let last = -1, leap = null, pondIn = 5, lakeIn = 8, rings = [], drops = [], foam = [], fish = null, pads = null;
+    const ring = (x, y, r, w, life) => { if (rings.length < 30) rings.push({ x, y, r, age: -(w || 0), life: life || 1.5 }); };
+    const spray = (x, y, n, up, wide) => { for (let i = 0; i < n; i++) PARTICLES.bursts.push({ x: x + (rnd() - 0.5) * wide, y: y - 1, vx: (rnd() - 0.5) * wide * 6, vy: -up * (0.55 + rnd() * 0.6), gravity: 110, life: 0.3 + rnd() * 0.3, maxLife: 0.6, size: 1, color: ['#f4fbff', '#d2edf8', '#a4d6ec'][Math.floor(rnd() * 3)] }); };
+    // the arc: z(u) = 4h u(1-u) is the height of the fish's middle above the water; it starts and ends fully under water
+    const z = (L, u) => 4 * L.h * u * (1 - u), u0 = (h) => (4 * h - Math.sqrt(16 * h * h + 4 * 4 * h * (C / 2))) / (8 * h);
+    function start(x, y, dir, from) {
+      const h = 14 + rnd() * 8, dx = dir * (24 + rnd() * 10), a = u0(h);
+      for (let k = 0; k <= 4; k++) { const px = x + dx * k / 4; if (!(from === 'pond' ? inPond(px, y, 0.8) : inLake(px, y))) return false; }
+      if (!pads) pads = WORLD_GEN.getProps().filter((p) => p.type === 'lily').map((p) => [p.x + p.w / 2, p.y + p.h / 2]);
+      for (const q of pads) for (const X of [x, x + dx]) if (Math.abs(q[0] - X) < 11 && Math.abs(q[1] - y) < 8) return false;   // not out of, nor into, a lily pad
+      leap = { x, y, dx, h, T: 0.62 + h * 0.012, u: a, a, b: 1 - a, from, out: false, in: false, dripIn: 0 };
+      ring(x, y, 7, 0, 0.9); ring(x, y, 4, 0.15, 0.8);   // the swirl just before it breaks out
+      return true;
+    }
+    function pondFish() {
+      if (fish) return; fish = [];
+      for (let i = 0; i < 2; i++) for (let n = 0; n < 200; n++) { const x = P0.cx + (rnd() - 0.5) * P0.rx * 1.6, y = P0.cy + (rnd() - 0.5) * P0.ry * 1.6; if (inPond(x, y, 0.55)) { fish.push({ x, y, a: rnd() * 6.28, v: 6 + rnd() * 4, ph: rnd() * 6, turn: 0, dash: 0, hide: 0, fade: 1 }); break; } }
+    }
+    function step(dt, cx, cy, vw, vh, tod) {
+      const P = PLAYER.state, loud = (x, y) => clamp(1 - Math.hypot(x - P.x, y - P.y) / 260, 0, 1), seen = (x, y, m) => x > cx + m && x < cx + vw - m && y > cy + m && y < cy + vh - m;
+      const keen = tod.darkAlpha > 0.15 && tod.darkAlpha < 0.6 ? 0.55 : 1;   // trout rise most at dusk and dawn
+      const pondNear = cx < P0.cx + P0.rx + 40 && cx + vw > P0.cx - P0.rx - 40 && cy < P0.cy + P0.ry + 40 && cy + vh > P0.cy - P0.ry - 40;
+      if (pondNear) pondFish();
+      if (fish && pondNear) for (const f of fish) {
+        if (f.hide > 0) continue; f.fade = Math.min(1, f.fade + dt * 0.5);
+        f.turn += (rnd() - 0.5) * dt * 4; f.turn *= 1 - dt * 0.7; f.dash = Math.max(0, f.dash - dt);
+        const hx = f.x + Math.cos(f.a) * 24, hy = f.y + Math.sin(f.a) * 17;
+        if (!inPond(hx, hy, 0.6)) { const c = Math.atan2(P0.cy - f.y, P0.cx - f.x); f.turn = Math.sin(c - f.a) >= 0 ? 1.8 : -1.8; }
+        const pd = Math.hypot(P.x - f.x, P.y - f.y); if (pd < 50 && f.dash <= 0 && pd > 1 && !f.go) { f.a = Math.atan2(f.y - P.y, f.x - P.x); f.dash = 0.8; }
+        f.a += f.turn * dt; const sp = f.v * (f.dash > 0 || f.go ? 4.5 : 1), nx = f.x + Math.cos(f.a) * sp * dt, ny = f.y + Math.sin(f.a) * sp * 0.75 * dt;
+        if (inPond(nx, ny, 0.66)) { f.x = nx; f.y = ny; } else f.a += 2.4 * dt;
+        f.ph += dt * (f.dash > 0 || f.go ? 18 : 6.5);
+        if (f.go && (f.go -= dt) <= 0) { f.go = 0; if (start(f.x, f.y, Math.cos(f.a) < 0 ? -1 : 1, 'pond')) { f.hide = 1; leap.fish = f; AUDIO.playPlop(0.05 * loud(f.x, f.y)); } }
+      }
+      if (leap) {
+        const L = leap, was = L.u; L.u += dt / L.T;
+        const x = L.x + L.dx * Math.max(0, Math.min(1, L.u)), zz = z(L, L.u), P2 = PLAYER.state;
+        if (!L.out && was < 0 && L.u >= 0) { L.out = true; ring(L.x, L.y, 12); ring(L.x, L.y, 7, 0.18); spray(L.x, L.y, 9, 40, 6); AUDIO.playPlop(0.13 * loud(L.x, L.y)); }
+        if (L.out && L.u < 0.45 && (L.dripIn -= dt) < 0) { L.dripIn = 0.04 + rnd() * 0.06; const tail = x - Math.sign(L.dx) * 8; drops.push({ x: tail + (rnd() - 0.5) * 3, y: L.y, z: Math.max(1, zz - 4), vx: -L.dx / L.T * 0.2 + (rnd() - 0.5) * 8, vz: 6 + rnd() * 10 }); }
+        if (!L.in && was < 1 && L.u >= 1) { L.in = true; const xd = L.x + L.dx; ring(xd, L.y, 16); ring(xd, L.y, 10, 0.2); ring(xd, L.y, 22, 0.45, 2.1); spray(xd, L.y, 15, 58, 8); foam.push({ x: xd, y: L.y, age: 0 }); AUDIO.playPlop(0.26 * loud(xd, L.y)); }
+        if (L.u >= L.b) { if (L.fish) { const f = L.fish; f.x = L.x + L.dx; f.y = L.y; f.hide = 0; f.fade = 0.2; f.a = L.dx < 0 ? Math.PI + (rnd() - 0.5) * 0.8 : (rnd() - 0.5) * 0.8; } leap = null; }
+      } else {
+        if (fish && pondNear && (pondIn -= dt * (P.y > P0.cy - 200 && P.y < P0.cy + 200 ? 1 : 0.6) / keen) < 0) {
+          pondIn = 8 + rnd() * 14; const f = fish[Math.floor(rnd() * fish.length)];
+          if (f && !f.hide && seen(f.x, f.y, 30) && Math.hypot(f.x - P.x, f.y - P.y) > 46) f.go = 0.45;   // it dashes, then leaps
+        }
+        if (cy + vh > 1330 && cx < 1500 && (lakeIn -= dt / keen) < 0) {
+          lakeIn = 9 + rnd() * 16;
+          for (let i = 0; i < 24; i++) { const x = cx + 40 + rnd() * (vw - 80), y = cy + 40 + rnd() * (vh - 60); if (inLake(x, y) && Math.hypot(x - P.x, y - P.y) > 46 && start(x, y, rnd() < 0.5 ? -1 : 1, 'lake')) break; }
+        }
+      }
+      for (const d of drops) { d.vz -= 120 * dt; d.z += d.vz * dt; d.x += d.vx * dt; if (d.z <= 0) { d.dead = true; if (wetAt(d.x, d.y)) ring(d.x, d.y, 3, 0, 0.7); } }
+      drops = drops.filter((d) => !d.dead);
+      for (const r of rings) r.age += dt; rings = rings.filter((r) => r.age < r.life);
+      for (const f of foam) f.age += dt; foam = foam.filter((f) => f.age < 0.9);
+    }
+    // on the water: the pond trout's shadows, the rings, the foam, the leaping fish's shadow
+    function drawWater(g, cx, cy, vw, vh, time, tod) {
+      const dt = last < 0 ? 0 : clamp(time - last, 0, 0.1); last = time;
+      if (!WATER.ready()) return;
+      step(dt, cx, cy, vw, vh, tod);
+      if (fish) for (const f of fish) {
+        if (f.hide > 0 || f.x < cx - 30 || f.x > cx + vw + 30 || f.y < cy - 20 || f.y > cy + vh + 20) continue;
+        const c = Math.cos(f.a), s = Math.sin(f.a) * 0.8, L = 15, W = L * 0.17; g.fillStyle = `rgba(8, 30, 58, ${(0.34 * f.fade).toFixed(2)})`;
+        const cells = new Set();
+        for (let k = 0; k <= L; k += 0.5) {
+          const u = k / L, wag = Math.sin(f.ph - u * 4.2) * u * u * L * 0.2, w = u < 0.78 ? W * Math.sin(Math.PI * Math.min(1, u * 0.95 + 0.14)) + 0.4 : (u - 0.78) / 0.22 * W * 0.9 + 0.3;
+          const X = f.x - c * k - s * wag - cx, Y = f.y - s * k + c * wag - cy;
+          for (let q = -w; q <= w; q += 0.7) cells.add(Math.round(X - s * q) * 4096 + Math.round(Y + c * q * 0.85));
+        }
+        for (const v of cells) { const x = Math.floor(v / 4096), y = v - x * 4096; if (y >= 0 && wetAt(x + cx, y + cy)) g.fillRect(x, y, 1, 1); }
+      }
+      if (leap && leap.u > 0 && leap.u < 1) {   // its shadow on the water, smaller and paler the higher it is
+        const L = leap, x = Math.round(L.x + L.dx * L.u - cx), y = Math.round(L.y - cy), zz = z(L, L.u), w = Math.max(4, Math.round(12 - zz * 0.25));
+        g.fillStyle = `rgba(10, 34, 60, ${(0.3 - zz * 0.006).toFixed(2)})`; g.fillRect(x - (w >> 1), y, w, 1); g.fillRect(x - (w >> 1) + 2, y + 1, Math.max(1, w - 4), 1);
+      }
+      for (const r of rings) {
+        if (r.age < 0) continue; const t = r.age / r.life, rx = 1.5 + t * r.r, ry = rx * 0.42; g.fillStyle = `rgba(226, 248, 250, ${((1 - t) * 0.75).toFixed(2)})`;
+        const n = Math.max(8, Math.round(rx * 4)); let px = null;
+        for (let i = 0; i < n; i++) { const a = i / n * 6.283, x = Math.round(r.x - cx + Math.cos(a) * rx), y = Math.round(r.y - cy + Math.sin(a) * ry); if (px === x * 999 + y) continue; px = x * 999 + y; if (wetAt(x + cx, y + cy)) g.fillRect(x, y, 1, 1); }
+      }
+      for (const f of foam) {   // white water where it went in, breaking up
+        const k = 1 - f.age / 0.9, x0 = Math.round(f.x - cx), y0 = Math.round(f.y - cy);
+        for (let i = 0; i < 14; i++) { const a = hash2D(i, 5) / 40.6, r = 1 + (hash2D(i, 9) / 255) * (2 + f.age * 6); if (hash2D(i, 13) / 255 > k + 0.1) continue; g.fillStyle = i & 1 ? `rgba(244, 251, 255, ${(k * 0.85).toFixed(2)})` : `rgba(200, 232, 244, ${(k * 0.7).toFixed(2)})`; g.fillRect(x0 + Math.round(Math.cos(a) * r), y0 + Math.round(Math.sin(a) * r * 0.45), 1, 1); }
+      }
+    }
+    // above everything: the fish in the air and the drops off its tail
+    function drawAir(g, cx, cy, vw, vh, time, tod) {
+      for (const d of drops) { const x = Math.round(d.x - cx), y = Math.round(d.y - d.z - cy); if (x < 0 || y < 0 || x >= vw || y >= vh) continue; g.fillStyle = '#dff3fb'; g.fillRect(x, y, 1, 1); }
+      if (!leap || !frames.length) return;
+      const L = leap, u = Math.max(0, Math.min(1, L.u)), k = Math.round(u < 0.5 ? u / 0.5 * PEAK : PEAK + (u - 0.5) / 0.5 * (N - 1 - PEAK)), s = frames[Math.min(N - 1, k)];
+      const X = Math.round(L.x + L.dx * u - cx), W = Math.round(L.y - cy), top = Math.round(L.y - z(L, L.u) - cy) - C / 2, h = Math.min(C, W - top);   // the water hides what is still in it
+      if (h <= 0 || X < -C || X > vw + C) return;
+      g.save(); g.translate(X, top); if (L.dx > 0) g.scale(-1, 1); g.drawImage(s, 0, 0, C, h, -C / 2, 0, C, h); g.restore();
+    }
+    return { drawWater, drawAir, leapNow: () => { pondIn = 0; lakeIn = 0; }, _t: () => ({ leap, fish, rings: rings.length, go: (i) => { pondFish(); if (fish[i || 0]) fish[i || 0].go = 0.3; } }) };
+  })();
+
+  /* v0.126: CHIMNEY - smoke from the farmhouse chimney, in pixel art. Every puff is a small cloud of real pixels (lit from the
+     top-left, shaded below, a ragged edge), drawn from ready-made pictures (8 sizes x 5 stages of fading by dithering, no blur).
+     A puff leaves the chimney small, dense and quick, slows down as it rises, swells, leans east with the breeze (more in a gust,
+     WIND.gustAt), wobbles, and breaks up into scattered pixels before it is gone. More smoke at breakfast and in the evening,
+     embers only at night, a thin thread at midday; in the rain it stays low and is blown sideways. */
+  const CHIMNEY = (() => {
+    const MX = FARMHOUSE.x - FARMHOUSE.ax + 234, MY = FARMHOUSE.y - FARMHOUSE.ay + 15;   // the slot on top of the chimney
+    const R = 11, ST = 2, pics = [], B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    function make() {
+      for (let r = 1; r <= R; r++) for (let st = 0; st < ST; st++) {
+        const n = 2 * r + 3, c = document.createElement('canvas'); c.width = n; c.height = n; const g = c.getContext('2d'), o = r + 1;
+        for (let y = -r - 1; y <= r + 1; y++) for (let x = -r - 1; x <= r + 1; x++) {
+          const ry = r * 0.88, e = Math.hypot(x / r, y / ry), rag = (hash2D(x + 40 * r, y + 17) / 255 - 0.5) * (r > 2 ? 0.34 : 0.15);
+          if (e > 1 + rag) continue;
+          const keep = st === 0 ? 16 : e > 0.6 ? 6 : 10;   // the last moments: it breaks up, the edge first
+          if (B4[(y & 3) * 4 + (x & 3)] >= keep) continue;
+          const l = (-x * 0.6 - y * 0.8) / Math.max(1, r);
+          g.fillStyle = l > 0.32 ? '#f2f1ec' : l < -0.38 ? '#a7a9b0' : l < -0.05 ? '#c3c4c5' : '#dcdcd8';
+          g.fillRect(x + o, y + o, 1, 1);
+        }
+        pics.push(c);
+      }
+    }
+    const pic = (r, st) => pics[(Math.max(1, Math.min(R, Math.round(r))) - 1) * ST + Math.max(0, Math.min(ST - 1, st))];
+    let puffs = [], last = -1, spawn = 0, idle = 99;
+    const rnd = createRNG(30303);
+    function amount() {   // how much is burning, by the hour
+      const h = CLOCK.minuteOfDay() / 60, bump = (a, b, c, d) => h < a || h > d ? 0 : h < b ? (h - a) / (b - a) : h <= c ? 1 : (d - h) / (d - c);
+      return Math.max(0.28 + 0.27 * (h < 5 || h > 22.5 ? 1 : 0), bump(5, 6.2, 8.5, 10.5), bump(16.5, 18.5, 21.5, 23));
+    }
+    function add() { puffs.push({ x: MX + (rnd() - 0.5) * 2, y: MY, age: 0, life: 5 + rnd() * 1.8, r0: 2 + rnd() * 0.8, grow: 5.5 + rnd() * 3.5, vy: 15 + rnd() * 5, ph: rnd() * 6.28, dx: 0, dy: 0 }); }
+    function step(dt) {
+      const a = amount(), wet = WEATHER.state().rain, g = WIND.gustAt(MX, MY), breeze = 1.8 + g * 16 + wet * 9;
+      if ((spawn -= dt) < 0) { spawn = (0.42 + rnd() * 0.3) / (0.35 + a * 0.65); add(); }   // one puff at a time: the fire breathes
+      for (const p of puffs) {
+        p.age += dt; const u = p.age / p.life, lift = (1 - wet * 0.45) * (p.vy * Math.exp(-p.age * 0.45) + 4);
+        p.dy -= lift * dt; p.dx += (breeze * Math.min(1, 0.15 + u * 1.2) + Math.sin(p.age * 1.3 + p.ph) * 1.6) * dt;
+      }
+      puffs = puffs.filter((p) => p.age < p.life);
+    }
+    function draw(g, cx, cy, vw, vh, time, tod) {
+      if (!pics.length) make();
+      const dt = last < 0 ? 0 : clamp(time - last, 0, 0.1); last = time;
+      const on = MX > cx - 80 && MX < cx + vw + 140 && MY > cy - 40 && MY < cy + vh + 160;
+      if (!on) { idle += dt; return; }
+      if (idle > 3) { puffs = []; for (let i = 0; i < 70; i++) step(0.1); }   // arriving: the plume is already there
+      idle = 0; step(dt);
+      const night = clamp(tod.darkAlpha / 0.5, 0, 1);
+      const base = (0.8 - night * 0.2) * (0.55 + 0.45 * amount());
+      for (const p of puffs) {
+        const u = p.age / p.life, r = p.r0 + p.grow * Math.sqrt(u), st = u > 0.8 ? 1 : 0;
+        g.globalAlpha = base * Math.min(1, p.age / 0.15) * (u < 0.35 ? 1 : 1 - (u - 0.35) / 0.65 * 0.8);   // it thins out as it goes
+        const s = pic(r, st), x = Math.round(p.x + p.dx + Math.sin(p.age * 0.9 + p.ph) * 0.7 - cx - s.width / 2), y = Math.round(p.y + p.dy - cy - s.height / 2);
+        if (x < -20 || y < -20 || x > vw + 20 || y > vh + 20) continue;
+        g.drawImage(s, x, y);
+      }
+      g.globalAlpha = 1;
+    }
+    return { draw, _t: () => ({ n: puffs.length, amount: amount() }) };
   })();
 
   /* v0.84: WATER - the river, its stream and the lake as living pixel-art water (they were flat blue stripes with a few dashes).
@@ -7554,6 +7732,203 @@
     return { saw, moons, main: () => pool.length ? pool[0].P : null, start, draw, ready: () => ready, size: () => dep && dep.length };
   })();
 
+  /* v0.124: WEATHER - rain, in pixel art (the user: "very professional, and the lake and the river react to it").
+     Some days it rains, at an hour of its own, for 1-3 game hours: first the clouds gather (the light dims and cools, the cloud shadows
+     thicken, no butterflies), then the rain comes in, swells and eases with gusts, and clears; the ground stays wet a while and dries.
+     - drops: slanted 1-px streaks in two layers (near: longer, brighter, faster; far: short and faint), the slant follows the wind;
+     - every near drop lands: a tiny splash on the ground, a ring on the water;
+     - the river and the lake: rings all over the surface, opening and fading, more as it rains harder;
+     - puddles: on the farm's earth (yard, roads) they grow while it rains (pixel blobs that spread), catch rings, and dry slowly after;
+     - sound: AMBIENCE 'rain' when its file is there; until then a soft rain made by code (muffled inside the coop).
+     The rain of a day is decided by its day number (the same after a reload). The RAIN button in SETTINGS forces it (test). */
+  const WEATHER = (() => {
+    const SURF = CONFIG.SURF;
+    let rain = 0, cloud = 0, wet = 0, force = 0, t = 0, slant = 0.25;
+    const frac = (v) => v - Math.floor(v), hash = (n) => frac(Math.sin(n * 12.9898 + 4.1) * 43758.5453);
+    const sm = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+    // the day's rain: 40% of the days, starting 06:00-22:00, 60-180 game minutes, its own strength
+    function episode(day) {
+      if (hash(day) > 0.4) return null;
+      const start = day * CLOCK.DAY + 360 + hash(day + 0.31) * 960, dur = 60 + hash(day + 0.57) * 120;
+      return { start, end: start + dur, peak: 0.45 + hash(day + 0.83) * 0.55 };
+    }
+    function wanted() {   // [clouds 0..1, rain 0..1] for this moment
+      if (force) return [1, 0.85];
+      const m = CLOCK.now(), d = Math.floor(m / CLOCK.DAY);
+      for (const e of [episode(d), episode(d - 1)]) {
+        if (!e) continue;
+        const c = sm(e.start - 25, e.start, m) * (1 - sm(e.end + 10, e.end + 45, m));   // clouds come 25 min before, leave 45 min after
+        const r = sm(e.start, e.start + 12, m) * (1 - sm(e.end - 15, e.end, m));        // the rain swells in, eases out
+        if (c > 0) return [c, r * e.peak];
+      }
+      return [0, 0];
+    }
+    function update(dt) {
+      t += dt;
+      const [wc, wr] = wanted();
+      const swell = 0.78 + 0.22 * Math.sin(t * 0.11) * Math.sin(t * 0.047 + 1.3);         // gusts: the rain swells and eases
+      cloud += (wc - cloud) * Math.min(1, dt / 6);
+      const want = cloud > 0.55 ? wr * swell : 0;
+      rain += (want - rain) * Math.min(1, dt / (want > rain ? 7 : 5));
+      if (rain < 0.002 && want === 0) rain = 0;
+      wet = Math.max(0, Math.min(1, wet + (rain > 0.05 ? dt * rain / 70 : -dt / 240)));   // soaks in ~1-2 min, dries in ~4 min
+      slant = 0.34 + 0.1 * Math.sin(t * 0.06) + 0.1 * rain;   // the wind drives it slanting
+      AMBIENCE.setRain(rain);
+      AUDIO.setRainSynth(SND_LIB.rain ? 0 : rain);
+    }
+    // the light: darker and cooler under the clouds; no sunset glow, no butterflies, fireflies hide from the rain
+    function adjust(tod) {
+      if (cloud < 0.005) return tod;
+      tod.cloudAlpha = Math.max(tod.cloudAlpha, 0.1) + 0.2 * cloud;
+      tod.tintAlpha *= 1 - 0.7 * cloud;
+      tod.darkAlpha = Math.min(0.92, tod.darkAlpha + 0.1 * cloud);
+      tod.butterflies *= 1 - cloud;
+      tod.fireflies *= 1 - Math.min(1, rain * 2);
+      tod._wet = cloud;
+      return tod;
+    }
+
+    // ---- the drops (screen pixels) ----
+    const STREAK = {};
+    function streak(len, near, sl) {   // a pre-drawn 1-px slanted line, brighter at its head
+      const key = len + '_' + near + '_' + Math.round(sl * 20);
+      if (STREAK[key]) return STREAK[key];
+      const w = Math.ceil(len * sl) + 2, c = document.createElement('canvas'); c.width = w; c.height = len;
+      const g = c.getContext('2d');
+      for (let i = 0; i < len; i++) {   // i = 0 tail (top) .. len-1 head (bottom)
+        const a = (near ? 0.3 : 0.16) + (i / (len - 1)) * (near ? 0.55 : 0.3);
+        g.fillStyle = near ? (i === len - 1 ? 'rgba(236, 244, 252, 0.95)' : `rgba(206, 222, 240, ${a.toFixed(3)})`) : `rgba(182, 198, 220, ${a.toFixed(3)})`;
+        g.fillRect(Math.round(i * sl), i, 1, 1);
+      }
+      return (STREAK[key] = c);
+    }
+    const drops = [], rings = [], splashes = [];
+    function spawn(d, vw, vh, top) {
+      d.near = Math.random() < 0.42;
+      d.vy = d.near ? 260 + Math.random() * 70 : 170 + Math.random() * 40;
+      d.len = d.near ? 8 + Math.floor(Math.random() * 4) : 4 + Math.floor(Math.random() * 2);
+      d.y = top ? -d.len - Math.random() * 40 : Math.random() * vh;
+      d.x = -30 + Math.random() * (vw + 60);
+      d.end = Math.max(d.y + 12, Math.random() * (vh + 8));
+    }
+    let lastCam = null;
+    function step(dt, cx, cy, vw, vh) {
+      const n = Math.round(rain * 330 * (vw * vh) / (432 * 240));
+      while (drops.length < n) { const d = {}; spawn(d, vw, vh, drops.length > 0 && rain > 0.1); drops.push(d); }
+      if (drops.length > n) drops.length = n;
+      if (lastCam) { const mx = cx - lastCam[0], my = cy - lastCam[1]; if (Math.abs(mx) < 40 && Math.abs(my) < 40) for (const d of drops) { d.x -= mx; d.y -= my; d.end -= my; } }   // the drops are in the world, the view moves over them
+      lastCam = [cx, cy];
+      for (const d of drops) {
+        d.y += d.vy * dt; d.x += d.vy * slant * dt;
+        if (d.y >= d.end) {
+          if (d.near || Math.random() < 0.25) land(d.x + cx, d.end + cy, d.near);
+          spawn(d, vw, vh, true);
+        }
+      }
+      // more rings on the water in view than the drops we draw (the rain falls everywhere)
+      let k = rain * 120 * dt;
+      while (k > 0) {
+        if (Math.random() < k) { const x = cx + Math.random() * vw, y = cy + Math.random() * vh; if (WORLD_GEN.getSurfaceType(x, y) === SURF.WATER) ring(x, y, Math.random() < 0.3); }
+        k -= 1;
+      }
+      if (wet > 0.15) { let q = rain * 30 * dt; for (const p of puddles()) { if (p.x < cx || p.x > cx + vw || p.y < cy || p.y > cy + vh) continue;   // rings in the puddles too
+        if (Math.random() < q * p.W / 60) { const a = Math.random() * 6.28, r = Math.random() * 0.6; const x = p.x + Math.cos(a) * r * p.W / 2, y = p.y + Math.sin(a) * r * p.H / 2; if (inPuddle(x, y)) ring(x, y, false, true); } } }
+      for (let i = rings.length - 1; i >= 0; i--) if ((rings[i].a += dt / rings[i].life) >= 1) rings.splice(i, 1);
+      for (let i = splashes.length - 1; i >= 0; i--) if ((splashes[i].a += dt / 0.2) >= 1) splashes.splice(i, 1);
+    }
+    function ring(x, y, big, small) { if (rings.length < 300) rings.push({ x: Math.round(x), y: Math.round(y), a: 0, life: big ? 0.8 : small ? 0.45 : 0.6, r: big ? 6 : small ? 2.6 : 4.2, dim: small ? 0.55 : 1 }); }
+    function land(x, y, near) {
+      if (WORLD_GEN.getSurfaceType(x, y) === SURF.WATER) return ring(x, y, near && Math.random() < 0.4);
+      const p = inPuddle(x, y); if (p) return ring(x, y, false, true);
+      if (splashes.length < 200) splashes.push({ x: Math.round(x), y: Math.round(y), a: 0, big: near });
+    }
+
+    // ---- puddles on the farm's earth ----
+    let PUD = null;
+    function puddles() {
+      if (PUD) return PUD; PUD = [];
+      let s = 91; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+      const dirt = (x, y) => { const v = WORLD_GEN.getSurfaceType(x, y); return v === SURF.DIRT || v === SURF.YARD; };
+      for (let k = 0; k < 3000 && PUD.length < 46; k++) {
+        const x = 180 + rnd() * 1560, y = 200 + rnd() * 980, rx = 7 + Math.floor(rnd() * 11), ry = Math.max(3, Math.round(rx * (0.4 + rnd() * 0.16)));
+        let ok = true;
+        for (const [u, v] of [[0, 0], [-rx - 2, 0], [rx + 2, 0], [0, -ry - 2], [0, ry + 2], [-rx, -ry], [rx, ry], [-rx, ry], [rx, -ry]]) if (!dirt(x + u, y + v)) { ok = false; break; }
+        if (!ok || WORLD_GEN.isBlocked(x - rx - 2, y - ry - 2, rx * 2 + 4, ry * 2 + 4) || PUD.some(p => Math.hypot(p.x - x, p.y - y) < 54)) continue;
+        // the blob: every pixel gets a level at which the water reaches it (organic edge from noise); it spreads as the ground soaks
+        const W = rx * 2 + 3, H = ry * 2 + 3, v = new Float32Array(W * H), ph = rnd() * 6.28, ph2 = rnd() * 6.28;
+        for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+          const dx = (i - W / 2 + 0.5) / rx, dy = (j - H / 2 + 0.5) / ry, a = Math.atan2(dy, dx);
+          v[j * W + i] = Math.hypot(dx, dy) * (1 + 0.16 * Math.sin(a * 3 + ph) + 0.1 * Math.sin(a * 5 + ph2));
+        }
+        PUD.push({ x: Math.round(x), y: Math.round(y), W, H, v, size: 0.75 + rnd() * 0.35, cache: {} });
+      }
+      return PUD;
+    }
+    const level = (p) => Math.min(1.05, wet * 1.6 * p.size) - 0.1;
+    function inPuddle(x, y) {
+      if (wet < 0.1) return null;
+      for (const p of puddles()) {
+        const i = Math.round(x - p.x + p.W / 2), j = Math.round(y - p.y + p.H / 2);
+        if (i >= 0 && j >= 0 && i < p.W && j < p.H && p.v[j * p.W + i] < level(p)) return p;
+      }
+      return null;
+    }
+    function puddleCanvas(p, L) {
+      const q = Math.round(L * 20); if (p.cache[q]) return p.cache[q];
+      const c = document.createElement('canvas'); c.width = p.W; c.height = p.H; const g = c.getContext('2d'), lv = q / 20;
+      for (let j = 0; j < p.H; j++) for (let i = 0; i < p.W; i++) {
+        const v = p.v[j * p.W + i]; if (v >= lv + 0.16) continue;
+        let col;
+        if (v >= lv) col = 'rgba(52, 36, 24, 0.4)';                                          // the soaked mud round it
+        else if (v >= lv - 0.12) col = 'rgba(64, 50, 38, 0.85)';                             // its shallow edge: muddy water, no outline
+        else {
+          const up = 1 - j / p.H;                                                             // the grey sky in it, lighter at the far (upper) side
+          col = up > 0.62 ? 'rgb(96, 110, 126)' : up > 0.35 ? 'rgb(82, 96, 112)' : 'rgb(70, 82, 98)';
+          if (up > 0.45 && j % 2 === 0 && v < lv - 0.28 && ((i * 5 + j * 3 + (p.x & 7)) % 9) < 4) col = 'rgb(150, 164, 180)';   // the sky's light, in short level lines
+        }
+        g.fillStyle = col; g.fillRect(i, j, 1, 1);
+      }
+      return (p.cache[q] = c);
+    }
+
+    // ---- drawing ----
+    function drawGround(ctx, cx, cy, vw, vh) {   // the soaked ground, puddles, rings, splashes: under everything standing
+      if (wet > 0.01) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgba(120, 112, 108, ${(0.32 * wet).toFixed(3)})`; ctx.fillRect(0, 0, vw, vh); ctx.restore(); }
+      if (wet > 0.05) for (const p of puddles()) {
+        if (p.x + p.W < cx || p.x - p.W > cx + vw || p.y + p.H < cy || p.y - p.H > cy + vh) continue;
+        const L = level(p); if (L <= -0.1) continue;
+        ctx.drawImage(puddleCanvas(p, L), Math.round(p.x - p.W / 2 - cx), Math.round(p.y - p.H / 2 - cy));
+      }
+      for (const r of rings) {
+        const sx = r.x - cx, sy = r.y - cy; if (sx < -6 || sy < -6 || sx > vw + 6 || sy > vh + 6) continue;
+        const R = 1 + r.a * r.r, al = Math.pow(1 - r.a, 1.3) * r.dim, n = Math.max(8, Math.round(R * 6));
+        if (r.a < 0.2) { ctx.fillStyle = `rgba(240, 248, 255, ${(0.9 * (1 - r.a * 4)).toFixed(3)})`; ctx.fillRect(sx, sy - 1 - Math.round(r.a * 10), 1, 1); ctx.fillRect(sx, sy, 1, 1); }   // the drop hits and jumps back up
+        if (R > 2) { ctx.fillStyle = `rgba(20, 50, 80, ${(0.28 * al).toFixed(3)})`; const Ri = R - 1;   // the trough inside the crest
+          for (let k = 0; k < n; k += 2) { const a = k / n * Math.PI * 2; ctx.fillRect(Math.round(sx + Math.cos(a) * Ri), Math.round(sy + Math.sin(a) * Ri * 0.5), 1, 1); } }
+        ctx.fillStyle = `rgba(226, 240, 250, ${(0.85 * al).toFixed(3)})`;                   // the bright crest
+        for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; ctx.fillRect(Math.round(sx + Math.cos(a) * R), Math.round(sy + Math.sin(a) * R * 0.5), 1, 1); }
+      }
+      for (const s of splashes) {
+        const sx = s.x - cx, sy = s.y - cy; if (sx < -3 || sy < -3 || sx > vw + 3 || sy > vh + 3) continue;
+        const f = Math.floor(s.a * 3), al = s.big ? 0.85 : 0.55;
+        ctx.fillStyle = `rgba(220, 232, 246, ${(al * (1 - s.a * 0.5)).toFixed(3)})`;
+        if (f === 0) { ctx.fillRect(sx, sy, 1, 1); if (s.big) ctx.fillRect(sx, sy - 1, 1, 1); }                       // it hits
+        else if (f === 1) { ctx.fillRect(sx - 1, sy - 1, 1, 1); ctx.fillRect(sx + 1, sy - 1, 1, 1); if (s.big) ctx.fillRect(sx, sy - 2, 1, 1); }   // a little crown
+        else { ctx.fillRect(sx - 2, sy, 1, 1); ctx.fillRect(sx + 2, sy, 1, 1); if (s.big) { ctx.fillRect(sx - 1, sy - 2, 1, 1); ctx.fillRect(sx + 1, sy - 2, 1, 1); } }   // the droplets fall back
+      }
+    }
+    function drawSky(ctx, vw, vh) {   // the grey of the clouds over the land, then the falling rain
+      if (cloud > 0.005) {
+        ctx.save(); ctx.globalCompositeOperation = 'multiply';
+        ctx.fillStyle = `rgba(150, 160, 178, ${(0.5 * cloud).toFixed(3)})`; ctx.fillRect(0, 0, vw, vh);
+        ctx.restore();
+      }
+      if (!drops.length) return;
+      for (const d of drops) { const s = streak(d.len, d.near ? 1 : 0, slant); ctx.drawImage(s, Math.round(d.x - d.len * slant), Math.round(d.y - d.len)); }
+    }
+    return { update, adjust, step, drawGround, drawSky, toggle: () => (force = force ? 0 : 1), forced: () => !!force, _test: (o) => { if ('wet' in o) wet = o.wet; if ('cloud' in o) cloud = o.cloud; if ('rain' in o) rain = o.rain; }, state: () => ({ rain: +rain.toFixed(2), cloud: +cloud.toFixed(2), wet: +wet.toFixed(2), drops: drops.length, rings: rings.length, puddles: PUD ? PUD.length : 0 }), episode };
+  })();
+
   const RENDERER = (() => {
     const stageEl = document.getElementById('stage');
     const canvas = document.getElementById('game-canvas');
@@ -7925,6 +8300,7 @@
       // 2. Dynamic Animated Curved Water Foam & River Currents
       renderAnimatedWater(cx, cy, time);
       if (!SNAP) LAKELIFE.drawWater(ctx, cx, cy, viewW, viewH, time, tod);   // v0.104
+      if (!SNAP) TROUT.drawWater(ctx, cx, cy, viewW, viewH, time, tod);      // v0.125
 
       // 3. Swaying Meadow Wildflowers
       const flowers = WORLD_GEN.getFlowers();
@@ -7940,6 +8316,7 @@
       FARMLAND.draw(ctx, cx, cy, viewW, viewH);     // v0.39: plowed ground (under everything, flowers included)
       WHEAT.drawSoil(ctx, cx, cy, viewW, viewH);   // v0.38: plowed soil of the wheat plots
       if (!SNAP) { PLOW.drawMark(ctx, cx, cy); ERASE.drawMark(ctx, cx, cy); }   // v0.39 / v0.42: marks being dragged
+      if (!SNAP) { WEATHER.step(Math.min(0.05, time - (render._t || time)), cx, cy, viewW, viewH); render._t = time; WEATHER.drawGround(ctx, cx, cy, viewW, viewH); }   // v0.124: puddles, rings on the water, splashes
 
       // 4. Y-Sorted Props & Our High-Detail 32x42 Custom Farmer!
       const drawList = [];
@@ -8150,6 +8527,8 @@
       if (SNAP) return;   // v0.55: the map snapshot ends here
 
       LAKELIFE.drawAir(ctx, cx, cy, viewW, viewH, time, tod);   // v0.104
+      TROUT.drawAir(ctx, cx, cy, viewW, viewH, time, tod);      // v0.125: the trout in the air
+      CHIMNEY.draw(ctx, cx, cy, viewW, viewH, time, tod);      // v0.126: smoke from the farmhouse chimney
       if (!SNAP) WIND.air(ctx, cx, cy, viewW, viewH, time);     // v0.105: leaves torn off by the gusts
 
       // 5. Dust Puffs, Leaf Rustles
@@ -8164,7 +8543,7 @@
       ctx.globalAlpha = 1;
 
       // 6. Floating Sunlit Pollen Motes
-      if (tod.darkAlpha < 0.5) {
+      if (tod.darkAlpha < 0.5 && !tod._wet) {
         for (const m of PARTICLES.pollen) {
           const sx = Math.round(m.x - cx);
           const sy = Math.round(m.y - cy);
@@ -8197,6 +8576,7 @@
 
       // 8. Drifting cloud shadows (v0.82: real cloud shapes)
       if (tod.cloudAlpha > 0.01) CLOUDS.draw(ctx, cx, cy, viewW, viewH, time, tod.cloudAlpha);
+      if (!SNAP) WEATHER.drawSky(ctx, viewW, viewH);   // v0.124: the grey of the rain clouds, the falling rain
 
       // 9. Atmospheric Time-of-Day Color Grading & Lantern Lighting
       renderLighting(cx, cy, time, tod);
@@ -8370,7 +8750,7 @@
      water play until their files come). */
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
-  SND_LIB.night_crickets = "@11:2";
+  SND_LIB.night_crickets = "@11:3";
   // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
   SND_LIB.frog = "@12:0";
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
@@ -8743,6 +9123,7 @@
     function bindUI() {
       document.getElementById('btn-enter').addEventListener('click', enterFarm);
       document.getElementById('btn-tod').addEventListener('click', () => { AUDIO.unlock(); cycleTimeOfDay(); });
+      document.getElementById('btn-rain').addEventListener('click', (e) => { AUDIO.unlock(); const on = WEATHER.toggle(); e.currentTarget.textContent = on ? 'RAIN: ON' : 'RAIN: AUTO'; showZoneToast(on ? 'TEST: RAIN' : 'WEATHER OF THE DAY'); });   // v0.124
       document.getElementById('btn-hay').addEventListener('click', () => { AUDIO.unlock(); if (HAY.add(5)) saveGame(); });   // v0.40: TEST ONLY until threshing
       document.getElementById('btn-zoom').addEventListener('click', () => { AUDIO.unlock(); cycleZoom(); });
       document.getElementById('btn-map').addEventListener('click', () => { AUDIO.unlock(); toggleMinimap(); });
@@ -8854,9 +9235,10 @@
 
       const waterProx = WORLD_GEN.getWaterProximity(PLAYER.state.x, PLAYER.state.y);
       AUDIO.updateAmbience(time, started ? waterProx * FOREST_LAKE.hush(PLAYER.state.x, PLAYER.state.y) : 0.32);   // v0.104: a lake does not babble like a river
+      WEATHER.update(dt);             // v0.124: clouds, rain, wet ground
       AMBIENCE.update(dt, started);   // v0.110: the recorded sounds of the world, by place, hour and weather
 
-      const tod = CLOCK.lighting();   // v0.29: light follows the farm clock
+      const tod = WEATHER.adjust(CLOCK.lighting());   // v0.29: light follows the farm clock (v0.124: and the clouds)
       RENDERER.render(time, lightOn ? tod : Object.assign({}, tod, { lantern: 0 }), started && minimapOpen);
 
       requestAnimationFrame(frame);
