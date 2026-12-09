@@ -4907,11 +4907,11 @@
     const TREES = {
       oak:    { big: ['oak_young_try1'], mid: ['oak_small1', 'oak_small3'], small: ['oak_small2'] },
       pine:   { big: ['pine1'], mid: ['pine2'], small: ['pine3'] },
-      birch:  { big: ['birch1'], mid: ['birch2'], small: ['birch3'] },
+      birch:  { big: ['birch1'], mid: ['birch2'], small: ['birch2'] },   // v0.105g: the small birch and the birch sapling were taken out at the user's request
       maple:  { big: ['maple1'], mid: ['maple2'], small: ['maple3'] },
       willow: { big: ['willow1'], mid: ['willow2'], small: ['willow3'] }
     };
-    const SAPLING = { oak: 'sapling_oak', pine: 'sapling_spruce', birch: 'sapling_birch', maple: 'sapling_maple', willow: 'sapling_willow' };
+    const SAPLING = { oak: 'sapling_oak', pine: 'sapling_spruce', birch: 'sapling_maple', maple: 'sapling_maple', willow: 'sapling_willow' };
     const SECOND = { pine: [['oak', 5], ['birch', 4], ['maple', 2]], oak: [['maple', 5], ['pine', 3], ['birch', 2]],
                      maple: [['oak', 5], ['birch', 3], ['pine', 2]], birch: [['pine', 4], ['maple', 4], ['oak', 2]],
                      willow: [['birch', 6], ['oak', 4]] };
@@ -5118,7 +5118,7 @@
       }
       // 1. landmarks: the island's old willow, the willow of the southern spit, the two that frame the jetty
       const I = L.ISLE;
-      for (const [n, sp, x, y] of [['willow1', 'willow', I.x - 6, I.y + 12], ['birch3', 'birch', I.x + 40, I.y + 6], ['willow3', 'willow', I.x - 44, I.y + 2], ['willow1', 'willow', 1104, 1716], ['willow2', 'willow', 908, 1352], ['willow1', 'willow', 1120, 1318]])
+      for (const [n, sp, x, y] of [['willow1', 'willow', I.x - 6, I.y + 12], ['birch2', 'birch', I.x + 40, I.y + 6], ['willow3', 'willow', I.x - 44, I.y + 2], ['willow1', 'willow', 1104, 1716], ['willow2', 'willow', 908, 1352], ['willow1', 'willow', 1120, 1318]])
         if (surf(x, y) === S.GRASS) tree(n, sp, x, y);
       item('flower_bush', I.x + 20, I.y + 24); item('rock_mossy_fern', I.x - 28, I.y + 24); item('fern', I.x + 8, I.y + 28);
       // 2. the woods
@@ -6480,8 +6480,19 @@
       for (let y = Math.floor(h * 0.85); y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (op[i] === 1 && !L[i]) { T[i] = 1; st.push(i); } }
       while (st.length) { const i = st.pop(), x = i % w, y = (i / w) | 0;
         for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const X = x + u, Y = y + v; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const k = Y * w + X; if (!T[k] && op[k] === 1 && !L[k]) { T[k] = 1; st.push(k); } } }
+      // v0.105e: ...and up into the crown: a pixel touching the trunk whose colour is nearer the bark's than the leaves' (the thin top of a
+      // birch, where bark and leaves blend) is trunk too
+      { let bn = 0, ln = 0; const B = [0, 0, 0], G = [0, 0, 0];
+        for (let i = 0; i < w * h; i++) { const t = T[i] ? B : (L[i] ? G : null); if (!t) continue; t[0] += d[i * 4]; t[1] += d[i * 4 + 1]; t[2] += d[i * 4 + 2]; if (T[i]) bn++; else ln++; }
+        if (bn && ln) { for (let c = 0; c < 3; c++) { B[c] /= bn; G[c] /= ln; } }
+        if (bn && ln && B[0] + B[1] + B[2] > 420) {     // pale bark only (birch): dark bark grows into dark willow fronds
+          const dd = (i, C) => (d[i * 4] - C[0]) ** 2 + (d[i * 4 + 1] - C[1]) ** 2 + (d[i * 4 + 2] - C[2]) ** 2;
+          for (let i = 0; i < w * h; i++) if (T[i]) st.push(i);
+          while (st.length) { const i = st.pop(), x = i % w, y = (i / w) | 0;
+            for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const X = x + u, Y = y + v; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const k = Y * w + X;
+              if (!T[k] && op[k] === 1 && dd(k, B) < dd(k, G) * 0.8) { T[k] = 1; st.push(k); } } } } }
       const out = L.slice();
-      for (let i = 0; i < w * h; i++) if (op[i] === 1 && !L[i] && !T[i]) out[i] = 1;
+      for (let i = 0; i < w * h; i++) if (T[i]) out[i] = 0; else if (op[i] === 1 && !L[i]) out[i] = 1;
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const i = y * w + x; if (op[i] < 2) continue;
         if (op[i] === 2 && ((x > 0 && T[i - 1]) || (x < w - 1 && T[i + 1]) || (y > 0 && T[i - w]) || (y < h - 1 && T[i + w]))) continue;
@@ -6489,7 +6500,10 @@
         for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const X = x + u, Y = y + v; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const k = Y * w + X; if (op[k] === 1 && k !== i) { n++; l += out[k]; } }
         if (n && l / n > 0.5) out[i] = 1;
       }
-      return { d, L: out, w, h };
+      // how far each pixel is from the trunk (0..3): leaves right against it barely move, so nothing tears where wood meets leaves
+      const D = new Uint8Array(w * h).fill(3); for (let i = 0; i < w * h; i++) if (T[i]) D[i] = 0;
+      for (let r = 1; r < 3; r++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (D[i] <= r) continue; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const X = x + u, Y = y + v; if (X >= 0 && Y >= 0 && X < w && Y < h && D[Y * w + X] === r - 1) D[i] = r; } }
+      return { d, L: out, D, w, h };
     }
     // a picture's 18 frames are made a few at a time (never a stall when one walks into the woods); until then it is drawn still
     const cache = new Map();
@@ -6499,7 +6513,7 @@
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (M.d[i * 4 + 3] >= 128 && !M.L[i]) base.set(M.d.subarray(i * 4, i * 4 + 4), ((y + PAD) * W + x + PAD) * 4); }
       for (let y = 0, q = 0; y < H; y++) for (let x = 0; x < W; x++, q++) {
         const sx = x - PAD, sy = y - PAD, up = clamp(1 - sy / h, 0, 1), a = sx * 0.33 + sy * 0.21, b = sx * 0.17 - sy * 0.29;
-        wg[q] = wil ? 0.45 + 0.55 * clamp(Math.abs(sx - mid) / mid, 0, 1) * (0.6 + 0.4 * (1 - up)) : 0.35 + 0.65 * up;
+        wg[q] = (wil ? 0.45 + 0.55 * clamp(Math.abs(sx - mid) / mid, 0, 1) * (0.6 + 0.4 * (1 - up)) : 0.35 + 0.65 * up) * (sx < 0 || sy < 0 || sx >= w || sy >= h ? 1 : [0, 0.4, 0.75, 1][M.D[sy * w + sx]]);
         s1[q] = Math.sin(a); c1[q] = Math.cos(a); s2[q] = Math.sin(b + 1.1); c2[q] = Math.cos(b + 1.1); s3[q] = Math.sin(b + 2.2); c3[q] = Math.cos(b + 2.2);
       }
       return { k, M, w, h, W, H, base, wg, s1, c1, s2, c2, s3, c3, set: [], used: 0 };
