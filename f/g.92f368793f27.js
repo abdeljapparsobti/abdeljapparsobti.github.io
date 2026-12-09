@@ -478,12 +478,12 @@
       const gust = 0.5 + 0.5 * Math.sin(time * 0.27) * Math.cos(time * 0.13);
       if (windFilter && windGain) {
         windFilter.frequency.setTargetAtTime(240 + gust * 210, now, 0.25);
-        windGain.gain.setTargetAtTime(0.028 + gust * 0.032, now, 0.25);
+        windGain.gain.setTargetAtTime((0.028 + gust * 0.032) * synthWind, now, synthWind ? 0.25 : 1.5);   // v0.110: fades out when the recorded wind is in
       }
       if (waterGain && waterFilter) {
         const babble = 0.86 + 0.14 * Math.sin(time * 3.2) * Math.sin(time * 1.65);
         waterFilter.frequency.setTargetAtTime(950 + Math.sin(time * 2.1) * 240, now, 0.12);
-        waterGain.gain.setTargetAtTime(waterProximity * 0.145 * babble, now, 0.14);
+        waterGain.gain.setTargetAtTime(waterProximity * 0.145 * babble * synthWater, now, synthWater ? 0.14 : 1.5);   // v0.110: the recorded river replaces it
       }
     }
 
@@ -594,6 +594,17 @@
       if (len) src.start(0, from || 0, len); else src.start();
     }
 
+    // v0.110: the outside world's bus (AMBIENCE): muffled and lower while the farmer is inside the coop
+    let outLP = null, outGain = null, synthWind = 1, synthWater = 1;
+    function outBus() {
+      if (!ctx) return null;
+      if (!outLP) { outLP = ctx.createBiquadFilter(); outLP.type = 'lowpass'; outLP.frequency.value = 20000; outLP.Q.value = 0.5; outGain = ctx.createGain(); outLP.connect(outGain); outGain.connect(masterGain); }
+      return outLP;
+    }
+    function setInside(v) { if (!outBus()) return; const t = ctx.currentTime; outLP.frequency.setTargetAtTime(v ? 650 : 20000, t, 0.35); outGain.gain.setTargetAtTime(v ? 0.5 : 1, t, 0.35); }
+    function sampleBuf(key, b64) { if (!ctx) return null; if (!sampleBufs[key]) loadSample(key, b64); return sampleBufs[key] || null; }
+    function synth(which, on) { if (which === 'wind') synthWind = on ? 1 : 0; else synthWater = on ? 1 : 0; }
+
     // v0.83: silent while the game is in the background (another app, the home screen, the phone locked); the sound is back with the game
     let away = false;
     function hush() {
@@ -609,7 +620,8 @@
     // a phone that wants a touch before it plays again gets it from the first touch
     window.addEventListener('pointerup', () => { away = false; if (ctx && ctx.state !== 'running' && !document.hidden) hush(); }, true);
 
-    return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, playCroak, playPlop, toggle, loadSample, playSample, state: () => ctx ? ctx.state : 'none' };
+    return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, playCroak, playPlop, toggle, loadSample, playSample, state: () => ctx ? ctx.state : 'none',
+      ctx: () => ctx, outBus, setInside, sampleBuf, synth };   // v0.110: for AMBIENCE
   })();
 
   /* v0.83: SCREEN - on a phone the game is always sideways (landscape). In the app the lock usually works at once; a browser only
@@ -3072,7 +3084,9 @@
         if (ok(x, y, 1) && PEN.inside(x, y)) {
           list.push({ kind, x, y, face: Math.random() < 0.5 ? 'left' : 'right', mode: 'idle', t: rnd(0.3, 2.5),
             tx: x, ty: y, anim: rnd(0, 8), act: null, actT: 0, moving: false, ux: 0, uy: 0, panic: 0,
-            pace: rnd(0.85, 1.15), stuckT: 0, lastD: 0, rethink: 0, walkLeft: 0, view: 'side' });
+            pace: rnd(0.85, 1.15), stuckT: 0, lastD: 0, rethink: 0, walkLeft: 0, view: 'side',
+            v: 0, pecks: 0, hdx: 0, hdy: 0, src: null, roost: null,   // v0.109
+            homeAt: kind === 'rooster' ? rnd(1290, 1305) : rnd(1245, 1290), wakeAt: kind === 'rooster' ? rnd(355, 362) : rnd(366, 410) });   // v0.109: bed at 20:45-21:45, up at 05:55-06:50 (the rooster last in, first out)
           return;
         }
       }
@@ -3084,6 +3098,90 @@
     }
     function hide(c) { const k = list.indexOf(c); if (k >= 0) list.splice(k, 1); }
     function show(c) { if (!list.includes(c)) { list.push(c); list.sort((a, b) => all.indexOf(a) - all.indexOf(b)); } }
+
+    // ---- v0.109: the day's rhythm and bedtime ----
+    let CLK = 0, HOT = null;                 // CLK: seconds of play; HOT: a good feeding spot a bird just found ({x, y, until, by})
+    const homeTime = (c) => { const m = CLOCK.minuteOfDay(); return m >= c.homeAt || m < c.wakeAt; };   // from its own dusk minute to its own dawn minute
+    function restF() { const h = CLOCK.minuteOfDay() / 60; return h > 11 && h < 15 ? 1.4 : h < 9 ? 0.8 : 1; }   // midday: longer rests; early morning: busier
+    function startChase(c) {                 // now and then a hen goes for a hen next to her, who runs off
+      if (c.kind !== 'hen' || Math.random() > 0.06) return false;
+      const o = list.find(o => o !== c && o.kind === 'hen' && (o.mode === 'idle' || o.mode === 'walk') && Math.hypot(o.x - c.x, o.y - c.y) < 40);
+      if (!o) return false;
+      setMode(c, 'chase', rnd(0.45, 0.75)); c.prey = o;
+      setMode(o, 'startle', rnd(0.6, 0.9)); o.src = c; pickEscape(o, c.x, c.y);
+      return true;
+    }
+    // the way home from anywhere on the farm: steps (8 px cells) to the outside of the gate, made when needed (again after 45 s)
+    const CELL = 8; let FF = null;
+    function field() {
+      if (FF && CLK - FF.at < 45) return FF;
+      Object.assign(ZONE, FARM_ZONE);
+      const x0 = FARM_ZONE.cx - FARM_ZONE.rx * HARD, y0 = FARM_ZONE.cy - FARM_ZONE.ry * HARD;
+      const W = Math.ceil(FARM_ZONE.rx * HARD * 2 / CELL) + 1, Hh = Math.ceil(FARM_ZONE.ry * HARD * 2 / CELL) + 1;
+      const free = new Uint8Array(W * Hh), d = new Int32Array(W * Hh).fill(-1);
+      for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) free[j * W + i] = ok(x0 + i * CELL, y0 + j * CELL, HARD) ? 1 : 0;
+      const g = PEN.gateOut(), q = [Math.round((g.y - y0) / CELL) * W + Math.round((g.x - x0) / CELL)];
+      d[q[0]] = 0; free[q[0]] = 1;
+      for (let h = 0; h < q.length; h++) {
+        const k = q[h], i = k % W, j = (k - i) / W;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+          const ni = i + di, nj = j + dj; if ((!di && !dj) || ni < 0 || nj < 0 || ni >= W || nj >= Hh) continue;
+          const n = nj * W + ni; if (!free[n] || d[n] >= 0) continue;
+          if (di && dj && (!free[j * W + ni] || !free[nj * W + i])) continue;   // no cutting corners
+          d[n] = d[k] + 1; q.push(n);
+        }
+      }
+      return (FF = { at: CLK, x0, y0, W, H: Hh, d });
+    }
+    function homeStep(c) {                   // the farthest point down the steps that it can walk to in a straight line
+      const F = field(), g = PEN.gateOut(), at = (k) => ({ x: F.x0 + (k % F.W) * CELL, y: F.y0 + Math.floor(k / F.W) * CELL });
+      const i = Math.round((c.x - F.x0) / CELL), j = Math.round((c.y - F.y0) / CELL);
+      if (i < 1 || j < 1 || i >= F.W - 1 || j >= F.H - 1) return g;
+      let k = j * F.W + i;
+      if (F.d[k] < 0) {                      // its own cell counts as blocked: start from the best one next to it
+        let b = -1;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const n = (j + dj) * F.W + i + di; if (F.d[n] >= 0 && (b < 0 || F.d[n] < F.d[b])) b = n; }
+        if (b < 0) return g; k = b;
+      }
+      let best = null, first = null; const k0 = k;
+      for (let s = 0; s < 12 && F.d[k] > 0; s++) {
+        const i0 = k % F.W, j0 = (k - i0) / F.W; let nb = -1;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+          const ni = i0 + di, nj = j0 + dj; if (ni < 0 || nj < 0 || ni >= F.W || nj >= F.H) continue;
+          const n = nj * F.W + ni; if (F.d[n] >= 0 && F.d[n] < F.d[k] && (nb < 0 || F.d[n] < F.d[nb])) nb = n;
+        }
+        if (nb < 0) break; k = nb;
+        const pnt = at(k); if (!first) first = pnt;
+        if (pathOk(c.x, c.y, pnt.x, pnt.y, HARD)) best = pnt; else if (best) break;
+      }
+      if (best) return best;
+      // nothing ahead is in plain sight (a corner post in the way): the reachable cell next to it that is nearest home
+      const i1 = k0 % F.W, j1 = (k0 - i1) / F.W; let alt = null, ad = 1e9;
+      for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+        const ni = i1 + di, nj = j1 + dj; if (ni < 0 || nj < 0 || ni >= F.W || nj >= F.H) continue;
+        const n = nj * F.W + ni, pnt = at(n);
+        if (F.d[n] >= 0 && F.d[n] < ad && Math.hypot(pnt.x - c.x, pnt.y - c.y) > 2 && pathOk(c.x, c.y, pnt.x, pnt.y, HARD)) { ad = F.d[n]; alt = pnt; }
+      }
+      return alt || first || g;
+    }
+    function homeGoal(c) {                   // where a bird on its way to bed walks next (null = the gate is shut: wait at it)
+      if (PEN.inside(c.x, c.y)) return NESTS.goal(c);
+      if (!PEN.gateOpen) return null;
+      const g = PEN.gateOut(), gi = PEN.gateIn();
+      const atGate = Math.hypot(c.x - g.x, c.y - g.y) < 16 || (Math.abs(c.x - g.x) < 14 && c.y < g.y && c.y > gi.y - 6);   // in the gateway: straight on in (no turning back)
+      return atGate ? NESTS.goal(c) : homeStep(c);
+    }
+    function pickWait(c) {                   // its place in the little crowd in front of the shut gate
+      const g = PEN.gateOut();
+      for (let k = 0; k < 30; k++) {
+        const a = rnd(-0.2, 1.2) * Math.PI, r = rnd(4, 24) + k * 0.6;
+        const x = g.x + Math.cos(a) * r, y = g.y - 2 + Math.abs(Math.sin(a)) * r * 0.45;
+        if (!ok(x, y, HARD)) continue;
+        if (all.some(o => o !== c && o.gx !== undefined && Math.hypot(o.gx - x, o.gy - y) < 13)) continue;
+        c.gx = x; c.gy = y; return;
+      }
+      c.gx = g.x + rnd(-10, 10); c.gy = g.y + rnd(0, 6);
+    }
 
     function flockCenter(skip) {
       let sx = 0, sy = 0, n = 0;
@@ -3107,9 +3205,11 @@
       const roam = !PEN.inside(c.x, c.y);              // out on the farm: longer walks, loose flock -> they spread out
       const fc = flockCenter(c);
       const z = zoneD(c.x, c.y);
+      const hot = HOT && HOT.until > CLK && HOT.by !== c && Math.hypot(c.x - HOT.x, c.y - HOT.y) < 90 && Math.random() < 0.4 ? HOT : null;   // v0.109: goes to see what she found
+      const far = restF() > 1 ? 0.7 : 1;               // v0.109: midday: shorter walks
       let best = null, bestS = -1e9;
       for (let k = 0; k < 10; k++) {
-        const a = rnd(0, Math.PI * 2), d = roam ? rnd(12, 50) : rnd(8, 30);
+        const a = rnd(0, Math.PI * 2), d = (roam ? rnd(12, 50) : rnd(8, 30)) * far;
         const tx = c.x + Math.cos(a) * d, ty = c.y + Math.sin(a) * d * 0.65;
         if (!pathOk(c.x, c.y, tx, ty, z > 1 ? HARD : 1)) continue;
         let sc = Math.random() * 0.6;
@@ -3119,10 +3219,15 @@
         if (d0 > (roam ? 150 : 70)) sc += (d0 - df) / 16;         // v0.34b: only a far-drifted bird drifts back (each forages on its own)
         // v0.34b: hens no longer steer toward the rooster (they all ended up trailing him)
         for (let i = 0; i < list.length; i++) { const o = list[i]; if (o === c) continue; const dd = Math.hypot(o.x - tx, o.y - ty); if (dd < 11) sc -= 1.5; else if (dd < 22) sc -= 0.4; }   // spread out
+        if (c.hdx || c.hdy) sc += ((tx - c.x) * c.hdx + (ty - c.y) * c.hdy) / d * 0.45;   // v0.109: keeps roughly its way (a wandering line, not a zigzag)
+        if (hot) sc -= Math.hypot(tx - hot.x, ty - hot.y) / 14;
+        if (c.kind === 'rooster' && list.length > 1) sc -= Math.abs(df - 34) / 22;      // v0.109: the rooster keeps to the edge of his flock, on guard
         if (sc > bestS) { bestS = sc; best = { tx, ty }; }
       }
       if (!best) return false;
-      c.tx = best.tx; c.ty = best.ty; return true;
+      c.tx = best.tx; c.ty = best.ty;
+      const hl = Math.hypot(best.tx - c.x, best.ty - c.y) || 1; c.hdx = (best.tx - c.x) / hl; c.hdy = (best.ty - c.y) / hl;
+      return true;
     }
 
     // best escape direction: away from (fx,fy) and with open ground ahead
@@ -3174,10 +3279,12 @@
       if (!clip || c.actT >= clip.length) c.act = null;
     }
 
-    function setMode(c, m, t) { c.mode = m; c.t = t; c.act = null; c.stuckT = 0; c.rethink = 0; }
+    function setMode(c, m, t) { c.mode = m; c.t = t; c.act = null; c.stuckT = 0; c.rethink = 0; c.pecks = 0; c.hg = null; c.at = false; }
 
     function update(dt) {
+      CLK += dt;
       const p = COOPDOOR.inside() ? { x: -9999, y: -9999, moving: false, mounted: false, running: false } : PLAYER.state, fast = p.mounted || p.running;   // v0.59: hidden in the coop
+      const goIn = [];                                // v0.109: birds at the foot of the ramp, going in to sleep (after the loop: they leave `list`)
       for (let i = 0; i < list.length; i++) {
         const c = list[i], P = T[c.kind];
         useZone(c);                                   // v0.34: pen or whole farm, for this bird
@@ -3189,26 +3296,27 @@
         const bold = c.mode === 'nest';             // v0.80: she has made up her mind: only a farmer running at her, or almost on her, stops her
         if (fast && dist < (bold ? 26 : P.flee)) {
           if (c.mode !== 'flee') { setMode(c, 'flee', 0); pickEscape(c, p.x, p.y); }
-          c.panic = rnd(0.7, 1.2);
+          c.panic = rnd(0.7, 1.2); c.src = null;
         } else if (p.moving && dist < (bold ? 8 : P.startle) && c.mode !== 'flee' && c.mode !== 'startle') {
-          setMode(c, 'startle', rnd(0.45, 0.75)); pickEscape(c, p.x, p.y);
+          setMode(c, 'startle', rnd(0.45, 0.75)); c.src = null; pickEscape(c, p.x, p.y);
         } else if (!bold && c.mode !== 'flee' && c.mode !== 'startle' && c.mode !== 'away') {
           if ((p.moving && closing && dist < P.watch) || dist < P.near) {
-            setMode(c, 'away', rnd(0.8, 1.4)); pickEscape(c, p.x, p.y);
+            setMode(c, 'away', rnd(0.8, 1.4)); c.src = null; pickEscape(c, p.x, p.y);
           } else if (p.moving && dist < P.watch * 1.25 && c.mode !== 'alert' && c.mode !== 'watch') {
             setMode(c, 'watch', rnd(0.8, 1.6));     // stop and keep an eye on the farmer
           }
         }
 
         // a ridden horse can be left standing on top of a bird: walk out from under it
-        if (c.mode === 'idle' && !ok(c.x, c.y, HARD + 0.5)) { setMode(c, 'away', 0.6); pickEscape(c, HORSE.x, HORSE.y); }
+        if (c.mode === 'idle' && !ok(c.x, c.y, HARD + 0.5)) { setMode(c, 'away', 0.6); c.src = HORSE; pickEscape(c, HORSE.x, HORSE.y); }
 
         // ---- 2. behaviour ----
         let vx = 0, vy = 0, speed = 0, running = false;
         if (c.mode === 'flee' || c.mode === 'startle' || c.mode === 'away') {
           running = c.mode !== 'away';
+          const fx = c.src ? c.src.x : p.x, fy = c.src ? c.src.y : p.y;   // v0.109: what it runs from (the farmer, or a hen that went for it)
           c.rethink -= dt;
-          if (c.rethink <= 0) { c.rethink = 0.25; pickEscape(c, p.x, p.y); }
+          if (c.rethink <= 0) { c.rethink = 0.25; pickEscape(c, fx, fy); }
           vx = c.ux; vy = c.uy;
           speed = (running ? P.run : P.walk * 1.5) * c.pace;
           if (c.mode === 'flee') {
@@ -3216,8 +3324,13 @@
             if (c.panic <= 0) setMode(c, 'alert', rnd(1.2, 2.2));
           } else {
             c.t -= dt;
-            if (c.t <= 0) setMode(c, c.mode === 'startle' ? 'alert' : 'watch', rnd(0.8, 1.6));
+            if (c.t <= 0) { const byHen = !!c.src && c.src !== HORSE; c.src = null; setMode(c, byHen ? 'idle' : c.mode === 'startle' ? 'alert' : 'watch', byHen ? rnd(0.5, 1.2) : rnd(0.8, 1.6)); }
           }
+        } else if (c.mode === 'chase') {              // v0.109: a short squabble: she runs at another hen for a moment
+          const o = c.prey, ex = o ? o.x - c.x : 0, ey = o ? o.y - c.y : 0, L = Math.hypot(ex, ey);
+          c.t -= dt;
+          if (!o || c.t <= 0 || L < 7 || !list.includes(o)) { setMode(c, 'idle', rnd(0.8, 1.6)); c.act = 'look'; c.actT = 0; c.prey = null; }
+          else { running = true; vx = ex / L; vy = ey / L; speed = P.run * 0.7 * c.pace; }
         } else if (c.mode === 'alert' || c.mode === 'watch') {
           // stand still, face the farmer, look around now and then
           c.face = p.x < c.x ? 'left' : 'right';
@@ -3229,49 +3342,97 @@
         } else if (c.mode === 'walk') {
           const ex = c.tx - c.x, ey = c.ty - c.y, L = Math.hypot(ex, ey);
           c.walkLeft -= dt;
-          if (L < 1.2 || c.walkLeft <= 0) setMode(c, 'idle', rnd(1.2, 4.5) * (c.kind === 'rooster' ? 1.3 : 1));
-          else { vx = ex / L; vy = ey / L; speed = P.walk * c.pace; }
+          if (homeTime(c)) setMode(c, 'home', 0);     // v0.109: dusk: off home
+          else if (L < 1.2 || c.walkLeft <= 0) setMode(c, 'idle', rnd(1.2, 4.5) * (c.kind === 'rooster' ? 1.3 : 1) * restF());
+          else { vx = ex / L; vy = ey / L; speed = P.walk * c.pace * Math.min(1, 0.45 + L / 8); }   // v0.109: slows down as it arrives
+        } else if (c.mode === 'home') {               // v0.109: on the way to bed: to the gate, through it, round the coop, to the ramp
+          if (!homeTime(c)) { c.gx = undefined; setMode(c, 'idle', rnd(0.3, 0.8)); }
+          else {
+            c.rethink -= dt;
+            if (c.rethink <= 0 || !c.hg || (!c.hg.end && Math.hypot(c.hg.x - c.x, c.hg.y - c.y) < 1.5)) { c.rethink = 0.4; c.hg = homeGoal(c) || null; useZone(c); }
+            if (!c.hg) setMode(c, 'roostwait', 0);   // the gate is shut
+            else {
+              const ex = c.hg.x - c.x, ey = c.hg.y - c.y, L = Math.hypot(ex, ey);
+              if (c.hg.end && L < 6) goIn.push(c);      // (the others crowding round keep it from the exact spot)
+              else if (L > 0.01) { vx = ex / L; vy = ey / L; speed = P.walk * 1.45 * c.pace * (c.hg.end ? Math.min(1, 0.45 + L / 8) : 1); }
+            }
+          }
+        } else if (c.mode === 'roostwait') {          // v0.109: night and the gate shut: they wait together in front of it
+          if (!homeTime(c) || PEN.gateOpen || PEN.inside(c.x, c.y)) { if (!homeTime(c)) c.gx = undefined; setMode(c, homeTime(c) ? 'home' : 'idle', rnd(0.2, 0.5)); }
+          else {
+            if (c.gx === undefined) pickWait(c);
+            let ex = c.gx - c.x, ey = c.gy - c.y, L = Math.hypot(ex, ey);
+            if (L > 24) {                               // still far: the way round the obstacles, toward the gate
+              c.rethink -= dt; if (c.rethink <= 0 || !c.hg) { c.rethink = 0.4; c.hg = homeStep(c); useZone(c); }
+              ex = c.hg.x - c.x; ey = c.hg.y - c.y; const l2 = Math.hypot(ex, ey) || 1; c.at = false; vx = ex / l2; vy = ey / l2; speed = P.walk * 1.3 * c.pace;
+              if (l2 < 1.5) c.hg = null;
+            } else if (L > (c.at ? 4 : 1.2)) { c.at = false; vx = ex / L; vy = ey / L; speed = P.walk * c.pace * Math.min(1, 0.45 + L / 8); }
+            else {
+              if (!c.at) { c.at = true; const gx = PEN.gateX + 28; c.face = gx < c.x ? 'left' : 'right'; setView(c, gx - c.x, -14); }   // facing the gate
+              if (c.act) stepAct(c, P, dt);
+              else if (Math.random() < dt * 0.15) { c.act = Math.random() < 0.65 ? 'look' : 'peck'; c.actT = 0; }
+            }
+          }
         } else if (c.mode === 'nest') {               // v0.79: on her way to the coop to lay (NESTS takes over at the ramp)
           const g = NESTS.goal(c);
           if (!g) setMode(c, 'idle', rnd(0.5, 1.5));
           else { const ex = g.x - c.x, ey = g.y - c.y, L = Math.hypot(ex, ey) || 1; vx = ex / L; vy = ey / L; speed = P.walk * 1.3 * c.pace; }
-        } else { // idle: forage on the spot (peck / look), then a short walk
+        } else { // idle: forage on the spot (pecks in short runs, a look round), then a short walk
           const SP = PIXEL_ATLAS.sprites;
-          if (c.act) stepAct(c, P, dt);
-          else if (SP[c.kind + '_peck'] && Math.random() < dt * P.peck) {
-            c.act = Math.random() < 0.78 ? 'peck' : 'look'; c.actT = 0;
+          if (c.act) {
+            const was = c.act; stepAct(c, P, dt);
+            if (!c.act && was === 'peck') {             // v0.109: pecked twice at the same stop: a good spot, the others may come over
+              c.pecks = (c.pecks || 0) + 1;
+              if (c.pecks >= 2) { HOT = { x: c.x, y: c.y, until: CLK + 8, by: c }; c.pecks = 0; }
+              else if (Math.random() < 0.3) { c.act = 'look'; c.actT = 0; }   // and often lifts its head for a look round
+            }
+          } else if (SP[c.kind + '_peck'] && Math.random() < dt * P.peck / Math.sqrt(restF())) {
+            c.act = Math.random() < (c.kind === 'rooster' ? 0.55 : 0.78) ? 'peck' : 'look';   // v0.109: the rooster looks round more: he keeps watch
+            c.actT = 0;
           }
-          if (!c.act) c.t -= dt;            // a started clip always finishes first
-          if (c.t <= 0 && !c.act) {
-            if (pickForage(c)) { setMode(c, 'walk', 0); c.walkLeft = 3; }
-            else c.t = rnd(0.4, 1.0);
+          const busy = !!c.act;
+          if (!busy) c.t -= dt;            // a started clip always finishes first
+          if (c.t <= 0 && !busy) {
+            if (homeTime(c)) setMode(c, 'home', 0);
+            else if (!startChase(c)) {
+              if (pickForage(c)) { setMode(c, 'walk', 0); c.walkLeft = 3; }
+              else c.t = rnd(0.4, 1.0);
+            }
           }
         }
 
         // ---- 3. move: whole step must be allowed; slide along an obstacle if possible, otherwise stop & rethink ----
         c.moving = false;
         if (speed > 0 && (vx || vy)) {
-          const lim = (c.mode === 'walk' && zoneD(c.x, c.y) <= 1) ? 1 : HARD;
-          const sx = vx * speed * dt, sy = vy * speed * dt;
+          c.v = (c.v || 0) + (speed - (c.v || 0)) * Math.min(1, dt * (running ? 14 : 7));   // v0.109: eases into its pace
+          const lim = ((c.mode === 'walk' || c.mode === 'roostwait') && zoneD(c.x, c.y) <= 1) ? 1 : HARD;
+          const sx = vx * c.v * dt, sy = vy * c.v * dt;
           let mx = 0, my = 0;
           if (!ok(c.x, c.y, HARD + 0.5)) { mx = sx; my = sy; }   // standing on bad ground (e.g. the horse was left on top of it): just walk out
           else if (ok(c.x + sx, c.y + sy, lim)) { mx = sx; my = sy; }
           else if (ok(c.x + sx, c.y, lim) && Math.abs(vx) > 0.35) mx = sx;
           else if (ok(c.x, c.y + sy, lim) && Math.abs(vy) > 0.35) my = sy;
+          if (!mx && !my) for (const a of [0.6, -0.6, 1.2, -1.2]) {   // v0.109: blocked straight ahead: turn a little, either way, and go round
+            const cs = Math.cos(a), sn = Math.sin(a), qx = (vx * cs - vy * sn) * c.v * dt, qy = (vx * sn + vy * cs) * c.v * dt;
+            if (ok(c.x + qx, c.y + qy, lim)) { mx = qx; my = qy; break; }
+          }
           if (mx || my) {
             c.x += mx; c.y += my; c.moving = true;
             if (Math.abs(vx) > 0.2) c.face = vx < 0 ? 'left' : 'right';
             setView(c, vx, vy, running);
-            c.anim += dt * 1000 / (running ? P.runMs : P.walkMs);
+            c.anim += dt * 1000 / (running ? P.runMs : P.walkMs) * Math.max(0.6, Math.min(1.8, c.v / (running ? P.run : P.walk)));   // v0.109: the feet keep up with the speed
             c.stuckT = 0;
           } else {
             c.stuckT += dt;
             if (c.mode === 'walk') { setMode(c, 'idle', rnd(0.3, 0.8)); c.act = 'look'; c.actT = 0; }   // bumped: stop, look, rethink
             else if (c.mode === 'nest') { setMode(c, 'idle', rnd(0.2, 0.5)); c.nestWait = rnd(3, 6); }   // v0.79: forages a little, then tries again
-            else if (c.stuckT > 0.15) { pickEscape(c, p.x, p.y); c.rethink = 0.25; }
+            else if (c.mode === 'home' || c.mode === 'roostwait' || c.mode === 'chase') { if (c.stuckT > 0.4) { setMode(c, 'idle', rnd(0.3, 0.7)); c.act = 'look'; c.actT = 0; } }
+            else if (c.stuckT > 0.15) { pickEscape(c, c.src ? c.src.x : p.x, c.src ? c.src.y : p.y); c.rethink = 0.25; }
           }
-        }
+        } else c.v = 0;
       }
+      // v0.109: in through the pop-hole, one at a time (the ramp is busy: wait a moment and try again)
+      for (const c of goIn) if (list.includes(c) && !NESTS.roostIn(c)) { setMode(c, 'idle', rnd(0.4, 0.9)); c.act = 'look'; c.actT = 0; }
 
       // ---- 4. personal space between birds (only onto allowed ground; the fence colliders still hold) ----
       Object.assign(ZONE, FARM_ZONE);
@@ -3292,7 +3453,7 @@
       const walk = SP[vkey(c, 'walk8')];
       // run: a view without its own run sheet uses its walk frames at run speed (c.anim advances by runMs)
       const run = SP[vkey(c, 'run6')];
-      const running = c.mode === 'flee' || c.mode === 'startle';
+      const running = c.mode === 'flee' || c.mode === 'startle' || c.mode === 'chase';
       if (c.moving && running && run && (c.view === 'side' || run !== SP[c.kind + '_run6'])) return run[Math.floor(c.anim * (run.length > 8 ? 1.75 : 1)) % run.length];   // v0.94: the 12-14 frame runs play faster
       if (c.moving) return walk[Math.floor(c.anim) % walk.length];
       const ak = c.act ? vkey(c, c.act) : null;
@@ -3302,13 +3463,14 @@
     }
 
     // v0.29: save / load (positions for now; the full life record comes with the animal framework in 0b)
-    function serialize() { return all.map(c => ({ kind: c.kind, x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10, face: c.face, pace: c.pace, view: c.view })); }
+    function serialize() { return all.map(c => ({ kind: c.kind, x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10, face: c.face, pace: c.pace, view: c.view, r: c.roost ? 1 : 0 })); }   // v0.109: r = asleep in the coop
     // v0.34: saves from before the pen (no `pen` in the save) keep the birds' fresh spawn inside the pen
     function restore(arr, penSave) {
       if (!Array.isArray(arr) || !penSave) return;
       Object.assign(ZONE, FARM_ZONE);                 // out on the farm is a valid saved place too
       for (let i = 0; i < all.length && i < arr.length; i++) {
         const c = all[i], d = arr[i];
+        if (d) c._r = d.r ? 1 : 0;                  // v0.109: NESTS puts it back in the coop
         if (!d || d.kind !== c.kind || !isFinite(d.x) || !isFinite(d.y) || !ok(d.x, d.y, HARD)) continue;
         c.x = d.x; c.y = d.y; c.tx = d.x; c.ty = d.y;
         if (d.face === 'left' || d.face === 'right') c.face = d.face;
@@ -3317,7 +3479,7 @@
       }
     }
 
-    return { init, update, sprite, list, all, hide, show, setMode, setView, ZONE, NO_GO, ok, serialize, restore };
+    return { init, update, sprite, list, all, hide, show, setMode, setView, ZONE, NO_GO, ok, serialize, restore, homeTime };
   })();
 
   /* v0.79: NESTS - the hens' eggs. Every hen has her own laying hour (a new one each day, 80% of the days). When it comes she walks
@@ -3383,8 +3545,8 @@
       return { e: eggs.map(e => [e.s, e.k, e.dy, e.tone, e.j]),
         h: H.map(h => ({ fav: h.fav, tone: h.tone, start: Math.round(h.start), dur: Math.round(h.dur), spot: h.spot, until: ['base', 'ramp', 'in', 'hop', 'sit'].includes(h.st) ? Math.round(h.until) : 0 })) };
     }
-    function restore(d) {
-      fresh();
+    function restore(d) { fresh(); restoreLaying(d); roostLoad(); }   // v0.109: then who sleeps in the coop
+    function restoreLaying(d) {
       if (!d || !Array.isArray(d.h) || !Array.isArray(d.e)) return;
       const now = CLOCK.now();
       eggs = d.e.filter(e => SPOTS[e[0]] && e[1] >= 0 && e[1] < PER).map(e => ({ s: e[0], k: e[1], dy: e[2] ? 1 : 0, tone: e[3] ? 1 : 0, j: isFinite(e[4]) ? e[4] : (e[0] * 37 + e[1] * 13) % 100 }));
@@ -3416,7 +3578,7 @@
       const now = CLOCK.now(), L = hens(), inside = COOPROOM.visible();
       let best = -1, bd = 1e9;
       H.forEach((h, i) => {
-        if (h.st !== 'out' || L[i].mode === 'nest') return;
+        if (h.st !== 'out' || L[i].mode === 'nest' || L[i].roost) return;
         const d = inside ? i : goal(L[i]) ? Math.abs(Math.hypot(L[i].x - RAMP.x, L[i].y - RAMP.y) - 110) + (PEN.inside(L[i].x, L[i].y) ? 0 : 2000) : 1e9;   // not the nearest: one he can watch walking there
         if (d < bd) { bd = d; best = i; }
       });
@@ -3464,10 +3626,12 @@
     }
     function update(dt) {
       if (!H) fresh();
+      roost(dt);                                // v0.109
       const now = CLOCK.now(), list = hens();
       for (let i = 0; i < H.length; i++) {
         const h = H[i], c = list[i], S = SPOTS[h.spot];
         if (h.st === 'out') {
+          if (c.roost) continue;                                              // v0.109: asleep in the coop (or on the way in / out)
           if (now < h.start) { if (c.mode === 'nest') CHICKENS.setMode(c, 'idle', 1); continue; }
           if (CLOCK.isNight(now)) {                                          // she could not get in until the night
             plan(h, dayOf(now - 360) + 1); if (c.mode === 'nest') CHICKENS.setMode(c, 'idle', 1);
@@ -3503,7 +3667,10 @@
           const e = end(S); if (hop(c, h, S.x, S.y, e[0], e[1], dt)) h.st = 'leave';
         } else if (h.st === 'leave') {
           const w = h.n >= 0 ? S.way[h.n] : [DOOR.x, DOOR.y];
-          if (step(c, w[0], w[1], 22, dt) && h.n-- < 0) { h.st = 'peek'; h.t = 0; c.rx = HOLE.x; c.ry = HOLE.y; c.alpha = 0; c.view = 'front'; c.moving = false; c.mode = 'idle'; c.act = 'look'; c.actT = 0; }
+          if (step(c, w[0], w[1], 22, dt) && h.n-- < 0) {
+            if (CHICKENS.homeTime(c)) { h.st = 'out'; h.spot = -1; plan(h, dayOf(now) + 1); bedIn(c); }   // v0.109: laid at bedtime: she stays in and goes to sleep
+            else { h.st = 'peek'; h.t = 0; c.rx = HOLE.x; c.ry = HOLE.y; c.alpha = 0; c.view = 'front'; c.moving = false; c.mode = 'idle'; c.act = 'look'; c.actT = 0; }
+          }
         } else if (h.st === 'peek') {         // her head comes out of the dark, she looks round
           h.t += dt; c.alpha = Math.min(1, h.t / 0.6); c.actT += dt * 1000 / 95;
           if (h.t > 1.5) { h.st = 'rampout'; h.t = 0; c.act = null; c.mode = 'walk'; c.alpha = 1; }
@@ -3520,6 +3687,80 @@
       }
     }
 
+    // ---- v0.109: bedtime. At dusk every bird walks home (CHICKENS 'home'), climbs the ramp and goes in through the pop-hole,
+    // one at a time; inside it walks to its place on the floor in front of the nest boxes and sits down for the night
+    // (the rooster a little apart, on the right). At dawn they get up and come out one by one, the rooster first, with a shake of the wings.
+    const BEDS = [[118, 101], [137, 106], [156, 100], [175, 106], [194, 101], [127, 118], [185, 118]], ROOSTER_BED = [199, 122];   // (off the farmer's way in)
+    const RAMPING = ['base', 'ramp', 'peek', 'rampout', 'flap'];
+    function bedOf(c) {
+      if (c.kind === 'rooster') return ROOSTER_BED;
+      const used = CHICKENS.all.filter(o => o !== c && o.roost && o.bed).map(o => o.bed);
+      return BEDS.find(b => !used.includes(b)) || BEDS[0];
+    }
+    function rampBusy(me) {                  // someone is on the ramp (one that is already slipping into the hole no longer counts)
+      const busy = (st, t) => RAMPING.includes(st) && !(st === 'ramp' && t > 0.3);
+      return (H || []).some(h => busy(h.st, h.t)) || CHICKENS.all.some(o => o !== me && busy(o.roost, o.rt));
+    }
+    function roostIn(c) {                    // at the foot of the ramp (false = the ramp is busy: wait)
+      if (rampBusy(c)) return false;
+      CHICKENS.hide(c); c.gx = undefined;
+      c.roost = 'base'; c.rt = 0; c.rx = c.x; c.ry = c.y; c.x = RAMP.x; c.y = RAMP.y;
+      c.mode = 'idle'; c.act = 'look'; c.actT = 0; c.moving = false; c.alpha = 1; c.view = 'side'; c.lift = 0; c.sit = 0;
+      return true;
+    }
+    function bedIn(c) { c.roost = 'in'; c.n = 0; c.rt = 0; c.bed = bedOf(c); c.mode = 'walk'; c.alpha = 1; c.sit = 0; }   // inside, at the doorway
+    function roost(dt) {
+      const L = CHICKENS.all;
+      for (let i = 0; i < L.length; i++) {
+        const c = L[i], st = c.roost; if (!st) continue;
+        const look = PIXEL_ATLAS.sprites[c.kind + '_look'];
+        const lookOn = (ms) => { if (c.act) { c.actT += dt * 1000 / ms; if (!look || c.actT >= look.length) c.act = null; } };
+        if (st === 'base') {                 // a look round at the foot of the ramp
+          c.rt += dt; lookOn(110);
+          if (c.rt > 0.8) { c.roost = 'ramp'; c.rt = 0; c.act = null; c.mode = 'walk'; }
+        } else if (st === 'ramp') {          // up the ramp and into the dark of the pop-hole
+          if (c.rt === 0) { if (step(c, HOLE.x, HOLE.y, 10, dt)) c.rt = 0.001; c.view = 'back'; }
+          else { c.rt += dt; c.ry = Math.max(HOLE.y - 2, c.ry - dt * 5); c.anim += dt * 8; c.alpha = Math.max(0, 1 - c.rt / 0.7); if (c.alpha <= 0) { c.rx = DOOR.x; c.ry = DOOR.y; bedIn(c); } }
+        } else if (st === 'in') {            // in the room: up from the doorway to its place
+          const w = c.n ? c.bed : HALL;
+          if (step(c, w[0], w[1], 20, dt) && ++c.n >= 2) { c.roost = 'sleep'; c.rt = 0; pose(c); c.face = c.rx < 151 ? 'right' : 'left'; }
+        } else if (st === 'sleep') {         // sits down; now and then a sleepy look round
+          c.sit = Math.min(1, (c.sit || 0) + dt / 0.7);
+          if (c.act) lookOn(140); else if (Math.random() < dt * 0.04) { c.act = 'look'; c.actT = 0; }
+          if (!CHICKENS.homeTime(c) && !c.act && !L.some(o => o.roost === 'wake' || o.roost === 'leave') && !rampBusy(c)) { c.roost = 'wake'; c.rt = 0; }
+        } else if (st === 'wake') {          // dawn: it stands up
+          c.sit = Math.max(0, c.sit - dt / 0.5);
+          if (c.sit <= 0) { c.roost = 'leave'; c.n = 0; c.mode = 'walk'; }
+        } else if (st === 'leave') {         // to the doorway, then its head comes out of the pop-hole
+          const w = c.n ? [DOOR.x, DOOR.y] : HALL;
+          if (step(c, w[0], w[1], 22, dt) && ++c.n >= 2) { c.roost = 'peek'; c.rt = 0; c.rx = HOLE.x; c.ry = HOLE.y; c.alpha = 0; c.view = 'front'; c.moving = false; c.mode = 'idle'; c.act = 'look'; c.actT = 0; }
+        } else if (st === 'peek') {
+          c.rt += dt; c.alpha = Math.min(1, c.rt / 0.6); if (c.act) c.actT += dt * 1000 / 95;
+          if (c.rt > 1.3) { c.roost = 'rampout'; c.rt = 0; c.act = null; c.mode = 'walk'; c.alpha = 1; }
+        } else if (st === 'rampout') {
+          if (step(c, RAMP.x, RAMP.y, 12, dt)) { c.roost = 'flap'; c.rt = 0; }
+          c.view = 'front';
+        } else if (st === 'flap') {          // out in the morning air: a shake of the wings
+          if (c.rt === 0 && c.kind === 'rooster') AMBIENCE.play('rooster_crow', RAMP.x, RAMP.y, 0.9, 30, 420);   // v0.110: and the rooster crows
+          c.rt += dt; c.mode = 'flee'; c.moving = true; c.view = 'front'; c.anim += dt * 1000 / 75;
+          if (c.rt > 0.8) { c.x = RAMP.x; c.y = RAMP.y; c.roost = null; c.sit = 0; CHICKENS.show(c); CHICKENS.setMode(c, 'idle', rnd(0.6, 1.4)); c.moving = false; }
+        }
+      }
+    }
+    function roostLoad() {                   // after loading a save: who is asleep in the coop now
+      const m = CLOCK.minuteOfDay(), L = hens();
+      CHICKENS.all.forEach(c => {
+        const was = c._r; delete c._r; c.roost = null; c.sit = 0;
+        const k = L.indexOf(c); if (k >= 0 && H[k].st !== 'out') return;      // she is in her nest
+        if (!CHICKENS.homeTime(c)) { if (was) CHICKENS.show(c); return; }      // the morning came while the game was shut: it is out
+        const late = m >= c.homeAt + 40 || m < c.wakeAt;                        // deep in the night: no walk home to wait for
+        if (was || (late && (PEN.inside(c.x, c.y) || PEN.gateOpen))) {
+          CHICKENS.hide(c); c.bed = bedOf(c); c.rx = c.bed[0]; c.ry = c.bed[1]; c.x = RAMP.x; c.y = RAMP.y;
+          pose(c); c.face = c.rx < 151 ? 'right' : 'left'; c.roost = 'sleep'; c.sit = 1; c.alpha = 1;
+        }
+      });
+    }
+
     // ---- drawing ----
     function blit(g, spr, x, y, flip) {
       const ax = spr._ax, ay = spr._ay;
@@ -3527,7 +3768,10 @@
       g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(spr, -ax, -ay); g.restore();
     }
     const onRamp = (h) => ['base', 'ramp', 'peek', 'rampout', 'flap'].includes(h.st);
-    function pushDraw(dl) { if (H) H.forEach((h, i) => { if (onRamp(h)) dl.push({ type: 'nesthen', c: hens()[i], sortY: COOP.y + 3 }); }); }
+    function pushDraw(dl) {
+      if (H) H.forEach((h, i) => { if (onRamp(h)) dl.push({ type: 'nesthen', c: hens()[i], sortY: COOP.y + 3 }); });
+      CHICKENS.all.forEach(c => { if (RAMPING.includes(c.roost)) dl.push({ type: 'nesthen', c, sortY: COOP.y + 3 }); });   // v0.109: going to bed / getting up
+    }
     function drawRamp(g, c, cx, cy) {       // up / down the ramp; inside the hole she is cut by its hatch and swallowed by the dark
       const spr = CHICKENS.sprite(c); if (!spr) return;
       const x = Math.round(c.rx - cx), y = Math.round(c.ry - cy);
@@ -3618,6 +3862,16 @@
         blit(g, spr, x, y - Math.round(c.lift || 0), c.face === 'right' && !spr._noFlip);
         g.restore();
       });
+      CHICKENS.all.forEach(c => {            // v0.109: the flock asleep on the floor (sitting: the legs sink out of sight)
+        if (!['in', 'sleep', 'wake', 'leave'].includes(c.roost)) return;
+        const spr = CHICKENS.sprite(c); if (!spr || (c.ry > ry) !== front) return;
+        const x = ox + Math.round(c.rx), y = oy + Math.round(c.ry), s = Math.round((c.sit || 0) * 4);
+        g.save(); g.beginPath(); g.rect(ox, oy, 301, 168); g.clip();
+        g.fillStyle = 'rgba(20, 12, 6, 0.26)'; g.fillRect(x - 7, y - 1, 14, 2); g.fillRect(x - 5, y - 2, 10, 4);
+        g.beginPath(); g.rect(x - 30, y - 50, 60, 51); g.clip();
+        blit(g, spr, x, y + s, c.face === 'right' && !spr._noFlip);
+        g.restore();
+      });
     }
     // v0.89: the farmer collects. A nest with a hen in it (or just getting in / out) is left alone
     const hasHen = (s) => !!H && H.some(h => h.spot === s && ['hop', 'sit', 'up', 'down'].includes(h.st));
@@ -3629,7 +3883,7 @@
       eggs.splice(eggs.indexOf(e), 1);
       return e.tone;
     }
-    return { update, goal, serialize, restore, pushDraw, drawRamp, drawRoom, state: () => ({ H, eggs }), SPOTS, test, ripe, take, TONE };
+    return { update, goal, serialize, restore, pushDraw, drawRamp, drawRoom, state: () => ({ H, eggs }), SPOTS, test, ripe, take, TONE, roostIn };
   })();
 
 
@@ -8101,6 +8355,175 @@
   /* ===========================================================================
      SECTION 10: GAME — LIFECYCLE, ZONE TOASTS, HUD & MAIN 60FPS LOOP
      =========================================================================== */
+  /* v0.110: AMBIENCE - the sounds of the world, each heard from where it is (recorded loops and calls from ElevenLabs, never music).
+     The ear is the farmer (inside the coop: the coop itself). Kinds of sound:
+       everywhere   - the crickets, the day's birds, the wind, the rain: no place, only the hour (and the weather);
+       line / area  - the river (the nearest point of flowing water), the lake and the ponds (the nearest point of still water);
+       point        - the horse, the coop, an owl or a dog far off (a place chosen at random around the farmer: it comes from one side).
+     Distance: full volume up to `near`, then softer down to silence at `far` ((1 - t)^2), duller the farther it is (a low-pass
+     from 16 kHz down to 1.2 kHz), and more in the left or the right ear by its side. Inside the coop the whole outside is muffled.
+     The recordings are in SND_LIB (key -> base64 MP3); a sound whose file is not there yet is silent (the old synthesized wind and
+     water play until their files come). */
+  const SND_LIB = {};
+  // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
+  SND_LIB.night_crickets = "@11:2";
+  SND_LIB.cricket_near = "@12:0";
+  const AMBIENCE = (() => {
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    function nightW() { const h = CLOCK.minuteOfDay() / 60; return h >= 12 ? sm(19.8, 21.4, h) : 1 - sm(4.6, 6.1, h); }   // 0 by day, 1 at night, gradual at dusk and dawn
+    const dayW = () => 1 - nightW();
+    let RAIN = 0, gust = 0.5, gT = 0, acc = 0, playing = 0;   // RAIN 0..1: set by the weather (when it comes)
+    const STEP = 0.1, MIX = 1;
+    // continuous sounds (looped files, 30 s, made seamless in ElevenLabs)
+    const LOOPS = [
+      { key: 'night_crickets', vol: 0.55, w: () => nightW() * (1 - 0.6 * RAIN) },
+      { key: 'day_meadow',     vol: 0.42, w: () => dayW() * (1 - 0.8 * RAIN) },
+      { key: 'wind',           vol: 0.32, w: () => 0.55 + 0.45 * gust + 0.5 * RAIN },
+      { key: 'rain',           vol: 0.75, w: () => RAIN },
+      { key: 'river',          vol: 0.8,  place: 'river', near: 18, far: 260, w: () => 1 },
+      { key: 'lake_frogs',     vol: 0.6,  place: 'still', near: 28, far: 220, w: () => 0.1 + 0.9 * nightW() }
+    ];
+    // single calls, now and then (every = seconds between two tries; w = how likely at this hour)
+    const CALLS = [
+      { key: 'owl',         vol: 0.5,  every: [35, 110],  w: () => nightW(), dist: [260, 480] },
+      { key: 'nightingale', vol: 0.4,  every: [45, 130],  w: () => nightW() * (1 - RAIN), dist: [140, 320] },
+      { key: 'dog_far',     vol: 0.34, every: [100, 260], w: () => 0.3 + 0.7 * nightW(), dist: [420, 620] },
+      { key: 'tree_breeze', vol: 0.42, every: [18, 55],   w: () => 0.6 + 0.4 * gust, dist: [60, 200] },
+      { key: 'horse_snort', vol: 0.75, every: [12, 38],   w: () => (PLAYER.state.mounted && PLAYER.state.moving ? 0 : 1), at: () => HORSE, near: 26, far: 170 }
+    ];
+
+    // ---- where the water is: for every 16 px cell, the nearest cell of flowing / still water (made once) ----
+    let WM = null;
+    function waterMap() {
+      if (WM) return WM;
+      const C = CONFIG.COLS, R = CONFIG.ROWS, N = C * R, SURF = CONFIG.SURF;
+      const near = { river: new Int32Array(N).fill(-1), still: new Int32Array(N).fill(-1) }, q = { river: [], still: [] };
+      for (let ty = 0; ty < R; ty++) for (let tx = 0; tx < C; tx++) {
+        const x = tx * 16 + 8, y = ty * 16 + 8;
+        if (!(WORLD_GEN.getWaterDist(x, y) < 0 || WORLD_GEN.getSurfaceType(x, y) === SURF.WATER)) continue;
+        const m = FOREST_LAKE.still(x, y) > 0.5 ? 'still' : 'river', k = ty * C + tx;
+        near[m][k] = k; q[m].push(k);
+      }
+      for (const m of ['river', 'still']) {
+        const A = near[m], Q = q[m];
+        for (let h = 0; h < Q.length; h++) {
+          const k = Q[h], tx = k % C, ty = (k - tx) / C;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = tx + dx, ny = ty + dy; if (nx < 0 || ny < 0 || nx >= C || ny >= R) continue;
+            const n = ny * C + nx; if (A[n] < 0) { A[n] = A[k]; Q.push(n); }
+          }
+        }
+      }
+      return (WM = { C, R, near });
+    }
+    function nearestWater(m, x, y) {
+      const W = waterMap(), tx = Math.max(0, Math.min(W.C - 1, Math.floor(x / 16))), ty = Math.max(0, Math.min(W.R - 1, Math.floor(y / 16)));
+      const s = W.near[m][ty * W.C + tx]; if (s < 0) return null;
+      return { x: (s % W.C) * 16 + 8, y: Math.floor(s / W.C) * 16 + 8 };
+    }
+    // how a sound at (x, y) reaches the ear: k = volume 0..1, pan = -1 left .. 1 right, t = 0 near .. 1 far (how dull)
+    function spot(x, y, near, far, L, pad) {
+      const dx = x - L.x, dy = y - L.y, d = Math.max(0, Math.hypot(dx, dy) - (pad || 0));
+      const t = Math.max(0, Math.min(1, (d - near) / (far - near)));
+      return { k: (1 - t) * (1 - t), pan: Math.max(-0.85, Math.min(0.85, dx / 140)) * Math.min(1, d / 40), t };
+    }
+    const cutoff = (t) => 1200 * Math.pow(16000 / 1200, 1 - t);
+    function chain(ac) {                     // file -> volume -> low-pass -> left / right -> the outside bus
+      const g = ac.createGain(), lp = ac.createBiquadFilter(), pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
+      g.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 16000; lp.Q.value = 0.5;
+      g.connect(lp); if (pan) { lp.connect(pan); pan.connect(AUDIO.outBus()); } else lp.connect(AUDIO.outBus());
+      return { g, lp, pan };
+    }
+    const buf = (key) => SND_LIB[key] ? AUDIO.sampleBuf('amb_' + key, SND_LIB[key]) : null;
+
+    const live = {};
+    function loopTick(e, L, ac, now) {
+      const b = buf(e.key);
+      const pl = !e.place ? { k: 1, pan: 0, t: 0 } : (() => { const p = nearestWater(e.place, L.x, L.y); return p ? spot(p.x, p.y, e.near, e.far, L, 8) : { k: 0, pan: 0, t: 1 }; })();
+      const vol = b ? e.vol * Math.max(0, e.w()) * pl.k * MIX : 0;
+      drive(e.key, b, vol, pl, ac, now, 1, 0.5);
+    }
+    // one looping file at its volume / side / dullness; silent: fade out, and after 4 s stop the file (nothing plays for nothing)
+    function drive(id, b, vol, pl, ac, now, rate, tau) {
+      let o = live[id];
+      if (vol < 0.002) {
+        if (o) o.vol = 0;
+        if (o && o.src) { o.g.gain.setTargetAtTime(0, now, tau * 0.5); if ((o.quiet += STEP) > 4) { try { o.src.stop(); } catch (_) {} o.src = null; } }
+        return;
+      }
+      if (!o) o = live[id] = chain(ac);
+      o.quiet = 0;
+      if (!o.src) { o.src = ac.createBufferSource(); o.src.buffer = b; o.src.loop = true; o.src.playbackRate.value = rate; o.src.connect(o.g); o.src.start(now, Math.random() * b.duration); }
+      o.g.gain.setTargetAtTime(vol, now, tau);
+      o.lp.frequency.setTargetAtTime(cutoff(pl.t), now, 0.5);
+      if (o.pan) o.pan.pan.setTargetAtTime(pl.pan, now, 0.3);
+      o.vol = vol; o.p = pl.pan;
+    }
+    // v0.111: three single crickets in the grass around the ear at night, each singing from its own place
+    // (a little faster or slower than the others); one the farmer walks onto goes quiet for a while, like a real one
+    const CRICKETS = [0, 1, 2].map(i => ({ ok: false, x: 0, y: 0, hush: 0, rate: [0.92, 1.03, 1.12][i] }));
+    const grassAt = (x, y) => WORLD_GEN.getSurfaceAudioName(x, y) === 'grass' && WORLD_GEN.getWaterDist(x, y) > 6;
+    function crickets(L, ac, now) {
+      const b = buf('cricket_near'), nw = nightW() * (1 - RAIN);
+      CRICKETS.forEach((c, i) => {
+        let d = Math.hypot(c.x - L.x, c.y - L.y);
+        if ((!c.ok || d > 230) && nw > 0.01) {
+          c.ok = false;
+          for (let k = 0; k < 14 && !c.ok; k++) { const a = rnd(0, Math.PI * 2), r = rnd(35, 110), x = L.x + Math.cos(a) * r, y = L.y + Math.sin(a) * r; if (grassAt(x, y) && !CRICKETS.some(q => q !== c && q.ok && Math.hypot(q.x - x, q.y - y) < 40)) { c.x = x; c.y = y; c.ok = true; c.hush = 0; } }   // apart from the others
+          d = Math.hypot(c.x - L.x, c.y - L.y);
+        }
+        if (c.ok && d < 24 && c.hush <= 0) c.hush = rnd(6, 14);
+        if (c.hush > 0) c.hush -= STEP;
+        const pl = c.ok ? spot(c.x, c.y, 12, 180, L) : { k: 0, pan: 0, t: 1 };
+        drive('cricket_near#' + i, b, b && c.ok && c.hush <= 0 ? 0.5 * nw * pl.k * MIX : 0, pl, ac, now, c.rate, 0.15);
+      });
+    }
+    // one call (a file played once) at a place, or from a side at a distance
+    function shoot(key, vol, pl, ac) {
+      const b = buf(key); if (!b || playing >= 6 || pl.k < 0.01) return false;
+      const c = chain(ac), now = ac.currentTime, s = ac.createBufferSource();
+      c.g.gain.value = vol * pl.k * MIX; c.lp.frequency.value = cutoff(pl.t); if (c.pan) c.pan.pan.value = pl.pan;
+      s.buffer = b; s.playbackRate.value = rnd(0.95, 1.05);   // never quite the same call twice
+      s.connect(c.g); s.start(now); playing++; shots[key] = (shots[key] || 0) + 1;
+      s.onended = () => { playing--; try { c.g.disconnect(); } catch (_) {} };
+      return true;
+    }
+    const timers = {}, shots = {};
+    function callTick(e, L, ac) {
+      if (timers[e.key] === undefined) timers[e.key] = rnd(e.every[0] * 0.3, e.every[1] * 0.6);
+      if ((timers[e.key] -= STEP) > 0) return;
+      timers[e.key] = rnd(e.every[0], e.every[1]);
+      const w = Math.max(0, e.w()); if (Math.random() > w) return;
+      let pl;
+      if (e.at) { const p = e.at(); pl = spot(p.x, p.y, e.near, e.far, L); }
+      else { const a = rnd(0, Math.PI * 2), d = rnd(e.dist[0], e.dist[1]); pl = { k: 0.6 + 0.4 * w, pan: Math.cos(a) * 0.8, t: Math.min(1, d / 650) }; }
+      shoot(e.key, e.vol, pl, ac);
+    }
+    let lastL = { x: 0, y: 0 };
+    // an event sound at a place in the world (a rooster crowing at dawn, ...): heard by distance and side like the rest
+    function play(key, x, y, vol, near, far) {
+      const ac = AUDIO.ctx(); if (!ac || ac.state !== 'running') return;
+      shoot(key, vol, spot(x, y, near || 30, far || 260, lastL), ac);
+    }
+
+    function update(dt, started) {
+      const ac = AUDIO.ctx(); if (!ac || ac.state !== 'running' || !started) return;
+      if ((acc += dt) < STEP) return; acc = 0;
+      gT += STEP; gust = 0.5 + 0.5 * Math.sin(gT * 0.07) * Math.cos(gT * 0.031);   // the wind rises and falls slowly
+      const inside = COOPROOM.visible(), L = inside ? { x: COOP.x, y: COOP.y } : { x: PLAYER.state.x, y: PLAYER.state.y };
+      lastL = L;
+      AUDIO.setInside(inside);
+      AUDIO.synth('wind', !SND_LIB.wind); AUDIO.synth('water', !SND_LIB.river);
+      const now = ac.currentTime;
+      for (const e of LOOPS) loopTick(e, L, ac, now);
+      crickets(L, ac, now);
+      for (const e of CALLS) callTick(e, L, ac);
+    }
+    function debug() { const o = { shots, crickets: CRICKETS.map(c => [Math.round(c.x), Math.round(c.y), +c.hush.toFixed(1)]) }; for (const k in live) o[k] = { vol: +(live[k].vol || 0).toFixed(3), pan: +(live[k].p || 0).toFixed(2), on: !!live[k].src }; return o; }
+    return { update, play, setRain: (v) => { RAIN = Math.max(0, Math.min(1, v)); }, debug, nearestWater, LOOPS, CALLS };
+  })();
+
   const GAME = (() => {
     let started = false;
     let zoomIndex = 1; // Start at 1.5x Classic so the custom pixel-art farmer shines!
@@ -8367,6 +8790,7 @@
 
       const waterProx = WORLD_GEN.getWaterProximity(PLAYER.state.x, PLAYER.state.y);
       AUDIO.updateAmbience(time, started ? waterProx * FOREST_LAKE.hush(PLAYER.state.x, PLAYER.state.y) : 0.32);   // v0.104: a lake does not babble like a river
+      AMBIENCE.update(dt, started);   // v0.110: the recorded sounds of the world, by place, hour and weather
 
       const tod = CLOCK.lighting();   // v0.29: light follows the farm clock
       RENDERER.render(time, lightOn ? tod : Object.assign({}, tod, { lantern: 0 }), started && minimapOpen);
