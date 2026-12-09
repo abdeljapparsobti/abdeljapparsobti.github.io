@@ -604,6 +604,23 @@
       return outLP;
     }
     function setInside(v) { if (!outBus()) return; const t = ctx.currentTime; outLP.frequency.setTargetAtTime(v ? 650 : 20000, t, 0.35); outGain.gain.setTargetAtTime(v ? 0.5 : 1, t, 0.35); }
+    // v0.124: a soft rain made by code (filtered noise + a few drops), until the recording of the rain comes (through the outside bus:
+    // muffled in the coop, where it sounds like rain on the roof)
+    let rainG = null, rainLP = null, rainV = 0;
+    function setRainSynth(v) {
+      if (!ctx || !noiseBuf) return;
+      if (!rainG) {
+        const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+        const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 500;
+        rainLP = ctx.createBiquadFilter(); rainLP.type = 'lowpass'; rainLP.frequency.value = 6000;
+        rainG = ctx.createGain(); rainG.gain.value = 0;
+        src.connect(hp); hp.connect(rainLP); rainLP.connect(rainG); rainG.connect(outBus()); src.start();
+      }
+      rainV = v;
+      rainG.gain.setTargetAtTime(0.11 * Math.pow(v, 0.8), ctx.currentTime, 0.6);
+      rainLP.frequency.setTargetAtTime(3500 + 4500 * v, ctx.currentTime, 0.6);
+      if (v > 0.05 && enabled && Math.random() < v * 0.5) playNoiseBurst(0.02 + Math.random() * 0.03, 'bandpass', 2500 + Math.random() * 3500, 1800, 1.4, 0.025 + Math.random() * 0.04 * v);   // a drop near by
+    }
     function dropSample(key) { delete sampleBufs[key]; samplePending[key] = false; }   // v0.118: free the memory of a sound not needed now
     function sampleBuf(key, b64) { if (!ctx) return null; if (!sampleBufs[key]) loadSample(key, b64); return sampleBufs[key] || null; }
     function synth(which, on) { if (which === 'wind') synthWind = on ? 1 : 0; else synthWater = on ? 1 : 0; }
@@ -624,7 +641,7 @@
     window.addEventListener('pointerup', () => { away = false; if (ctx && ctx.state !== 'running' && !document.hidden) hush(); }, true);
 
     return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, playCroak, playPlop, toggle, loadSample, playSample, state: () => ctx ? ctx.state : 'none',
-      ctx: () => ctx, outBus, setInside, sampleBuf, dropSample, synth };   // v0.110: for AMBIENCE
+      ctx: () => ctx, outBus, setInside, sampleBuf, dropSample, synth, setRainSynth };   // v0.110: for AMBIENCE
   })();
 
   /* v0.83: SCREEN - on a phone the game is always sideways (landscape). In the app the lock usually works at once; a browser only
@@ -6732,6 +6749,7 @@
       for (let i = 0; i < w * h; i++) {
         const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2]; if (d[i * 4 + 3] < 128) continue; op[i] = 1;
         const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx < 34) { op[i] = 2; continue; }          // dark outline: decided below
+        if (s._leafL) { if (s._leafL[i]) L[i] = 1; continue; }                                               // v0.123: a recoloured (autumn) crown says itself which pixels are leaves
         if (mx - mn < 14 || (mx > 140 && (mx - mn) / mx < 0.36)) continue;                                   // white, cream or grey bark (birch): never a leaf
         let hu = mx === r ? ((g - b) / (mx - mn)) * 60 : mx === g ? (2 + (b - r) / (mx - mn)) * 60 : (4 + (r - g) / (mx - mn)) * 60; if (hu < 0) hu += 360;
         if (hu > 46 && hu < 200) L[i] = 1; else if ((hu < 14 || hu > 330) && mx > 120 && (mx - mn) / mx > 0.45) op[i] = 3;   // red berries: decided below
@@ -7553,6 +7571,203 @@
     return { saw, moons, main: () => pool.length ? pool[0].P : null, start, draw, ready: () => ready, size: () => dep && dep.length };
   })();
 
+  /* v0.124: WEATHER - rain, in pixel art (the user: "very professional, and the lake and the river react to it").
+     Some days it rains, at an hour of its own, for 1-3 game hours: first the clouds gather (the light dims and cools, the cloud shadows
+     thicken, no butterflies), then the rain comes in, swells and eases with gusts, and clears; the ground stays wet a while and dries.
+     - drops: slanted 1-px streaks in two layers (near: longer, brighter, faster; far: short and faint), the slant follows the wind;
+     - every near drop lands: a tiny splash on the ground, a ring on the water;
+     - the river and the lake: rings all over the surface, opening and fading, more as it rains harder;
+     - puddles: on the farm's earth (yard, roads) they grow while it rains (pixel blobs that spread), catch rings, and dry slowly after;
+     - sound: AMBIENCE 'rain' when its file is there; until then a soft rain made by code (muffled inside the coop).
+     The rain of a day is decided by its day number (the same after a reload). The RAIN button in SETTINGS forces it (test). */
+  const WEATHER = (() => {
+    const SURF = CONFIG.SURF;
+    let rain = 0, cloud = 0, wet = 0, force = 0, t = 0, slant = 0.25;
+    const frac = (v) => v - Math.floor(v), hash = (n) => frac(Math.sin(n * 12.9898 + 4.1) * 43758.5453);
+    const sm = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+    // the day's rain: 40% of the days, starting 06:00-22:00, 60-180 game minutes, its own strength
+    function episode(day) {
+      if (hash(day) > 0.4) return null;
+      const start = day * CLOCK.DAY + 360 + hash(day + 0.31) * 960, dur = 60 + hash(day + 0.57) * 120;
+      return { start, end: start + dur, peak: 0.45 + hash(day + 0.83) * 0.55 };
+    }
+    function wanted() {   // [clouds 0..1, rain 0..1] for this moment
+      if (force) return [1, 0.85];
+      const m = CLOCK.now(), d = Math.floor(m / CLOCK.DAY);
+      for (const e of [episode(d), episode(d - 1)]) {
+        if (!e) continue;
+        const c = sm(e.start - 25, e.start, m) * (1 - sm(e.end + 10, e.end + 45, m));   // clouds come 25 min before, leave 45 min after
+        const r = sm(e.start, e.start + 12, m) * (1 - sm(e.end - 15, e.end, m));        // the rain swells in, eases out
+        if (c > 0) return [c, r * e.peak];
+      }
+      return [0, 0];
+    }
+    function update(dt) {
+      t += dt;
+      const [wc, wr] = wanted();
+      const swell = 0.78 + 0.22 * Math.sin(t * 0.11) * Math.sin(t * 0.047 + 1.3);         // gusts: the rain swells and eases
+      cloud += (wc - cloud) * Math.min(1, dt / 6);
+      const want = cloud > 0.55 ? wr * swell : 0;
+      rain += (want - rain) * Math.min(1, dt / (want > rain ? 7 : 5));
+      if (rain < 0.002 && want === 0) rain = 0;
+      wet = Math.max(0, Math.min(1, wet + (rain > 0.05 ? dt * rain / 70 : -dt / 240)));   // soaks in ~1-2 min, dries in ~4 min
+      slant = 0.34 + 0.1 * Math.sin(t * 0.06) + 0.1 * rain;   // the wind drives it slanting
+      AMBIENCE.setRain(rain);
+      AUDIO.setRainSynth(SND_LIB.rain ? 0 : rain);
+    }
+    // the light: darker and cooler under the clouds; no sunset glow, no butterflies, fireflies hide from the rain
+    function adjust(tod) {
+      if (cloud < 0.005) return tod;
+      tod.cloudAlpha = Math.max(tod.cloudAlpha, 0.1) + 0.2 * cloud;
+      tod.tintAlpha *= 1 - 0.7 * cloud;
+      tod.darkAlpha = Math.min(0.92, tod.darkAlpha + 0.1 * cloud);
+      tod.butterflies *= 1 - cloud;
+      tod.fireflies *= 1 - Math.min(1, rain * 2);
+      tod._wet = cloud;
+      return tod;
+    }
+
+    // ---- the drops (screen pixels) ----
+    const STREAK = {};
+    function streak(len, near, sl) {   // a pre-drawn 1-px slanted line, brighter at its head
+      const key = len + '_' + near + '_' + Math.round(sl * 20);
+      if (STREAK[key]) return STREAK[key];
+      const w = Math.ceil(len * sl) + 2, c = document.createElement('canvas'); c.width = w; c.height = len;
+      const g = c.getContext('2d');
+      for (let i = 0; i < len; i++) {   // i = 0 tail (top) .. len-1 head (bottom)
+        const a = (near ? 0.3 : 0.16) + (i / (len - 1)) * (near ? 0.55 : 0.3);
+        g.fillStyle = near ? (i === len - 1 ? 'rgba(236, 244, 252, 0.95)' : `rgba(206, 222, 240, ${a.toFixed(3)})`) : `rgba(182, 198, 220, ${a.toFixed(3)})`;
+        g.fillRect(Math.round(i * sl), i, 1, 1);
+      }
+      return (STREAK[key] = c);
+    }
+    const drops = [], rings = [], splashes = [];
+    function spawn(d, vw, vh, top) {
+      d.near = Math.random() < 0.42;
+      d.vy = d.near ? 260 + Math.random() * 70 : 170 + Math.random() * 40;
+      d.len = d.near ? 8 + Math.floor(Math.random() * 4) : 4 + Math.floor(Math.random() * 2);
+      d.y = top ? -d.len - Math.random() * 40 : Math.random() * vh;
+      d.x = -30 + Math.random() * (vw + 60);
+      d.end = Math.max(d.y + 12, Math.random() * (vh + 8));
+    }
+    let lastCam = null;
+    function step(dt, cx, cy, vw, vh) {
+      const n = Math.round(rain * 330 * (vw * vh) / (432 * 240));
+      while (drops.length < n) { const d = {}; spawn(d, vw, vh, drops.length > 0 && rain > 0.1); drops.push(d); }
+      if (drops.length > n) drops.length = n;
+      if (lastCam) { const mx = cx - lastCam[0], my = cy - lastCam[1]; if (Math.abs(mx) < 40 && Math.abs(my) < 40) for (const d of drops) { d.x -= mx; d.y -= my; d.end -= my; } }   // the drops are in the world, the view moves over them
+      lastCam = [cx, cy];
+      for (const d of drops) {
+        d.y += d.vy * dt; d.x += d.vy * slant * dt;
+        if (d.y >= d.end) {
+          if (d.near || Math.random() < 0.25) land(d.x + cx, d.end + cy, d.near);
+          spawn(d, vw, vh, true);
+        }
+      }
+      // more rings on the water in view than the drops we draw (the rain falls everywhere)
+      let k = rain * 120 * dt;
+      while (k > 0) {
+        if (Math.random() < k) { const x = cx + Math.random() * vw, y = cy + Math.random() * vh; if (WORLD_GEN.getSurfaceType(x, y) === SURF.WATER) ring(x, y, Math.random() < 0.3); }
+        k -= 1;
+      }
+      if (wet > 0.15) { let q = rain * 30 * dt; for (const p of puddles()) { if (p.x < cx || p.x > cx + vw || p.y < cy || p.y > cy + vh) continue;   // rings in the puddles too
+        if (Math.random() < q * p.W / 60) { const a = Math.random() * 6.28, r = Math.random() * 0.6; const x = p.x + Math.cos(a) * r * p.W / 2, y = p.y + Math.sin(a) * r * p.H / 2; if (inPuddle(x, y)) ring(x, y, false, true); } } }
+      for (let i = rings.length - 1; i >= 0; i--) if ((rings[i].a += dt / rings[i].life) >= 1) rings.splice(i, 1);
+      for (let i = splashes.length - 1; i >= 0; i--) if ((splashes[i].a += dt / 0.2) >= 1) splashes.splice(i, 1);
+    }
+    function ring(x, y, big, small) { if (rings.length < 300) rings.push({ x: Math.round(x), y: Math.round(y), a: 0, life: big ? 0.8 : small ? 0.45 : 0.6, r: big ? 6 : small ? 2.6 : 4.2, dim: small ? 0.55 : 1 }); }
+    function land(x, y, near) {
+      if (WORLD_GEN.getSurfaceType(x, y) === SURF.WATER) return ring(x, y, near && Math.random() < 0.4);
+      const p = inPuddle(x, y); if (p) return ring(x, y, false, true);
+      if (splashes.length < 200) splashes.push({ x: Math.round(x), y: Math.round(y), a: 0, big: near });
+    }
+
+    // ---- puddles on the farm's earth ----
+    let PUD = null;
+    function puddles() {
+      if (PUD) return PUD; PUD = [];
+      let s = 91; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+      const dirt = (x, y) => { const v = WORLD_GEN.getSurfaceType(x, y); return v === SURF.DIRT || v === SURF.YARD; };
+      for (let k = 0; k < 3000 && PUD.length < 46; k++) {
+        const x = 180 + rnd() * 1560, y = 200 + rnd() * 980, rx = 7 + Math.floor(rnd() * 11), ry = Math.max(3, Math.round(rx * (0.4 + rnd() * 0.16)));
+        let ok = true;
+        for (const [u, v] of [[0, 0], [-rx - 2, 0], [rx + 2, 0], [0, -ry - 2], [0, ry + 2], [-rx, -ry], [rx, ry], [-rx, ry], [rx, -ry]]) if (!dirt(x + u, y + v)) { ok = false; break; }
+        if (!ok || WORLD_GEN.isBlocked(x - rx - 2, y - ry - 2, rx * 2 + 4, ry * 2 + 4) || PUD.some(p => Math.hypot(p.x - x, p.y - y) < 54)) continue;
+        // the blob: every pixel gets a level at which the water reaches it (organic edge from noise); it spreads as the ground soaks
+        const W = rx * 2 + 3, H = ry * 2 + 3, v = new Float32Array(W * H), ph = rnd() * 6.28, ph2 = rnd() * 6.28;
+        for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+          const dx = (i - W / 2 + 0.5) / rx, dy = (j - H / 2 + 0.5) / ry, a = Math.atan2(dy, dx);
+          v[j * W + i] = Math.hypot(dx, dy) * (1 + 0.16 * Math.sin(a * 3 + ph) + 0.1 * Math.sin(a * 5 + ph2));
+        }
+        PUD.push({ x: Math.round(x), y: Math.round(y), W, H, v, size: 0.75 + rnd() * 0.35, cache: {} });
+      }
+      return PUD;
+    }
+    const level = (p) => Math.min(1.05, wet * 1.6 * p.size) - 0.1;
+    function inPuddle(x, y) {
+      if (wet < 0.1) return null;
+      for (const p of puddles()) {
+        const i = Math.round(x - p.x + p.W / 2), j = Math.round(y - p.y + p.H / 2);
+        if (i >= 0 && j >= 0 && i < p.W && j < p.H && p.v[j * p.W + i] < level(p)) return p;
+      }
+      return null;
+    }
+    function puddleCanvas(p, L) {
+      const q = Math.round(L * 20); if (p.cache[q]) return p.cache[q];
+      const c = document.createElement('canvas'); c.width = p.W; c.height = p.H; const g = c.getContext('2d'), lv = q / 20;
+      for (let j = 0; j < p.H; j++) for (let i = 0; i < p.W; i++) {
+        const v = p.v[j * p.W + i]; if (v >= lv + 0.16) continue;
+        let col;
+        if (v >= lv) col = 'rgba(52, 36, 24, 0.4)';                                          // the soaked mud round it
+        else if (v >= lv - 0.12) col = 'rgba(64, 50, 38, 0.85)';                             // its shallow edge: muddy water, no outline
+        else {
+          const up = 1 - j / p.H;                                                             // the grey sky in it, lighter at the far (upper) side
+          col = up > 0.62 ? 'rgb(96, 110, 126)' : up > 0.35 ? 'rgb(82, 96, 112)' : 'rgb(70, 82, 98)';
+          if (up > 0.45 && j % 2 === 0 && v < lv - 0.28 && ((i * 5 + j * 3 + (p.x & 7)) % 9) < 4) col = 'rgb(150, 164, 180)';   // the sky's light, in short level lines
+        }
+        g.fillStyle = col; g.fillRect(i, j, 1, 1);
+      }
+      return (p.cache[q] = c);
+    }
+
+    // ---- drawing ----
+    function drawGround(ctx, cx, cy, vw, vh) {   // the soaked ground, puddles, rings, splashes: under everything standing
+      if (wet > 0.01) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgba(120, 112, 108, ${(0.32 * wet).toFixed(3)})`; ctx.fillRect(0, 0, vw, vh); ctx.restore(); }
+      if (wet > 0.05) for (const p of puddles()) {
+        if (p.x + p.W < cx || p.x - p.W > cx + vw || p.y + p.H < cy || p.y - p.H > cy + vh) continue;
+        const L = level(p); if (L <= -0.1) continue;
+        ctx.drawImage(puddleCanvas(p, L), Math.round(p.x - p.W / 2 - cx), Math.round(p.y - p.H / 2 - cy));
+      }
+      for (const r of rings) {
+        const sx = r.x - cx, sy = r.y - cy; if (sx < -6 || sy < -6 || sx > vw + 6 || sy > vh + 6) continue;
+        const R = 1 + r.a * r.r, al = Math.pow(1 - r.a, 1.3) * r.dim, n = Math.max(8, Math.round(R * 6));
+        if (r.a < 0.2) { ctx.fillStyle = `rgba(240, 248, 255, ${(0.9 * (1 - r.a * 4)).toFixed(3)})`; ctx.fillRect(sx, sy - 1 - Math.round(r.a * 10), 1, 1); ctx.fillRect(sx, sy, 1, 1); }   // the drop hits and jumps back up
+        if (R > 2) { ctx.fillStyle = `rgba(20, 50, 80, ${(0.28 * al).toFixed(3)})`; const Ri = R - 1;   // the trough inside the crest
+          for (let k = 0; k < n; k += 2) { const a = k / n * Math.PI * 2; ctx.fillRect(Math.round(sx + Math.cos(a) * Ri), Math.round(sy + Math.sin(a) * Ri * 0.5), 1, 1); } }
+        ctx.fillStyle = `rgba(226, 240, 250, ${(0.85 * al).toFixed(3)})`;                   // the bright crest
+        for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; ctx.fillRect(Math.round(sx + Math.cos(a) * R), Math.round(sy + Math.sin(a) * R * 0.5), 1, 1); }
+      }
+      for (const s of splashes) {
+        const sx = s.x - cx, sy = s.y - cy; if (sx < -3 || sy < -3 || sx > vw + 3 || sy > vh + 3) continue;
+        const f = Math.floor(s.a * 3), al = s.big ? 0.85 : 0.55;
+        ctx.fillStyle = `rgba(220, 232, 246, ${(al * (1 - s.a * 0.5)).toFixed(3)})`;
+        if (f === 0) { ctx.fillRect(sx, sy, 1, 1); if (s.big) ctx.fillRect(sx, sy - 1, 1, 1); }                       // it hits
+        else if (f === 1) { ctx.fillRect(sx - 1, sy - 1, 1, 1); ctx.fillRect(sx + 1, sy - 1, 1, 1); if (s.big) ctx.fillRect(sx, sy - 2, 1, 1); }   // a little crown
+        else { ctx.fillRect(sx - 2, sy, 1, 1); ctx.fillRect(sx + 2, sy, 1, 1); if (s.big) { ctx.fillRect(sx - 1, sy - 2, 1, 1); ctx.fillRect(sx + 1, sy - 2, 1, 1); } }   // the droplets fall back
+      }
+    }
+    function drawSky(ctx, vw, vh) {   // the grey of the clouds over the land, then the falling rain
+      if (cloud > 0.005) {
+        ctx.save(); ctx.globalCompositeOperation = 'multiply';
+        ctx.fillStyle = `rgba(150, 160, 178, ${(0.5 * cloud).toFixed(3)})`; ctx.fillRect(0, 0, vw, vh);
+        ctx.restore();
+      }
+      if (!drops.length) return;
+      for (const d of drops) { const s = streak(d.len, d.near ? 1 : 0, slant); ctx.drawImage(s, Math.round(d.x - d.len * slant), Math.round(d.y - d.len)); }
+    }
+    return { update, adjust, step, drawGround, drawSky, toggle: () => (force = force ? 0 : 1), forced: () => !!force, _test: (o) => { if ('wet' in o) wet = o.wet; if ('cloud' in o) cloud = o.cloud; if ('rain' in o) rain = o.rain; }, state: () => ({ rain: +rain.toFixed(2), cloud: +cloud.toFixed(2), wet: +wet.toFixed(2), drops: drops.length, rings: rings.length, puddles: PUD ? PUD.length : 0 }), episode };
+  })();
+
   const RENDERER = (() => {
     const stageEl = document.getElementById('stage');
     const canvas = document.getElementById('game-canvas');
@@ -7939,6 +8154,7 @@
       FARMLAND.draw(ctx, cx, cy, viewW, viewH);     // v0.39: plowed ground (under everything, flowers included)
       WHEAT.drawSoil(ctx, cx, cy, viewW, viewH);   // v0.38: plowed soil of the wheat plots
       if (!SNAP) { PLOW.drawMark(ctx, cx, cy); ERASE.drawMark(ctx, cx, cy); }   // v0.39 / v0.42: marks being dragged
+      if (!SNAP) { WEATHER.step(Math.min(0.05, time - (render._t || time)), cx, cy, viewW, viewH); render._t = time; WEATHER.drawGround(ctx, cx, cy, viewW, viewH); }   // v0.124: puddles, rings on the water, splashes
 
       // 4. Y-Sorted Props & Our High-Detail 32x42 Custom Farmer!
       const drawList = [];
@@ -8163,7 +8379,7 @@
       ctx.globalAlpha = 1;
 
       // 6. Floating Sunlit Pollen Motes
-      if (tod.darkAlpha < 0.5) {
+      if (tod.darkAlpha < 0.5 && !tod._wet) {
         for (const m of PARTICLES.pollen) {
           const sx = Math.round(m.x - cx);
           const sy = Math.round(m.y - cy);
@@ -8196,6 +8412,7 @@
 
       // 8. Drifting cloud shadows (v0.82: real cloud shapes)
       if (tod.cloudAlpha > 0.01) CLOUDS.draw(ctx, cx, cy, viewW, viewH, time, tod.cloudAlpha);
+      if (!SNAP) WEATHER.drawSky(ctx, viewW, viewH);   // v0.124: the grey of the rain clouds, the falling rain
 
       // 9. Atmospheric Time-of-Day Color Grading & Lantern Lighting
       renderLighting(cx, cy, time, tod);
@@ -8500,11 +8717,13 @@
     }
     function crickets(L, ac, now, inside) {
       const nw = nightW() * (1 - 0.6 * RAIN), b = nw > 0.001 ? buf('night_crickets') : null, P = PLAYER.state;
+      const hr = CLOCK.minuteOfDay() / 60, late = hr < 12 ? 1 - 0.3 * sm(1, 3.5, hr) : 1;   // v0.122: like real crickets, loudest in the evening, calmer after 01:00 (the night cools)
       const want = inside || !P.moving ? 1 : P.mounted ? (P.running ? 0.4 : 0.6) : P.running ? 0.55 : 0.75;
       calm += (want - calm) * (want < calm ? 0.25 : 0.02);   // quiet fast (~0.4 s), back slowly (~5 s)
       SIDE.forEach(sd => {
         const dens = inside ? 0.8 : grassSide(L, sd.s);
-        const vol = b ? 0.26 * nw * (0.3 + 0.7 * dens) * calm * MIX : 0;   // v0.114: 0.4 -> 0.26 (the user: lower)
+        const vol = b ? 0.17 * nw * late * (0.3 + 0.7 * dens) * calm * MIX : 0;   // v0.114: 0.4 -> 0.26, v0.122: 0.17 (the user: they dominate)
+        if (live[sd.id]) live[sd.id].bright = 11000;   // v0.122: their sharpest top a little softer: there, not piercing
         drive(sd.id, b, vol, { k: 1, pan: 0.55 * sd.s, t: 0.18 * (1 - calm) }, ac, now, 1, 0.6, sd.off);
       });
     }
@@ -8740,6 +8959,7 @@
     function bindUI() {
       document.getElementById('btn-enter').addEventListener('click', enterFarm);
       document.getElementById('btn-tod').addEventListener('click', () => { AUDIO.unlock(); cycleTimeOfDay(); });
+      document.getElementById('btn-rain').addEventListener('click', (e) => { AUDIO.unlock(); const on = WEATHER.toggle(); e.currentTarget.textContent = on ? 'RAIN: ON' : 'RAIN: AUTO'; showZoneToast(on ? 'TEST: RAIN' : 'WEATHER OF THE DAY'); });   // v0.124
       document.getElementById('btn-hay').addEventListener('click', () => { AUDIO.unlock(); if (HAY.add(5)) saveGame(); });   // v0.40: TEST ONLY until threshing
       document.getElementById('btn-zoom').addEventListener('click', () => { AUDIO.unlock(); cycleZoom(); });
       document.getElementById('btn-map').addEventListener('click', () => { AUDIO.unlock(); toggleMinimap(); });
@@ -8851,9 +9071,10 @@
 
       const waterProx = WORLD_GEN.getWaterProximity(PLAYER.state.x, PLAYER.state.y);
       AUDIO.updateAmbience(time, started ? waterProx * FOREST_LAKE.hush(PLAYER.state.x, PLAYER.state.y) : 0.32);   // v0.104: a lake does not babble like a river
+      WEATHER.update(dt);             // v0.124: clouds, rain, wet ground
       AMBIENCE.update(dt, started);   // v0.110: the recorded sounds of the world, by place, hour and weather
 
-      const tod = CLOCK.lighting();   // v0.29: light follows the farm clock
+      const tod = WEATHER.adjust(CLOCK.lighting());   // v0.29: light follows the farm clock (v0.124: and the clouds)
       RENDERER.render(time, lightOn ? tod : Object.assign({}, tod, { lantern: 0 }), started && minimapOpen);
 
       requestAnimationFrame(frame);
@@ -8887,6 +9108,84 @@
     }
 
     return { boot, started: () => started, showToast: showZoneToast, save: saveGame };
+  })();
+
+  /* v0.123: AUTUMN TEST (temporary, the user's choice: try autumn on ONE tree before deciding whether autumn needs new pictures).
+     The old oak nearest the farmhouse gets an autumn crown made by code from its own picture: only the leaf pixels change (found like
+     WIND finds them: green / yellow-green), each takes an autumn colour by its own brightness (the shading and the light stay exactly as
+     drawn), and the colours drift slowly across the crown between russet red, burnt orange and gold, like a real tree turning; the trunk
+     and the outline are untouched. Under it the ground gets a carpet of fallen leaves. WIND still moves its leaves (s._leafL). */
+  const AUTUMN_TEST = (() => {
+    const RAMPS = [   // dark -> light
+      [[52, 20, 20], [96, 30, 24], [146, 44, 28], [186, 66, 34], [216, 104, 52], [236, 150, 90]],      // russet red
+      [[58, 28, 18], [108, 46, 20], [164, 78, 26], [208, 118, 38], [234, 162, 62], [246, 206, 118]],   // burnt orange
+      [[66, 44, 18], [118, 82, 22], [172, 128, 30], [214, 170, 46], [238, 204, 84], [248, 230, 146]]   // gold
+    ];
+    const lerp = (a, b, t) => a + (b - a) * t;
+    function ramp(R, t) { const x = Math.max(0, Math.min(0.9999, t)) * (R.length - 1), i = Math.floor(x), f = x - i; return [0, 1, 2].map(c => lerp(R[i][c], R[i + 1][c], f)); }
+    function noise(seed) {   // smooth value noise 0..1
+      const h = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453; return n - Math.floor(n); };
+      return (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+        return lerp(lerp(h(xi, yi), h(xi + 1, yi), u), lerp(h(xi, yi + 1), h(xi + 1, yi + 1), u), v); };
+    }
+    function recolor(src) {
+      const w = src.width, h = src.height, c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0);
+      const im = g.getImageData(0, 0, w, h), d = im.data, leaf = new Uint8Array(w * h), lum = new Float32Array(w * h), vs = [];
+      for (let i = 0; i < w * h; i++) {
+        const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2]; if (d[i * 4 + 3] < 128) continue;
+        const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b); if (mx < 34 || mx - mn < 14 || (mx > 140 && (mx - mn) / mx < 0.36)) continue;
+        let hu = mx === r ? ((gg - b) / (mx - mn)) * 60 : mx === gg ? (2 + (b - r) / (mx - mn)) * 60 : (4 + (r - gg) / (mx - mn)) * 60; if (hu < 0) hu += 360;
+        if (hu > 46 && hu < 200) { leaf[i] = 1; lum[i] = 0.3 * r + 0.59 * gg + 0.11 * b; vs.push(lum[i]); }
+      }
+      vs.sort((a, b) => a - b); const lo = vs[Math.floor(vs.length * 0.02)] || 0, hi = vs[Math.floor(vs.length * 0.98)] || 255;
+      const n1 = noise(3.1), n2 = noise(8.7);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x; if (!leaf[i]) continue;
+        const t = Math.pow(Math.max(0, Math.min(1, (lum[i] - lo) / Math.max(1, hi - lo))), 0.95);
+        const m = Math.max(0, Math.min(1, n1(x / 26, y / 22) * 0.8 + n2(x / 9, y / 9) * 0.35 - 0.08)) * 2;   // 0 red .. 1 orange .. 2 gold
+        const a = ramp(RAMPS[Math.min(1, Math.floor(m))], t), b = ramp(RAMPS[Math.min(2, Math.floor(m) + 1)], t), f = m - Math.floor(m);
+        d[i * 4] = Math.round(lerp(a[0], b[0], f)); d[i * 4 + 1] = Math.round(lerp(a[1], b[1], f)); d[i * 4 + 2] = Math.round(lerp(a[2], b[2], f));
+      }
+      g.putImageData(im, 0, 0); c._ax = src._ax; c._ay = src._ay; c._leafL = leaf;
+      return c;
+    }
+    function carpet(cx, cy, w) {   // fallen leaves on the ground under the crown (painted into the ground picture: always under everything)
+      const T = WORLD_GEN.getTerrainCanvas(); if (!T) return;
+      const g = T.getContext('2d'), rx = w * 0.44, ry = 26; let seed = 11;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      const dull = (c, k) => { const m = (c[0] + c[1] + c[2]) / 3; return c.map(v => Math.round(v + (m - v) * k)); };
+      const put = (x, y, col, wd, ht) => { g.fillStyle = `rgb(${col.join(',')})`; g.fillRect(Math.round(x), Math.round(y), wd, ht); };
+      // leaves lie in drifts: denser near the trunk and where the crown drips, a few strays further out
+      for (let k = 0; k < 46; k++) {
+        const a = rnd() * Math.PI * 2, r = Math.pow(rnd(), 0.75), x0 = cx + 4 + Math.cos(a) * r * rx, y0 = cy - 4 + Math.sin(a) * r * ry;
+        const n = Math.round((14 + rnd() * 16) * (1.15 - r * 0.6)), spread = 4 + rnd() * 6, R = RAMPS[Math.floor(rnd() * 3)];
+        for (let j = 0; j < n; j++) {
+          const x = x0 + (rnd() - 0.5) * spread * 2, y = y0 + (rnd() - 0.5) * spread;
+          const col = rnd() < 0.12 ? [124, 80, 42] : dull(ramp(R, 0.45 + rnd() * 0.42).map(Math.round), 0.1);
+          const f = rnd();
+          if (f < 0.45) { put(x, y, col, 2, 1); }                                                  // a leaf lying flat
+          else if (f < 0.7) { put(x, y, col, 1, 2); }
+          else if (f < 0.9) { put(x, y, col, 2, 2); put(x + 1, y + 1, dull(col.map(v => v * 0.72 | 0), 0), 1, 1); }   // a curled one, its shaded side
+          else { put(x, y, col, 1, 1); }
+        }
+      }
+      for (let k = 0; k < 70; k++) {   // strays carried by the wind
+        const a = rnd() * Math.PI * 2, r = 0.7 + rnd() * 0.6, x = cx + Math.cos(a) * r * rx, y = cy - 4 + Math.sin(a) * r * ry * 1.2;
+        put(x, y, dull(ramp(RAMPS[Math.floor(rnd() * 3)], 0.5 + rnd() * 0.4).map(Math.round), 0.1), rnd() < 0.5 ? 2 : 1, 1);
+      }
+    }
+    let done = false;
+    const tick = setInterval(() => {
+      if (done) return clearInterval(tick);
+      const SP = PIXEL_ATLAS.sprites, src = SP.fl_oak_try1, props = WORLD_GEN.getProps && WORLD_GEN.getProps();
+      if (!src || !props || !props.length || !WORLD_GEN.getTerrainCanvas()) return;
+      const oaks = props.filter(p => p.type === 'tree' && p.spriteKey === 'fl_oak_try1'); if (!oaks.length) { done = true; return; }
+      const t = oaks.reduce((a, b) => Math.hypot(a.cx - 470, a.cy - 430) < Math.hypot(b.cx - 470, b.cy - 430) ? a : b);
+      SP.fl_oak_try1_autumn = recolor(src); t.spriteKey = 'fl_oak_try1_autumn'; carpet(t.cx, t.cy, t.w);
+      done = true; window.AUTUMN_AT = [t.cx, t.cy];
+    }, 400);
+    return { recolor };
   })();
 
   /* v0.118: GUARD - on a phone the browser may throw away the game's drawn pictures (the ground, the sprites, the portrait) to free
