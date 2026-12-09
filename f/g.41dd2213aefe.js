@@ -478,12 +478,12 @@
       const gust = 0.5 + 0.5 * Math.sin(time * 0.27) * Math.cos(time * 0.13);
       if (windFilter && windGain) {
         windFilter.frequency.setTargetAtTime(240 + gust * 210, now, 0.25);
-        windGain.gain.setTargetAtTime(0.028 + gust * 0.032, now, 0.25);
+        windGain.gain.setTargetAtTime((0.028 + gust * 0.032) * synthWind, now, synthWind ? 0.25 : 1.5);   // v0.110: fades out when the recorded wind is in
       }
       if (waterGain && waterFilter) {
         const babble = 0.86 + 0.14 * Math.sin(time * 3.2) * Math.sin(time * 1.65);
         waterFilter.frequency.setTargetAtTime(950 + Math.sin(time * 2.1) * 240, now, 0.12);
-        waterGain.gain.setTargetAtTime(waterProximity * 0.145 * babble, now, 0.14);
+        waterGain.gain.setTargetAtTime(waterProximity * 0.145 * babble * synthWater, now, synthWater ? 0.14 : 1.5);   // v0.110: the recorded river replaces it
       }
     }
 
@@ -594,6 +594,17 @@
       if (len) src.start(0, from || 0, len); else src.start();
     }
 
+    // v0.110: the outside world's bus (AMBIENCE): muffled and lower while the farmer is inside the coop
+    let outLP = null, outGain = null, synthWind = 1, synthWater = 1;
+    function outBus() {
+      if (!ctx) return null;
+      if (!outLP) { outLP = ctx.createBiquadFilter(); outLP.type = 'lowpass'; outLP.frequency.value = 20000; outLP.Q.value = 0.5; outGain = ctx.createGain(); outLP.connect(outGain); outGain.connect(masterGain); }
+      return outLP;
+    }
+    function setInside(v) { if (!outBus()) return; const t = ctx.currentTime; outLP.frequency.setTargetAtTime(v ? 650 : 20000, t, 0.35); outGain.gain.setTargetAtTime(v ? 0.5 : 1, t, 0.35); }
+    function sampleBuf(key, b64) { if (!ctx) return null; if (!sampleBufs[key]) loadSample(key, b64); return sampleBufs[key] || null; }
+    function synth(which, on) { if (which === 'wind') synthWind = on ? 1 : 0; else synthWater = on ? 1 : 0; }
+
     // v0.83: silent while the game is in the background (another app, the home screen, the phone locked); the sound is back with the game
     let away = false;
     function hush() {
@@ -609,7 +620,8 @@
     // a phone that wants a touch before it plays again gets it from the first touch
     window.addEventListener('pointerup', () => { away = false; if (ctx && ctx.state !== 'running' && !document.hidden) hush(); }, true);
 
-    return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, playCroak, playPlop, toggle, loadSample, playSample, state: () => ctx ? ctx.state : 'none' };
+    return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, playCroak, playPlop, toggle, loadSample, playSample, state: () => ctx ? ctx.state : 'none',
+      ctx: () => ctx, outBus, setInside, sampleBuf, synth };   // v0.110: for AMBIENCE
   })();
 
   /* v0.83: SCREEN - on a phone the game is always sideways (landscape). In the app the lock usually works at once; a browser only
@@ -3729,6 +3741,7 @@
           if (step(c, RAMP.x, RAMP.y, 12, dt)) { c.roost = 'flap'; c.rt = 0; }
           c.view = 'front';
         } else if (st === 'flap') {          // out in the morning air: a shake of the wings
+          if (c.rt === 0 && c.kind === 'rooster') AMBIENCE.play('rooster_crow', RAMP.x, RAMP.y, 0.9, 30, 420);   // v0.110: and the rooster crows
           c.rt += dt; c.mode = 'flee'; c.moving = true; c.view = 'front'; c.anim += dt * 1000 / 75;
           if (c.rt > 0.8) { c.x = RAMP.x; c.y = RAMP.y; c.roost = null; c.sit = 0; CHICKENS.show(c); CHICKENS.setMode(c, 'idle', rnd(0.6, 1.4)); c.moving = false; }
         }
@@ -8342,6 +8355,175 @@
   /* ===========================================================================
      SECTION 10: GAME — LIFECYCLE, ZONE TOASTS, HUD & MAIN 60FPS LOOP
      =========================================================================== */
+  /* v0.110: AMBIENCE - the sounds of the world, each heard from where it is (recorded loops and calls from ElevenLabs, never music).
+     The ear is the farmer (inside the coop: the coop itself). Kinds of sound:
+       everywhere   - the crickets, the day's birds, the wind, the rain: no place, only the hour (and the weather);
+       line / area  - the river (the nearest point of flowing water), the lake and the ponds (the nearest point of still water);
+       point        - the horse, the coop, an owl or a dog far off (a place chosen at random around the farmer: it comes from one side).
+     Distance: full volume up to `near`, then softer down to silence at `far` ((1 - t)^2), duller the farther it is (a low-pass
+     from 16 kHz down to 1.2 kHz), and more in the left or the right ear by its side. Inside the coop the whole outside is muffled.
+     The recordings are in SND_LIB (key -> base64 MP3); a sound whose file is not there yet is silent (the old synthesized wind and
+     water play until their files come). */
+  const SND_LIB = {};
+  // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
+  SND_LIB.night_crickets = "@11:2";
+  // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
+  const AMBIENCE = (() => {
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    function nightW() { const h = CLOCK.minuteOfDay() / 60; return h >= 12 ? sm(19.8, 21.4, h) : 1 - sm(4.6, 6.1, h); }   // 0 by day, 1 at night, gradual at dusk and dawn
+    const dayW = () => 1 - nightW();
+    let RAIN = 0, gust = 0.5, gT = 0, acc = 0, playing = 0;   // RAIN 0..1: set by the weather (when it comes)
+    const STEP = 0.1, MIX = 1;
+    // continuous sounds (looped files, 30 s, made seamless in ElevenLabs)
+    const LOOPS = [
+      { key: 'night_crickets', vol: 0.55, w: () => nightW() * (1 - 0.6 * RAIN) },
+      { key: 'day_meadow',     vol: 0.42, w: () => dayW() * (1 - 0.8 * RAIN) },
+      { key: 'wind',           vol: 0.32, w: () => 0.55 + 0.45 * gust + 0.5 * RAIN },
+      { key: 'rain',           vol: 0.75, w: () => RAIN },
+      { key: 'river',          vol: 0.8,  place: 'river', near: 18, far: 260, w: () => 1 },
+      { key: 'lake_frogs',     vol: 0.6,  place: 'still', near: 28, far: 220, w: () => 0.1 + 0.9 * nightW() }
+    ];
+    // single calls, now and then (every = seconds between two tries; w = how likely at this hour)
+    const CALLS = [
+      { key: 'owl',         vol: 0.5,  every: [35, 110],  w: () => nightW(), dist: [260, 480] },
+      { key: 'nightingale', vol: 0.4,  every: [45, 130],  w: () => nightW() * (1 - RAIN), dist: [140, 320] },
+      { key: 'dog_far',     vol: 0.34, every: [100, 260], w: () => 0.3 + 0.7 * nightW(), dist: [420, 620] },
+      { key: 'tree_breeze', vol: 0.42, every: [18, 55],   w: () => 0.6 + 0.4 * gust, dist: [60, 200] },
+      { key: 'horse_snort', vol: 0.75, every: [12, 38],   w: () => (PLAYER.state.mounted && PLAYER.state.moving ? 0 : 1), at: () => HORSE, near: 26, far: 170 }
+    ];
+
+    // ---- where the water is: for every 16 px cell, the nearest cell of flowing / still water (made once) ----
+    let WM = null;
+    function waterMap() {
+      if (WM) return WM;
+      const C = CONFIG.COLS, R = CONFIG.ROWS, N = C * R, SURF = CONFIG.SURF;
+      const near = { river: new Int32Array(N).fill(-1), still: new Int32Array(N).fill(-1) }, q = { river: [], still: [] };
+      for (let ty = 0; ty < R; ty++) for (let tx = 0; tx < C; tx++) {
+        const x = tx * 16 + 8, y = ty * 16 + 8;
+        if (!(WORLD_GEN.getWaterDist(x, y) < 0 || WORLD_GEN.getSurfaceType(x, y) === SURF.WATER)) continue;
+        const m = FOREST_LAKE.still(x, y) > 0.5 ? 'still' : 'river', k = ty * C + tx;
+        near[m][k] = k; q[m].push(k);
+      }
+      for (const m of ['river', 'still']) {
+        const A = near[m], Q = q[m];
+        for (let h = 0; h < Q.length; h++) {
+          const k = Q[h], tx = k % C, ty = (k - tx) / C;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = tx + dx, ny = ty + dy; if (nx < 0 || ny < 0 || nx >= C || ny >= R) continue;
+            const n = ny * C + nx; if (A[n] < 0) { A[n] = A[k]; Q.push(n); }
+          }
+        }
+      }
+      return (WM = { C, R, near });
+    }
+    function nearestWater(m, x, y) {
+      const W = waterMap(), tx = Math.max(0, Math.min(W.C - 1, Math.floor(x / 16))), ty = Math.max(0, Math.min(W.R - 1, Math.floor(y / 16)));
+      const s = W.near[m][ty * W.C + tx]; if (s < 0) return null;
+      return { x: (s % W.C) * 16 + 8, y: Math.floor(s / W.C) * 16 + 8 };
+    }
+    // how a sound at (x, y) reaches the ear: k = volume 0..1, pan = -1 left .. 1 right, t = 0 near .. 1 far (how dull)
+    function spot(x, y, near, far, L, pad) {
+      const dx = x - L.x, dy = y - L.y, d = Math.max(0, Math.hypot(dx, dy) - (pad || 0));
+      const t = Math.max(0, Math.min(1, (d - near) / (far - near)));
+      return { k: (1 - t) * (1 - t), pan: Math.max(-0.85, Math.min(0.85, dx / 140)) * Math.min(1, d / 40), t };
+    }
+    const cutoff = (t) => 1200 * Math.pow(16000 / 1200, 1 - t);
+    function chain(ac) {                     // file -> volume -> low-pass -> left / right -> the outside bus
+      const g = ac.createGain(), lp = ac.createBiquadFilter(), pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
+      g.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 16000; lp.Q.value = 0.5;
+      g.connect(lp); if (pan) { lp.connect(pan); pan.connect(AUDIO.outBus()); } else lp.connect(AUDIO.outBus());
+      return { g, lp, pan };
+    }
+    const buf = (key) => SND_LIB[key] ? AUDIO.sampleBuf('amb_' + key, SND_LIB[key]) : null;
+
+    const live = {};
+    function loopTick(e, L, ac, now) {
+      const b = buf(e.key);
+      const pl = !e.place ? { k: 1, pan: 0, t: 0 } : (() => { const p = nearestWater(e.place, L.x, L.y); return p ? spot(p.x, p.y, e.near, e.far, L, 8) : { k: 0, pan: 0, t: 1 }; })();
+      const vol = b ? e.vol * Math.max(0, e.w()) * pl.k * MIX : 0;
+      drive(e.key, b, vol, pl, ac, now, 1, 0.5);
+    }
+    // one looping file at its volume / side / dullness; silent: fade out, and after 4 s stop the file (nothing plays for nothing)
+    function drive(id, b, vol, pl, ac, now, rate, tau) {
+      let o = live[id];
+      if (vol < 0.002) {
+        if (o) o.vol = 0;
+        if (o && o.src) { o.g.gain.setTargetAtTime(0, now, tau * 0.5); if ((o.quiet += STEP) > 4) { try { o.src.stop(); } catch (_) {} o.src = null; } }
+        return;
+      }
+      if (!o) o = live[id] = chain(ac);
+      o.quiet = 0;
+      if (!o.src) { o.src = ac.createBufferSource(); o.src.buffer = b; o.src.loop = true; o.src.playbackRate.value = rate; o.src.connect(o.g); o.src.start(now, Math.random() * b.duration); }
+      o.g.gain.setTargetAtTime(vol, now, tau);
+      o.lp.frequency.setTargetAtTime(cutoff(pl.t), now, 0.5);
+      if (o.pan) o.pan.pan.setTargetAtTime(pl.pan, now, 0.3);
+      o.vol = vol; o.p = pl.pan;
+    }
+    // v0.111: three single crickets in the grass around the ear at night, each singing from its own place
+    // (a little faster or slower than the others); one the farmer walks onto goes quiet for a while, like a real one
+    const CRICKETS = [0, 1, 2].map(i => ({ ok: false, x: 0, y: 0, hush: 0, rate: [0.92, 1.03, 1.12][i] }));
+    const grassAt = (x, y) => WORLD_GEN.getSurfaceAudioName(x, y) === 'grass' && WORLD_GEN.getWaterDist(x, y) > 6;
+    function crickets(L, ac, now) {
+      const b = buf('cricket_near'), nw = nightW() * (1 - RAIN);
+      CRICKETS.forEach((c, i) => {
+        let d = Math.hypot(c.x - L.x, c.y - L.y);
+        if ((!c.ok || d > 230) && nw > 0.01) {
+          c.ok = false;
+          for (let k = 0; k < 14 && !c.ok; k++) { const a = rnd(0, Math.PI * 2), r = rnd(35, 110), x = L.x + Math.cos(a) * r, y = L.y + Math.sin(a) * r; if (grassAt(x, y) && !CRICKETS.some(q => q !== c && q.ok && Math.hypot(q.x - x, q.y - y) < 40)) { c.x = x; c.y = y; c.ok = true; c.hush = 0; } }   // apart from the others
+          d = Math.hypot(c.x - L.x, c.y - L.y);
+        }
+        if (c.ok && d < 24 && c.hush <= 0) c.hush = rnd(6, 14);
+        if (c.hush > 0) c.hush -= STEP;
+        const pl = c.ok ? spot(c.x, c.y, 12, 180, L) : { k: 0, pan: 0, t: 1 };
+        drive('cricket_near#' + i, b, b && c.ok && c.hush <= 0 ? 0.5 * nw * pl.k * MIX : 0, pl, ac, now, c.rate, 0.15);
+      });
+    }
+    // one call (a file played once) at a place, or from a side at a distance
+    function shoot(key, vol, pl, ac) {
+      const b = buf(key); if (!b || playing >= 6 || pl.k < 0.01) return false;
+      const c = chain(ac), now = ac.currentTime, s = ac.createBufferSource();
+      c.g.gain.value = vol * pl.k * MIX; c.lp.frequency.value = cutoff(pl.t); if (c.pan) c.pan.pan.value = pl.pan;
+      s.buffer = b; s.playbackRate.value = rnd(0.95, 1.05);   // never quite the same call twice
+      s.connect(c.g); s.start(now); playing++; shots[key] = (shots[key] || 0) + 1;
+      s.onended = () => { playing--; try { c.g.disconnect(); } catch (_) {} };
+      return true;
+    }
+    const timers = {}, shots = {};
+    function callTick(e, L, ac) {
+      if (timers[e.key] === undefined) timers[e.key] = rnd(e.every[0] * 0.3, e.every[1] * 0.6);
+      if ((timers[e.key] -= STEP) > 0) return;
+      timers[e.key] = rnd(e.every[0], e.every[1]);
+      const w = Math.max(0, e.w()); if (Math.random() > w) return;
+      let pl;
+      if (e.at) { const p = e.at(); pl = spot(p.x, p.y, e.near, e.far, L); }
+      else { const a = rnd(0, Math.PI * 2), d = rnd(e.dist[0], e.dist[1]); pl = { k: 0.6 + 0.4 * w, pan: Math.cos(a) * 0.8, t: Math.min(1, d / 650) }; }
+      shoot(e.key, e.vol, pl, ac);
+    }
+    let lastL = { x: 0, y: 0 };
+    // an event sound at a place in the world (a rooster crowing at dawn, ...): heard by distance and side like the rest
+    function play(key, x, y, vol, near, far) {
+      const ac = AUDIO.ctx(); if (!ac || ac.state !== 'running') return;
+      shoot(key, vol, spot(x, y, near || 30, far || 260, lastL), ac);
+    }
+
+    function update(dt, started) {
+      const ac = AUDIO.ctx(); if (!ac || ac.state !== 'running' || !started) return;
+      if ((acc += dt) < STEP) return; acc = 0;
+      gT += STEP; gust = 0.5 + 0.5 * Math.sin(gT * 0.07) * Math.cos(gT * 0.031);   // the wind rises and falls slowly
+      const inside = COOPROOM.visible(), L = inside ? { x: COOP.x, y: COOP.y } : { x: PLAYER.state.x, y: PLAYER.state.y };
+      lastL = L;
+      AUDIO.setInside(inside);
+      AUDIO.synth('wind', !SND_LIB.wind); AUDIO.synth('water', !SND_LIB.river);
+      const now = ac.currentTime;
+      for (const e of LOOPS) loopTick(e, L, ac, now);
+      crickets(L, ac, now);
+      for (const e of CALLS) callTick(e, L, ac);
+    }
+    function debug() { const o = { shots, crickets: CRICKETS.map(c => [Math.round(c.x), Math.round(c.y), +c.hush.toFixed(1)]) }; for (const k in live) o[k] = { vol: +(live[k].vol || 0).toFixed(3), pan: +(live[k].p || 0).toFixed(2), on: !!live[k].src }; return o; }
+    return { update, play, setRain: (v) => { RAIN = Math.max(0, Math.min(1, v)); }, debug, nearestWater, LOOPS, CALLS };
+  })();
+
   const GAME = (() => {
     let started = false;
     let zoomIndex = 1; // Start at 1.5x Classic so the custom pixel-art farmer shines!
@@ -8608,6 +8790,7 @@
 
       const waterProx = WORLD_GEN.getWaterProximity(PLAYER.state.x, PLAYER.state.y);
       AUDIO.updateAmbience(time, started ? waterProx * FOREST_LAKE.hush(PLAYER.state.x, PLAYER.state.y) : 0.32);   // v0.104: a lake does not babble like a river
+      AMBIENCE.update(dt, started);   // v0.110: the recorded sounds of the world, by place, hour and weather
 
       const tod = CLOCK.lighting();   // v0.29: light follows the farm clock
       RENDERER.render(time, lightOn ? tod : Object.assign({}, tod, { lantern: 0 }), started && minimapOpen);
