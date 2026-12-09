@@ -62,9 +62,10 @@
   const CONFIG = {
     TILE: 16,
     COLS: 120,       // v0.53: the world grew 384 px east (room for the farm's animal quarter)
-    ROWS: 72,
+    ROWS: 120,       // v0.104: the world grew 768 px south (the forest lake)
     WORLD_W: 120 * 16, // 1920 world pixels (v0.53: was 1536; the river, lake and east woods moved 384 px east)
-    WORLD_H: 72 * 16, // 1152 world pixels
+    WORLD_H: 120 * 16, // 1920 world pixels (v0.104: was 1152)
+    OLD_H: 1152,       // the world before v0.104: all that stood there is still made exactly as it was
 
     PLAYER_WALK_SPEED: 74,
     PLAYER_RUN_SPEED: 126,
@@ -204,12 +205,77 @@
   // v0.85: how wide the sand is at the water's edge here (0 = the grass goes down to the water)
   function beachWidth(x, y) {
     const n = vnoise(x + 211, y + 77, 50);
-    return n < 0.43 ? 0 : clamp((n - 0.43) * 30, 0, 8.5) + (vnoise(x + 3, y + 8, 6) - 0.5) * 3.4;
+    const lk = y > 1300 ? FOREST_LAKE.beach(x, y) : 0;   // v0.104: the lake's own beaches
+    return n < 0.43 && lk < 0.5 ? 0 : clamp((n - 0.43) * 30, 0, 8.5) + lk + (vnoise(x + 3, y + 8, 6) - 0.5) * 3.4;
   }
   function waterDepth(x, y, d) {
+    if (d > 9 && FOREST_LAKE.inBox(x, y)) {       // v0.104: the big lake is not one dark plate: it deepens slowly, with shoals and hollows
+      const big = FOREST_LAKE.still(x, y); if (big > 0) d += (9 + (1 - Math.exp((9 - d) / 24)) * 17 + (vnoise(x + 31, y + 77, 110) - 0.5) * 22 * clamp((d - 9) / 14, 0, 1) - d) * big;
+    }
     const f = clamp((d - 3) / 10, 0, 1);
     return Math.max(0, d + ((vnoise(x + 13, y + 57, 34) - 0.5) * 13 + (vnoise(x + 5, y + 91, 11) - 0.5) * 4) * f);
   }
+
+
+  /* v0.104: THE FOREST LAKE - the river now runs on south, through deep woods, into a big lake (about 1000 x 450 px). Its shore is a hand-drawn
+     closed curve roughened by noise, with bays, spits and an island; every pixel near it gets its true distance to the shore (a distance
+     transform), so that banks, sand, foam and depth come out as on the river. Its still west end is a swamp. */
+  const FOREST_LAKE = (() => {
+    const X0 = 400, Y0 = 1250, X1 = 1570, Y1 = 1880, BW = X1 - X0, BH = Y1 - Y0;
+    const SHORE = [[1452, 1408], [1498, 1468], [1478, 1540], [1516, 1610], [1490, 1684], [1412, 1730], [1326, 1772], [1234, 1770], [1168, 1722], [1104, 1686],
+      [1040, 1716], [968, 1778], [860, 1800], [752, 1768], [692, 1712], [630, 1738], [566, 1790], [494, 1758], [458, 1676], [500, 1606], [470, 1524], [540, 1452],
+      [632, 1424], [700, 1456], [764, 1430], [820, 1378], [914, 1366], [980, 1352], [1062, 1368], [1124, 1334], [1208, 1338], [1266, 1388], [1330, 1354], [1400, 1362]];
+    const ISLE = { x: 930, y: 1602, rx: 64, ry: 38 };
+    const JETTY = { x: 1010, y0: 1346, y1: 1424, hw: 15, dw: 44, dh: 36 };   // the walkway's middle, where it starts, where its deck starts; half width, the deck's half width and depth
+    const path = (() => {                        // closed Catmull-Rom curve through the points
+      const out = [], n = SHORE.length;
+      for (let i = 0; i < n; i++) { const a = SHORE[(i + n - 1) % n], b = SHORE[i], c = SHORE[(i + 1) % n], d = SHORE[(i + 2) % n];
+        for (let k = 0; k < 10; k++) { const t = k / 10, f = (j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t); out.push([f(0), f(1)]); } }
+      return out;
+    })();
+    // exact squared distance along one line (Felzenszwalb)
+    function edt(f, n, step, off, v, z, d) {
+      let k = 0; v[0] = 0; z[0] = -1e20; z[1] = 1e20;
+      for (let q = 1; q < n; q++) {
+        let s; do { const r = v[k]; s = (f[off + q * step] + q * q - f[off + r * step] - r * r) / (2 * q - 2 * r); } while (s <= z[k] && --k > -1);
+        k++; v[k] = q; z[k] = s; z[k + 1] = 1e20;
+      }
+      k = 0; for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; const r = v[k]; d[q] = (q - r) * (q - r) + f[off + r * step]; }
+      for (let q = 0; q < n; q++) f[off + q * step] = d[q];
+    }
+    let sd = null;
+    function build() {
+      const c = document.createElement('canvas'); c.width = BW; c.height = BH; const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.beginPath(); path.forEach((q, i) => i ? g.lineTo(q[0] - X0, q[1] - Y0) : g.moveTo(q[0] - X0, q[1] - Y0)); g.closePath(); g.fill();
+      g.fillStyle = '#000'; g.beginPath(); g.ellipse(ISLE.x - X0, ISLE.y - Y0, ISLE.rx, ISLE.ry, -0.12, 0, 7); g.ellipse(ISLE.x - X0 + 34, ISLE.y - Y0 + 18, 40, 24, 0.2, 0, 7); g.fill();
+      const im = g.getImageData(0, 0, BW, BH).data, a = new Float32Array(BW * BH), b = new Float32Array(BW * BH), IN = 1e9;
+      for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
+        const X = x + X0, Y = y + Y0, calm = clamp(Math.abs(X - JETTY.x) / 60 - 0.4, 0.15, 1);   // a quiet shore at the jetty
+        const wx = Math.round(x + ((vnoise(X, Y, 52) - 0.5) * 34 + (vnoise(X + 9, Y + 4, 17) - 0.5) * 11) * calm), wy = Math.round(y + ((vnoise(X + 400, Y + 90, 52) - 0.5) * 30 + (vnoise(X + 60, Y + 7, 17) - 0.5) * 11) * calm);
+        const wet = wx >= 0 && wy >= 0 && wx < BW && wy < BH && im[(wy * BW + wx) * 4] > 128 && im[(wy * BW + wx) * 4 + 3] > 128;
+        a[y * BW + x] = wet ? 0 : IN; b[y * BW + x] = wet ? IN : 0;
+      }
+      const m = Math.max(BW, BH), v = new Int32Array(m + 1), z = new Float64Array(m + 2), d = new Float64Array(m);
+      for (const f of [a, b]) { for (let x = 0; x < BW; x++) edt(f, BH, BW, x, v, z, d); for (let y = 0; y < BH; y++) edt(f, BW, 1, y * BW, v, z, d); }
+      sd = new Float32Array(BW * BH); for (let i = 0; i < sd.length; i++) sd[i] = Math.sqrt(a[i]) - Math.sqrt(b[i]) + (a[i] > 0 ? -0.5 : 0.5);
+    }
+    const inBox = (x, y) => x >= X0 && y >= Y0 && x < X1 && y < Y1;
+    function dist(x, y) { if (!inBox(x, y)) return 999; if (!sd) build(); return sd[(y - Y0) * BW + x - X0]; }
+    // 0 = clear lake, 1 = swamp (its west end; the border is uneven)
+    function swamp(x, y) {
+      if (x > 860 || y < 1330) return 0;
+      const n = (vnoise(x + 70, y + 20, 60) - 0.5) * 90 + (vnoise(x + 7, y + 3, 18) - 0.5) * 26, t = clamp((700 + (y - 1620) * 0.30 - x + n) / 110 + 0.5, 0, 1);
+      return t * t * (3 - 2 * t);
+    }
+    const still = (x, y) => clamp((1500 - x) / 90, 0, 1) * clamp((y - 1330) / 30, 0, 1);   // 0 = still the river, 1 = the lake
+    function beach(x, y) { let w = 0; for (const [bx, by, r, m] of [[1440, 1716, 120, 13], [920, 1800, 110, 10], [1512, 1560, 80, 9], [1070, 1712, 60, 7]]) { const q = 1 - Math.hypot(x - bx, y - by) / r; if (q > 0) w = Math.max(w, m * Math.min(1, q * 2)); } return w * (0.75 + vnoise(x, y, 14) * 0.5); }
+    // the glades kept open in the woods: the jetty's, the eastern one with its ring of mushrooms, a western one
+    const hush = (x, y) => y < 1250 ? 1 : 1 - 0.72 * still(x, y);
+    const busy = (x, y) => Math.abs(x - JETTY.x) < 24 && y > 1300 && y < JETTY.y1;
+    const GLADES = [[1010, 1322, 96, 46], [1690, 1610, 112, 84], [230, 1500, 96, 74], [1200, 1845, 90, 34]];
+    const glade = (x, y) => { let g = 0; for (const [gx, gy, rx, ry] of GLADES) g = Math.max(g, 1 - Math.hypot((x - gx) / rx, (y - gy) / ry)); return g; };
+    return { hush, busy, still, beach, glade, GLADES, X0, Y0, X1, Y1, ISLE, JETTY, inBox, dist, swamp, free: () => { sd = null; } };
+  })();
 
   /* ===========================================================================
      SECTION 2: SPLINE MATH — CATMULL-ROM CURVES & SPATIAL DISTANCE FIELDS
@@ -479,6 +545,29 @@
       playNoiseBurst(0.11, 'bandpass', 1400, 720, 1.1, 0.08);
     }
 
+    // v0.104: a frog (a rough low tone in quick pulses), something small falling into the water
+    function playCroak(vol) {
+      if (!ctx || !enabled || vol < 0.01) return;
+      try {
+        const n0 = ctx.currentTime, f0 = 92 + Math.random() * 46, beats = Math.random() < 0.5 ? 1 : 2;
+        for (let b = 0; b < beats; b++) {
+          const t0 = n0 + b * 0.34, o = ctx.createOscillator(), bp = ctx.createBiquadFilter(), am = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain(), d = 0.2 + Math.random() * 0.1;
+          o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t0); o.frequency.linearRampToValueAtTime(f0 * 1.14, t0 + d); bp.type = 'bandpass'; bp.frequency.value = 760 + Math.random() * 260; bp.Q.value = 2.4;
+          lfo.type = 'square'; lfo.frequency.value = 27 + Math.random() * 8; lg.gain.value = 0.5; am.gain.value = 0.5; lfo.connect(lg); lg.connect(am.gain);
+          g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.05); g.gain.setValueAtTime(vol, t0 + d * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+          o.connect(bp); bp.connect(am); am.connect(g); g.connect(masterGain); o.start(t0); lfo.start(t0); o.stop(t0 + d + 0.02); lfo.stop(t0 + d + 0.02);
+        }
+      } catch (e) {}
+    }
+    function playPlop(vol) {
+      if (!ctx || !enabled || vol < 0.01) return;
+      try {
+        const t0 = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(520, t0); o.frequency.exponentialRampToValueAtTime(150, t0 + 0.11);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol * 0.5, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15); o.connect(g); g.connect(masterGain); o.start(t0); o.stop(t0 + 0.17);
+      } catch (e) {}
+      playNoiseBurst(0.2, 'bandpass', 1500, 500, 0.9, vol * 0.5);
+    }
+
     function toggle() {
       enabled = !enabled;
       if (masterGain && ctx) {
@@ -520,7 +609,7 @@
     // a phone that wants a touch before it plays again gets it from the first touch
     window.addEventListener('pointerup', () => { away = false; if (ctx && ctx.state !== 'running' && !document.hidden) hush(); }, true);
 
-    return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, toggle, loadSample, playSample, state: () => ctx ? ctx.state : 'none' };
+    return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, playCroak, playPlop, toggle, loadSample, playSample, state: () => ctx ? ctx.state : 'none' };
   })();
 
   /* v0.83: SCREEN - on a phone the game is always sideways (landscape). In the app the lock usually works at once; a browser only
@@ -1699,7 +1788,8 @@
      =========================================================================== */
   const WORLD_GEN = (() => {
     const W = CONFIG.WORLD_W; // 1536
-    const H = CONFIG.WORLD_H; // 1152
+    const H = CONFIG.WORLD_H; // 1920
+    const H0 = CONFIG.OLD_H;  // v0.104: the old world ends here; its own random numbers are used as before, so nothing in it moves
     const SURF = CONFIG.SURF;
 
     let surfaceMap = null, surfaceKeys = null;   // v0.67: surfaceKeys = the map holds ready-made pixel keys, this table gives their surface
@@ -1794,6 +1884,32 @@
     }
     const inFarm = (x, y) => farmArea(x, y) > 0.5;
 
+    /* v0.104: the jetty of the forest lake: a walkway of planks from the shore, a wide deck at its end. Painted on the ground; BRIDGE = one walks on it */
+    function jetty(g) {
+      const J = FOREST_LAKE.JETTY, dot = (x, y, c, s) => { g.fillStyle = c; g.fillRect(x, y, 1, 1); if (s !== undefined) surfaceMap[y * W + x] = s; };
+      const P = [['#d39a5e', '#b87c46', '#b27642', '#a86e3c', '#8c5830'], ['#c88f55', '#a96f3d', '#a56b3a', '#9b6335', '#81502b'], ['#dba468', '#c0844c', '#ba7e48', '#b07642', '#926036']];
+      const face = (x0, x1, y) => {                // the front edge of the planks above the water: beam, shadow, posts
+        for (let x = x0; x < x1; x++) for (let k = 0; k < 7; k++) dot(x, y + k, k === 0 ? '#2c1a0f' : k < 3 ? '#8c5830' : k < 4 ? '#6a4224' : k < 5 ? '#4a2c17' : '#2c1a0f', SURF.BANK);
+      };
+      const slab = (x0, x1, y0, y1) => {
+        for (let y = y0; y < y1; y++) {
+          const n = Math.floor((y - y0) / 6), k = (y - y0) % 6, c = P[hash2D(n * 7 + x0, 3) % 3], in0 = hash2D(n, 11) & 1, in1 = hash2D(n, 29) & 1;
+          for (let x = x0 + in0; x < x1 - in1; x++) {
+            let col = k === 5 ? '#4e301a' : c[k];
+            if (k < 5 && hash2D(x >> 2, y * 5 + n) < 22) col = c[4];                       // grain
+            if ((k === 2) && (x === x0 + 4 || x === x1 - 5)) col = '#4e301a';              // nails
+            if (x === x0 + in0 || x === x1 - in1 - 1) col = '#2c1a0f';
+            dot(x, y, col, SURF.BRIDGE);
+          }
+        }
+      };
+      const a = J.x - J.hw, b = J.x + J.hw, yd = J.y1 + J.dh;
+      face(J.x - J.dw, J.x + J.dw, yd);
+      slab(a, b, J.y0, J.y1); slab(J.x - J.dw, J.x + J.dw, J.y1, yd);
+      for (let x = J.x - J.dw; x < J.x + J.dw; x++) { if (x < a || x >= b) dot(x, J.y1, '#2c1a0f'); }
+      for (const x of [J.x - J.dw + 4, J.x - 3, J.x + J.dw - 9]) for (let i = 0; i < 5; i++) for (let k = 3; k < 11; k++) dot(x + i, yd + k, i === 0 || i === 4 || k === 10 ? '#24140b' : i === 1 ? '#8c5830' : '#5d3a20', SURF.BANK);
+    }
+
     function generate() {
       const rng = createRNG(20260303);
 
@@ -1820,6 +1936,11 @@
         [1529, 1075, 38],
         [1589, 1195, 38]
       ], 14);
+      // v0.104: ...and on, through the southern woods, into the forest lake (a second piece, so that the old river keeps its exact course)
+      {
+        const on = SPLINE.sampleSpline([[1529, 1075, 38], [1589, 1195, 38], [1640, 1282, 37], [1632, 1362, 38], [1562, 1418, 41], [1476, 1440, 46], [1388, 1468, 52], [1290, 1500, 56], [1190, 1530, 60]], 14);
+        mainRiverSpline = { pts: mainRiverSpline.pts.concat(on.pts.slice(15)), segments: mainRiverSpline.segments.concat(on.segments.slice(14)) };
+      }
 
       streamSpline = SPLINE.sampleSpline([
         [2084, 200, 17],
@@ -1867,6 +1988,11 @@
         [1276, 730, 12],
         [1296, 790, 13]
       ], 12);
+
+      // v0.104: the path from the farm to the forest lake and its jetty
+      const lakePathSpline = SPLINE.sampleSpline([
+        [1006, 596, 12], [1018, 690, 11], [1002, 800, 12], [1016, 905, 12], [984, 1000, 12], [1004, 1092, 12], [1046, 1170, 12], [1026, 1256, 13], [1008, 1318, 14], [1010, 1350, 15]
+      ], 14);
 
       terrainCanvas = document.createElement('canvas');
       terrainCanvas.width = W;
@@ -1925,12 +2051,13 @@
           const wBucket = waterGrid.cells[cIdx];
           const rBucket = roadGrid.cells[cIdx];
           const inPond = inPondY && gx >= pondX0 && gx <= pondX1;
+          const inLake = FOREST_LAKE.inBox(gx * CELL, gy * CELL);
           const inYard = inYardY && gx >= yardX0 && gx <= yardX1;
 
           const xStart = gx * CELL;
           const xEnd = Math.min(W, xStart + CELL);
 
-          if (wBucket || inPond) {
+          if (wBucket || inPond || inLake) {
             for (let y = yStart; y < yEnd; y++) {
               const rowOff = y * W;
               for (let x = xStart; x < xEnd; x++) {
@@ -1945,7 +2072,8 @@
                 if (inPond) {
                   dMain = smin(dMain, evalPondDist(x, y), 34);
                 }
-                dMain += bankWobble(x, y);
+                if (inLake) dMain = smin(dMain, FOREST_LAKE.dist(x, y), 30);
+                if (!inLake || dMain < 900) dMain += bankWobble(x, y) * (inLake ? 0.5 : 1);
                 waterDistHalf[rowOff + x] = clamp(Math.round(dMain * 2), -120, 120);
               }
             }
@@ -1977,6 +2105,7 @@
       const px = imgData.data, sandPx = [];
 
       const C = {
+        litterDk: [104, 92, 50], litterMid: [132, 108, 58], litterHi: [166, 126, 62], mudDk: [70, 64, 42], mudMid: [88, 80, 50], mudHi: [106, 96, 60], marsh: [84, 120, 58],   // v0.104
         grassSun:   [108, 179, 82],
         grassMid:   [92,  163, 73],
         grassRich:  [82,  150, 66],
@@ -2015,11 +2144,9 @@
         dryDk:      [104, 142, 66]
       };
 
-      for (let y = 0; y < H; y++) {
-        const rowOff = y * W;
-        for (let x = 0; x < W; x++) {
-          const i = rowOff + x;
-          const p4 = i << 2;
+      const ground = (x, y) => {   // v0.104: one pixel of ground: its colour (and its surface)
+        {
+          const i = y * W + x;
           const dw = waterDistHalf[i] * 0.5;
           const h = hash2D(x, y);
           const b2 = bayer2(x, y);
@@ -2065,7 +2192,7 @@
 
             // v0.85: sand at the water's edge - where the land lies beside or below the water, never on top of a standing bank
             let sand = 0;
-            if (dw < 12 && y > 6 && y < H - 6 && dr > 3) {
+            if (dw < (y > 1300 ? 24 : 12) && y > 6 && y < H - 6 && dr > 3) {
               sand = beachWidth(x, y) * sstep(4, 20, dr) * sstep(-0.62, -0.12, (waterDistHalf[(y + 5) * W + x] - waterDistHalf[(y - 5) * W + x]) * 0.05);
             }
             if (sand > 0.8 && dw < sand) {
@@ -2111,7 +2238,10 @@
               const patch =
                 Math.sin(x * 0.017 + y * 0.012) * 0.55 +
                 Math.cos(x * 0.025 - y * 0.022) * 0.45;
-              const pVal = patch + (b2 - 1.5) * 0.14;
+              // v0.104: under the southern woods the ground is darker, with fallen leaves; by the swamp it is mud
+              const deep = y > 1140 ? sstep(1140, 1240, y) * sstep(22, 60, dw) * sstep(14, 40, dr) * (1 - sstep(0.02, 0.45, FOREST_LAKE.glade(x, y))) : 0;
+              const mire = y > 1380 && x < 900 && dw < 46 ? FOREST_LAKE.swamp(x, y) * (1 - sstep(10, 40, dw + (vnoise(x + 3, y + 9, 13) - 0.5) * 26)) : 0;
+              const pVal = patch + (b2 - 1.5) * 0.14 - deep * (0.55 + (vnoise(x + 2, y + 8, 38) - 0.5) * 0.9);
 
               if (pVal > 0.42) col = C.grassSun;
               else if (pVal > -0.10) col = C.grassMid;
@@ -2121,6 +2251,16 @@
               if (h < 18) col = C.grassSun;
               else if (h > 240) col = C.grassShade;
               else if (h === 120) col = C.grassLip;
+              if (deep > 0.15) {
+                const lf = vnoise(x + 17, y + 23, 26) * 0.7 + vnoise(x + 1, y + 2, 7) * 0.3, q = hash2D(x + 5, y * 3 + 1);
+                if (h < 18) col = C.grassMid;
+                if (q < deep * (lf - 0.36) * 120) col = q % 3 === 0 ? C.litterHi : (q % 3 === 1 ? C.litterMid : C.litterDk);
+              }
+              if (mire > 0.04) {
+                const v = mire + (vnoise(x + 41, y + 5, 9) - 0.5) * 0.5 + (b2 - 1.5) * 0.08;
+                if (v > 0.34) col = v > 0.7 ? (h < 60 ? C.mudMid : C.mudDk) : (h < 70 ? C.mudHi : C.mudMid); else if (v > 0.12) col = (h & 3) ? C.marsh : C.grassShade;
+                if (h > 250) col = C.marsh;
+              }
 
               // v0.51: the farmyard - bare earth where it is trodden, dry thin grass around it
               const yw = yardWeight(x, y);
@@ -2150,11 +2290,12 @@
             }
           }
 
-          px[p4]     = col[0];
-          px[p4 + 1] = col[1];
-          px[p4 + 2] = col[2];
-          px[p4 + 3] = 255;
+          return col;
         }
+      };
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const col = ground(x, y), p4 = (y * W + x) << 2;
+        px[p4] = col[0]; px[p4 + 1] = col[1]; px[p4 + 2] = col[2]; px[p4 + 3] = 255;
       }
 
       g.putImageData(imgData, 0, 0);
@@ -2162,7 +2303,7 @@
       // Subtle crisp pixel grass tufts & clovers
       for (let i = 0; i < 650; i++) {
         const tx = 18 + Math.floor(rng() * (W - 36));
-        const ty = 18 + Math.floor(rng() * (H - 36));
+        const ty = 18 + Math.floor(rng() * (H0 - 36));
         if (surfaceMap[ty * W + tx] !== SURF.GRASS) continue;
         if (waterDistHalf[ty * W + tx] < 10 || roadDistHalf[ty * W + tx] < 8) continue;
 
@@ -2275,7 +2416,7 @@
       // 9. Perimeter Oak & Pine Forest Framing the Vast Open Farm Meadow
       const treePoints = [];
       const canPlaceTree = (px, py) => {
-        if (px < 26 || px > W - 26 || py < 36 || py > H - 24) return false;
+        if (px < 26 || px > W - 26 || py < 36 || py > H0 - 24) return false;
         if (px > 235 && px < 940 && py > 225 && py < 905) return false;
         if (px > 1589 && px < 1829 && py > 375 && py < 615) return false;
         if (getWaterDist(px, py) < 28) return false;
@@ -2287,12 +2428,12 @@
         return true;
       };
 
-      for (let gy = 3; gy < CONFIG.ROWS - 1; gy += 2) {
+      for (let gy = 3; gy < H0 / 16 - 1; gy += 2) {
         for (let gx = 2; gx < CONFIG.COLS - 1; gx += 2) {
           const px = gx * 16 + Math.round((rng() - 0.5) * 20);
           const py = gy * 16 + Math.round((rng() - 0.5) * 20);
           if (!canPlaceTree(px, py)) continue;
-          const borderDist = Math.min(px, W - px, py, H - py);
+          const borderDist = Math.min(px, W - px, py, H0 - py);
           const chance = borderDist < 120 ? 0.78 : (borderDist < 220 ? 0.46 : 0.24);
           if (rng() < chance) {
             treePoints.push([px, py]);
@@ -2347,7 +2488,7 @@
       // Swaying Meadow Wildflowers (4 colors: yellow, white, lavender, red)
       for (let i = 0; i < 165; i++) {
         const fx = 180 + Math.floor(rng() * (W - 320));
-        const fy = 225 + Math.floor(rng() * (H - 360));
+        const fy = 225 + Math.floor(rng() * (H0 - 360));
         if (surfaceMap[fy * W + fx] === SURF.GRASS && getWaterDist(fx, fy) > 14 && getRoadDist(fx, fy) > 12) {
           flowers.push({ x: fx - 8, y: fy - 8, kind: Math.floor(rng() * 4), phase: rng() * Math.PI * 2 });
         }
@@ -2363,7 +2504,7 @@
         for (let k = 0; k < count; k++) {
           const gx = Math.round(cx + (rng() - 0.5) * 34);
           const gy = Math.round(cy + (rng() - 0.5) * 28);
-          if (gx > 20 && gx < W - 20 && gy > 20 && gy < H - 20 &&
+          if (gx > 20 && gx < W - 20 && gy > 20 && gy < H0 - 20 &&
               surfaceMap[gy * W + gx] === SURF.GRASS && getWaterDist(gx, gy) > 12 && getRoadDist(gx, gy) > 10) {
             props.push({
               type: 'tallgrass',
@@ -2384,7 +2525,7 @@
       // Swaying Cattail Reeds along Curved Banks
       for (let i = 0; i < 240; i++) {
         const rx = 860 + Math.floor(rng() * 640);
-        const ry = 40 + Math.floor(rng() * (H - 80));
+        const ry = 40 + Math.floor(rng() * (H0 - 80));
         if (rx > B.x - 16 && rx < B.x + B.w + 16 && ry > B.y - 16 && ry < B.y + B.h + 22) continue;
         const dw = getWaterDist(rx, ry);
         if (dw > -3.5 && dw < 1.2) {
@@ -2476,7 +2617,7 @@
       props = props.filter(q => q.type !== 'tree' && q.spriteKey !== 'boulder');
       colliders = colliders.filter(c => !c.tree && !c.rock);
       FOREST.build(props, colliders, {
-        W, H, surfaceMap, SURF, getWaterDist, getRoadDist,
+        W, H: H0, surfaceMap, SURF, getWaterDist, getRoadDist,
         blockedArea: (x, y) =>
           (x > FARMHOUSE.x - 160 && x < FARMHOUSE.x + 160 && y > FARMHOUSE.y - 235 && y < FARMHOUSE.y + 30) ||
           (x > P.x0 - 34 && x < P.x1 + 34 && y > P.yBack - 70 && y < P.yFront + 26) ||
@@ -2485,7 +2626,52 @@
       });
       // v0.85: the old reeds and lilies give way to BANKS (their RNG calls above are kept: the rest of the map stays the same)
       props = props.filter(q => q.type !== 'reed' && q.type !== 'lily');
-      BANKS.build(props, colliders, { W, H, surfaceMap, SURF, getWaterDist, getRoadDist, river: mainRiverSpline });
+      BANKS.build(props, colliders, { W, H: H0, surfaceMap, SURF, getWaterDist, getRoadDist, river: mainRiverSpline });
+
+      // v0.104: THE SOUTH, once the old world stands: first the path to the lake (laid over the finished ground; what stood on it makes way)...
+      {
+        const grid = SPLINE.buildSpatialGrid(lakePathSpline.segments, W, H, CELL, 40), turned = [];
+        for (let gy = 0; gy < grid.gh; gy++) for (let gx = 0; gx < grid.gw; gx++) {
+          const bk = grid.cells[gy * grid.gw + gx]; if (!bk) continue;
+          for (let y = gy * CELL; y < gy * CELL + CELL; y++) for (let x = gx * CELL; x < gx * CELL + CELL; x++) {
+            let d = 999; for (const q of bk) { const e = SPLINE.segSignedDist(x, y, q); if (e < d) d = e; }
+            const i = y * W + x, was = roadDistHalf[i], now = clamp(Math.round(smin(d + roadWobble(x, y), was >= 120 ? 999 : was * 0.5, 14) * 2), -120, 120);
+            if (now < was) { roadDistHalf[i] = now; if (now < 14) turned.push(x, y); }
+          }
+        }
+        const gi = g.getImageData(960, 560, 140, 830), gd = gi.data;
+        for (let k = 0; k < turned.length; k += 2) {
+          const x = turned[k], y = turned[k + 1], i = y * W + x; if (x < 960 || x >= 1100 || y < 560 || y >= 1390) continue;
+          if (roadDistHalf[i] >= 4 && y < 1300) continue;       // only the path itself and its rim
+          const col = ground(x, y), o = ((y - 560) * 140 + x - 960) * 4; gd[o] = col[0]; gd[o + 1] = col[1]; gd[o + 2] = col[2];
+        }
+        g.putImageData(gi, 960, 560);
+        const on = (x, y, r) => y > 840 && y < 1400 && x > 900 && x < 1160 && roadDistHalf[Math.round(y) * W + Math.round(x)] * 0.5 < r;
+        const gone = props.filter((q) => (q.type === 'tree' && on(q.cx, q.cy, 17)) || (q.type === 'flora' && on(q.bx, q.by, 7)) || (q.type === 'tallgrass' && on(q.cx, q.cy, 8)));
+        // trees the new river took away
+        for (const q of props) if (q.type === 'tree' && q.cy > 1060 && getWaterDist(q.cx, q.cy) < 10) gone.push(q);
+        const out = new Set(gone); props = props.filter((q) => !out.has(q));
+        colliders = colliders.filter((c) => !gone.some((q) => (q.type === 'tree' && Math.abs(c.x + c.w / 2 - q.cx) < 2 && Math.abs(c.y + 6 - q.cy) < 2 && c.h === 7) || (q.type === 'flora' && Math.abs(c.x + c.w / 2 - q.bx) < 2 && Math.abs(c.y + 5 - q.by) < 2 && c.h === 6)));
+        flowers = flowers.filter((f) => !on(f.x + 8, f.y + 8, 8));
+      }
+      // ...then tufts of grass, the woods, the shores and the jetty
+      {
+        const r2 = createRNG(10401), E = { W, H, surfaceMap, SURF, getWaterDist, getRoadDist, flowers };
+        for (let i = 0; i < 620; i++) {
+          const tx = 18 + Math.floor(r2() * (W - 36)), ty = H0 - 10 + Math.floor(r2() * (H - H0 - 20));
+          if (surfaceMap[ty * W + tx] !== SURF.GRASS || waterDistHalf[ty * W + tx] < 10 || roadDistHalf[ty * W + tx] < 8) continue;
+          g.fillStyle = i % 3 ? '#407a35' : '#3c7333'; g.fillRect(tx, ty + 1, 3, 1); g.fillStyle = i % 3 ? '#7ec95b' : '#7ac756'; g.fillRect(tx, ty, 1, 1); g.fillRect(tx + 2, ty - (i % 2), 1, 1); g.fillRect(tx + 1, ty - 1, 1, 1);
+        }
+        jetty(g);
+        FOREST.south(props, colliders, E);
+        BANKS.south(props, colliders, E);
+        LAKELIFE.place(props, colliders, E);
+        // swaying flowers in the glades
+        for (const [gx, gy, rx, ry] of FOREST_LAKE.GLADES) for (let i = 0; i < 16; i++) {
+          const a = r2() * 6.28, q = Math.sqrt(r2()), fx = Math.round(gx + Math.cos(a) * q * rx), fy = Math.round(gy + Math.sin(a) * q * ry), kind = Math.floor(r2() * 4), phase = r2() * 6.28;
+          if (surfaceMap[fy * W + fx] === SURF.GRASS && getWaterDist(fx, fy) > 16 && getRoadDist(fx, fy) > 12 && !FOREST_LAKE.busy(fx, fy)) flowers.push({ x: fx - 8, y: fy - 8, kind, phase });
+        }
+      }
       for (const i of sandPx) if (surfaceMap[i] === SURF.GRASS) surfaceMap[i] = SURF.DIRT;
       if (window.PF_BAKE) window.PF_BAKE({ W, H, ground: terrainCanvas, surfaceMap, waterDistHalf, roadDistHalf, things: JSON.stringify({ foam: foamPoints, flowers, ripples: pondRipples,
         props, colliders, streams: currentStreams.map((q) => Object.assign({}, q, { spline: q.spline === mainRiverSpline ? 0 : 1 })), prox: Array.from(waterProxGrid) }) });
@@ -2590,7 +2776,9 @@
 
     function getZoneName(wx, wy) {
       const s = getSurfaceType(wx, wy);
-      if (s === SURF.BRIDGE) return 'OLD WOODEN BRIDGE';
+      if (s === SURF.BRIDGE) return wy > 1200 ? 'LAKE JETTY' : 'OLD WOODEN BRIDGE';
+      if (wy > 960 && getWaterProximity(wx, wy) > 0.65) return wy < 1330 || wx > 1500 ? 'WINDING RIVERBANK' : (FOREST_LAKE.swamp(wx, wy) > 0.5 ? 'THE OLD SWAMP' : 'FOREST LAKE');
+      if (wy > 960) return FOREST_LAKE.glade(wx, wy) > 0.15 ? 'QUIET GLADE' : 'SOUTHERN WOODS';
       if (evalYardDist(wx, wy) < 12) return 'FARM CLEARING';
       if (wy < 225 && wx > 580 && wx < 740) return 'NORTHERN GATE';
       if (getWaterProximity(wx, wy) > 0.65) {
@@ -4391,7 +4579,7 @@
       for (let i = 0; i < 18; i++) {
         butterflies.push({
           x: 240 + rng() * (CONFIG.WORLD_W - 460),
-          y: 230 + rng() * (CONFIG.WORLD_H - 420),
+          y: 230 + rng() * (CONFIG.OLD_H - 420), maxY: CONFIG.OLD_H,
           angle: rng() * Math.PI * 2,
           turnTimer: rng() * 2,
           wingPhase: rng() * Math.PI * 2,
@@ -4401,7 +4589,7 @@
       for (let i = 0; i < 46; i++) {
         pollen.push({
           x: rng() * CONFIG.WORLD_W,
-          y: rng() * CONFIG.WORLD_H,
+          y: rng() * CONFIG.OLD_H,
           phase: rng() * Math.PI * 2,
           speed: 5 + rng() * 8
         });
@@ -4409,12 +4597,19 @@
       for (let i = 0; i < 44; i++) {
         fireflies.push({
           x: 180 + rng() * (CONFIG.WORLD_W - 320),
-          y: 180 + rng() * (CONFIG.WORLD_H - 320),
+          y: 180 + rng() * (CONFIG.OLD_H - 320),
           phase: rng() * Math.PI * 2,
           speed: 0.6 + rng() * 0.9
         });
       }
     }
+
+    LATER.add(() => {                             // v0.104
+      const r = createRNG(1048), bc = ['#ffe575', '#ff9ec2', '#99e6ff', '#ffffff'];
+      for (let i = 0; i < 9; i++) { const g = FOREST_LAKE.GLADES[i % 3]; butterflies.push({ x: g[0] + (r() - 0.5) * 90, y: g[1] + (r() - 0.5) * 60, angle: r() * 6.28, turnTimer: r() * 2, wingPhase: r() * 6.28, color: bc[i % 4] }); }
+      for (let i = 0; i < 30; i++) pollen.push({ x: r() * CONFIG.WORLD_W, y: CONFIG.OLD_H + r() * (CONFIG.WORLD_H - CONFIG.OLD_H), phase: r() * 6.28, speed: 5 + r() * 8 });
+      for (let i = 0; i < 64; i++) { const g = i < 22 ? FOREST_LAKE.GLADES[i % 4] : null; fireflies.push({ x: g ? g[0] + (r() - 0.5) * g[2] * 1.6 : i < 44 ? 450 + r() * 300 : 500 + r() * 1000, y: g ? g[1] + (r() - 0.5) * g[3] * 1.6 : 1400 + r() * 400, phase: r() * 6.28, speed: 0.6 + r() * 0.9 }); }
+    });
 
     function spawnDust(x, y, surface) {
       if (surface === 'water') {   // v0.46: splash droplets that fall back
@@ -4504,7 +4699,7 @@
         if (b.x < 160) b.angle = 0;
         if (b.x > CONFIG.WORLD_W - 160) b.angle = Math.PI;
         if (b.y < 160) b.angle = Math.PI * 0.5;
-        if (b.y > CONFIG.WORLD_H - 160) b.angle = -Math.PI * 0.5;
+        if (b.y > (b.maxY || CONFIG.WORLD_H) - 160) b.angle = -Math.PI * 0.5; if (!b.maxY && b.y < 1200) b.angle = Math.PI * 0.5;
       }
 
       for (const m of pollen) {
@@ -4891,7 +5086,94 @@
         addItem(pick(rng, [['rock_cracked', 30], ['rock_mossy_fern', 20], ['rock_sandy', 20], ['rock_pair_grass', 15], ['rock_pointed', 15]]), x, y);
       }
     }
-    return { build, count: () => count };
+    /* v0.104: THE SOUTHERN WOODS around the forest lake: dense and dark, the same trees; maples in the north, birches in the east, pines in the south, oaks
+       in the west; willows on the shore, drowned dead trees in the swamp. Glades stay open; below the lake (where crowns would hide the water) only small trees */
+    function south(props, colliders, E) {
+      const F = PIXEL_ATLAS.FLORA, rng = createRNG(104104), L = FOREST_LAKE, Y0 = 1120, S = E.SURF, surf = (x, y) => E.surfaceMap[(y | 0) * E.W + (x | 0)];
+      const nDen = makeNoise(71, 150), nZx = makeNoise(73, 190), nZy = makeNoise(79, 190), nMix = makeNoise(83, 90);
+      const trees = props.filter((p) => p.type === 'tree' && p.cy > 960).map((p) => ({ x: p.cx, y: p.cy, r: p.w * 0.36, w: p.w, h: p.h, sp: 'maple' }));
+      const smalls = props.filter((p) => p.type === 'flora' && p.by > 1040).map((p) => [p.bx, p.by]);
+      const near = (x, y, w, h) => colliders.some((c) => c.y > 1000 && x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y);
+      const ok = (x, y, road, water) => x > 18 && y > Y0 - 10 && x < E.W - 18 && y < E.H - 12 && surf(x, y) === S.GRASS && E.getRoadDist(x, y) >= road && E.getWaterDist(x, y) >= water;
+      const space = (x, y, r) => trees.every((t) => Math.hypot(t.x - x, (t.y - y) * 1.2) > (t.r + r) * 0.74 && Math.hypot(t.x - x, t.y - y) > 18);
+      const nearTree = (x, y, d) => trees.some((t) => Math.hypot(t.x - x, t.y - y) < d);
+      const free = (x, y, d) => smalls.every((q) => Math.hypot(q[0] - x, q[1] - y) > (d || 9));
+      const hidden = (x, y) => trees.some((t) => y <= t.y + 1 && y > t.y - t.h * 0.9 && Math.abs(x - t.x) < t.w * 0.44);
+      const zone = (x, y, water) => {
+        if (water < 46) return 'willow';
+        const px = x + (nZx(x, y) - 0.5) * 220, py = y + (nZy(x, y) - 0.5) * 180;
+        if (py > 1780) return 'pine'; if (px > 1600) return py > 1500 ? 'pine' : 'birch'; if (px < 380) return py < 1400 ? 'oak' : 'pine';
+        return py < 1290 ? 'maple' : (px > 1480 ? 'birch' : 'oak');
+      };
+      function tree(name, sp, x, y, key, wet) {
+        const f = F[name], ax = f[1], ay = f[2], tw = f[3], w = f[4], h = f[5];
+        props.push({ type: 'tree', spriteKey: key || 'fl_' + name, x: x - ax, y: y - ay, w, h, cx: x, cy: y, canopyW: w, canopyH: Math.round(h * 0.72), sortY: y });
+        const cw = Math.max(8, Math.min(22, Math.round(tw * 0.55))); colliders.push({ x: x - cw / 2, y: y - 6, w: cw, h: 7 });
+        trees.push({ x, y, r: w * 0.36, w, h, sp }); count++;
+      }
+      function item(name, x, y, solid) {
+        const f = F[name]; if (!f || hidden(x, y)) return false;
+        if (solid) { const cw = Math.round(f[3] * solid); if (near(x - cw / 2, y - 5, cw, 6)) return false; colliders.push({ x: x - cw / 2, y: y - 5, w: cw, h: 6 }); }
+        props.push({ type: 'flora', spriteKey: 'fl_' + name, x: x - f[1], y: y - f[2], w: f[4], h: f[5], bx: x, by: y, sortY: y }); smalls.push([x, y]); count++; return true;
+      }
+      // 1. landmarks: the island's old willow, the willow of the southern spit, the two that frame the jetty
+      const I = L.ISLE;
+      for (const [n, sp, x, y] of [['willow1', 'willow', I.x - 6, I.y + 12], ['birch3', 'birch', I.x + 40, I.y + 6], ['willow3', 'willow', I.x - 44, I.y + 2], ['willow1', 'willow', 1104, 1716], ['willow2', 'willow', 908, 1352], ['willow1', 'willow', 1120, 1318]])
+        if (surf(x, y) === S.GRASS) tree(n, sp, x, y);
+      item('flower_bush', I.x + 20, I.y + 24); item('rock_mossy_fern', I.x - 28, I.y + 24); item('fern', I.x + 8, I.y + 28);
+      // 2. the woods
+      for (let gy = Y0; gy < E.H - 10; gy += 17) for (let gx = 20; gx < E.W - 18; gx += 17) {
+        const x = gx + Math.round((rng() - 0.5) * 13), y = gy + Math.round((rng() - 0.5) * 13), a = rng(), b = rng(), c = rng(), d = rng(), e = rng();
+        if (!ok(x, y, 24, 16)) continue;
+        const gl = L.glade(x, y); if (gl > 0.08) continue;
+        const water = E.getWaterDist(x, y), border = Math.min(x, E.W - x, E.H - y), isle = Math.hypot((x - I.x) / 1.5, y - I.y) < 70; if (isle) continue;
+        let above = 0; for (let k = 8; k <= 168 && !above; k += 8) if (y - k > 0 && surf(x, y - k) === S.WATER) above = k;      // water just north of here: its crown would cover it
+        let dens = (border < 110 ? 0.78 : 0.5) * (0.4 + 1.1 * nDen(x, y)); if (gl > -0.25) dens *= 0.5; if (above && above < 100) dens *= 0.28; else if (above && above < 150) dens *= 0.7;
+        if (a >= dens) continue;
+        const z = zone(x, y, water), sp = (b < 0.74 || (z === 'willow' && water < 30)) ? z : pick(() => nMix(x, y) * 0.999, SECOND[z]), mire = L.swamp(x, y) > 0.4 && water < 110;
+        if (sp === 'willow' && water >= 46) continue;
+        if (sp !== 'willow' && water < 26) continue;
+        let size = c < 0.46 ? 'big' : (c < 0.82 ? 'mid' : 'small'); if (above && above < 110) size = c < 0.75 ? 'small' : 'mid'; else if (above) size = c < 0.4 ? 'small' : 'mid'; if (gl > -0.25 && size === 'big') size = 'mid';
+        const name = TREES[sp][size][Math.floor(d * TREES[sp][size].length)];
+        if (!space(x, y, F[name][4] * 0.36) || near(x - 11, y - 8, 22, 9)) continue;
+        if (mire && b < 0.24 && water < 80) { LAKELIFE.dead(props, colliders, x, y, Math.floor(d * 3)); trees.push({ x, y, r: 18, w: 46, h: 70, sp: 'oak' }); continue; }
+        tree(name, sp, x, y, mire && sp === 'willow' ? 'lk_' + name : null);
+        if (e < 0.6) { const ux = Math.round(x + (rng() - 0.5) * 36), uy = Math.round(y + 6 + rng() * 18), un = pick(rng, UNDER); if (ok(ux, uy, 10, 12) && free(ux, uy) && !near(ux - 5, uy - 3, 10, 5)) item(un, ux, uy); }
+      }
+      // 3. undergrowth where the light falls in: ferns, bushes, saplings, mushrooms
+      for (let i = 0; i < 620; i++) {
+        const x = 24 + Math.round(rng() * (E.W - 48)), y = Y0 + Math.round(rng() * (E.H - Y0 - 24)), r = rng();
+        if (!ok(x, y, 14, 16) || !free(x, y, 16) || near(x - 8, y - 4, 16, 6) || !nearTree(x, y, 80) || nearTree(x, y, 16)) continue;
+        if (r < 0.22) { const t = trees.find((q) => Math.hypot(q.x - x, q.y - y) < 80); item(SAPLING[t.sp] || 'sapling_oak', x, y); } else item(pick(rng, r < 0.6 ? EDGE : UNDER), x, y);
+      }
+      // 4. dead wood
+      let dead = 0;
+      for (let i = 0; i < 3000 && dead < 34; i++) {
+        const x = 30 + Math.round(rng() * (E.W - 60)), y = Y0 + Math.round(rng() * (E.H - Y0 - 30));
+        if (!ok(x, y, 18, 18) || nearTree(x, y, 22) || !nearTree(x, y, 64) || !free(x, y, 24)) continue;
+        const nm = pick(rng, DEADWOOD); if (!item(nm, x, y, SOLID[nm])) continue; dead++;
+        if (rng() < 0.75) { const mx = x + (rng() < 0.5 ? -1 : 1) * (10 + Math.round(rng() * 8)), my = y + 2 + Math.round(rng() * 6); if (ok(mx, my, 10, 12) && free(mx, my, 6)) item(rng() < 0.6 ? 'mush_brown' : 'mush_red', mx, my); }
+      }
+      // 5. boulders
+      let big = 0;
+      for (let i = 0; i < 3000 && big < 14; i++) {
+        const x = 40 + Math.round(rng() * (E.W - 80)), y = Y0 + Math.round(rng() * (E.H - Y0 - 40));
+        if (!ok(x, y, 22, 18) || nearTree(x, y, 30) || !free(x, y, 34)) continue;
+        if (!item(BIG[Math.floor(rng() * BIG.length)], x, y, 0.7)) continue; big++;
+        for (let j = 0; j < 3; j++) { const sx = Math.round(x + (rng() - 0.5) * 56), sy = Math.round(y + 2 + (rng() - 0.3) * 14); if (Math.abs(sx - x) > 15 && ok(sx, sy, 10, 12) && free(sx, sy, 7)) item(pick(rng, SMALLROCK), sx, sy); }
+      }
+      // 6. stones on the shore; flowers and grass in the glades; the ring of mushrooms
+      for (let i = 0; i < 9000; i++) {
+        const x = 420 + Math.round(rng() * 1300), y = 1150 + Math.round(rng() * 730), w = E.getWaterDist(x, y);
+        if (w < 8 || w > 22 || rng() > 0.2 || !ok(x, y, 14, 8) || !free(x, y, 15) || near(x - 5, y - 3, 10, 5)) continue; item(pick(rng, BANK), x, y);
+      }
+      for (let k = 0; k < 11; k++) { const a = k / 11 * 6.283, x = Math.round(1690 + Math.cos(a) * 34), y = Math.round(1606 + Math.sin(a) * 21); if (ok(x, y, 10, 14)) item(k % 3 ? 'mush_red' : 'mush_brown', x, y); }
+      for (const [gx, gy, rx, ry] of L.GLADES) for (let i = 0; i < 46; i++) {
+        const a = rng() * 6.283, q = Math.sqrt(rng()), x = Math.round(gx + Math.cos(a) * q * rx), y = Math.round(gy + Math.sin(a) * q * ry), nm = pick(rng, WILD_MEADOW);
+        if (!ok(x, y, 12, 14) || !free(x, y, 11) || L.busy(x, y) || near(x - 5, y - 3, 10, 5)) continue; item(nm, x, y);
+      }
+    }
+    return { build, south, count: () => count };
   })();
 
   /* v0.44: PEN GATE ANIMATION. Opening: latch up, the leaf swings OUT toward the camera (its strap hinges are on the
@@ -6086,6 +6368,43 @@
       }
     }
 
+    /* v0.104: the shores of the forest lake: reed beds (thick in the swamp and the bays), lilies, stones in the shallows */
+    function south(props, colliders, E) {
+      const F = PIXEL_ATLAS.FLORA, rnd = createRNG(10485), W = E.W, S = E.SURF, L = FOREST_LAKE, J = L.JETTY, wd = E.getWaterDist;
+      const surf = (x, y) => E.surfaceMap[Math.round(y) * W + Math.round(x)], far = (list, x, y, d) => list.every((q) => Math.hypot(q[0] - x, q[1] - y) > d);
+      const underBank = (x, y) => { for (let k = 1; k <= 5; k++) if (surf(x, y - k) === S.BANK) return true; return false; };
+      const jet = (x, y, r) => Math.abs(x - J.x) < J.dw + r && y > 1300 && y < J.y1 + J.dh + r + 10;
+      const spot = () => [430 + rnd() * 1270, 1150 + rnd() * 730];
+      const SMALL = ['rock_wet_dark', 'rock_round', 'rock_moss', 'rock_mossy', 'rock_wet_dark', 'rock_cracked'], BIGS = [['rock_big4', 4], ['rock_big1', 5], ['rock_big6', 3], ['rock_big2', 4]];
+      const stones = [], beds = [], reeds = [], leaves = [], fam = [];
+      const stone = (name, x, y, cut, solid) => { x = Math.round(x); y = Math.round(y); const f = F[name], w = f[4], h = f[5]; stones.push([x, y]);
+        props.push({ type: 'wrock', spriteKey: 'fl_' + name, x: x - (w >> 1), y: y - (h - cut), w, h: h - cut, bx: x, by: y, hw: w / 2, arc: Math.max(1.5, w * 0.13), sortY: y });
+        if (solid) colliders.push({ x: x - Math.round(w * 0.38), y: y - 6, w: Math.round(w * 0.76), h: 7 }); };
+      for (let i = 0, n = 0; i < 9000 && n < 15; i++) {
+        const [x, y] = spot(), d = wd(x, y); if (surf(x, y) !== S.WATER || d > -10 || d < -26 || jet(x, y, 40) || !far(stones, x, y, 90) || surf(x - 18, y) !== S.WATER || surf(x + 18, y) !== S.WATER || surf(x, y - 26) !== S.WATER) continue;
+        const [nm, cut] = BIGS[n % 4]; n++; stone(nm, x, y, cut, true);
+        for (let k = 0; k < 3; k++) { const a = rnd() * 6.28, r = F[nm][4] / 2 + 5 + rnd() * 10, sx = x + Math.cos(a) * r, sy = y + Math.sin(a) * r * 0.6 + 3; if (surf(sx, sy) === S.WATER && wd(sx, sy) < -3 && far(stones, sx, sy, 9)) stone(SMALL[Math.floor(rnd() * 6)], sx, sy, 1, false); }
+      }
+      for (let i = 0, n = 0; i < 12000 && n < 70; i++) {
+        const [x, y] = spot(), d = wd(x, y); if (d < -5 || d > 2 || underBank(x, y) || jet(x, y, 16) || !far(stones, x, y, 26)) continue; n++;
+        for (let k = 0, m = 1 + Math.floor(rnd() * 3); k < m; k++) { const sx = Math.round(x + (k ? (rnd() - 0.5) * 24 : 0)), sy = Math.round(y + (k ? (rnd() - 0.5) * 14 : 0)), sf = surf(sx, sy), nm = SMALL[Math.floor(rnd() * 6)]; if (k && !far(stones, sx, sy, 7)) continue;
+          if (sf === S.WATER && wd(sx, sy) > -8) stone(nm, sx, sy, 1, false); else if (sf === S.GRASS && wd(sx, sy) < 5) { const f = F[nm]; props.push({ type: 'flora', spriteKey: 'fl_' + nm, x: sx - f[1], y: sy - f[2], w: f[4], h: f[5], bx: sx, by: sy, sortY: sy }); stones.push([sx, sy]); } }
+      }
+      const edge = (x, y) => { const d = wd(x, y), s = surf(x, y); return (s === S.WATER && (d > -7 || underBank(x, y))) || (s === S.GRASS && d >= 0 && d < 1.6); };
+      for (let i = 0; i < 60000 && beds.length < 62; i++) {
+        const [x, y] = spot(), mire = L.swamp(x, y); if (!edge(x, y) || jet(x, y, 14) || E.getRoadDist(x, y) < 26 || !far(beds, x, y, mire > 0.4 ? 34 : 66) || L.beach(x, y) > 4) continue; beds.push([x, y]);
+        const n = mire > 0.4 ? 6 + Math.floor(rnd() * 5) : 3 + Math.floor(rnd() * 5);
+        for (let k = 0, t = 0; k < n && t < 70; t++) { const rx = Math.round(x + (rnd() + rnd() - 1) * 34), ry = Math.round(y + (rnd() + rnd() - 1) * 26); if (!edge(rx, ry) || jet(rx, ry, 10) || E.getRoadDist(rx, ry) < 22 || !far(reeds, rx, ry, 8) || !far(stones, rx, ry, 9)) continue;
+          reeds.push([rx, ry]); k++; props.push({ type: 'reed', x: rx - RW / 2, y: ry - RH + 3, w: RW, h: RH, v: Math.floor(rnd() * 4), wet: (surf(rx - 9, ry) === S.WATER ? 1 : 0) + (surf(rx, ry) === S.WATER ? 2 : 0) + (surf(rx + 9, ry) === S.WATER ? 4 : 0), sortY: ry }); }
+      }
+      for (let i = 0; i < 40000 && fam.length < 34; i++) {
+        const [x, y] = spot(), d = wd(x, y), mire = L.swamp(x, y); if (surf(x, y) !== S.WATER || x > 1440 || y < 1340 || d > -10 || d < (mire > 0.4 ? -60 : -30) || jet(x, y, 30) || !far(fam, x, y, mire > 0.4 ? 34 : 64)) continue; fam.push([x, y]);
+        for (let k = 0, t = 0, n = 3 + Math.floor(rnd() * 5); k < n && t < 40; t++) { const lx = Math.round(x + (k ? (rnd() - 0.5) * 56 : 0)), ly = Math.round(y + (k ? (rnd() - 0.5) * 34 : 0)), sz = k === 0 ? 0 : 1 + Math.floor(rnd() * 4);
+          if (surf(lx - 10, ly) !== S.WATER || surf(lx + 10, ly) !== S.WATER || surf(lx, ly - 9) !== S.WATER || !leaves.every((q) => Math.abs(q[0] - lx) > 15 || Math.abs(q[1] - ly) > 9) || !far(stones, lx, ly, 20)) continue;
+          leaves.push([lx, ly]); k++; const [, w, h] = LEAF[sz]; props.push({ type: 'lily', leaf: sz, flower: (sz < 3 && rnd() < 0.4) ? (rnd() < 0.6 ? 0 : 1) : -1, x: lx - (w >> 1), y: ly - (h >> 1), w, h, sortY: ly - 14, phase: rnd() * 6.28 }); }
+      }
+    }
+
     function drawReed(g, p, cx, cy, time) {
       if (!sheet) return;
       const wind = time * 0.36 - (p.x + p.y * 0.4) * 0.0045, f = Math.floor((wind - Math.floor(wind)) * FR);
@@ -6122,7 +6441,327 @@
       }
       g.drawImage(c, Math.round(p.x - cx), Math.round(p.y - cy));
     }
-    return { build, drawReed, drawLily, drawStone, ready: () => !!sheet };
+    return { build, south, drawReed, drawLily, drawStone, ready: () => !!sheet };
+  })();
+
+  /* v0.105b: WIND - the trees move like real trees, by code (no videos): the trunk and the branches stay where they are; only the leaves move,
+     and not all together: a wave runs through the crown, so each clump of leaves shifts its own whole pixel at its own moment (as if the wind
+     ruffled it). Leaf pixels are found by their colour once per picture (green / teal / yellow-green; berries and the dark outline inside the
+     crown go with the leaves), then 6 frames are made for each of 3 strengths of wind and kept (pictures not drawn for a while are freed).
+     Each kind moves its own way: willow fronds swing slowly at their tips, birches flutter, pines barely stir. Every 8-16 s a gust crosses
+     the world from west to east: the crowns it reaches rustle harder, lean their leaves east and lose a few. */
+  const WIND = (() => {
+    // per kind: frames per second, leaf push for calm / breeze / gust (px), lean east in a gust (px), vertical share
+    const K = { pine: [4, [0.45, 0.7, 1.05], 0.6, 0.25], oak: [5, [0.8, 1.2, 1.7], 1.1, 0.45], maple: [5, [0.8, 1.2, 1.7], 1.1, 0.45], birch: [7, [0.95, 1.4, 1.9], 1.2, 0.5], willow: [3.6, [1.1, 1.6, 2.3], 1.5, 0.3], dead: [3, [0.6, 0.9, 1.2], 0.5, 0.6] };
+    const NF = 6, PAD = 3;
+    let front = -1e5, speed = 0, power = 0, next = 4, last = -1, leaves = [], trees = null, spawnT = 0, budget = 0, sweepT = 0;
+    const kind = (it) => it._k || (it._k = (/(pine|oak|maple|birch|willow|dead)/.exec(it.spriteKey || '') || [0, 'oak'])[1]);
+    const gust = (x, y) => { const d = x + y * 0.35 - front; return power * Math.exp(-d * d / 52000); };
+    function update(time) {
+      const dt = last < 0 ? 0 : clamp(time - last, 0, 0.1); last = time;
+      if (speed) { front += speed * dt; if (front > CONFIG.WORLD_W + CONFIG.WORLD_H * 0.35 + 600) speed = 0; }
+      else if ((next -= dt) < 0) { next = 8 + Math.random() * 8; front = -600; speed = 150 + Math.random() * 90; power = 0.6 + Math.random() * 0.4; }
+      return dt;
+    }
+    // which pixels are leaves
+    function leafMask(s) {
+      const w = s.width, h = s.height, d = s.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, L = new Uint8Array(w * h), op = new Uint8Array(w * h);
+      for (let i = 0; i < w * h; i++) {
+        const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2]; if (d[i * 4 + 3] < 128) continue; op[i] = 1;
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx < 46 || mx - mn < 14) continue;       // dark outline, white or grey bark: decided below
+        let hu = mx === r ? ((g - b) / (mx - mn)) * 60 : mx === g ? (2 + (b - r) / (mx - mn)) * 60 : (4 + (r - g) / (mx - mn)) * 60; if (hu < 0) hu += 360;
+        if (hu > 46 && hu < 200) L[i] = 1;
+      }
+      // what is not green but sits among leaves (berries, shadows, the crown's own outline) moves with them
+      const out = L.slice();
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x; if (!op[i] || L[i]) continue; let n = 0, l = 0;
+        for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const X = x + u, Y = y + v; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const k = Y * w + X; if (op[k] && k !== i) { n++; l += L[k]; } }
+        if (n && l / n > 0.55) out[i] = 1;
+      }
+      return { d, L: out, w, h };
+    }
+    // a picture's 18 frames are made a few at a time (never a stall when one walks into the woods); until then it is drawn still
+    const cache = new Map();
+    function start(it, s) {
+      const k = K[kind(it)], M = leafMask(s), w = M.w, h = M.h, W = w + PAD * 2, H = h + PAD * 2, wil = kind(it) === 'willow', mid = w / 2, n = W * H;
+      const base = new Uint8ClampedArray(n * 4), wg = new Float32Array(n), s1 = new Float32Array(n), c1 = new Float32Array(n), s2 = new Float32Array(n), c2 = new Float32Array(n), s3 = new Float32Array(n), c3 = new Float32Array(n);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (M.d[i * 4 + 3] >= 128 && !M.L[i]) base.set(M.d.subarray(i * 4, i * 4 + 4), ((y + PAD) * W + x + PAD) * 4); }
+      for (let y = 0, q = 0; y < H; y++) for (let x = 0; x < W; x++, q++) {
+        const sx = x - PAD, sy = y - PAD, up = clamp(1 - sy / h, 0, 1), a = sx * 0.33 + sy * 0.21, b = sx * 0.17 - sy * 0.29;
+        wg[q] = wil ? 0.45 + 0.55 * clamp(Math.abs(sx - mid) / mid, 0, 1) * (0.6 + 0.4 * (1 - up)) : 0.35 + 0.65 * up;
+        s1[q] = Math.sin(a); c1[q] = Math.cos(a); s2[q] = Math.sin(b + 1.1); c2[q] = Math.cos(b + 1.1); s3[q] = Math.sin(b + 2.2); c3[q] = Math.cos(b + 2.2);
+      }
+      return { k, M, w, h, W, H, base, wg, s1, c1, s2, c2, s3, c3, set: [], used: 0 };
+    }
+    function frame(e) {
+      const n = e.set.length, lv = Math.floor(n / NF), f = n % NF, k = e.k, M = e.M, w = e.w, h = e.h, W = e.W, H = e.H;
+      const im = new ImageData(new Uint8ClampedArray(e.base), W, H), q = im.data, A = k[1][lv], bias = lv ? k[2] * (lv === 1 ? 0.45 : 1) : 0, t = f / NF * 6.2832;
+      const st = Math.sin(t), ct = Math.cos(t), s2t = Math.sin(2 * t), c2t = Math.cos(2 * t), V = k[3];
+      for (let y = 0, p = 0; y < H; y++) for (let x = 0; x < W; x++, p++) {
+        const g = e.wg[p];
+        const dx = Math.round(g * (A * (0.65 * (st * e.c1[p] + ct * e.s1[p]) + 0.35 * (s2t * e.c2[p] + c2t * e.s2[p])) + bias));
+        const dy = Math.round(g * A * V * (st * e.c3[p] + ct * e.s3[p]));
+        const X = x - PAD - dx, Y = y - PAD - dy; if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+        const i = Y * w + X; if (!M.L[i]) continue;
+        const o = p * 4; q[o] = M.d[i * 4]; q[o + 1] = M.d[i * 4 + 1]; q[o + 2] = M.d[i * 4 + 2]; q[o + 3] = 255;
+      }
+      const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').putImageData(im, 0, 0); e.set.push(c);
+      if (e.set.length === NF * 3) { e.base = e.wg = e.s1 = e.c1 = e.s2 = e.c2 = e.s3 = e.c3 = e.M = null; }
+    }
+    function drawTree(g, s, x, y, it, time) {
+      let e = cache.get(it.spriteKey);
+      if (!e) { if (budget < 3) { g.drawImage(s, x, y); return; } budget -= 3; e = start(it, s); cache.set(it.spriteKey, e); }
+      e.used = time;
+      while (e.set.length < NF * 3 && budget > 0) { budget--; frame(e); }
+      if (e.set.length < NF * 3) { g.drawImage(s, x, y); return; }
+      const k = e.k, ph = it._ph !== undefined ? it._ph : (it._ph = hash2D(it.cx | 0, it.cy | 0) / 255 * NF), gs = gust(it.cx, it.cy);
+      const lv = gs > 0.55 ? 2 : (gs > 0.2 ? 1 : 0), f = Math.floor(time * k[0] * (1 + lv * 0.35) + ph) % NF;
+      g.drawImage(e.set[lv * NF + f], x - PAD, y - PAD);
+    }
+    // once a frame: one new picture may be prepared; pictures unused for 40 s are freed
+    function tick(time) {
+      budget = 3;
+      if (time - sweepT > 10) { sweepT = time; for (const [key, e] of cache) if (time - e.used > 40) cache.delete(key); }
+    }
+    // leaves torn off by a gust, falling and drifting east, then lying a moment on the ground
+    function air(g, cx, cy, vw, vh, time) {
+      const dt = update(time); tick(time); if (SNAP_OK()) return;
+      if (!trees) trees = WORLD_GEN.getProps().filter((p) => p.type === 'tree' && kind(p) !== 'pine');
+      if (power > 0.05 && speed && (spawnT -= dt) < 0 && leaves.length < 14) {
+        spawnT = 0.12;
+        for (let i = 0; i < 5; i++) {
+          const t = trees[Math.floor(Math.random() * trees.length)];
+          if (t.cx < cx - 40 || t.cx > cx + vw + 40 || t.cy < cy || t.y > cy + vh || gust(t.cx, t.cy) < 0.4) continue;
+          leaves.push({ x: t.cx + (Math.random() - 0.5) * t.w * 0.6, y: t.y + t.h * (0.15 + Math.random() * 0.35), gy: t.cy + Math.random() * 22, vx: 16 + Math.random() * 18, ph: Math.random() * 6.3, c: [2, 2, 0, 1][Math.floor(Math.random() * 4)], age: 0 });
+          break;
+        }
+      }
+      const SP = PIXEL_ATLAS.sprites;
+      for (const l of leaves) {
+        l.age += dt;
+        if (l.y < l.gy) { l.x += (l.vx + 30 * gust(l.x, l.y)) * dt; l.y += (9 + 4 * Math.sin(time * 3 + l.ph)) * dt; if (l.y >= l.gy) l.land = l.age; }
+        const s = SP['lk_leaf' + l.c + (l.land ? 0 : Math.floor(time * 4 + l.ph) % 3)]; if (!s) continue;
+        const x = Math.round(l.x + (l.land ? 0 : Math.sin(time * 2.4 + l.ph) * 4) - cx), y = Math.round(l.y - cy);
+        if (x < -4 || y < -4 || x > vw + 4 || y > vh + 4) continue;
+        if (l.land) g.globalAlpha = clamp(1 - (l.age - l.land - 3) / 2, 0, 1);
+        g.drawImage(s, x - 1, y - 1); g.globalAlpha = 1;
+      }
+      leaves = leaves.filter((l) => l.age < 40 && (!l.land || l.age - l.land < 5));
+    }
+    let SNAP_OK = () => false;
+    return { drawTree, air, tick, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
+  })();
+
+  const LAKE_B64 = "@11:1";
+  const LAKE_CELLS = {"dead1":[0,0,66,93,55,85],"dead2":[67,0,53,77,20,71],"dead3":[121,0,46,60,8,55],"post_lamp":[168,0,18,37,4,35],"carp4":[187,0,22,30,7,19],"carp0":[210,0,22,29,9,10],"trout0":[233,0,16,25,6,9],"trout4":[0,94,17,24,6,15],"carp3":[18,94,28,24,9,14],"carp1":[47,94,29,23,11,7],"boat":[77,94,63,22,31,20],"trout1":[141,94,24,19,9,7],"perch0":[166,94,12,19,5,7],"carp2":[179,94,30,19,11,10],"post":[210,94,9,18,4,16],"trout3":[220,94,24,18,9,11],"perch4":[0,119,15,18,6,11],"perch1":[16,119,18,16,7,6],"perch3":[35,119,19,15,7,9],"perch2":[55,119,20,13,8,7],"trout2":[76,119,26,12,10,6],"frog1":[103,119,11,8,5,6],"frog2":[115,119,11,8,5,6],"frog3":[127,119,15,7,7,5],"leaf00":[143,119,3,3,1,1],"leaf01":[147,119,4,3,1,1],"leaf02":[152,119,3,3,1,1],"leaf10":[156,119,3,3,1,1],"leaf11":[160,119,4,3,1,1],"leaf12":[165,119,3,3,1,1],"leaf20":[169,119,3,3,1,1],"leaf21":[173,119,4,3,1,1],"leaf22":[178,119,3,3,1,1],"leaf30":[182,119,3,3,1,1],"leaf31":[186,119,4,3,1,1],"leaf32":[191,119,3,3,1,1]};   // tools/build_lake.py: x, y, w, h, anchor
+  /* v0.104: LAKELIFE - the forest lake's own things (dead trees, the jetty's posts and lantern, the boat) and all that moves there */
+  const LAKELIFE = (() => {
+    LATER.add(() => { const img = new Image(); img.onload = () => {
+        const SP = PIXEL_ATLAS.sprites, cut = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+        for (const k in LAKE_CELLS) { const [x, y, w, h, ax, ay] = LAKE_CELLS[k], c = cut(w, h); c.getContext('2d').drawImage(img, x, y, w, h, 0, 0, w, h); c._ax = ax; c._ay = ay; SP['lk_' + k] = c; }
+        // the swamp's willows: the same trees, murkier
+        const murky = () => { let left = 0; for (const n of ['willow1', 'willow2', 'willow3']) { const s = SP['fl_' + n]; if (!s) { left++; continue; } if (SP['lk_' + n]) continue;
+            const c = cut(s.width, s.height), q = c.getContext('2d', { willReadFrequently: true }); q.drawImage(s, 0, 0); const im = q.getImageData(0, 0, c.width, c.height), d = im.data;
+            for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i + 1] > d[i + 2] + 18 && d[i + 1] >= d[i] - 6) { d[i] = d[i] * 0.60 + 8; d[i + 1] = d[i + 1] * 0.66; d[i + 2] = d[i + 2] * 0.72 + 10; } else if (d[i + 3]) { d[i] *= 0.78; d[i + 1] *= 0.80; d[i + 2] *= 0.84; }
+            q.putImageData(im, 0, 0); SP['lk_' + n] = c; }
+          if (left) setTimeout(murky, 300); };
+        murky();
+      }; img.src = IMG(LAKE_B64); });
+    const thing = (props, k, x, y, o) => { const c = LAKE_CELLS[k]; props.push(Object.assign({ type: 'flora', spriteKey: 'lk_' + k, x: x - c[4], y: y - c[5], w: c[2], h: c[3], bx: x, by: y, sortY: y }, o)); };
+    function dead(props, colliders, x, y, v) {
+      const k = 'dead' + (v + 1), c = LAKE_CELLS[k];
+      props.push({ type: 'tree', spriteKey: 'lk_' + k, x: x - c[4], y: y - c[5], w: c[2], h: c[3], cx: x, cy: y, canopyW: c[2] * 0.7, canopyH: c[3] * 0.8, sortY: y, foot: 1 });
+      colliders.push({ x: x - 6, y: y - 6, w: 12, h: 7 });
+    }
+    function place(props, colliders, E) {
+      const J = FOREST_LAKE.JETTY, yd = J.y1 + J.dh, rnd = createRNG(10477), surf = (x, y) => E.surfaceMap[Math.round(y) * E.W + Math.round(x)];
+      // the jetty: posts along the walkway, on the deck's corners, the lantern at its end, the boat beside it
+      for (const y of [J.y0 + 12]) for (const x of [J.x - J.hw, J.x + J.hw - 1]) thing(props, 'post', x, y);
+      for (const [x, y] of [[J.x - J.dw + 2, J.y1 + 4], [J.x + J.dw - 3, J.y1 + 4], [J.x - J.dw + 2, yd + 1]]) thing(props, 'post', x, y);
+      thing(props, 'post_lamp', J.x + J.dw - 3, yd + 1);
+      for (const x of [J.x - J.hw - 2, J.x + J.hw - 2]) colliders.push({ x, y: J.y0 + 10, w: 4, h: J.y1 - J.y0 - 12 });      // one does not walk off the sides
+      thing(props, 'boat', J.x + J.dw + 54, J.y1 + 20, { type: 'boat' });
+      // the swamp's drowned trees
+      const at = [];
+      for (let i = 0; i < 6000 && at.length < 11; i++) {
+        const x = Math.round(440 + rnd() * 320), y = Math.round(1430 + rnd() * 350), d = E.getWaterDist(x, y);
+        if (surf(x, y) !== E.SURF.WATER || d > -9 || d < -46 || FOREST_LAKE.swamp(x, y) < 0.5 || at.some((q) => Math.hypot(q[0] - x, q[1] - y) < 50)) continue;
+        at.push([x, y]); dead(props, colliders, x, y, at.length % 3);
+      }
+    }
+
+    /* ---------------- what moves ---------------- */
+    const SURF = CONFIG.SURF, wetAt = (x, y) => WORLD_GEN.getSurfaceType(x, y) === SURF.WATER, wd = (x, y) => WORLD_GEN.getWaterDist(x, y);
+    let last = -1, dt = 0, made = false; const rnd = createRNG(90210);
+    let shoal = [], drift = [], falling = [], rings = [], flies = [], frogs = [], leap = null, leapIn = 6, fallIn = 1, croakIn = 4;
+    const ring = (x, y, r, w) => { if (rings.length < 24) rings.push({ x, y, r: r || 10, age: -(w || 0) }); };
+    function make() {
+      made = true;
+      const spot = (a, b, f) => { for (let i = 0; i < 400; i++) { const x = 450 + rnd() * 1040, y = 1340 + rnd() * 460, d = wd(x, y); if (wetAt(x, y) && d <= a && d >= b && (!f || f(x, y))) return [x, y]; } return null; };
+      for (let i = 0; i < 14; i++) { const p = spot(-20, -60); if (p) shoal.push({ x: p[0], y: p[1], a: rnd() * 6.28, len: i < 4 ? 15 : 8 + Math.floor(rnd() * 5), v: 7 + rnd() * 6, ph: rnd() * 6, turn: 0, rise: 4 + rnd() * 20, dash: 0 }); }
+      for (let i = 0; i < 54; i++) { const p = i < 34 ? spot(-3.5, -13) : spot(-16, -60); if (p) drift.push({ x: p[0], y: p[1], c: Math.floor(rnd() * 4), j: Math.floor(rnd() * 3), ph: rnd() * 6.28, amp: i < 34 ? 2 : 9 }); }
+      for (let i = 0; i < 9; i++) { const p = spot(-4, -24); if (p) flies.push({ x: p[0], y: p[1], hx: p[0], hy: p[1], tx: p[0], ty: p[1], wait: rnd() * 2, c: i % 3, a: 0 }); }
+      const pads = WORLD_GEN.getProps().filter((p) => p.type === 'lily' && p.leaf < 3 && p.flower < 0 && p.y > 1300);
+      for (let i = 0; i < 12 && pads.length; i++) { const p = pads.splice(Math.floor(rnd() * pads.length), 1)[0]; frogs.push({ p, x: p.x + p.w / 2, y: p.y + p.h / 2, flip: rnd() < 0.5, ph: rnd() * 6, gone: 0, hop: -1 }); }
+    }
+    const near = (cx, cy, vw, vh) => cy + vh > 1300 && cx < 1580 && cx + vw > 400;
+
+    function step(cx, cy, vw, vh, time, tod) {
+      dt = last < 0 ? 0 : clamp(time - last, 0, 0.1); last = time;
+      const P = PLAYER.state, seen = (x, y, m) => x > cx - m && x < cx + vw + m && y > cy - m && y < cy + vh + m, loud = (x, y) => clamp(1 - Math.hypot(x - P.x, y - P.y) / 260, 0, 1);
+      // fish under the surface
+      for (const f of shoal) {
+        f.turn += (rnd() - 0.5) * dt * 5; f.turn *= 1 - dt * 0.6; f.dash = Math.max(0, f.dash - dt);
+        const hx = f.x + Math.cos(f.a) * 30, hy = f.y + Math.sin(f.a) * 22;
+        if (!wetAt(hx, hy) || wd(hx, hy) > -13 || hx > 1470 || hx < 700) { const c = Math.atan2(1580 - f.y, 1120 - f.x); f.turn = Math.sin(c - f.a) >= 0 ? 1.7 : -1.7; }
+        const pd = Math.hypot(P.x - f.x, P.y - f.y); if (pd < 54 && f.dash <= 0 && pd > 1) { f.a = Math.atan2(f.y - P.y, f.x - P.x); f.dash = 0.9; }
+        f.a += f.turn * dt; const sp = f.v * (f.dash > 0 ? 4 : 1), nx = f.x + Math.cos(f.a) * sp * dt, ny = f.y + Math.sin(f.a) * sp * 0.75 * dt;
+        if (wetAt(nx, ny) && wd(nx, ny) < -8) { f.x = nx; f.y = ny; } else f.a += 2.4 * dt;
+        f.ph += dt * (f.dash > 0 ? 18 : 6.5);
+        if ((f.rise -= dt) < 0) { f.rise = 7 + rnd() * 22; if (seen(f.x, f.y, 0)) { ring(f.x, f.y, 8); ring(f.x, f.y, 5, 0.3); } }
+      }
+      // one leaps now and then
+      if (leap) { leap.t += dt / leap.dur; if (leap.t >= 1) { const x = leap.x + leap.dx; ring(x, leap.y, 15); ring(x, leap.y, 9, 0.22); for (let i = 0; i < 9; i++) splash(x, leap.y); AUDIO.playPlop(0.22 * loud(x, leap.y)); leap = null; } }
+      else if ((leapIn -= dt) < 0) {
+        leapIn = 9 + rnd() * 16;
+        for (let i = 0; i < 24; i++) { const x = cx + 30 + rnd() * (vw - 60), y = cy + 40 + rnd() * (vh - 60), dx = (rnd() < 0.5 ? -1 : 1) * (20 + rnd() * 14);
+          if (wetAt(x, y) && wd(x, y) < -20 && wetAt(x + dx, y) && wd(x + dx, y) < -16 && Math.hypot(x - P.x, y - P.y) > 46 && x < 1480) { const k = ['trout', 'perch', 'trout', 'carp'][Math.floor(rnd() * 4)]; leap = { k, x, y, dx, t: 0, dur: 0.8, h: 22 + rnd() * 12 }; ring(x, y, 12); for (let n = 0; n < 7; n++) splash(x, y); AUDIO.playPlop(0.14 * loud(x, y)); break; } }
+      }
+      // leaves come down
+      if ((fallIn -= dt) < 0 && falling.length < 9) {
+        fallIn = 1.1 + rnd() * 2.2;
+        for (let i = 0; i < 12; i++) { const x = cx + rnd() * vw, y = cy + rnd() * vh; if (wetAt(x, y) && wd(x, y) > -54) { falling.push({ x, y, z: 70 + rnd() * 40, c: Math.floor(rnd() * 4), ph: rnd() * 6, age: 0 }); break; } }
+      }
+      for (const l of falling) { if (l.z > 0) { l.z -= 17 * dt; if (l.z <= 0) { l.z = 0; l.x += Math.sin(l.ph + time * 1.9) * 8; if (wetAt(l.x, l.y)) ring(l.x, l.y, 6); else l.age = 99; } } else { l.age += dt; l.x += 2.2 * dt; l.y += Math.sin(time * 0.5 + l.ph) * 0.8 * dt; } }
+      falling = falling.filter((l) => l.age < 16);
+      for (const r of rings) r.age += dt; rings = rings.filter((r) => r.age < 1.5);
+      // dragonflies
+      for (const d of flies) {
+        if ((d.wait -= dt) < 0) { d.wait = 0.7 + rnd() * 1.8; for (let i = 0; i < 6; i++) { const x = d.hx + (rnd() - 0.5) * 90, y = d.hy + (rnd() - 0.5) * 60; if (wetAt(x, y)) { d.tx = x; d.ty = y; break; } } d.a = Math.atan2(d.ty - d.y, d.tx - d.x); }
+        const k = 1 - Math.exp(-dt * 5.5); d.x += (d.tx - d.x) * k; d.y += (d.ty - d.y) * k;
+      }
+      // frogs
+      for (const f of frogs) {
+        const pd = Math.hypot(P.x - f.x, P.y - f.y);
+        if (f.hop >= 0) { f.hop += dt / 0.42; if (f.hop >= 1) { f.hop = -1; f.gone = 18 + rnd() * 14; ring(f.x + f.hx, f.y + f.hy, 11); ring(f.x + f.hx, f.y + f.hy, 7, 0.2); for (let n = 0; n < 6; n++) splash(f.x + f.hx, f.y + f.hy); AUDIO.playPlop(0.2 * loud(f.x, f.y)); } }
+        else if (f.gone > 0) { f.gone -= dt; if (f.gone <= 0 && pd < 110) f.gone = 3; }
+        else if (pd < 50 && seen(f.x, f.y, 20)) { const a = Math.atan2(f.y - P.y, f.x - P.x); f.hx = Math.cos(a) * 22; f.hy = Math.sin(a) * 14; if (!wetAt(f.x + f.hx, f.y + f.hy)) { f.hx = -f.hx; f.hy = -f.hy; } f.flip = f.hx > 0; f.hop = 0; }
+      }
+      const dusk = Math.max(tod.darkAlpha, tod.fireflies || 0);
+      if ((croakIn -= dt) < 0) { croakIn = (dusk > 0.3 ? 1.2 : 5) + rnd() * (dusk > 0.3 ? 3 : 9); const f = frogs[Math.floor(rnd() * frogs.length)]; if (f && f.gone <= 0 && f.hop < 0) { const v = loud(f.x, f.y); if (v > 0.05) { AUDIO.playCroak(v * (dusk > 0.3 ? 0.11 : 0.06)); f.puff = 0.5; } } }
+      for (const f of frogs) if (f.puff > 0) f.puff -= dt;
+    }
+    function splash(x, y) { PARTICLES.bursts.push({ x: x + (rnd() - 0.5) * 7, y: y - 1, vx: (rnd() - 0.5) * 34, vy: -18 - rnd() * 24, gravity: 84, life: 0.35 + rnd() * 0.25, maxLife: 0.6, size: 1, color: ['#eef9ff', '#c4e7f7', '#94cde8'][Math.floor(rnd() * 3)] }); }
+
+    // on the water, under everything else: fish, rings, leaves, the lantern's light
+    function drawWater(g, cx, cy, vw, vh, time, tod) {
+      const main = WATER.main();
+      if (!near(cx, cy, vw, vh)) { last = -1; if (main && cx + vw > 1200) riverLeaves(g, main, cx, cy, vw, vh, time); return; }
+      if (!WATER.ready()) return;
+      if (!made) make();
+      step(cx, cy, vw, vh, time, tod);
+      for (const f of shoal) {
+        if (f.x < cx - 30 || f.x > cx + vw + 30 || f.y < cy - 20 || f.y > cy + vh + 20) continue;
+        const c = Math.cos(f.a), s = Math.sin(f.a) * 0.8, L = f.len, W = L * 0.17; g.fillStyle = 'rgba(8, 30, 58, 0.36)';
+        const cells = new Set();
+        for (let k = 0; k <= L; k += 0.5) {
+          const u = k / L, wag = Math.sin(f.ph - u * 4.2) * u * u * L * 0.2, w = u < 0.78 ? W * Math.sin(Math.PI * Math.min(1, u * 0.95 + 0.14)) + 0.4 : (u - 0.78) / 0.22 * W * 0.9 + 0.3;
+          const X = f.x - c * k - s * wag - cx, Y = f.y - s * k + c * wag - cy;
+          for (let q = -w; q <= w; q += 0.7) { const x = Math.round(X - s * q), y = Math.round(Y + c * q * 0.85); cells.add(x * 4096 + y); }
+        }
+        for (const v of cells) { const x = Math.floor(v / 4096), y = v - x * 4096; if (y >= 0 && wetAt(x + cx, y + cy)) g.fillRect(x, y, 1, 1); }
+      }
+      // the lantern on the water
+      for (const l of lights(tod)) {
+        const x0 = l.x - cx, y0 = FOREST_LAKE.JETTY.y1 + FOREST_LAKE.JETTY.dh + 9 - cy; if (x0 < -20 || x0 > vw + 20) continue;
+        for (let k = 0; k < 34; k += 2) { const w = 3 + k * 0.12 + Math.sin(time * 3.1 + k * 0.9) * 2, a = l.a * (1 - k / 34) * 0.5; if (Math.sin(time * 2.3 + k * 1.7) < -0.55) continue; g.fillStyle = `rgba(255, 206, 110, ${a.toFixed(2)})`; g.fillRect(Math.round(x0 - w / 2 + Math.sin(time * 1.7 + k * 0.5) * 1.6), Math.round(y0 + k), Math.round(w), 1); }
+      }
+      for (const r of rings) {
+        if (r.age < 0) continue; const t = r.age / 1.5, rx = 2 + t * r.r, ry = rx * 0.42; g.fillStyle = `rgba(226, 248, 250, ${((1 - t) * 0.7).toFixed(2)})`;
+        const n = Math.max(10, Math.round(rx * 4)); let px = null; for (let i = 0; i < n; i++) { const a = i / n * 6.283, x = Math.round(r.x - cx + Math.cos(a) * rx), y = Math.round(r.y - cy + Math.sin(a) * ry); if (px === x * 999 + y) continue; px = x * 999 + y; if (wetAt(x + cx, y + cy)) g.fillRect(x, y, 1, 1); }
+      }
+      if (main) riverLeaves(g, main, cx, cy, vw, vh, time);
+      for (const l of drift) leaf(g, l.c, (l.j + Math.floor(time * 0.1 + l.ph)) % 3, l.x + Math.sin(time * 0.13 + l.ph) * l.amp - cx, l.y + Math.cos(time * 0.10 + l.ph * 2) * l.amp * 0.5 - cy, vw, vh);
+      for (const l of falling) if (l.z <= 0) { g.globalAlpha = clamp((16 - l.age) / 3, 0, 1); leaf(g, l.c, Math.floor(l.ph) % 3, l.x - cx, l.y - cy, vw, vh); g.globalAlpha = 1; } else { g.fillStyle = 'rgba(10, 34, 60, 0.28)'; g.fillRect(Math.round(l.x - cx + Math.sin(l.ph + time * 1.9) * 8), Math.round(l.y - cy), 2, 1); }
+    }
+    function leaf(g, c, j, x, y, vw, vh) {
+      if (x < -4 || y < -4 || x > vw + 4 || y > vh + 4) return; const s = PIXEL_ATLAS.sprites['lk_leaf' + c + j]; if (!s) return; x = Math.round(x); y = Math.round(y);
+      g.fillStyle = 'rgba(10, 40, 70, 0.3)'; g.fillRect(x - 1, y + 2, 3, 1); g.drawImage(s, x - 1, y - 1);
+    }
+    // leaves carried by the river, all the way to the lake
+    function riverLeaves(g, P, cx, cy, vw, vh, time) {
+      const n = 34;
+      for (let i = 0; i < n; i++) {
+        const u = (i / n + hash2D(i, 3) / 2550 + time * 18 / P.length) % 1, k = Math.floor(u * (P.length - 1)), p = P[k], v = (hash2D(i, 77) / 127.5 - 1) * p[4] * 0.6 + Math.sin(time * 0.5 + i) * 3, x = p[0] + p[2] * v, y = p[1] + p[3] * v;
+        if (x < cx - 4 || y < cy - 4 || x > cx + vw + 4 || y > cy + vh + 4 || !wetAt(x, y) || !wetAt(x, y - 3)) continue;
+        if (u > 0.97) g.globalAlpha = (1 - u) / 0.03; leaf(g, i % 4, Math.floor(time * 0.5 + i) % 3, x - cx, y - cy, vw, vh); g.globalAlpha = 1;
+      }
+    }
+
+    // above it: the leaping fish, leaves in the air, frogs, dragonflies, the mist
+    let mistTile = null, mistMask = null, mc = null;
+    function drawAir(g, cx, cy, vw, vh, time, tod) {
+      if (!made || !near(cx, cy, vw, vh)) return;
+      const SP = PIXEL_ATLAS.sprites;
+      for (const f of frogs) {
+        if (f.gone > 0 && f.hop < 0) continue; const t = Math.max(0, f.hop), s = SP[f.hop >= 0 ? 'lk_frog3' : (f.puff > 0 || Math.sin(time * 2.2 + f.ph) > 0.93 ? 'lk_frog2' : 'lk_frog1')]; if (!s) continue;
+        const bob = f.hop < 0 ? Math.sin(time * 1.1 + f.p.phase) * 0.7 : 0, sx = f.hop < 0 ? Math.sin(time * 0.5 + f.p.phase * 2) * 1.2 : 0;
+        const x = Math.round(f.x + sx + (f.hx || 0) * t - cx), y = Math.round(f.y - 1 + bob + (f.hy || 0) * t - Math.sin(Math.PI * t) * 12 - cy); if (x < -12 || y < -12 || x > vw + 12 || y > vh + 12) continue;
+        if (f.flip) { g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(s, -s._ax, -s._ay); g.restore(); } else g.drawImage(s, x - s._ax, y - s._ay);
+      }
+      if (leap) {
+        const t = leap.t, k = t < 0.2 ? 0 : t < 0.42 ? 1 : t < 0.58 ? 2 : t < 0.8 ? 3 : 4, s = SP['lk_' + leap.k + k];
+        if (s) { const x = Math.round(leap.x + leap.dx * t - cx), z = Math.sin(Math.PI * t) * leap.h, y = Math.round(leap.y - z - cy), cut = Math.max(0, Math.round(s.height - s._ay - z)), h = s.height - cut;   // the water hides what is still in it
+          g.fillStyle = 'rgba(10, 34, 60, 0.25)'; g.fillRect(x - 7, Math.round(leap.y - cy), 14, 2);
+          if (h > 0) { g.save(); g.translate(x, y); if (leap.dx > 0) g.scale(-1, 1); g.drawImage(s, 0, 0, s.width, h, -s._ax, -s._ay, s.width, h); g.restore(); } }
+      }
+      for (const l of falling) if (l.z > 0) leafAir(g, l, cx, cy, vw, vh, time);
+      if (tod.darkAlpha < 0.35) for (const d of flies) {
+        const x = Math.round(d.x - cx), y = Math.round(d.y - cy - 9 + Math.sin(time * 3 + d.c) * 1.3); if (x < -6 || y < -6 || x > vw + 6 || y > vh + 8) continue;
+        g.fillStyle = 'rgba(10, 34, 60, 0.22)'; g.fillRect(x - 2, y + 10, 4, 1);
+        const l = Math.cos(d.a) < 0 ? -1 : 1, C = [['#1f5f86', '#4cc3dc'], ['#8a2f2a', '#e0603c'], ['#2f6a34', '#86c84a']][d.c];
+        g.fillStyle = Math.floor(time * 22 + d.c) & 1 ? 'rgba(240, 252, 255, 0.8)' : 'rgba(220, 244, 252, 0.45)'; if (Math.floor(time * 22 + d.c) & 1) { g.fillRect(x - 1, y - 3, 1, 3); g.fillRect(x + 1, y - 3, 1, 3); } else { g.fillRect(x - 2, y - 1, 2, 1); g.fillRect(x + 1, y + 1, 2, 1); g.fillRect(x - 1, y - 2, 1, 1); }
+        g.fillStyle = C[0]; g.fillRect(x - l * 4 - (l < 0 ? 0 : 0), y, 1, 1); g.fillRect(Math.min(x, x - l * 3), y, 4, 1); g.fillStyle = C[1]; g.fillRect(x, y, 1, 1); g.fillRect(x + l, y, 1, 1);
+      }
+      mist(g, cx, cy, vw, vh, time, tod);
+    }
+    function leafAir(g, l, cx, cy, vw, vh, time) { const s = PIXEL_ATLAS.sprites['lk_leaf' + l.c + (Math.floor(time * 3 + l.ph) % 3)]; if (s) g.drawImage(s, Math.round(l.x + Math.sin(l.ph + time * 1.9) * 8 - cx), Math.round(l.y - l.z - cy + Math.abs(Math.sin(l.ph + time * 1.9)) * -3)); }
+
+    // mist: low soft banks over the swamp by night and at dawn, thin over the lake at dawn; whole pixels, four strengths
+    function mistMake() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'), im = g.createImageData(256, 128), h = (x, y, sx, sy) => { const n = (i, j) => hash2D(((i % sx) + sx) % sx * 7 + 3, ((j % sy) + sy) % sy * 13 + 5) / 255, fx = x / 256 * sx, fy = y / 128 * sy, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (n(i, j) * (1 - a) + n(i + 1, j) * a) * (1 - b) + (n(i, j + 1) * (1 - a) + n(i + 1, j + 1) * a) * b; };
+      for (let y = 0; y < 128; y++) for (let x = 0; x < 256; x++) { const v = h(x, y, 4, 6) * 0.55 + h(x, y, 9, 14) * 0.3 + h(x, y, 22, 30) * 0.15, q = clamp((v - 0.42) * 3.4, 0, 1), o = (y * 256 + x) * 4; im.data[o] = 214; im.data[o + 1] = 228; im.data[o + 2] = 226; im.data[o + 3] = Math.round(q * 9) / 9 * 150; }
+      g.putImageData(im, 0, 0); mistTile = c;
+      const L = FOREST_LAKE, K = 6, w = Math.ceil((L.X1 - L.X0) / K), hh = Math.ceil((L.Y1 - L.Y0) / K);
+      mistMask = [0, 1].map((k) => { const m = document.createElement('canvas'); m.width = w; m.height = hh; const q = m.getContext('2d'), d = q.createImageData(w, hh);
+        for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) { const X = L.X0 + x * K, Y = L.Y0 + y * K, e = clamp((34 - wd(X, Y)) / 46, 0, 1) * clamp((X - L.X0) / 60, 0, 1) * clamp((L.X1 - X) / 60, 0, 1) * clamp((Y - 1310) / 40, 0, 1), sw = clamp((760 - X) / 120, 0, 1); d.data[(y * w + x) * 4 + 3] = 255 * e * (k ? 1 : sw); }
+        q.putImageData(d, 0, 0); return m; });
+    }
+    function mist(g, cx, cy, vw, vh, time, tod) {
+      const h = CLOCK.minuteOfDay() / 60, dawn = clamp((h - 4) / 1.2, 0, 1) * clamp((8.2 - h) / 1.6, 0, 1), night = h > 12 ? clamp((h - 20.6) / 1.4, 0, 1) : clamp((5.5 - h) / 1, 0, 1);
+      const a = [0.55 * Math.max(dawn, night), 0.45 * dawn];
+      if (Math.max(a[0], a[1]) < 0.03 || (a[1] < 0.03 && cx > 800)) return;
+      if (!mistTile) mistMake();
+      // painted at a third of the size, eight times a second (a phone must not pay for it every frame)
+      const L = FOREST_LAKE, K = 3, w = Math.ceil(vw / K) + 2, hh = Math.ceil(vh / K) + 2, ox = Math.floor(cx / K), oy = Math.floor(cy / K), tk = Math.floor(time * 8);
+      if (!mc) mc = [0, 1].map(() => document.createElement('canvas'));
+      for (let k = 0; k < 2; k++) {
+        if (a[k] < 0.03 || (k === 0 && cx > 800)) continue;
+        const c = mc[k];
+        if (c.width !== w || c.height !== hh) { c.width = w; c.height = hh; c._k = ''; }
+        const key = ox + '|' + oy + '|' + tk;
+        if (c._k !== key) {
+          c._k = key; const q = c.getContext('2d'); q.globalCompositeOperation = 'source-over'; q.globalAlpha = 1; q.clearRect(0, 0, w, hh);
+          for (const [sp, dy, al] of [[1.8, 0, 1], [-1.1, 47, 0.7]]) { const x0 = -((Math.floor(ox + tk / 8 * sp) % 256) + 256) % 256, y0 = -(((oy + dy) % 128) + 128) % 128; q.globalAlpha = al; for (let y = y0; y < hh; y += 128) for (let x = x0; x < w; x += 256) q.drawImage(mistTile, x, y); }
+          q.globalAlpha = 1; q.globalCompositeOperation = 'destination-in'; q.imageSmoothingEnabled = true; q.drawImage(mistMask[k], Math.round(L.X0 / K) - ox, Math.round(L.Y0 / K) - oy, mistMask[k].width * 2, mistMask[k].height * 2);
+        }
+        g.globalAlpha = a[k]; g.imageSmoothingEnabled = false; g.drawImage(c, ox * K - cx, oy * K - cy, w * K, hh * K); g.globalAlpha = 1;
+      }
+    }
+    const LAMP = { x: FOREST_LAKE.JETTY.x + FOREST_LAKE.JETTY.dw + 6, y: FOREST_LAKE.JETTY.y1 + FOREST_LAKE.JETTY.dh - 24 };
+    function lights(tod) { const a = clamp((tod.darkAlpha - 0.08) / 0.3, 0, 1); return a > 0.03 ? [{ x: LAMP.x, y: LAMP.y, r: 92, a }] : []; }
+    return { place, dead, drawWater, drawAir, lights, _t: () => ({ shoal, frogs, leapNow: () => { leapIn = 0; }, mist: () => !!mistTile }) };
   })();
 
   /* v0.84: WATER - the river, its stream and the lake as living pixel-art water (they were flat blue stripes with a few dashes).
@@ -6138,12 +6777,14 @@
     let ready = false, started = false, waited = 0;
     let spans = null;                             // spans[y] = [x0, x1, first pixel's number, ...]
     let uvA, uvB, mix, dep, shade, kind;          // one value per water pixel
+    let plain = null, zone = null, weed = null, lutM = null;    // v0.104: 0 = clear ... 4 = swamp water; duckweed (thickness << 2 | shade); the swamp's colours, one table for each strength
     let T1, T2, L1, L2, lut, lutS;
-    let glyphs = null, pool = [], lakePool = [];
+    let glyphs = null, pool = [], lakePool = [], bigPool = [];
     let buf = null, bctx = null, img = null, px = null, bx = 0, by = 0, tick = -1, any = false, wx0 = 0, wx1 = 0, wy0 = 0, wy1 = 0, cost = 0;
 
     const rgb = (c) => (255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0];
     let FOOT0 = 0, FOOT1 = 0;                      // the waterline under a standing bank
+    let WEED = null;
     let G0 = 0, G1 = 0, GC = null;                 // the colours of glints and wavelets
     const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
@@ -6211,6 +6852,12 @@
         lut[i] = rgb(q.map(Math.round));
       }
       FOOT0 = A[5]; FOOT1 = A[2];
+      // v0.104: the swamp takes a third of the sky's colour; its crests are dull
+      const MIRE = [[150, 168, 112], [126, 150, 94], [108, 136, 86], [92, 122, 80], [78, 109, 75], [67, 97, 70], [58, 87, 66], [51, 78, 61], [45, 70, 57], [41, 64, 54]];
+      const MC = MIRE.map((c, i) => { let q = c; for (const [nm, f] of [['dawn', 0.3], ['sunset', 0.4], ['night', 0.42]]) { const w = sky[nm] * f; if (w > 0) q = q.map((v, j) => v + (SKY[nm][i][j] * 0.8 - v) * w); } return rgb(q.map(Math.round)); });
+      lutM = [null]; const mixc = (a, b, t) => { const f = (k) => Math.round(((a >>> k) & 255) * (1 - t) + ((b >>> k) & 255) * t); return ((255 << 24) | (f(16) << 16) | (f(8) << 8) | f(0)) >>> 0; };
+      for (let z = 1; z < 5; z++) { const T = new Uint32Array(4096); for (let i = 0; i < 4096; i++) T[i] = mixc(lut[i], MC[steps[i]], z / 4); lutM.push(T); }
+      const dk = 1 - sky.night * 0.25, gd = sky.sunset * 0.25; WEED = [[104, 144, 50], [112, 152, 56], [92, 132, 46], [76, 112, 44]].map((c) => rgb([c[0] * dk + gd * 60, c[1] * dk, c[2] * dk].map(Math.round)));
       const warm = Math.max(sky.sunset, sky.dawn * 0.8) * 0.9, mx = (a, b, c) => rgb([a, b, c].map((v, i) => Math.round(v + ([255, 224, 196][i] - v) * warm)));
       GC = [0, mx(233, 251, 250), mx(165, 223, 228), mx(116, 195, 212), A[7]]; G0 = mx(250, 255, 255); G1 = mx(190, 234, 238);
     }
@@ -6228,7 +6875,7 @@
     }
 
     function* build() {
-      const X0 = 1200, BW = W - X0;
+      const X0 = 420, BW = W - X0;                // v0.104: (was 1200) the forest lake lies further west
       const deck = PIXEL_ATLAS.sprites.bridge_deck, B = CONFIG.BRIDGE, dk = deck.getContext('2d').getImageData(0, 0, deck.width, deck.height).data;
       const solid = (x, y) => x >= B.x && y >= B.y && x < B.x + deck.width && y < B.y + deck.height && dk[((y - B.y) * deck.width + x - B.x) * 4 + 3] > 40;
       // 1. which pixels are water
@@ -6260,7 +6907,8 @@
       };
       yield* lay(main, mU, mV, mK, 56); yield* lay(strm, sU, sV, null, 34);
       // 3. depth, shade of the bank, and the two currents that mix at the junction and around the lake
-      uvA = new Uint16Array(n); uvB = new Uint16Array(n); mix = new Uint8Array(n); dep = new Uint8Array(n); shade = new Uint8Array(n); kind = new Uint8Array(n);
+      uvA = new Uint16Array(n); uvB = new Uint16Array(n); mix = new Uint8Array(n); dep = new Uint8Array(n); shade = new Uint8Array(n); kind = new Uint8Array(n); zone = new Uint8Array(n); weed = new Uint8Array(n);
+      const ME = main.length * 0.5, J = FOREST_LAKE.JETTY, JY = J.y1 + J.dh;
       for (let y = 0; y < H; y++) {
         const r = spans[y];
         for (let s = 0; s < r.length; s += 3) for (let x = r[s], q = r[s + 2]; x < r[s + 1]; x++, q++) {
@@ -6268,15 +6916,28 @@
           const bend = far ? 0 : clamp(mK[q] * v * 26, -0.3, 0.42) * (1 - smooth(34, 52, Math.abs(v)));
           dep[q] = clamp(Math.round(waterDepth(x, y, d) * (1 - bend * clamp((d - 4) / 8, 0, 1)) / 0.75), 0, 63);
           const sand = d < 16 ? beachWidth(x, y) * (1 - d / 16) : 0; if (sand > 1 && d > 2.2) dep[q] = Math.max(4, Math.round(dep[q] - sand * 0.9));   // the sand goes on under water
-          const onMain = 1 - smooth(30, 46, Math.abs(v)), isS = Math.abs(sV[q]) < 90 && y < 560;
+          const onMain = (1 - smooth(30, 46, Math.abs(v))) * (far ? 1 : 1 - smooth(ME - 300, ME - 60, mU[q])), isS = Math.abs(sV[q]) < 90 && y < 560;
           const wp = (vnoise(x, y, 40) - 0.5) * 10;   // the current itself is never ruler-straight
           const A = (((v + 64 + wp) & (TV - 1)) << 8) | (Math.round(mU[q]) & 255);
           if (isS) uvB[q] = (((Math.round(sV[q] * 1.0) + 64) & (TV - 1)) << 8) | (Math.round(sU[q]) & 255); else uvB[q] = ((y & (TV - 1)) << 8) | (x & 255);
           kind[q] = isS ? 0 : 1; uvA[q] = A; mix[q] = Math.round(onMain * 16);
+          if (y > 1380 && x < 860) {                // v0.104: the swamp: murky water, rafts of duckweed
+            const m = FOREST_LAKE.swamp(x, y);
+            if (m > 0.02) {
+              zone[q] = clamp(Math.round(m * 4.4 + (bayer2(x, y) - 1.5) * 0.16), 0, 4); if (zone[q] > 1) dep[q] = Math.min(dep[q], 46 - zone[q] * 4);
+              const X = x + (vnoise(x + 5, y + 40, 22) - 0.5) * 30, Y = (y + (vnoise(x + 80, y + 4, 22) - 0.5) * 22) * 1.5;
+              const w = vnoise(X + 900, Y + 30, 37) * 0.55 + vnoise(X + 31, Y + 77, 16) * 0.3 + vnoise(x + 3, y + 9, 5) * 0.15 + (d < 12 ? (12 - d) * 0.010 : 0) - (1 - m) * 0.5;
+              if (w > 0.575) weed[q] = (clamp(Math.round((w - 0.575) * 420), 1, 60) << 2) | (vnoise(x + 60, y + 20, 6) > 0.5 ? 0 : 2) | (hash2D(x, y) & 1);
+            }
+          }
           // the dark strip under a bank that stands above the water, and the shadow of the bridge
           let up = 0; while (up < 9 && y - up > 0 && num[(y - up) * BW + x - X0] >= 0) up++;
           if (up < 8 && WORLD_GEN.getSurfaceType(x, y - up) === SURF.BANK) shade[q] = up === 1 ? 12 : 9 - up;
           if (x >= B.x + 2 && x < B.x + B.w - 2 && y >= B.y + B.h - 6 && y < B.y + B.h + 11 && shade[q] !== 12) shade[q] = Math.max(shade[q], Math.min(9, B.y + B.h + 12 - y));
+          if (y > 1340 && y < JY + 24 && Math.abs(x - J.x) < J.dw + 9) {     // v0.104: the jetty's shadow
+            if (y >= JY && x >= J.x - J.dw && x < J.x + J.dw + 4) shade[q] = Math.max(shade[q], Math.min(9, JY + 20 - y));
+            else if ((y < J.y1 && x >= J.x + J.hw && x < J.x + J.hw + 7) || (y >= J.y1 && x >= J.x + J.dw && x < J.x + J.dw + 6)) shade[q] = Math.max(shade[q], 6);
+          }
         }
         if ((y & 31) === 31) yield;
       }
@@ -6299,16 +6960,26 @@
           for (const [ox, oy] of [[0, 0], [1, 0]]) { const q = at(X + ox, Y + oy); if (q >= 0) dep[q] = Math.min(dep[q], k < len * 0.4 ? 3 : (ox ? 14 : 6)); }
         }
       }
+      for (const p of WORLD_GEN.getProps()) if (p.foot) for (let y = p.cy - 3; y <= p.cy + 5; y++) for (let x = p.cx - 14; x <= p.cx + 14; x++) {
+        const q = num[y * BW + x - X0], e = Math.hypot((x - p.cx) / 13, (y - p.cy + 1) / 4.6); if (q < 0 || e > 1.15) continue;
+        dep[q] = e > 0.86 && e < 1.04 ? 3 : Math.min(dep[q], 8); weed[q] = 0;
+      }
       yield;
       // 4. pebbles on the bed, only where one can see it
       const rnd = createRNG(8401);
       for (let i = 0; i < 15000; i++) {
-        const x = X0 + Math.floor(rnd() * BW), y = 3 + Math.floor(rnd() * (H - 6)), q = num[y * BW + x - X0], big = rnd() < 0.5;
+        const x = 1200 + Math.floor(rnd() * (W - 1200)), y = 3 + Math.floor(rnd() * (CONFIG.OLD_H - 6)), q = num[y * BW + x - X0], big = rnd() < 0.5;
         if (q < 0) continue;
         const d = dep[q] * 0.75; if (d < 2.2 || d > 11 || vnoise(x + 40, y + 9, 22) < 0.5) continue;
         const put = (dx, dy, k) => { const o = (y + dy) * BW + x + dx - X0, w = num[o]; if (w >= 0 && x + dx < W) dep[w] = clamp(dep[w] + k, 3, 60); };
         if (big) { for (const [a, b] of [[0, 0], [1, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [2, 1], [3, 1], [0, 2], [1, 2], [2, 2]]) put(a, b, b === 2 ? 13 : 6); put(0, 0, -11); put(1, 0, -11); }
         else { put(0, 0, -6); put(1, 0, 3); put(0, 1, 8); put(1, 1, 8); }
+      }
+      yield;
+      for (let i = 0; i < 14000; i++) {           // v0.104: and on the bed of the lake and the new river
+        const x = 440 + Math.floor(rnd() * 1260), y = 1154 + Math.floor(rnd() * 690), q = num[y * BW + x - X0], k = rnd();
+        if (q < 0 || zone[q]) continue; const d = dep[q] * 0.75; if (d < 2.2 || d > 11 || vnoise(x + 40, y + 9, 22) < 0.5) continue;
+        for (const [a, b, v] of k < 0.5 ? [[0, 0, -6], [1, 0, 3], [0, 1, 8], [1, 1, 8]] : [[0, 0, -8], [1, 0, -5], [2, 0, 6], [-1, 1, 6], [0, 1, 6], [1, 1, 6], [2, 1, 9], [0, 2, 12], [1, 2, 12]]) { const w = num[(y + b) * BW + x + a - X0]; if (w >= 0) dep[w] = clamp(dep[w] + v, 3, 60); }
       }
       yield;
       T1 = cells(32, 16, 11, 0.62); yield; T2 = cells(64 / 3 * 1.5, 12.8, 57, 0.7); yield;
@@ -6317,6 +6988,8 @@
       // 5. wavelets: where the current can carry one
       pool = []; for (const [P, rr] of [[main, 0.74], [strm, 0.66]]) pool.push({ P, rr });
       for (let y = 760; y < 960; y += 2) { const r = spans[y]; for (let s = 0; s < r.length; s += 3) for (let x = r[s]; x < r[s + 1]; x += 2) { const q = r[s + 2] + x - r[s]; if (kind[q] === 1 && mix[q] < 8 && dep[q] > 12) lakePool.push([x, y]); } }
+      for (let y = 1344; y < 1810; y += 4) { const r = spans[y]; for (let s = 0; s < r.length; s += 3) for (let x = r[s]; x < r[s + 1]; x += 5) { const q = r[s + 2] + x - r[s]; if (mix[q] < 8 && dep[q] > 12 && !zone[q]) bigPool.push([x, y]); } }
+      plain = new Uint8Array(n); for (let y = 1301; y < H; y++) { const r = spans[y]; for (let s = 0; s < r.length; s += 3) for (let q = r[s + 2], e = q + r[s + 1] - r[s]; q < e; q++) plain[q] = mix[q] === 0 && kind[q] === 1 && shade[q] === 0 && zone[q] === 0 && dep[q] > 3 ? 1 : 0; }
       glyphs = makeGlyphs(); ready = true; tick = -1;
       yield* reflections(num, X0, BW, n);
     }
@@ -6328,7 +7001,7 @@
       const c = document.createElement('canvas'); c.width = BW; c.height = H;
       const g = c.getContext('2d', { willReadFrequently: true }), t = document.createElement('canvas'), tg = t.getContext('2d'), u = document.createElement('canvas'), ug = u.getContext('2d');
       const wet = (x0, x1, y0, y1) => { for (let y = Math.max(0, y0 | 0); y < Math.min(H, y1); y += 5) for (let x = Math.max(X0, x0 | 0); x < Math.min(W, x1); x += 5) if (num[y * BW + x - X0] >= 0) return true; return false; };
-      const list = WORLD_GEN.getProps().filter((p) => (p.type === 'tree' || p.type === 'flora' || p.type === 'reed' || p.type === 'wrock') && p.x + p.w > X0).sort((p, q) => p.sortY - q.sortY);
+      const list = WORLD_GEN.getProps().filter((p) => (p.type === 'tree' || p.type === 'flora' || p.type === 'reed' || p.type === 'wrock' || p.type === 'boat') && p.x + p.w > X0).sort((p, q) => p.sortY - q.sortY);
       let done = 0;
       for (const p of list) {
         const foot = p.type === 'tree' ? p.cy : (p.by !== undefined ? p.by : p.sortY), tall = Math.round(foot - p.y), off = p.type === 'wrock' || p.wet ? -1 : 3;
@@ -6353,6 +7026,9 @@
       const band = (y, h, c) => { g.fillStyle = c; g.fillRect(B.x + 2, yw + y, B.w - 4, h); };
       band(3, 4, '#2a1a10'); band(7, 2, '#6e4526'); band(9, 5, '#9c673a'); band(14, 2, '#c9935b'); band(16, 1, '#5a371d');
       for (const x of [2, 24, 48, 72, 96, B.w - 7]) { g.fillStyle = '#7d5230'; g.fillRect(B.x + x, yw + 8, 5, 11); }
+      { const J = FOREST_LAKE.JETTY, yj = J.y1 + J.dh + 7, jb = (y, h, c) => { g.fillStyle = c; g.fillRect(J.x - J.dw + 1, yj + y, J.dw * 2 - 2, h); };   // v0.104: the jetty
+        for (const x of [J.x - J.dw + 4, J.x - 3, J.x + J.dw - 9]) { g.fillStyle = '#5d3a20'; g.fillRect(x, yj + 3, 5, 12); }
+        jb(0, 3, '#2a1a10'); jb(3, 3, '#6e4526'); jb(6, 2, '#9c673a'); }
       yield;
       const R = new Uint32Array(n);
       for (let y = 0; y < H; y += 48) {            // read in bands, so that no moment is long
@@ -6416,17 +7092,31 @@
           const a = Math.max(r[s], bx), b = Math.min(r[s + 1], bx + w); if (a >= b) continue;
           let q = r[s + 2] + a - r[s], o = sy * w + a - bx;
           const qa = r[s + 2], qb = qa + r[s + 1] - r[s] - 1;
+          const yA = ((y + q3) & 127) << 8, yB = ((y - q3) & 127) << 8;
           for (let x = a; x < b; x++, q++, o++) {
+            if (plain[q]) {                       // v0.104: open lake: no current, no shade, no swamp - the short way (same colours)
+              const k = ((L1[yA | ((x + l1) & 255)] + L2[yB | ((x + l2) & 255)]) * 13) >> 4; let c = lut[(dep[q] << 6) | k];
+              if (R && k < 44) {
+                let m2 = q + rdx + (k >> 5); if (m2 < qa) m2 = qa; else if (m2 > qb) m2 = qb;
+                const v = R[m2]; if (v) { const w0 = (c & 0xfefefe) >>> 1; c = ((v & 0xfefefe) >>> 1) + w0; if (v < 0xC8000000) { c = ((c & 0xfefefe) >>> 1) + w0; if (v < 0x50000000) c = ((c & 0xfefefe) >>> 1) + w0; } c |= 0xff000000; }
+              }
+              px[o] = c; continue;
+            }
             const m = mix[q]; let k;
             const A = uvA[q], B = uvB[q];
             if (m > 0) k = T1[(A & 0x7F00) | ((A + s1) & 255)] + T2[((A + 0x2500 + (vv << 8)) & 0x7F00) | ((A + s2) & 255)];
             if (m < 16) {
               const k2 = kind[q] ? L1[((B + (q3 << 8)) & 0x7F00) | ((B + l1) & 255)] + L2[((B - (q3 << 8)) & 0x7F00) | ((B + l2) & 255)]
                                  : T1[(B & 0x7F00) | ((B + s1) & 255)] + T2[((B + 0x2500) & 0x7F00) | ((B + s2) & 255)];
-              k = m > 0 ? (k * m + k2 * (16 - m)) >> 4 : k2;
+              k = m > 0 ? (k * m + k2 * (16 - m)) >> 4 : (y > 1300 ? (k2 * 13) >> 4 : k2);   // (v0.104: the big lake is calmer)
             }
             const e = shade[q];
             let c = e === 0 ? lut[(dep[q] << 6) | k] : (e === 12 ? (k > 17 ? FOOT1 : FOOT0) : (e > 2 + (k >> 3) ? lutS[(dep[q] << 6) | k] : lut[(dep[q] << 6) | k]));
+            const zn = zone[q];
+            if (zn) {                             // v0.104: the swamp; a raft of duckweed opens where a wave lifts it, its edge breathes
+              const we = weed[q] >> 2; if (we && we > (k >> 3)) { px[o] = we < 3 + (k >> 4) ? WEED[3] : WEED[weed[q] & 3]; continue; }
+              c = lutM[zn][((e > 3 ? Math.min(63, dep[q] + 14) : dep[q]) << 6) | k];
+            }
             if (R && k < 44) {                    // v0.86: what this pixel mirrors, pushed sideways by the wave; half of it, or a quarter
               let m2 = q + rdx + (k >> 5); if (m2 < qa) m2 = qa; else if (m2 > qb) m2 = qb;
               const v = R[m2];
@@ -6440,7 +7130,7 @@
       bctx.putImageData(img, 0, 0, wx0, wy0, wx1 - wx0, wy1 - wy0);
     }
 
-    function isWater(x, y) { if (y < 0 || y >= H) return false; const r = spans[y]; for (let s = 0; s < r.length; s += 3) if (x >= r[s] && x < r[s + 1]) return dep[r[s + 2] + x - r[s]] > 12 && shade[r[s + 2] + x - r[s]] < 3; return false; }
+    function isWater(x, y) { if (y < 0 || y >= H) return false; const r = spans[y]; for (let s = 0; s < r.length; s += 3) if (x >= r[s] && x < r[s + 1]) { const q = r[s + 2] + x - r[s]; return dep[q] > 12 && shade[q] < 3 && !zone[q]; } return false; }
 
     const dot = (x, y, c) => { if (x >= 0 && y >= 0 && x < img.width && y < img.height && px[y * img.width + x]) px[y * img.width + x] = c; };   // only ever on water
 
@@ -6467,6 +7157,12 @@
       for (let i = 0; i < 40 && lakePool.length; i++) {
         const life = 2.2 + hash2D(i, 205) / 255 * 1.6, tt = t / life + hash2D(i, 191) / 255, turn = Math.floor(tt), age = tt - turn;
         const p = lakePool[(hash2D(i * 3 + turn, 213) * 256 + hash2D(i + turn, 229)) % lakePool.length];
+        one(p[0] + age * 4, p[1], age, hash2D(i, turn + 9) < 90 ? 0 : 1);
+      }
+      if (by + h > 1330) for (let i = 0; i < 260 && bigPool.length; i++) {   // v0.104: the forest lake
+        const life = 2.4 + hash2D(i, 305) / 255 * 1.8, tt = t / life + hash2D(i, 291) / 255, turn = Math.floor(tt), age = tt - turn;
+        const p = bigPool[(hash2D(i * 3 + turn, 313) * 256 + hash2D(i + turn, 329)) % bigPool.length];
+        if (p[0] < bx - 12 || p[0] > bx + w + 12 || p[1] < by - 6 || p[1] > by + h + 6) continue;
         one(p[0] + age * 4, p[1], age, hash2D(i, turn + 9) < 90 ? 0 : 1);
       }
     }
@@ -6513,7 +7209,7 @@
     // v0.86: the renderer tells what it drew (who, where, how deep in the water); the next picture of the water mirrors it
     const seen = [];
     let mc = null, mg = null;
-    function saw(spr, x, y, sink, flip, alpha) { if (ready && spr && spr._ax && x > 1180) seen.push({ spr, x, y, sink, flip, alpha }); }
+    function saw(spr, x, y, sink, flip, alpha) { if (ready && spr && spr._ax && (x > 1180 || y > 1240)) seen.push({ spr, x, y, sink, flip, alpha }); }
     function mirror(g, m, cx, cy, time) {
       const x = Math.round(m.x), y = Math.round(m.y) + (m.sink > 0 ? 0 : 3), spr = m.spr, w = spr.width, tall = Math.min(spr._ay, spr.height) - m.sink;
       if (WORLD_GEN.getSurfaceType(m.x, m.y) === SURF.BRIDGE) return;
@@ -6541,10 +7237,13 @@
 
     /* v0.87: the moon in the lake. It lies in one place, under the lilies, round and quiet: its lower half trembles, a pale ring around it.
        (v0.86 drew a path of white dashes and a moon that followed the screen: the user rightly saw them as a fault of the game) */
-    const MOON = { x: 1424, y: 868, r: 10 };
+    const MOONS = [{ x: 1424, y: 868, r: 10 }, { x: 1200, y: 1560, r: 14 }];   // v0.104: and one in the forest lake
     const blend = (o, r, g, b, a) => { const c = px[o]; if (!c) return; const f = (v, w) => Math.round(v + (w - v) * a); px[o] = ((255 << 24) | (f((c >> 16) & 255, b) << 16) | (f((c >> 8) & 255, g) << 8) | f(c & 255, r)) >>> 0; };
     function moonlight(t) {
       const power = sky.night; if (power < 0.04) return;
+      for (const MOON of MOONS) moonIn(MOON, t, power);
+    }
+    function moonIn(MOON, t, power) {
       const w = img.width, h = img.height, R = MOON.r, mx = MOON.x - bx, my = MOON.y - by, ts = Math.floor(t * 10) / 10;
       if (mx < -20 || my < -20 || mx > w + 20 || my > h + 20) return;
       for (let j = -R - 5; j <= R + 5; j++) {
@@ -6562,9 +7261,9 @@
       }
     }
     // for the lighting: the night is a little less dark around it (null = not now)
-    const moon = () => ready && sky.night > 0.04 ? { x: MOON.x, y: MOON.y, power: sky.night } : null;
+    const moons = () => ready && sky.night > 0.04 ? MOONS.map((m) => ({ x: m.x, y: m.y, power: sky.night })) : [];
 
-    return { saw, moon, start, draw, ready: () => ready, size: () => dep && dep.length };
+    return { saw, moons, main: () => pool.length ? pool[0].P : null, start, draw, ready: () => ready, size: () => dep && dep.length };
   })();
 
   const RENDERER = (() => {
@@ -6880,7 +7579,9 @@
         ['CHICKEN PEN', () => [(PEN.x0 + PEN.x1) / 2, PEN.yBack - 82]],
         ['WHEAT FIELD', () => [(WHEAT.AREA.x0 + WHEAT.AREA.x1) / 2, WHEAT.AREA.y1 + 18]],
         ['OLD BRIDGE', () => [CONFIG.BRIDGE.x + 60, CONFIG.BRIDGE.y - 26]],
-        ['LAKE', () => [1426, 930]],
+        ['POND', () => [1426, 930]],
+        ['FOREST LAKE', () => [1190, 1610]],
+        ['OLD SWAMP', () => [600, 1600]],
         ['NORTH ROAD', () => [660, 70]]
       ];
       function drawBig(time, tod) {
@@ -6893,12 +7594,13 @@
         g.strokeStyle = 'rgba(255, 246, 210, 0.7)'; g.lineWidth = 1; g.setLineDash([3, 2]);
         g.strokeRect(Math.round(camX * S) + 0.5, Math.round(camY * S) + 0.5, Math.round(viewW * S), Math.round(viewH * S));
         g.setLineDash([]);
-        g.font = '10px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+        const k = clamp(W / (bigC.clientWidth || W), 1, 3.4);   // v0.104: the names stay readable when a phone shows the map small
+        g.font = Math.round(6 + 3.6 * k) + 'px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
         for (const [t, f] of LABELS) {
-          const [x, y] = f(); g.lineWidth = 4; g.strokeStyle = 'rgba(36, 20, 11, 0.92)';
+          const [x, y] = f(); g.lineWidth = 2.5 + 1.5 * k; g.strokeStyle = 'rgba(36, 20, 11, 0.92)';
           g.strokeText(t, Math.round(x * S), Math.round(y * S)); g.fillStyle = '#fff0a8'; g.fillText(t, Math.round(x * S), Math.round(y * S));
         }
-        actors(g, 0, 0, 2.2, time);
+        actors(g, 0, 0, 2.2 * clamp(k / 1.5, 1, 2), time);
         compass(g, W - 16, 16);
       }
       function legendIcons() {   // v0.56: the legend shows the real animals, like the map
@@ -6934,6 +7636,7 @@
 
       // 2. Dynamic Animated Curved Water Foam & River Currents
       renderAnimatedWater(cx, cy, time);
+      if (!SNAP) LAKELIFE.drawWater(ctx, cx, cy, viewW, viewH, time, tod);   // v0.104
 
       // 3. Swaying Meadow Wildflowers
       const flowers = WORLD_GEN.getFlowers();
@@ -7082,7 +7785,8 @@
           const ts = PIXEL_ATLAS.sprites[item.spriteKey];   // v0.41: the forest sprites load asynchronously
           if (!ts) continue;
           if (behindTree) ctx.globalAlpha = 0.72;
-          ctx.drawImage(ts, Math.round(item.x - cx), Math.round(item.y - cy));
+          if (SNAP) ctx.drawImage(ts, Math.round(item.x - cx), Math.round(item.y - cy));
+          else WIND.drawTree(ctx, ts, Math.round(item.x - cx), Math.round(item.y - cy), item, time);   // v0.105: the trees sway
           if (behindTree) ctx.globalAlpha = 1.0;
         } else if (item.type === 'house') {
           const hs = PIXEL_ATLAS.sprites.farmhouse;
@@ -7146,6 +7850,8 @@
           drawTallGrass(ctx, item, cx, cy, time);
         } else if (item.type === 'reed') {
           BANKS.drawReed(ctx, item, cx, cy, time);
+        } else if (item.type === 'boat') {
+          const bs = PIXEL_ATLAS.sprites[item.spriteKey]; if (bs) ctx.drawImage(bs, Math.round(item.x - cx), Math.round(item.y - cy + (SNAP ? 0 : Math.sin(time * 1.1) * 0.9)));
         } else if (item.type === 'wrock') {
           BANKS.drawStone(ctx, item, cx, cy);
         } else {
@@ -7154,6 +7860,9 @@
       }
 
       if (SNAP) return;   // v0.55: the map snapshot ends here
+
+      LAKELIFE.drawAir(ctx, cx, cy, viewW, viewH, time, tod);   // v0.104
+      if (!SNAP) WIND.air(ctx, cx, cy, viewW, viewH, time);     // v0.105: leaves torn off by the gusts
 
       // 5. Dust Puffs, Leaf Rustles
       for (const b of PARTICLES.bursts) {
@@ -7256,8 +7965,7 @@
           lCtx.fill();
         }
 
-        const mn = WATER.moon();                  // v0.87: moonlight on the lake
-        if (mn) {
+        for (const mn of WATER.moons()) {         // v0.87: moonlight on the lake
           const ux = mn.x - cx, uy = mn.y - cy, ur = 84;
           if (ux > -ur && uy > -ur && ux < viewW + ur && uy < viewH + ur) {
             lCtx.globalCompositeOperation = 'destination-out';
@@ -7267,7 +7975,22 @@
           }
         }
 
+        for (const l of LAKELIFE.lights(tod)) {   // v0.104: the jetty's lantern
+          const ux = l.x - cx, uy = l.y - cy, ur = l.r + flick;
+          if (ux < -ur || uy < -ur || ux > viewW + ur || uy > viewH + ur) continue;
+          lCtx.globalCompositeOperation = 'destination-out';
+          const gl = lCtx.createRadialGradient(ux, uy, 4, ux, uy, ur); gl.addColorStop(0, `rgba(0, 0, 0, ${0.92 * l.a})`); gl.addColorStop(0.5, `rgba(0, 0, 0, ${0.42 * l.a})`); gl.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          lCtx.fillStyle = gl; lCtx.fillRect(ux - ur, uy - ur, ur * 2, ur * 2);
+        }
+
         ctx.drawImage(lightCanvas, 0, 0);
+
+        for (const l of LAKELIFE.lights(tod)) {
+          const ux = l.x - cx, uy = l.y - cy, ur = l.r * 0.8; if (ux < -ur || uy < -ur || ux > viewW + ur || uy > viewH + ur) continue;
+          ctx.save(); ctx.globalCompositeOperation = 'lighter';
+          const wg = ctx.createRadialGradient(ux, uy, 1, ux, uy, ur); wg.addColorStop(0, `rgba(255, 204, 102, ${0.42 * l.a})`); wg.addColorStop(0.4, `rgba(235, 132, 46, ${0.13 * l.a})`); wg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = wg; ctx.fillRect(ux - ur, uy - ur, ur * 2, ur * 2); ctx.restore();
+        }
 
         if (tod.lantern > 0.1) {
           ctx.save();
@@ -7613,7 +8336,7 @@
       RENDERER.updateCamera(dt, !started, time);
 
       const waterProx = WORLD_GEN.getWaterProximity(PLAYER.state.x, PLAYER.state.y);
-      AUDIO.updateAmbience(time, started ? waterProx : 0.32);
+      AUDIO.updateAmbience(time, started ? waterProx * FOREST_LAKE.hush(PLAYER.state.x, PLAYER.state.y) : 0.32);   // v0.104: a lake does not babble like a river
 
       const tod = CLOCK.lighting();   // v0.29: light follows the farm clock
       RENDERER.render(time, lightOn ? tod : Object.assign({}, tod, { lantern: 0 }), started && minimapOpen);
