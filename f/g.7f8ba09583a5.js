@@ -6444,6 +6444,116 @@
     return { build, south, drawReed, drawLily, drawStone, ready: () => !!sheet };
   })();
 
+  /* v0.105b: WIND - the trees move like real trees, by code (no videos): the trunk and the branches stay where they are; only the leaves move,
+     and not all together: a wave runs through the crown, so each clump of leaves shifts its own whole pixel at its own moment (as if the wind
+     ruffled it). Leaf pixels are found by their colour once per picture (green / teal / yellow-green; berries and the dark outline inside the
+     crown go with the leaves), then 6 frames are made for each of 3 strengths of wind and kept (pictures not drawn for a while are freed).
+     Each kind moves its own way: willow fronds swing slowly at their tips, birches flutter, pines barely stir. Every 8-16 s a gust crosses
+     the world from west to east: the crowns it reaches rustle harder, lean their leaves east and lose a few. */
+  const WIND = (() => {
+    // per kind: frames per second, leaf push for calm / breeze / gust (px), lean east in a gust (px), vertical share
+    const K = { pine: [4, [0.45, 0.7, 1.05], 0.6, 0.25], oak: [5, [0.8, 1.2, 1.7], 1.1, 0.45], maple: [5, [0.8, 1.2, 1.7], 1.1, 0.45], birch: [7, [0.95, 1.4, 1.9], 1.2, 0.5], willow: [3.6, [1.1, 1.6, 2.3], 1.5, 0.3], dead: [3, [0.6, 0.9, 1.2], 0.5, 0.6] };
+    const NF = 6, PAD = 3;
+    let front = -1e5, speed = 0, power = 0, next = 4, last = -1, leaves = [], trees = null, spawnT = 0, budget = 0, sweepT = 0;
+    const kind = (it) => it._k || (it._k = (/(pine|oak|maple|birch|willow|dead)/.exec(it.spriteKey || '') || [0, 'oak'])[1]);
+    const gust = (x, y) => { const d = x + y * 0.35 - front; return power * Math.exp(-d * d / 52000); };
+    function update(time) {
+      const dt = last < 0 ? 0 : clamp(time - last, 0, 0.1); last = time;
+      if (speed) { front += speed * dt; if (front > CONFIG.WORLD_W + CONFIG.WORLD_H * 0.35 + 600) speed = 0; }
+      else if ((next -= dt) < 0) { next = 8 + Math.random() * 8; front = -600; speed = 150 + Math.random() * 90; power = 0.6 + Math.random() * 0.4; }
+      return dt;
+    }
+    // which pixels are leaves
+    function leafMask(s) {
+      const w = s.width, h = s.height, d = s.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, L = new Uint8Array(w * h), op = new Uint8Array(w * h);
+      for (let i = 0; i < w * h; i++) {
+        const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2]; if (d[i * 4 + 3] < 128) continue; op[i] = 1;
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx < 46) { op[i] = 2; continue; }          // dark outline: decided below
+        if (mx - mn < 14 || (mx > 140 && (mx - mn) / mx < 0.36)) continue;                                   // white, cream or grey bark (birch): never a leaf
+        let hu = mx === r ? ((g - b) / (mx - mn)) * 60 : mx === g ? (2 + (b - r) / (mx - mn)) * 60 : (4 + (r - g) / (mx - mn)) * 60; if (hu < 0) hu += 360;
+        if (hu > 46 && hu < 200) L[i] = 1; else if ((hu < 14 || hu > 330) && mx > 120 && (mx - mn) / mx > 0.45) op[i] = 3;   // red berries: decided below
+      }
+      // only the dark outline and berries that sit among leaves move with them; bark never does (v0.105c: the birch's white trunk moved)
+      const out = L.slice();
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x; if (!op[i] || L[i]) continue; let n = 0, l = 0;
+        for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const X = x + u, Y = y + v; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const k = Y * w + X; if (op[k] === 1 && k !== i) { n++; l += L[k]; } }
+        if (n && l / n > (op[i] === 1 ? 0.8 : 0.55)) out[i] = 1;   // a pale speck alone among leaves is a leaf; a trunk (several pixels wide) is not
+      }
+      return { d, L: out, w, h };
+    }
+    // a picture's 18 frames are made a few at a time (never a stall when one walks into the woods); until then it is drawn still
+    const cache = new Map();
+    function start(it, s) {
+      const k = K[kind(it)], M = leafMask(s), w = M.w, h = M.h, W = w + PAD * 2, H = h + PAD * 2, wil = kind(it) === 'willow', mid = w / 2, n = W * H;
+      const base = new Uint8ClampedArray(n * 4), wg = new Float32Array(n), s1 = new Float32Array(n), c1 = new Float32Array(n), s2 = new Float32Array(n), c2 = new Float32Array(n), s3 = new Float32Array(n), c3 = new Float32Array(n);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (M.d[i * 4 + 3] >= 128 && !M.L[i]) base.set(M.d.subarray(i * 4, i * 4 + 4), ((y + PAD) * W + x + PAD) * 4); }
+      for (let y = 0, q = 0; y < H; y++) for (let x = 0; x < W; x++, q++) {
+        const sx = x - PAD, sy = y - PAD, up = clamp(1 - sy / h, 0, 1), a = sx * 0.33 + sy * 0.21, b = sx * 0.17 - sy * 0.29;
+        wg[q] = wil ? 0.45 + 0.55 * clamp(Math.abs(sx - mid) / mid, 0, 1) * (0.6 + 0.4 * (1 - up)) : 0.35 + 0.65 * up;
+        s1[q] = Math.sin(a); c1[q] = Math.cos(a); s2[q] = Math.sin(b + 1.1); c2[q] = Math.cos(b + 1.1); s3[q] = Math.sin(b + 2.2); c3[q] = Math.cos(b + 2.2);
+      }
+      return { k, M, w, h, W, H, base, wg, s1, c1, s2, c2, s3, c3, set: [], used: 0 };
+    }
+    function frame(e) {
+      const n = e.set.length, lv = Math.floor(n / NF), f = n % NF, k = e.k, M = e.M, w = e.w, h = e.h, W = e.W, H = e.H;
+      const im = new ImageData(new Uint8ClampedArray(e.base), W, H), q = im.data, A = k[1][lv], bias = lv ? k[2] * (lv === 1 ? 0.45 : 1) : 0, t = f / NF * 6.2832;
+      const st = Math.sin(t), ct = Math.cos(t), s2t = Math.sin(2 * t), c2t = Math.cos(2 * t), V = k[3];
+      for (let y = 0, p = 0; y < H; y++) for (let x = 0; x < W; x++, p++) {
+        const g = e.wg[p];
+        const dx = Math.round(g * (A * (0.65 * (st * e.c1[p] + ct * e.s1[p]) + 0.35 * (s2t * e.c2[p] + c2t * e.s2[p])) + bias));
+        const dy = Math.round(g * A * V * (st * e.c3[p] + ct * e.s3[p]));
+        const X = x - PAD - dx, Y = y - PAD - dy; if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+        const i = Y * w + X; if (!M.L[i]) continue;
+        const o = p * 4; q[o] = M.d[i * 4]; q[o + 1] = M.d[i * 4 + 1]; q[o + 2] = M.d[i * 4 + 2]; q[o + 3] = 255;
+      }
+      const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').putImageData(im, 0, 0); e.set.push(c);
+      if (e.set.length === NF * 3) { e.base = e.wg = e.s1 = e.c1 = e.s2 = e.c2 = e.s3 = e.c3 = e.M = null; }
+    }
+    function drawTree(g, s, x, y, it, time) {
+      let e = cache.get(it.spriteKey);
+      if (!e) { if (budget < 3) { g.drawImage(s, x, y); return; } budget -= 3; e = start(it, s); cache.set(it.spriteKey, e); }
+      e.used = time;
+      while (e.set.length < NF * 3 && budget > 0) { budget--; frame(e); }
+      if (e.set.length < NF * 3) { g.drawImage(s, x, y); return; }
+      const k = e.k, ph = it._ph !== undefined ? it._ph : (it._ph = hash2D(it.cx | 0, it.cy | 0) / 255 * NF), gs = gust(it.cx, it.cy);
+      const lv = gs > 0.55 ? 2 : (gs > 0.2 ? 1 : 0), f = Math.floor(time * k[0] * (1 + lv * 0.35) + ph) % NF;
+      g.drawImage(e.set[lv * NF + f], x - PAD, y - PAD);
+    }
+    // once a frame: one new picture may be prepared; pictures unused for 40 s are freed
+    function tick(time) {
+      budget = 3;
+      if (time - sweepT > 10) { sweepT = time; for (const [key, e] of cache) if (time - e.used > 40) cache.delete(key); }
+    }
+    // leaves torn off by a gust, falling and drifting east, then lying a moment on the ground
+    function air(g, cx, cy, vw, vh, time) {
+      const dt = update(time); tick(time); if (SNAP_OK()) return;
+      if (!trees) trees = WORLD_GEN.getProps().filter((p) => p.type === 'tree' && kind(p) !== 'pine');
+      if (power > 0.05 && speed && (spawnT -= dt) < 0 && leaves.length < 14) {
+        spawnT = 0.12;
+        for (let i = 0; i < 5; i++) {
+          const t = trees[Math.floor(Math.random() * trees.length)];
+          if (t.cx < cx - 40 || t.cx > cx + vw + 40 || t.cy < cy || t.y > cy + vh || gust(t.cx, t.cy) < 0.4) continue;
+          leaves.push({ x: t.cx + (Math.random() - 0.5) * t.w * 0.6, y: t.y + t.h * (0.15 + Math.random() * 0.35), gy: t.cy + Math.random() * 22, vx: 16 + Math.random() * 18, ph: Math.random() * 6.3, c: [2, 2, 0, 1][Math.floor(Math.random() * 4)], age: 0 });
+          break;
+        }
+      }
+      const SP = PIXEL_ATLAS.sprites;
+      for (const l of leaves) {
+        l.age += dt;
+        if (l.y < l.gy) { l.x += (l.vx + 30 * gust(l.x, l.y)) * dt; l.y += (9 + 4 * Math.sin(time * 3 + l.ph)) * dt; if (l.y >= l.gy) l.land = l.age; }
+        const s = SP['lk_leaf' + l.c + (l.land ? 0 : Math.floor(time * 4 + l.ph) % 3)]; if (!s) continue;
+        const x = Math.round(l.x + (l.land ? 0 : Math.sin(time * 2.4 + l.ph) * 4) - cx), y = Math.round(l.y - cy);
+        if (x < -4 || y < -4 || x > vw + 4 || y > vh + 4) continue;
+        if (l.land) g.globalAlpha = clamp(1 - (l.age - l.land - 3) / 2, 0, 1);
+        g.drawImage(s, x - 1, y - 1); g.globalAlpha = 1;
+      }
+      leaves = leaves.filter((l) => l.age < 40 && (!l.land || l.age - l.land < 5));
+    }
+    let SNAP_OK = () => false;
+    return { leafMask, drawTree, air, tick, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
+  })();
+
   const LAKE_B64 = "@11:1";
   const LAKE_CELLS = {"dead1":[0,0,66,93,55,85],"dead2":[67,0,53,77,20,71],"dead3":[121,0,46,60,8,55],"post_lamp":[168,0,18,37,4,35],"carp4":[187,0,22,30,7,19],"carp0":[210,0,22,29,9,10],"trout0":[233,0,16,25,6,9],"trout4":[0,94,17,24,6,15],"carp3":[18,94,28,24,9,14],"carp1":[47,94,29,23,11,7],"boat":[77,94,63,22,31,20],"trout1":[141,94,24,19,9,7],"perch0":[166,94,12,19,5,7],"carp2":[179,94,30,19,11,10],"post":[210,94,9,18,4,16],"trout3":[220,94,24,18,9,11],"perch4":[0,119,15,18,6,11],"perch1":[16,119,18,16,7,6],"perch3":[35,119,19,15,7,9],"perch2":[55,119,20,13,8,7],"trout2":[76,119,26,12,10,6],"frog1":[103,119,11,8,5,6],"frog2":[115,119,11,8,5,6],"frog3":[127,119,15,7,7,5],"leaf00":[143,119,3,3,1,1],"leaf01":[147,119,4,3,1,1],"leaf02":[152,119,3,3,1,1],"leaf10":[156,119,3,3,1,1],"leaf11":[160,119,4,3,1,1],"leaf12":[165,119,3,3,1,1],"leaf20":[169,119,3,3,1,1],"leaf21":[173,119,4,3,1,1],"leaf22":[178,119,3,3,1,1],"leaf30":[182,119,3,3,1,1],"leaf31":[186,119,4,3,1,1],"leaf32":[191,119,3,3,1,1]};   // tools/build_lake.py: x, y, w, h, anchor
   /* v0.104: LAKELIFE - the forest lake's own things (dead trees, the jetty's posts and lantern, the boat) and all that moves there */
@@ -7676,7 +7786,8 @@
           const ts = PIXEL_ATLAS.sprites[item.spriteKey];   // v0.41: the forest sprites load asynchronously
           if (!ts) continue;
           if (behindTree) ctx.globalAlpha = 0.72;
-          ctx.drawImage(ts, Math.round(item.x - cx), Math.round(item.y - cy));
+          if (SNAP) ctx.drawImage(ts, Math.round(item.x - cx), Math.round(item.y - cy));
+          else WIND.drawTree(ctx, ts, Math.round(item.x - cx), Math.round(item.y - cy), item, time);   // v0.105: the trees sway
           if (behindTree) ctx.globalAlpha = 1.0;
         } else if (item.type === 'house') {
           const hs = PIXEL_ATLAS.sprites.farmhouse;
@@ -7752,6 +7863,7 @@
       if (SNAP) return;   // v0.55: the map snapshot ends here
 
       LAKELIFE.drawAir(ctx, cx, cy, viewW, viewH, time, tod);   // v0.104
+      if (!SNAP) WIND.air(ctx, cx, cy, viewW, viewH, time);     // v0.105: leaves torn off by the gusts
 
       // 5. Dust Puffs, Leaf Rustles
       for (const b of PARTICLES.bursts) {
