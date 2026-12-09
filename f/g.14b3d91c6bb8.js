@@ -1543,29 +1543,31 @@
     const CUSTOM_HEN_BACKDIAG_RUN_B64 = "@7:2";
     const CUSTOM_HEN_BACKDIAG_WALK_B64 = "@7:3";   // v0.101
     const CUSTOM_ROOSTER_BACKDIAG_WALK_B64 = "@7:4";   // v0.106
-    const CUSTOM_HEN_B64 = "@7:5";
+    const CUSTOM_ROOSTER_BACKDIAG_PECK_B64 = "@7:5";   // v0.107
+    const CUSTOM_ROOSTER_BACKDIAG_RUN_B64 = "@7:6";   // v0.108
+    const CUSTOM_HEN_B64 = "@7:7";
     // v0.26: rooster stand (1) + peck (16) + look around (10) frames, 32x27, from the rooster peck video (12 fps: every 2nd video frame)
-    const CUSTOM_ROOSTER_PECK_B64 = "@7:6";
+    const CUSTOM_ROOSTER_PECK_B64 = "@7:8";
     // v0.27: hen stand (1) + peck (11) + look around (8) frames, 24x23, from the hen peck video (12 fps)
-    const CUSTOM_HEN_PECK_B64 = "@7:7";
-    const CUSTOM_ROOSTER_B64 = "@7:8";
+    const CUSTOM_HEN_PECK_B64 = "@7:9";
+    const CUSTOM_ROOSTER_B64 = "@7:10";
     // v0.30: back-view chicken sheets (Gemini back stills -> in-place videos 1000144504/06 walk, 1000144509/10 peck)
-    const CUSTOM_HEN_BACK_WALK_B64 = "@7:9";
-    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@7:10";
-    const CUSTOM_HEN_BACK_PECK_B64 = "@7:11";
+    const CUSTOM_HEN_BACK_WALK_B64 = "@7:11";
+    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@7:12";
+    const CUSTOM_HEN_BACK_PECK_B64 = "@8:0";
     // v0.31: back-view RUN sheets (6 frames, videos 1000144609 hen / 1000144610 rooster)
-    const CUSTOM_HEN_BACK_RUN_B64 = "@7:12";
-    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@7:13";
+    const CUSTOM_HEN_BACK_RUN_B64 = "@8:1";
+    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@8:2";
     // v0.32: FRONT view (walking toward the camera) - hen only so far (videos 1000144620 walk, 1000144621/22 peck+look)
-    const CUSTOM_HEN_FRONT_WALK_B64 = "@7:14";
-    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@7:15";   // v0.74 (video 1000146458)
-    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@7:16";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
-    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@7:17";   // v0.76 (video 1000146460)
-    const CUSTOM_HEN_FRONT_RUN_B64 = "@7:18";   // v0.77 (video 1000146462)
-    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@8:0";   // v0.78: 8 walk + 1 standing (video 1000146464)
-    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@8:1";   // v0.93
-    const CUSTOM_HEN_FRONT_PECK_B64 = "@8:2";
-    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@8:3";
+    const CUSTOM_HEN_FRONT_WALK_B64 = "@8:3";
+    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@8:4";   // v0.74 (video 1000146458)
+    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@8:5";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
+    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@8:6";   // v0.76 (video 1000146460)
+    const CUSTOM_HEN_FRONT_RUN_B64 = "@8:7";   // v0.77 (video 1000146462)
+    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@8:8";   // v0.78: 8 walk + 1 standing (video 1000146464)
+    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@8:9";   // v0.93
+    const CUSTOM_HEN_FRONT_PECK_B64 = "@8:10";
+    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@8:11";
     function loadChickens() {
       const one = (b64, FW, FH, AX, AY, key) => {
         const img = new Image();
@@ -1632,10 +1634,12 @@
       backWalk(CUSTOM_ROOSTER_FRONT_WALK_B64, 32, 27, 16, 25, 'rooster_front');   // v0.74
       backWalk(CUSTOM_ROOSTER_FRONTDIAG_WALK_B64, 32, 27, 16, 25, 'rooster_frontdiag', 8, '_walk8', true);   // v0.96: three-quarter front walk + standing frame
       backWalk(CUSTOM_ROOSTER_BACKDIAG_WALK_B64, 32, 27, 16, 25, 'rooster_backdiag', 8, '_walk8', true);   // v0.106: three-quarter back (faces top-left, right = mirrored)
+      backWalk(CUSTOM_ROOSTER_BACKDIAG_RUN_B64, 32, 27, 16, 25, 'rooster_backdiag', 20, '_run6', true);   // v0.108: run, wings flapping (the last chicken video)
       backWalk(CUSTOM_ROOSTER_FRONTDIAG_RUN_B64, 32, 27, 16, 25, 'rooster_frontdiag', 15, '_run6', true);   // v0.100: run, wings flapping
       backWalk(CUSTOM_ROOSTER_FRONT_RUN_B64, 32, 27, 16, 25, 'rooster_front', 6, '_run6');   // v0.76: run, wings flapping
       acts(CUSTOM_ROOSTER_FRONT_PECK_B64, 32, 27, 16, 25, 'rooster_front', 36, 23, true);   // v0.98: a real front peck
       acts(CUSTOM_ROOSTER_FRONTDIAG_PECK_B64, 32, 27, 16, 25, 'rooster_frontdiag', 31, 20);   // v0.97: three-quarter front (mirrored for the right)
+      acts(CUSTOM_ROOSTER_BACKDIAG_PECK_B64, 32, 27, 16, 25, 'rooster_backdiag', 35, 27);   // v0.107: three-quarter back (beak lowered to the ground by tools/rooster_backdiag_peck_low.py)
       acts(CUSTOM_HEN_FRONT_PECK_B64, 24, 23, 12, 21, 'hen_front', 18, 19, true);
       acts(CUSTOM_HEN_BACKDIAG_PECK_B64, 28, 23, 14, 21, 'hen_backdiag', 30, 20);   // v0.102: three-quarter back (wider frame: the neck stretches out)
       acts(CUSTOM_HEN_FRONTDIAG_PECK_B64, 24, 23, 12, 21, 'hen_frontdiag', 32, 20);   // v0.93: three-quarter front (mirrored for the right)
@@ -1677,12 +1681,12 @@
      =========================================================================== */
   const SKINS = (() => {
     const FW = 48, FH = 60;
-    const FARMER_PARTS_B64 = "@8:4";
-    const FARMER_PARTS_B64_GATE = "@8:5";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
-    const FARMER_PARTS_B64_COOP = "@8:6";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
-    const FARMER_PARTS_B64_RIDER = "@8:7";   // v0.71: riding (side, back, front: standing then walking)
-    const FARMER_PARTS_B64_PLOW = "@8:8";   // v0.73: plowing (the U-turn; below it side, front, back)
-    const FARMER_PARTS_B64_BASKET = "@8:9";   // v0.89
+    const FARMER_PARTS_B64 = "@8:12";
+    const FARMER_PARTS_B64_GATE = "@8:13";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
+    const FARMER_PARTS_B64_COOP = "@8:14";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
+    const FARMER_PARTS_B64_RIDER = "@8:15";   // v0.71: riding (side, back, front: standing then walking)
+    const FARMER_PARTS_B64_PLOW = "@8:16";   // v0.73: plowing (the U-turn; below it side, front, back)
+    const FARMER_PARTS_B64_BASKET = "@8:17";   // v0.89
     const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER, FARMER_PARTS_B64_PLOW, FARMER_PARTS_B64_BASKET];
     // sprites (second name = its mirror), frame size, part map, place of the first frame in it (the others follow to the right)
     const SHEETS = ['right_walk8|left_walk8', 'right_idle6|left_idle6', 'down_walk8', 'down_idle6', 'up_walk8', 'up_idle6',
@@ -3068,7 +3072,9 @@
         if (ok(x, y, 1) && PEN.inside(x, y)) {
           list.push({ kind, x, y, face: Math.random() < 0.5 ? 'left' : 'right', mode: 'idle', t: rnd(0.3, 2.5),
             tx: x, ty: y, anim: rnd(0, 8), act: null, actT: 0, moving: false, ux: 0, uy: 0, panic: 0,
-            pace: rnd(0.85, 1.15), stuckT: 0, lastD: 0, rethink: 0, walkLeft: 0, view: 'side' });
+            pace: rnd(0.85, 1.15), stuckT: 0, lastD: 0, rethink: 0, walkLeft: 0, view: 'side',
+            v: 0, pecks: 0, hdx: 0, hdy: 0, src: null, roost: null,   // v0.109
+            homeAt: kind === 'rooster' ? rnd(1290, 1305) : rnd(1245, 1290), wakeAt: kind === 'rooster' ? rnd(355, 362) : rnd(366, 410) });   // v0.109: bed at 20:45-21:45, up at 05:55-06:50 (the rooster last in, first out)
           return;
         }
       }
@@ -3080,6 +3086,90 @@
     }
     function hide(c) { const k = list.indexOf(c); if (k >= 0) list.splice(k, 1); }
     function show(c) { if (!list.includes(c)) { list.push(c); list.sort((a, b) => all.indexOf(a) - all.indexOf(b)); } }
+
+    // ---- v0.109: the day's rhythm and bedtime ----
+    let CLK = 0, HOT = null;                 // CLK: seconds of play; HOT: a good feeding spot a bird just found ({x, y, until, by})
+    const homeTime = (c) => { const m = CLOCK.minuteOfDay(); return m >= c.homeAt || m < c.wakeAt; };   // from its own dusk minute to its own dawn minute
+    function restF() { const h = CLOCK.minuteOfDay() / 60; return h > 11 && h < 15 ? 1.4 : h < 9 ? 0.8 : 1; }   // midday: longer rests; early morning: busier
+    function startChase(c) {                 // now and then a hen goes for a hen next to her, who runs off
+      if (c.kind !== 'hen' || Math.random() > 0.06) return false;
+      const o = list.find(o => o !== c && o.kind === 'hen' && (o.mode === 'idle' || o.mode === 'walk') && Math.hypot(o.x - c.x, o.y - c.y) < 40);
+      if (!o) return false;
+      setMode(c, 'chase', rnd(0.45, 0.75)); c.prey = o;
+      setMode(o, 'startle', rnd(0.6, 0.9)); o.src = c; pickEscape(o, c.x, c.y);
+      return true;
+    }
+    // the way home from anywhere on the farm: steps (8 px cells) to the outside of the gate, made when needed (again after 45 s)
+    const CELL = 8; let FF = null;
+    function field() {
+      if (FF && CLK - FF.at < 45) return FF;
+      Object.assign(ZONE, FARM_ZONE);
+      const x0 = FARM_ZONE.cx - FARM_ZONE.rx * HARD, y0 = FARM_ZONE.cy - FARM_ZONE.ry * HARD;
+      const W = Math.ceil(FARM_ZONE.rx * HARD * 2 / CELL) + 1, Hh = Math.ceil(FARM_ZONE.ry * HARD * 2 / CELL) + 1;
+      const free = new Uint8Array(W * Hh), d = new Int32Array(W * Hh).fill(-1);
+      for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) free[j * W + i] = ok(x0 + i * CELL, y0 + j * CELL, HARD) ? 1 : 0;
+      const g = PEN.gateOut(), q = [Math.round((g.y - y0) / CELL) * W + Math.round((g.x - x0) / CELL)];
+      d[q[0]] = 0; free[q[0]] = 1;
+      for (let h = 0; h < q.length; h++) {
+        const k = q[h], i = k % W, j = (k - i) / W;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+          const ni = i + di, nj = j + dj; if ((!di && !dj) || ni < 0 || nj < 0 || ni >= W || nj >= Hh) continue;
+          const n = nj * W + ni; if (!free[n] || d[n] >= 0) continue;
+          if (di && dj && (!free[j * W + ni] || !free[nj * W + i])) continue;   // no cutting corners
+          d[n] = d[k] + 1; q.push(n);
+        }
+      }
+      return (FF = { at: CLK, x0, y0, W, H: Hh, d });
+    }
+    function homeStep(c) {                   // the farthest point down the steps that it can walk to in a straight line
+      const F = field(), g = PEN.gateOut(), at = (k) => ({ x: F.x0 + (k % F.W) * CELL, y: F.y0 + Math.floor(k / F.W) * CELL });
+      const i = Math.round((c.x - F.x0) / CELL), j = Math.round((c.y - F.y0) / CELL);
+      if (i < 1 || j < 1 || i >= F.W - 1 || j >= F.H - 1) return g;
+      let k = j * F.W + i;
+      if (F.d[k] < 0) {                      // its own cell counts as blocked: start from the best one next to it
+        let b = -1;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const n = (j + dj) * F.W + i + di; if (F.d[n] >= 0 && (b < 0 || F.d[n] < F.d[b])) b = n; }
+        if (b < 0) return g; k = b;
+      }
+      let best = null, first = null; const k0 = k;
+      for (let s = 0; s < 12 && F.d[k] > 0; s++) {
+        const i0 = k % F.W, j0 = (k - i0) / F.W; let nb = -1;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+          const ni = i0 + di, nj = j0 + dj; if (ni < 0 || nj < 0 || ni >= F.W || nj >= F.H) continue;
+          const n = nj * F.W + ni; if (F.d[n] >= 0 && F.d[n] < F.d[k] && (nb < 0 || F.d[n] < F.d[nb])) nb = n;
+        }
+        if (nb < 0) break; k = nb;
+        const pnt = at(k); if (!first) first = pnt;
+        if (pathOk(c.x, c.y, pnt.x, pnt.y, HARD)) best = pnt; else if (best) break;
+      }
+      if (best) return best;
+      // nothing ahead is in plain sight (a corner post in the way): the reachable cell next to it that is nearest home
+      const i1 = k0 % F.W, j1 = (k0 - i1) / F.W; let alt = null, ad = 1e9;
+      for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+        const ni = i1 + di, nj = j1 + dj; if (ni < 0 || nj < 0 || ni >= F.W || nj >= F.H) continue;
+        const n = nj * F.W + ni, pnt = at(n);
+        if (F.d[n] >= 0 && F.d[n] < ad && Math.hypot(pnt.x - c.x, pnt.y - c.y) > 2 && pathOk(c.x, c.y, pnt.x, pnt.y, HARD)) { ad = F.d[n]; alt = pnt; }
+      }
+      return alt || first || g;
+    }
+    function homeGoal(c) {                   // where a bird on its way to bed walks next (null = the gate is shut: wait at it)
+      if (PEN.inside(c.x, c.y)) return NESTS.goal(c);
+      if (!PEN.gateOpen) return null;
+      const g = PEN.gateOut(), gi = PEN.gateIn();
+      const atGate = Math.hypot(c.x - g.x, c.y - g.y) < 16 || (Math.abs(c.x - g.x) < 14 && c.y < g.y && c.y > gi.y - 6);   // in the gateway: straight on in (no turning back)
+      return atGate ? NESTS.goal(c) : homeStep(c);
+    }
+    function pickWait(c) {                   // its place in the little crowd in front of the shut gate
+      const g = PEN.gateOut();
+      for (let k = 0; k < 30; k++) {
+        const a = rnd(-0.2, 1.2) * Math.PI, r = rnd(4, 24) + k * 0.6;
+        const x = g.x + Math.cos(a) * r, y = g.y - 2 + Math.abs(Math.sin(a)) * r * 0.45;
+        if (!ok(x, y, HARD)) continue;
+        if (all.some(o => o !== c && o.gx !== undefined && Math.hypot(o.gx - x, o.gy - y) < 13)) continue;
+        c.gx = x; c.gy = y; return;
+      }
+      c.gx = g.x + rnd(-10, 10); c.gy = g.y + rnd(0, 6);
+    }
 
     function flockCenter(skip) {
       let sx = 0, sy = 0, n = 0;
@@ -3103,9 +3193,11 @@
       const roam = !PEN.inside(c.x, c.y);              // out on the farm: longer walks, loose flock -> they spread out
       const fc = flockCenter(c);
       const z = zoneD(c.x, c.y);
+      const hot = HOT && HOT.until > CLK && HOT.by !== c && Math.hypot(c.x - HOT.x, c.y - HOT.y) < 90 && Math.random() < 0.4 ? HOT : null;   // v0.109: goes to see what she found
+      const far = restF() > 1 ? 0.7 : 1;               // v0.109: midday: shorter walks
       let best = null, bestS = -1e9;
       for (let k = 0; k < 10; k++) {
-        const a = rnd(0, Math.PI * 2), d = roam ? rnd(12, 50) : rnd(8, 30);
+        const a = rnd(0, Math.PI * 2), d = (roam ? rnd(12, 50) : rnd(8, 30)) * far;
         const tx = c.x + Math.cos(a) * d, ty = c.y + Math.sin(a) * d * 0.65;
         if (!pathOk(c.x, c.y, tx, ty, z > 1 ? HARD : 1)) continue;
         let sc = Math.random() * 0.6;
@@ -3115,10 +3207,15 @@
         if (d0 > (roam ? 150 : 70)) sc += (d0 - df) / 16;         // v0.34b: only a far-drifted bird drifts back (each forages on its own)
         // v0.34b: hens no longer steer toward the rooster (they all ended up trailing him)
         for (let i = 0; i < list.length; i++) { const o = list[i]; if (o === c) continue; const dd = Math.hypot(o.x - tx, o.y - ty); if (dd < 11) sc -= 1.5; else if (dd < 22) sc -= 0.4; }   // spread out
+        if (c.hdx || c.hdy) sc += ((tx - c.x) * c.hdx + (ty - c.y) * c.hdy) / d * 0.45;   // v0.109: keeps roughly its way (a wandering line, not a zigzag)
+        if (hot) sc -= Math.hypot(tx - hot.x, ty - hot.y) / 14;
+        if (c.kind === 'rooster' && list.length > 1) sc -= Math.abs(df - 34) / 22;      // v0.109: the rooster keeps to the edge of his flock, on guard
         if (sc > bestS) { bestS = sc; best = { tx, ty }; }
       }
       if (!best) return false;
-      c.tx = best.tx; c.ty = best.ty; return true;
+      c.tx = best.tx; c.ty = best.ty;
+      const hl = Math.hypot(best.tx - c.x, best.ty - c.y) || 1; c.hdx = (best.tx - c.x) / hl; c.hdy = (best.ty - c.y) / hl;
+      return true;
     }
 
     // best escape direction: away from (fx,fy) and with open ground ahead
@@ -3170,10 +3267,12 @@
       if (!clip || c.actT >= clip.length) c.act = null;
     }
 
-    function setMode(c, m, t) { c.mode = m; c.t = t; c.act = null; c.stuckT = 0; c.rethink = 0; }
+    function setMode(c, m, t) { c.mode = m; c.t = t; c.act = null; c.stuckT = 0; c.rethink = 0; c.pecks = 0; c.hg = null; c.at = false; }
 
     function update(dt) {
+      CLK += dt;
       const p = COOPDOOR.inside() ? { x: -9999, y: -9999, moving: false, mounted: false, running: false } : PLAYER.state, fast = p.mounted || p.running;   // v0.59: hidden in the coop
+      const goIn = [];                                // v0.109: birds at the foot of the ramp, going in to sleep (after the loop: they leave `list`)
       for (let i = 0; i < list.length; i++) {
         const c = list[i], P = T[c.kind];
         useZone(c);                                   // v0.34: pen or whole farm, for this bird
@@ -3185,26 +3284,27 @@
         const bold = c.mode === 'nest';             // v0.80: she has made up her mind: only a farmer running at her, or almost on her, stops her
         if (fast && dist < (bold ? 26 : P.flee)) {
           if (c.mode !== 'flee') { setMode(c, 'flee', 0); pickEscape(c, p.x, p.y); }
-          c.panic = rnd(0.7, 1.2);
+          c.panic = rnd(0.7, 1.2); c.src = null;
         } else if (p.moving && dist < (bold ? 8 : P.startle) && c.mode !== 'flee' && c.mode !== 'startle') {
-          setMode(c, 'startle', rnd(0.45, 0.75)); pickEscape(c, p.x, p.y);
+          setMode(c, 'startle', rnd(0.45, 0.75)); c.src = null; pickEscape(c, p.x, p.y);
         } else if (!bold && c.mode !== 'flee' && c.mode !== 'startle' && c.mode !== 'away') {
           if ((p.moving && closing && dist < P.watch) || dist < P.near) {
-            setMode(c, 'away', rnd(0.8, 1.4)); pickEscape(c, p.x, p.y);
+            setMode(c, 'away', rnd(0.8, 1.4)); c.src = null; pickEscape(c, p.x, p.y);
           } else if (p.moving && dist < P.watch * 1.25 && c.mode !== 'alert' && c.mode !== 'watch') {
             setMode(c, 'watch', rnd(0.8, 1.6));     // stop and keep an eye on the farmer
           }
         }
 
         // a ridden horse can be left standing on top of a bird: walk out from under it
-        if (c.mode === 'idle' && !ok(c.x, c.y, HARD + 0.5)) { setMode(c, 'away', 0.6); pickEscape(c, HORSE.x, HORSE.y); }
+        if (c.mode === 'idle' && !ok(c.x, c.y, HARD + 0.5)) { setMode(c, 'away', 0.6); c.src = HORSE; pickEscape(c, HORSE.x, HORSE.y); }
 
         // ---- 2. behaviour ----
         let vx = 0, vy = 0, speed = 0, running = false;
         if (c.mode === 'flee' || c.mode === 'startle' || c.mode === 'away') {
           running = c.mode !== 'away';
+          const fx = c.src ? c.src.x : p.x, fy = c.src ? c.src.y : p.y;   // v0.109: what it runs from (the farmer, or a hen that went for it)
           c.rethink -= dt;
-          if (c.rethink <= 0) { c.rethink = 0.25; pickEscape(c, p.x, p.y); }
+          if (c.rethink <= 0) { c.rethink = 0.25; pickEscape(c, fx, fy); }
           vx = c.ux; vy = c.uy;
           speed = (running ? P.run : P.walk * 1.5) * c.pace;
           if (c.mode === 'flee') {
@@ -3212,8 +3312,13 @@
             if (c.panic <= 0) setMode(c, 'alert', rnd(1.2, 2.2));
           } else {
             c.t -= dt;
-            if (c.t <= 0) setMode(c, c.mode === 'startle' ? 'alert' : 'watch', rnd(0.8, 1.6));
+            if (c.t <= 0) { const byHen = !!c.src && c.src !== HORSE; c.src = null; setMode(c, byHen ? 'idle' : c.mode === 'startle' ? 'alert' : 'watch', byHen ? rnd(0.5, 1.2) : rnd(0.8, 1.6)); }
           }
+        } else if (c.mode === 'chase') {              // v0.109: a short squabble: she runs at another hen for a moment
+          const o = c.prey, ex = o ? o.x - c.x : 0, ey = o ? o.y - c.y : 0, L = Math.hypot(ex, ey);
+          c.t -= dt;
+          if (!o || c.t <= 0 || L < 7 || !list.includes(o)) { setMode(c, 'idle', rnd(0.8, 1.6)); c.act = 'look'; c.actT = 0; c.prey = null; }
+          else { running = true; vx = ex / L; vy = ey / L; speed = P.run * 0.7 * c.pace; }
         } else if (c.mode === 'alert' || c.mode === 'watch') {
           // stand still, face the farmer, look around now and then
           c.face = p.x < c.x ? 'left' : 'right';
@@ -3225,49 +3330,97 @@
         } else if (c.mode === 'walk') {
           const ex = c.tx - c.x, ey = c.ty - c.y, L = Math.hypot(ex, ey);
           c.walkLeft -= dt;
-          if (L < 1.2 || c.walkLeft <= 0) setMode(c, 'idle', rnd(1.2, 4.5) * (c.kind === 'rooster' ? 1.3 : 1));
-          else { vx = ex / L; vy = ey / L; speed = P.walk * c.pace; }
+          if (homeTime(c)) setMode(c, 'home', 0);     // v0.109: dusk: off home
+          else if (L < 1.2 || c.walkLeft <= 0) setMode(c, 'idle', rnd(1.2, 4.5) * (c.kind === 'rooster' ? 1.3 : 1) * restF());
+          else { vx = ex / L; vy = ey / L; speed = P.walk * c.pace * Math.min(1, 0.45 + L / 8); }   // v0.109: slows down as it arrives
+        } else if (c.mode === 'home') {               // v0.109: on the way to bed: to the gate, through it, round the coop, to the ramp
+          if (!homeTime(c)) { c.gx = undefined; setMode(c, 'idle', rnd(0.3, 0.8)); }
+          else {
+            c.rethink -= dt;
+            if (c.rethink <= 0 || !c.hg || (!c.hg.end && Math.hypot(c.hg.x - c.x, c.hg.y - c.y) < 1.5)) { c.rethink = 0.4; c.hg = homeGoal(c) || null; useZone(c); }
+            if (!c.hg) setMode(c, 'roostwait', 0);   // the gate is shut
+            else {
+              const ex = c.hg.x - c.x, ey = c.hg.y - c.y, L = Math.hypot(ex, ey);
+              if (c.hg.end && L < 6) goIn.push(c);      // (the others crowding round keep it from the exact spot)
+              else if (L > 0.01) { vx = ex / L; vy = ey / L; speed = P.walk * 1.45 * c.pace * (c.hg.end ? Math.min(1, 0.45 + L / 8) : 1); }
+            }
+          }
+        } else if (c.mode === 'roostwait') {          // v0.109: night and the gate shut: they wait together in front of it
+          if (!homeTime(c) || PEN.gateOpen || PEN.inside(c.x, c.y)) { if (!homeTime(c)) c.gx = undefined; setMode(c, homeTime(c) ? 'home' : 'idle', rnd(0.2, 0.5)); }
+          else {
+            if (c.gx === undefined) pickWait(c);
+            let ex = c.gx - c.x, ey = c.gy - c.y, L = Math.hypot(ex, ey);
+            if (L > 24) {                               // still far: the way round the obstacles, toward the gate
+              c.rethink -= dt; if (c.rethink <= 0 || !c.hg) { c.rethink = 0.4; c.hg = homeStep(c); useZone(c); }
+              ex = c.hg.x - c.x; ey = c.hg.y - c.y; const l2 = Math.hypot(ex, ey) || 1; c.at = false; vx = ex / l2; vy = ey / l2; speed = P.walk * 1.3 * c.pace;
+              if (l2 < 1.5) c.hg = null;
+            } else if (L > (c.at ? 4 : 1.2)) { c.at = false; vx = ex / L; vy = ey / L; speed = P.walk * c.pace * Math.min(1, 0.45 + L / 8); }
+            else {
+              if (!c.at) { c.at = true; const gx = PEN.gateX + 28; c.face = gx < c.x ? 'left' : 'right'; setView(c, gx - c.x, -14); }   // facing the gate
+              if (c.act) stepAct(c, P, dt);
+              else if (Math.random() < dt * 0.15) { c.act = Math.random() < 0.65 ? 'look' : 'peck'; c.actT = 0; }
+            }
+          }
         } else if (c.mode === 'nest') {               // v0.79: on her way to the coop to lay (NESTS takes over at the ramp)
           const g = NESTS.goal(c);
           if (!g) setMode(c, 'idle', rnd(0.5, 1.5));
           else { const ex = g.x - c.x, ey = g.y - c.y, L = Math.hypot(ex, ey) || 1; vx = ex / L; vy = ey / L; speed = P.walk * 1.3 * c.pace; }
-        } else { // idle: forage on the spot (peck / look), then a short walk
+        } else { // idle: forage on the spot (pecks in short runs, a look round), then a short walk
           const SP = PIXEL_ATLAS.sprites;
-          if (c.act) stepAct(c, P, dt);
-          else if (SP[c.kind + '_peck'] && Math.random() < dt * P.peck) {
-            c.act = Math.random() < 0.78 ? 'peck' : 'look'; c.actT = 0;
+          if (c.act) {
+            const was = c.act; stepAct(c, P, dt);
+            if (!c.act && was === 'peck') {             // v0.109: pecked twice at the same stop: a good spot, the others may come over
+              c.pecks = (c.pecks || 0) + 1;
+              if (c.pecks >= 2) { HOT = { x: c.x, y: c.y, until: CLK + 8, by: c }; c.pecks = 0; }
+              else if (Math.random() < 0.3) { c.act = 'look'; c.actT = 0; }   // and often lifts its head for a look round
+            }
+          } else if (SP[c.kind + '_peck'] && Math.random() < dt * P.peck / Math.sqrt(restF())) {
+            c.act = Math.random() < (c.kind === 'rooster' ? 0.55 : 0.78) ? 'peck' : 'look';   // v0.109: the rooster looks round more: he keeps watch
+            c.actT = 0;
           }
-          if (!c.act) c.t -= dt;            // a started clip always finishes first
-          if (c.t <= 0 && !c.act) {
-            if (pickForage(c)) { setMode(c, 'walk', 0); c.walkLeft = 3; }
-            else c.t = rnd(0.4, 1.0);
+          const busy = !!c.act;
+          if (!busy) c.t -= dt;            // a started clip always finishes first
+          if (c.t <= 0 && !busy) {
+            if (homeTime(c)) setMode(c, 'home', 0);
+            else if (!startChase(c)) {
+              if (pickForage(c)) { setMode(c, 'walk', 0); c.walkLeft = 3; }
+              else c.t = rnd(0.4, 1.0);
+            }
           }
         }
 
         // ---- 3. move: whole step must be allowed; slide along an obstacle if possible, otherwise stop & rethink ----
         c.moving = false;
         if (speed > 0 && (vx || vy)) {
-          const lim = (c.mode === 'walk' && zoneD(c.x, c.y) <= 1) ? 1 : HARD;
-          const sx = vx * speed * dt, sy = vy * speed * dt;
+          c.v = (c.v || 0) + (speed - (c.v || 0)) * Math.min(1, dt * (running ? 14 : 7));   // v0.109: eases into its pace
+          const lim = ((c.mode === 'walk' || c.mode === 'roostwait') && zoneD(c.x, c.y) <= 1) ? 1 : HARD;
+          const sx = vx * c.v * dt, sy = vy * c.v * dt;
           let mx = 0, my = 0;
           if (!ok(c.x, c.y, HARD + 0.5)) { mx = sx; my = sy; }   // standing on bad ground (e.g. the horse was left on top of it): just walk out
           else if (ok(c.x + sx, c.y + sy, lim)) { mx = sx; my = sy; }
           else if (ok(c.x + sx, c.y, lim) && Math.abs(vx) > 0.35) mx = sx;
           else if (ok(c.x, c.y + sy, lim) && Math.abs(vy) > 0.35) my = sy;
+          if (!mx && !my) for (const a of [0.6, -0.6, 1.2, -1.2]) {   // v0.109: blocked straight ahead: turn a little, either way, and go round
+            const cs = Math.cos(a), sn = Math.sin(a), qx = (vx * cs - vy * sn) * c.v * dt, qy = (vx * sn + vy * cs) * c.v * dt;
+            if (ok(c.x + qx, c.y + qy, lim)) { mx = qx; my = qy; break; }
+          }
           if (mx || my) {
             c.x += mx; c.y += my; c.moving = true;
             if (Math.abs(vx) > 0.2) c.face = vx < 0 ? 'left' : 'right';
             setView(c, vx, vy, running);
-            c.anim += dt * 1000 / (running ? P.runMs : P.walkMs);
+            c.anim += dt * 1000 / (running ? P.runMs : P.walkMs) * Math.max(0.6, Math.min(1.8, c.v / (running ? P.run : P.walk)));   // v0.109: the feet keep up with the speed
             c.stuckT = 0;
           } else {
             c.stuckT += dt;
             if (c.mode === 'walk') { setMode(c, 'idle', rnd(0.3, 0.8)); c.act = 'look'; c.actT = 0; }   // bumped: stop, look, rethink
             else if (c.mode === 'nest') { setMode(c, 'idle', rnd(0.2, 0.5)); c.nestWait = rnd(3, 6); }   // v0.79: forages a little, then tries again
-            else if (c.stuckT > 0.15) { pickEscape(c, p.x, p.y); c.rethink = 0.25; }
+            else if (c.mode === 'home' || c.mode === 'roostwait' || c.mode === 'chase') { if (c.stuckT > 0.4) { setMode(c, 'idle', rnd(0.3, 0.7)); c.act = 'look'; c.actT = 0; } }
+            else if (c.stuckT > 0.15) { pickEscape(c, c.src ? c.src.x : p.x, c.src ? c.src.y : p.y); c.rethink = 0.25; }
           }
-        }
+        } else c.v = 0;
       }
+      // v0.109: in through the pop-hole, one at a time (the ramp is busy: wait a moment and try again)
+      for (const c of goIn) if (list.includes(c) && !NESTS.roostIn(c)) { setMode(c, 'idle', rnd(0.4, 0.9)); c.act = 'look'; c.actT = 0; }
 
       // ---- 4. personal space between birds (only onto allowed ground; the fence colliders still hold) ----
       Object.assign(ZONE, FARM_ZONE);
@@ -3288,7 +3441,7 @@
       const walk = SP[vkey(c, 'walk8')];
       // run: a view without its own run sheet uses its walk frames at run speed (c.anim advances by runMs)
       const run = SP[vkey(c, 'run6')];
-      const running = c.mode === 'flee' || c.mode === 'startle';
+      const running = c.mode === 'flee' || c.mode === 'startle' || c.mode === 'chase';
       if (c.moving && running && run && (c.view === 'side' || run !== SP[c.kind + '_run6'])) return run[Math.floor(c.anim * (run.length > 8 ? 1.75 : 1)) % run.length];   // v0.94: the 12-14 frame runs play faster
       if (c.moving) return walk[Math.floor(c.anim) % walk.length];
       const ak = c.act ? vkey(c, c.act) : null;
@@ -3298,13 +3451,14 @@
     }
 
     // v0.29: save / load (positions for now; the full life record comes with the animal framework in 0b)
-    function serialize() { return all.map(c => ({ kind: c.kind, x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10, face: c.face, pace: c.pace, view: c.view })); }
+    function serialize() { return all.map(c => ({ kind: c.kind, x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10, face: c.face, pace: c.pace, view: c.view, r: c.roost ? 1 : 0 })); }   // v0.109: r = asleep in the coop
     // v0.34: saves from before the pen (no `pen` in the save) keep the birds' fresh spawn inside the pen
     function restore(arr, penSave) {
       if (!Array.isArray(arr) || !penSave) return;
       Object.assign(ZONE, FARM_ZONE);                 // out on the farm is a valid saved place too
       for (let i = 0; i < all.length && i < arr.length; i++) {
         const c = all[i], d = arr[i];
+        if (d) c._r = d.r ? 1 : 0;                  // v0.109: NESTS puts it back in the coop
         if (!d || d.kind !== c.kind || !isFinite(d.x) || !isFinite(d.y) || !ok(d.x, d.y, HARD)) continue;
         c.x = d.x; c.y = d.y; c.tx = d.x; c.ty = d.y;
         if (d.face === 'left' || d.face === 'right') c.face = d.face;
@@ -3313,7 +3467,7 @@
       }
     }
 
-    return { init, update, sprite, list, all, hide, show, setMode, setView, ZONE, NO_GO, ok, serialize, restore };
+    return { init, update, sprite, list, all, hide, show, setMode, setView, ZONE, NO_GO, ok, serialize, restore, homeTime };
   })();
 
   /* v0.79: NESTS - the hens' eggs. Every hen has her own laying hour (a new one each day, 80% of the days). When it comes she walks
@@ -3379,8 +3533,8 @@
       return { e: eggs.map(e => [e.s, e.k, e.dy, e.tone, e.j]),
         h: H.map(h => ({ fav: h.fav, tone: h.tone, start: Math.round(h.start), dur: Math.round(h.dur), spot: h.spot, until: ['base', 'ramp', 'in', 'hop', 'sit'].includes(h.st) ? Math.round(h.until) : 0 })) };
     }
-    function restore(d) {
-      fresh();
+    function restore(d) { fresh(); restoreLaying(d); roostLoad(); }   // v0.109: then who sleeps in the coop
+    function restoreLaying(d) {
       if (!d || !Array.isArray(d.h) || !Array.isArray(d.e)) return;
       const now = CLOCK.now();
       eggs = d.e.filter(e => SPOTS[e[0]] && e[1] >= 0 && e[1] < PER).map(e => ({ s: e[0], k: e[1], dy: e[2] ? 1 : 0, tone: e[3] ? 1 : 0, j: isFinite(e[4]) ? e[4] : (e[0] * 37 + e[1] * 13) % 100 }));
@@ -3412,7 +3566,7 @@
       const now = CLOCK.now(), L = hens(), inside = COOPROOM.visible();
       let best = -1, bd = 1e9;
       H.forEach((h, i) => {
-        if (h.st !== 'out' || L[i].mode === 'nest') return;
+        if (h.st !== 'out' || L[i].mode === 'nest' || L[i].roost) return;
         const d = inside ? i : goal(L[i]) ? Math.abs(Math.hypot(L[i].x - RAMP.x, L[i].y - RAMP.y) - 110) + (PEN.inside(L[i].x, L[i].y) ? 0 : 2000) : 1e9;   // not the nearest: one he can watch walking there
         if (d < bd) { bd = d; best = i; }
       });
@@ -3460,10 +3614,12 @@
     }
     function update(dt) {
       if (!H) fresh();
+      roost(dt);                                // v0.109
       const now = CLOCK.now(), list = hens();
       for (let i = 0; i < H.length; i++) {
         const h = H[i], c = list[i], S = SPOTS[h.spot];
         if (h.st === 'out') {
+          if (c.roost) continue;                                              // v0.109: asleep in the coop (or on the way in / out)
           if (now < h.start) { if (c.mode === 'nest') CHICKENS.setMode(c, 'idle', 1); continue; }
           if (CLOCK.isNight(now)) {                                          // she could not get in until the night
             plan(h, dayOf(now - 360) + 1); if (c.mode === 'nest') CHICKENS.setMode(c, 'idle', 1);
@@ -3499,7 +3655,10 @@
           const e = end(S); if (hop(c, h, S.x, S.y, e[0], e[1], dt)) h.st = 'leave';
         } else if (h.st === 'leave') {
           const w = h.n >= 0 ? S.way[h.n] : [DOOR.x, DOOR.y];
-          if (step(c, w[0], w[1], 22, dt) && h.n-- < 0) { h.st = 'peek'; h.t = 0; c.rx = HOLE.x; c.ry = HOLE.y; c.alpha = 0; c.view = 'front'; c.moving = false; c.mode = 'idle'; c.act = 'look'; c.actT = 0; }
+          if (step(c, w[0], w[1], 22, dt) && h.n-- < 0) {
+            if (CHICKENS.homeTime(c)) { h.st = 'out'; h.spot = -1; plan(h, dayOf(now) + 1); bedIn(c); }   // v0.109: laid at bedtime: she stays in and goes to sleep
+            else { h.st = 'peek'; h.t = 0; c.rx = HOLE.x; c.ry = HOLE.y; c.alpha = 0; c.view = 'front'; c.moving = false; c.mode = 'idle'; c.act = 'look'; c.actT = 0; }
+          }
         } else if (h.st === 'peek') {         // her head comes out of the dark, she looks round
           h.t += dt; c.alpha = Math.min(1, h.t / 0.6); c.actT += dt * 1000 / 95;
           if (h.t > 1.5) { h.st = 'rampout'; h.t = 0; c.act = null; c.mode = 'walk'; c.alpha = 1; }
@@ -3516,6 +3675,79 @@
       }
     }
 
+    // ---- v0.109: bedtime. At dusk every bird walks home (CHICKENS 'home'), climbs the ramp and goes in through the pop-hole,
+    // one at a time; inside it walks to its place on the floor in front of the nest boxes and sits down for the night
+    // (the rooster a little apart, on the right). At dawn they get up and come out one by one, the rooster first, with a shake of the wings.
+    const BEDS = [[118, 101], [137, 106], [156, 100], [175, 106], [194, 101], [127, 118], [185, 118]], ROOSTER_BED = [199, 122];   // (off the farmer's way in)
+    const RAMPING = ['base', 'ramp', 'peek', 'rampout', 'flap'];
+    function bedOf(c) {
+      if (c.kind === 'rooster') return ROOSTER_BED;
+      const used = CHICKENS.all.filter(o => o !== c && o.roost && o.bed).map(o => o.bed);
+      return BEDS.find(b => !used.includes(b)) || BEDS[0];
+    }
+    function rampBusy(me) {                  // someone is on the ramp (one that is already slipping into the hole no longer counts)
+      const busy = (st, t) => RAMPING.includes(st) && !(st === 'ramp' && t > 0.3);
+      return (H || []).some(h => busy(h.st, h.t)) || CHICKENS.all.some(o => o !== me && busy(o.roost, o.rt));
+    }
+    function roostIn(c) {                    // at the foot of the ramp (false = the ramp is busy: wait)
+      if (rampBusy(c)) return false;
+      CHICKENS.hide(c); c.gx = undefined;
+      c.roost = 'base'; c.rt = 0; c.rx = c.x; c.ry = c.y; c.x = RAMP.x; c.y = RAMP.y;
+      c.mode = 'idle'; c.act = 'look'; c.actT = 0; c.moving = false; c.alpha = 1; c.view = 'side'; c.lift = 0; c.sit = 0;
+      return true;
+    }
+    function bedIn(c) { c.roost = 'in'; c.n = 0; c.rt = 0; c.bed = bedOf(c); c.mode = 'walk'; c.alpha = 1; c.sit = 0; }   // inside, at the doorway
+    function roost(dt) {
+      const L = CHICKENS.all;
+      for (let i = 0; i < L.length; i++) {
+        const c = L[i], st = c.roost; if (!st) continue;
+        const look = PIXEL_ATLAS.sprites[c.kind + '_look'];
+        const lookOn = (ms) => { if (c.act) { c.actT += dt * 1000 / ms; if (!look || c.actT >= look.length) c.act = null; } };
+        if (st === 'base') {                 // a look round at the foot of the ramp
+          c.rt += dt; lookOn(110);
+          if (c.rt > 0.8) { c.roost = 'ramp'; c.rt = 0; c.act = null; c.mode = 'walk'; }
+        } else if (st === 'ramp') {          // up the ramp and into the dark of the pop-hole
+          if (c.rt === 0) { if (step(c, HOLE.x, HOLE.y, 10, dt)) c.rt = 0.001; c.view = 'back'; }
+          else { c.rt += dt; c.ry = Math.max(HOLE.y - 2, c.ry - dt * 5); c.anim += dt * 8; c.alpha = Math.max(0, 1 - c.rt / 0.7); if (c.alpha <= 0) { c.rx = DOOR.x; c.ry = DOOR.y; bedIn(c); } }
+        } else if (st === 'in') {            // in the room: up from the doorway to its place
+          const w = c.n ? c.bed : HALL;
+          if (step(c, w[0], w[1], 20, dt) && ++c.n >= 2) { c.roost = 'sleep'; c.rt = 0; pose(c); c.face = c.rx < 151 ? 'right' : 'left'; }
+        } else if (st === 'sleep') {         // sits down; now and then a sleepy look round
+          c.sit = Math.min(1, (c.sit || 0) + dt / 0.7);
+          if (c.act) lookOn(140); else if (Math.random() < dt * 0.04) { c.act = 'look'; c.actT = 0; }
+          if (!CHICKENS.homeTime(c) && !c.act && !L.some(o => o.roost === 'wake' || o.roost === 'leave') && !rampBusy(c)) { c.roost = 'wake'; c.rt = 0; }
+        } else if (st === 'wake') {          // dawn: it stands up
+          c.sit = Math.max(0, c.sit - dt / 0.5);
+          if (c.sit <= 0) { c.roost = 'leave'; c.n = 0; c.mode = 'walk'; }
+        } else if (st === 'leave') {         // to the doorway, then its head comes out of the pop-hole
+          const w = c.n ? [DOOR.x, DOOR.y] : HALL;
+          if (step(c, w[0], w[1], 22, dt) && ++c.n >= 2) { c.roost = 'peek'; c.rt = 0; c.rx = HOLE.x; c.ry = HOLE.y; c.alpha = 0; c.view = 'front'; c.moving = false; c.mode = 'idle'; c.act = 'look'; c.actT = 0; }
+        } else if (st === 'peek') {
+          c.rt += dt; c.alpha = Math.min(1, c.rt / 0.6); if (c.act) c.actT += dt * 1000 / 95;
+          if (c.rt > 1.3) { c.roost = 'rampout'; c.rt = 0; c.act = null; c.mode = 'walk'; c.alpha = 1; }
+        } else if (st === 'rampout') {
+          if (step(c, RAMP.x, RAMP.y, 12, dt)) { c.roost = 'flap'; c.rt = 0; }
+          c.view = 'front';
+        } else if (st === 'flap') {          // out in the morning air: a shake of the wings
+          c.rt += dt; c.mode = 'flee'; c.moving = true; c.view = 'front'; c.anim += dt * 1000 / 75;
+          if (c.rt > 0.8) { c.x = RAMP.x; c.y = RAMP.y; c.roost = null; c.sit = 0; CHICKENS.show(c); CHICKENS.setMode(c, 'idle', rnd(0.6, 1.4)); c.moving = false; }
+        }
+      }
+    }
+    function roostLoad() {                   // after loading a save: who is asleep in the coop now
+      const m = CLOCK.minuteOfDay(), L = hens();
+      CHICKENS.all.forEach(c => {
+        const was = c._r; delete c._r; c.roost = null; c.sit = 0;
+        const k = L.indexOf(c); if (k >= 0 && H[k].st !== 'out') return;      // she is in her nest
+        if (!CHICKENS.homeTime(c)) { if (was) CHICKENS.show(c); return; }      // the morning came while the game was shut: it is out
+        const late = m >= c.homeAt + 40 || m < c.wakeAt;                        // deep in the night: no walk home to wait for
+        if (was || (late && (PEN.inside(c.x, c.y) || PEN.gateOpen))) {
+          CHICKENS.hide(c); c.bed = bedOf(c); c.rx = c.bed[0]; c.ry = c.bed[1]; c.x = RAMP.x; c.y = RAMP.y;
+          pose(c); c.face = c.rx < 151 ? 'right' : 'left'; c.roost = 'sleep'; c.sit = 1; c.alpha = 1;
+        }
+      });
+    }
+
     // ---- drawing ----
     function blit(g, spr, x, y, flip) {
       const ax = spr._ax, ay = spr._ay;
@@ -3523,7 +3755,10 @@
       g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(spr, -ax, -ay); g.restore();
     }
     const onRamp = (h) => ['base', 'ramp', 'peek', 'rampout', 'flap'].includes(h.st);
-    function pushDraw(dl) { if (H) H.forEach((h, i) => { if (onRamp(h)) dl.push({ type: 'nesthen', c: hens()[i], sortY: COOP.y + 3 }); }); }
+    function pushDraw(dl) {
+      if (H) H.forEach((h, i) => { if (onRamp(h)) dl.push({ type: 'nesthen', c: hens()[i], sortY: COOP.y + 3 }); });
+      CHICKENS.all.forEach(c => { if (RAMPING.includes(c.roost)) dl.push({ type: 'nesthen', c, sortY: COOP.y + 3 }); });   // v0.109: going to bed / getting up
+    }
     function drawRamp(g, c, cx, cy) {       // up / down the ramp; inside the hole she is cut by its hatch and swallowed by the dark
       const spr = CHICKENS.sprite(c); if (!spr) return;
       const x = Math.round(c.rx - cx), y = Math.round(c.ry - cy);
@@ -3614,6 +3849,16 @@
         blit(g, spr, x, y - Math.round(c.lift || 0), c.face === 'right' && !spr._noFlip);
         g.restore();
       });
+      CHICKENS.all.forEach(c => {            // v0.109: the flock asleep on the floor (sitting: the legs sink out of sight)
+        if (!['in', 'sleep', 'wake', 'leave'].includes(c.roost)) return;
+        const spr = CHICKENS.sprite(c); if (!spr || (c.ry > ry) !== front) return;
+        const x = ox + Math.round(c.rx), y = oy + Math.round(c.ry), s = Math.round((c.sit || 0) * 4);
+        g.save(); g.beginPath(); g.rect(ox, oy, 301, 168); g.clip();
+        g.fillStyle = 'rgba(20, 12, 6, 0.26)'; g.fillRect(x - 7, y - 1, 14, 2); g.fillRect(x - 5, y - 2, 10, 4);
+        g.beginPath(); g.rect(x - 30, y - 50, 60, 51); g.clip();
+        blit(g, spr, x, y + s, c.face === 'right' && !spr._noFlip);
+        g.restore();
+      });
     }
     // v0.89: the farmer collects. A nest with a hen in it (or just getting in / out) is left alone
     const hasHen = (s) => !!H && H.some(h => h.spot === s && ['hop', 'sit', 'up', 'down'].includes(h.st));
@@ -3625,7 +3870,7 @@
       eggs.splice(eggs.indexOf(e), 1);
       return e.tone;
     }
-    return { update, goal, serialize, restore, pushDraw, drawRamp, drawRoom, state: () => ({ H, eggs }), SPOTS, test, ripe, take, TONE };
+    return { update, goal, serialize, restore, pushDraw, drawRamp, drawRoom, state: () => ({ H, eggs }), SPOTS, test, ripe, take, TONE, roostIn };
   })();
 
 
