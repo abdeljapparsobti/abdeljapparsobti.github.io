@@ -8375,7 +8375,7 @@
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
   SND_LIB.river = "@12:1";
   SND_LIB.river_mouth = "@13:0";
-  // v0.119: the lake - Pixabay (freesound_community #59256, gentle lapping close to the bank), one natural 45 s loop
+  // v0.119: the lake - Pixabay (freesound_community #59256, gentle lapping close to the bank), one natural 45 s loop (v0.120: 69-114 s, the calm part without the low knocks)
   SND_LIB.lake = "@14:0";
   // v0.119: lake_lap removed (the user: bad, not in harmony with the game - 20 single laps at random sounded broken)
   // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
@@ -8393,7 +8393,7 @@
       { key: 'rain',           vol: 0.75, w: () => RAIN },
       { key: 'river',          vol: 0.8,  place: 'river', near: 30, far: 480, p: 0.5, w: () => 1 },   // v0.116: a long source: heard far, louder step by step
       { key: 'river_mouth',    vol: 0.75, pt: [1480, 1400], near: 30, far: 320, p: 0.7, w: () => 1 },   // v0.115: where the river pours into the lake
-      { key: 'lake',           vol: 1.0,  place: 'still', near: 26, far: 340, p: 0.6, w: () => 1 },   // v0.119: the lake lapping at its bank, from the nearest still water
+      { key: 'lake',           vol: 0.5,  place: 'still', near: 18, far: 240, p: 0.8, bright: 9000, w: () => (0.6 + 0.4 * gust) * (1 - 0.25 * nightW()) + 0.3 * RAIN },   // v0.121: a calm lake: softer, mostly heard close to the bank, the waves come with the wind and are calmer at night
       { key: 'lake_frogs',     vol: 0.6,  place: 'still', near: 30, far: 380, p: 0.6, w: () => 0.1 + 0.9 * nightW() }
     ];
     // single calls, now and then (every = seconds between two tries; w = how likely at this hour)
@@ -8462,9 +8462,12 @@
     const BIG = ['night_crickets', 'day_meadow', 'wind', 'rain', 'river', 'river_mouth', 'lake'];   // v0.118: 40 s loops (15 MB each, decoded): freed after 40 s unheard
 
     const live = {};
+    // v0.121: how much the still water moves where the ear is: the open lake 1, the pond 0.6, the swamp among the reeds 0.35
+    function waterMood(L) { const p = nearestWater('still', L.x, L.y); if (!p) return 1; if (FOREST_LAKE.swamp(p.x, p.y) > 0.5) return 0.35; return Math.hypot((p.x - 1376) / 108, (p.y - 852) / 74) < 1.6 ? 0.6 : 1; }
     function loopTick(e, L, ac, now) {
       const pl = e.pt ? spot(e.pt[0], e.pt[1], e.near, e.far, L, 0, e.p) : !e.place ? { k: 1, pan: 0, t: 0 } : (() => { const p = nearestWater(e.place, L.x, L.y); return p ? spot(p.x, p.y, e.near, e.far, L, 8, e.p) : { k: 0, pan: 0, t: 1 }; })();
-      const want = e.vol * Math.max(0, e.w()) * pl.k * MIX, b = want > 0.002 ? buf(e.key) : null;   // v0.118: the file is only needed when heard
+      const want = e.vol * Math.max(0, e.w()) * pl.k * (e.key === 'lake' ? waterMood(L) : 1) * MIX, b = want > 0.002 ? buf(e.key) : null;   // v0.118: the file is only needed when heard
+      if (e.bright && live[e.key]) live[e.key].bright = e.bright;
       drive(e.key, b, b ? want : 0, pl, ac, now, 1, 0.5);
     }
     // one looping file at its volume / side / dullness; silent: fade out, and after 4 s stop the file (nothing plays for nothing)
@@ -8479,7 +8482,7 @@
       o.quiet = 0;
       if (!o.src) { o.key = keyOf.get(b); o.src = ac.createBufferSource(); o.src.buffer = b; o.src.loop = true; o.src.playbackRate.value = rate; o.src.connect(o.g); o.src.start(now, off === undefined ? Math.random() * b.duration : off % b.duration); }
       o.g.gain.setTargetAtTime(vol, now, tau);
-      o.lp.frequency.setTargetAtTime(cutoff(pl.t), now, 0.5);
+      o.lp.frequency.setTargetAtTime(Math.min(cutoff(pl.t), o.bright || 20000), now, 0.5);
       if (o.pan) o.pan.pan.setTargetAtTime(pl.pan, now, 0.3);
       o.vol = vol; o.p = pl.pan;
     }
@@ -8497,11 +8500,13 @@
     }
     function crickets(L, ac, now, inside) {
       const nw = nightW() * (1 - 0.6 * RAIN), b = nw > 0.001 ? buf('night_crickets') : null, P = PLAYER.state;
+      const hr = CLOCK.minuteOfDay() / 60, late = hr < 12 ? 1 - 0.3 * sm(1, 3.5, hr) : 1;   // v0.122: like real crickets, loudest in the evening, calmer after 01:00 (the night cools)
       const want = inside || !P.moving ? 1 : P.mounted ? (P.running ? 0.4 : 0.6) : P.running ? 0.55 : 0.75;
       calm += (want - calm) * (want < calm ? 0.25 : 0.02);   // quiet fast (~0.4 s), back slowly (~5 s)
       SIDE.forEach(sd => {
         const dens = inside ? 0.8 : grassSide(L, sd.s);
-        const vol = b ? 0.26 * nw * (0.3 + 0.7 * dens) * calm * MIX : 0;   // v0.114: 0.4 -> 0.26 (the user: lower)
+        const vol = b ? 0.17 * nw * late * (0.3 + 0.7 * dens) * calm * MIX : 0;   // v0.114: 0.4 -> 0.26, v0.122: 0.17 (the user: they dominate)
+        if (live[sd.id]) live[sd.id].bright = 11000;   // v0.122: their sharpest top a little softer: there, not piercing
         drive(sd.id, b, vol, { k: 1, pan: 0.55 * sd.s, t: 0.18 * (1 - calm) }, ac, now, 1, 0.6, sd.off);
       });
     }
