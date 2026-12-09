@@ -1,6 +1,6 @@
 /* Pixel Farm service worker (tools/site/sw.js, filled in by make_public_site.py). The whole game lives on the phone: it opens without the network.
    Every publish has a new V; only the files whose content changed are downloaded again (names carry a content hash). */
-const V = 'f8a1f877816d', NAME = 'pf-' + V, FILES = ["f/p.91cc7fda3eb2.bin", "f/p.ed3874c773ad.bin", "f/p.f9283e7f58e4.bin", "f/p.81bbcb745c95.bin", "f/p.6ccf470c4cae.bin", "f/p.929f21f0f222.bin", "f/p.1446906943cd.bin", "f/p.4831caf8dd7b.bin", "f/p.a152543f1f96.bin", "f/p.ba7ea96d10ae.bin", "f/p.f9efa670afb2.bin", "f/p.d82e87fa3e85.bin", "f/p.31406e103105.bin", "f/p.09c47f9752a7.bin", "f/p.bde345d93b7c.bin", "f/g.1c7373c45e1f.js", "f/w.3f9c212a7ca6.gz", "f/t.42144b97bd29.woff2", "f/t.17bb6d80eeea.woff2", "f/t.30ad65d8dff3.woff2"], HOME = self.registration.scope;
+const V = 'ac7fed96d636', NAME = 'pf-' + V, FILES = ["f/p.a6bfb8eb6d2e.bin", "f/p.91cc7fda3eb2.bin", "f/p.f9283e7f58e4.bin", "f/p.81bbcb745c95.bin", "f/p.6ccf470c4cae.bin", "f/p.929f21f0f222.bin", "f/p.1446906943cd.bin", "f/p.4831caf8dd7b.bin", "f/p.a152543f1f96.bin", "f/p.ba7ea96d10ae.bin", "f/p.f9efa670afb2.bin", "f/p.d82e87fa3e85.bin", "f/p.31406e103105.bin", "f/p.09c47f9752a7.bin", "f/p.bde345d93b7c.bin", "f/g.90b669706ba1.js", "f/w.b652e3d64e74.gz", "f/t.42144b97bd29.woff2", "f/t.17bb6d80eeea.woff2", "f/t.30ad65d8dff3.woff2"], HOME = self.registration.scope;
 
 async function install() {
   const c = await caches.open(NAME);

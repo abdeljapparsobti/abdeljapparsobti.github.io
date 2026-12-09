@@ -159,6 +159,24 @@
     ]
   };
 
+  /* v0.127: the OLD STONE BRIDGE (Gemini hump-back bridge, tools/build_stone_bridge.py -> assets/bridge/game/). Two pictures at (x, y):
+     BACK (the road, the back parapet; sorted just before the walking band) and FRONT (the front parapet, the wall, the arch with
+     the shadow under it; sorted just after the band, so it hides the legs of whoever walks along it). One walks on the band
+     bandTop..bandBot; lift[] = how much higher the road is there than at the ends (whoever stands on it is drawn that much higher).
+     top/hole = the picture's solid part per column (the water is not drawn under it, but it is inside the arch). water = the wall's foot in the river.
+     The old wooden bridge (CONFIG.BRIDGE) stays as the reserved area of the map, so nothing else on the map moved. */
+  const STONE_BRIDGE = {"x":1570,"y":512,"w":189,"h":78,"lift":[0.07,0.07,0.07,0.07,0.07,0.07,0.07,0.07,0.07,0.03,0.0,-0.03,-0.06,-0.08,-0.03,0.1,0.24,0.37,0.5,0.64,0.75,0.97,1.26,1.54,1.87,2.2,2.55,2.92,3.37,3.76,4.19,4.6,4.97,5.4,5.81,6.18,6.62,7.09,7.55,7.98,8.45,8.84,9.21,9.65,10.07,10.44,10.9,11.28,11.63,11.97,12.28,12.7,13.09,13.52,13.87,14.25,14.49,14.76,15.03,15.32,15.54,15.83,16.05,16.31,16.55,16.81,17.03,17.32,17.54,17.77,17.92,18.12,18.23,18.35,18.47,18.63,18.84,19.06,19.29,19.49,19.57,19.57,19.57,19.57,19.57,19.6,19.79,20.01,20.25,20.48,20.62,20.62,20.62,20.62,20.62,20.62,20.62,20.62,20.62,20.48,20.24,20.02,19.79,19.59,19.57,19.57,19.57,19.57,19.57,19.49,19.29,19.07,18.83,18.63,18.47,18.35,18.23,18.12,17.91,17.76,17.54,17.3,17.03,16.81,16.54,16.31,16.05,15.81,15.54,15.31,14.99,14.74,14.48,14.23,13.87,13.52,13.06,12.69,12.27,11.93,11.61,11.28,10.87,10.44,10.07,9.61,9.2,8.84,8.41,7.98,7.55,7.07,6.63,6.19,5.79,5.41,4.98,4.58,4.19,3.77,3.35,2.92,2.56,2.18,1.86,1.53,1.22,0.96,0.74,0.63,0.5,0.37,0.23,0.1,-0.03,-0.08,-0.07,-0.05,-0.04,-0.02,-0.0,-0.0,-0.0,-0.0,-0.0,-0.0,-0.0,-0.0,-0.0],"top":[532,531,530,530,530,530,530,530,530,530,531,532,532,532,532,532,531,531,531,531,531,531,531,530,530,530,529,529,528,528,528,527,527,526,526,525,525,525,524,524,523,523,522,522,522,521,521,520,520,520,519,519,519,518,518,517,517,517,517,516,516,516,516,515,515,515,515,514,514,514,514,514,514,513,513,513,513,513,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,512,513,513,513,513,513,514,514,514,514,514,514,515,515,515,515,516,516,516,516,517,517,517,517,518,518,519,519,520,520,520,520,521,521,522,522,522,523,523,524,524,525,525,525,526,526,527,527,528,528,528,529,529,530,530,530,531,531,531,531,531,531,531,532,532,532,532,532,531,530,530,530,530,530,530,530,530,531,532],"hole":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,589,588,583,581,579,578,576,575,574,573,573,572,572,571,571,570,570,569,569,569,568,568,568,568,568,568,568,568,568,568,568,568,568,568,568,568,568,568,568,569,569,569,570,570,571,571,572,572,573,574,574,575,576,578,579,581,583,588,589,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],"inner":[11,177],"bandTop":555,"bandBot":575,"arch":[1633,1696],"water":589};
+  const STONE_BRIDGE_B64 = { back: "@0:0", front: "@0:1" };
+  function bridgeLift(x, y) {   // how high the road lifts whoever stands at (x, y)
+    const B = STONE_BRIDGE, i = x - B.x;
+    if (i < 0 || i >= B.w - 1 || y < B.bandTop - 4 || y > B.bandBot + 3) return 0;
+    const k = Math.floor(i), f = i - k; return Math.round(B.lift[k] * (1 - f) + B.lift[k + 1] * f);
+  }
+  function bridgeSolid(x, y) {   // a pixel the bridge covers (not the arch's opening)
+    const B = STONE_BRIDGE, i = x - B.x; if (i < 0 || i >= B.w) return false;
+    return y >= B.top[i] && y <= B.water && !(B.hole[i] >= 0 && y >= B.hole[i]);
+  }
+
   function createRNG(seed) {
     let s = seed >>> 0;
     return () => {
@@ -529,6 +547,9 @@
       } else if (surface === 'wood') {
         playNoiseBurst(0.068, 'bandpass', 255 + Math.random() * 38, 165, 3.8, 0.23 * v);
         playNoiseBurst(0.032, 'bandpass', 720 + Math.random() * 110, 480, 2.2, 0.095 * v);
+      } else if (surface === 'stone') {   // v0.127: the stone bridge: a short hard knock
+        playNoiseBurst(0.035, 'bandpass', 1900 + Math.random() * 500, 1100, 1.6, 0.09 * v);
+        playNoiseBurst(0.045, 'lowpass', 420, 160, 1.2, 0.08 * v);
       } else if (surface === 'water') {   // v0.46: wading slosh
         playNoiseBurst(0.16, 'bandpass', 700 + Math.random() * 260, 360, 1.1, 0.12 * v);
         playNoiseBurst(0.09, 'highpass', 3200 + Math.random() * 600, 1800, 0.8, 0.045 * v);
@@ -1045,6 +1066,7 @@
     }
 
     function buildBridgeSprite() {
+      LATER.add(() => { for (const k of ['back', 'front']) { const img = new Image(); img.onload = () => { sprites['sbridge_' + k] = make(img.width, img.height, (g) => { g.drawImage(img, 0, 0); }); }; img.src = IMG(STONE_BRIDGE_B64[k]); } });   // v0.127
       const bw = CONFIG.BRIDGE.w;
       const bh = CONFIG.BRIDGE.h;
       sprites.bridge_deck = make(bw, bh + 14, (g) => {
@@ -1135,7 +1157,7 @@
     }
 
     // ---- v0.4: real pixel-art side-walk frames (8 frames, 48x60) generated from the reference farmer ----
-    const CUSTOM_WALK_B64 = "@0:0";
+    const CUSTOM_WALK_B64 = "@1:0";
     function loadCustomWalk() {
       const img = new Image();
       img.onload = () => {
@@ -1155,8 +1177,8 @@
     }
 
     // ---- v0.8: real FRONT and BACK idle (breathing) frames (6 frames each, 48x60) ----
-    const CUSTOM_FRONT_IDLE_B64 = "@0:1";
-    const CUSTOM_BACK_IDLE_B64 = "@0:2";
+    const CUSTOM_FRONT_IDLE_B64 = "@1:1";
+    const CUSTOM_BACK_IDLE_B64 = "@1:2";
     function loadCustomFrontBackIdle() {
       const load = (b64, key, ms) => {
         const img = new Image();
@@ -1178,7 +1200,7 @@
     }
 
     // ---- v0.7: real SIDE idle (breathing) frames (6 frames, 48x60) ----
-    const CUSTOM_SIDE_IDLE_B64 = "@0:3";
+    const CUSTOM_SIDE_IDLE_B64 = "@1:3";
     function loadCustomSideIdle() {
       const img = new Image();
       img.onload = () => {
@@ -1198,7 +1220,7 @@
     }
 
     // ---- v0.5: real pixel-art FRONT-walk frames (8 frames, 48x60) ----
-    const CUSTOM_FRONT_WALK_B64 = "@0:4";
+    const CUSTOM_FRONT_WALK_B64 = "@1:4";
     function loadCustomFront() {
       const img = new Image();
       img.onload = () => {
@@ -1214,12 +1236,12 @@
     }
 
     // ---- v0.6: real pixel-art BACK-walk frames (8 frames, 48x60) ----
-    const CUSTOM_BACK_WALK_B64 = "@0:5";
+    const CUSTOM_BACK_WALK_B64 = "@1:5";
     // v0.61: the farmer's diagonal directions (up-right, v0.63 down-right; the left ones are their mirrors). Same 48x60 frames and feet anchor as the straight ones.
-    const FARMER_UPRIGHT_WALK_B64 = "@0:6";
-    const FARMER_UPRIGHT_IDLE_B64 = "@0:7";
-    const FARMER_DOWNRIGHT_WALK_B64 = "@0:8";
-    const FARMER_DOWNRIGHT_IDLE_B64 = "@0:9";
+    const FARMER_UPRIGHT_WALK_B64 = "@1:6";
+    const FARMER_UPRIGHT_IDLE_B64 = "@1:7";
+    const FARMER_DOWNRIGHT_WALK_B64 = "@1:8";
+    const FARMER_DOWNRIGHT_IDLE_B64 = "@1:9";
     function loadFarmerDiag() {
       const sheet = (b64, right, left, ms) => {
         const img = new Image();
@@ -1256,7 +1278,7 @@
     }
 
     // ---- v0.12: breathing HORSE idle (side view, facing right) - 12 frames, 90x74, seamless 2.5s loop ----
-    const CUSTOM_HORSE_IDLE_B64 = "@0:10";
+    const CUSTOM_HORSE_IDLE_B64 = "@1:10";
     function loadHorseIdle() {
       const img = new Image();
       img.onload = () => {
@@ -1273,7 +1295,7 @@
     }
 
     // ---- v0.14: farmer RIDING the horse (side view, facing right) - 12 frames, 90x74, seamless 2.0s breathing loop ----
-    const CUSTOM_RIDER_IDLE_B64 = "@1:0";
+    const CUSTOM_RIDER_IDLE_B64 = "@0:2";
     function loadRiderIdle() {
       const img = new Image();
       img.onload = () => {
@@ -1290,7 +1312,7 @@
     }
 
     // ---- v0.14: farmer RIDING the horse WALKING (side view, facing right) - 14 frames, 90x74, seamless gait loop ----
-    const CUSTOM_RIDER_WALK_B64 = "@1:1";
+    const CUSTOM_RIDER_WALK_B64 = "@0:3";
     function loadRiderWalk() {
       const img = new Image();
       img.onload = () => {
@@ -1307,7 +1329,7 @@
     }
 
     // ---- v0.15: HORSE alone, FRONT view (facing the camera) - 12 frames, 56x74, seamless 2.0s breathing loop ----
-    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@1:2";
+    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@0:4";
     function loadHorseFront() {
       const img = new Image();
       img.onload = () => {
@@ -1359,9 +1381,9 @@
 
     // ---- v0.20: farmer RIDING the horse WALKING, BACK view - 26 frames, 56x78, seamless gait loop (26 video frames = 1.08s at source speed) ----
     const CUSTOM_RIDER_BACK_WALK_B64 = "@2:2";
-    const CUSTOM_HOUSE_B64 = "@0:11";
+    const CUSTOM_HOUSE_B64 = "@1:11";
     // v0.33: chicken coop (static picture), 142x129, 1 game pixel per Gemini pixel-art block
-    const CUSTOM_COOP_B64 = "@0:12";
+    const CUSTOM_COOP_B64 = "@1:12";
     // v0.40: HAYSTACK - 6 stages (stage 0 = thinnest straw from Gemini try 1, 1..5 = try 3), 1 game px per Gemini block,
     // tools/build_haystack.py. _ax/_ay = centre / bottom row of the pile body (loose straws may lie below it), _bw = body width there.
     const HAY_B64 = [
@@ -2355,8 +2377,7 @@
       }
 
       // 5. Wooden Plank Bridge
-      const B = CONFIG.BRIDGE;
-      g.drawImage(PIXEL_ATLAS.sprites.bridge_deck, B.x, B.y);
+      const B = CONFIG.BRIDGE;   // v0.127: its area is kept (the map around it stays the same); the stone bridge is drawn as two pictures
       for (let y = B.walkYTop; y <= B.walkYBot; y++) {
         const rowOff = y * W;
         for (let x = B.x; x < B.x + B.w; x++) {
@@ -2711,6 +2732,15 @@
         }
       }
       for (const i of sandPx) if (surfaceMap[i] === SURF.GRASS) surfaceMap[i] = SURF.DIRT;
+      { // v0.127: the old stone bridge (after everything else was placed, so nothing else on the map moved)
+        const SB = STONE_BRIDGE, inB = (x, y) => x >= SB.x - 2 && x < SB.x + SB.w + 2 && y >= SB.y && y <= SB.water + 3;
+        props = props.filter((q) => q.type !== 'bridge_rail' && !inB((q.x || 0) + (q.w || 0) / 2, q.sortY !== undefined ? q.sortY : (q.y || 0) + (q.h || 0)));
+        props.push({ type: 'sbridge', spriteKey: 'sbridge_back', x: SB.x, y: SB.y, w: SB.w, h: SB.h, sortY: SB.bandTop - 1, by: SB.water });
+        props.push({ type: 'sbridge', spriteKey: 'sbridge_front', x: SB.x, y: SB.y, w: SB.w, h: SB.h, sortY: SB.bandBot + 0.5, by: SB.water });
+        const OB = CONFIG.BRIDGE; colliders = colliders.filter((c) => !(c.x === OB.x + 2 && c.w === OB.w - 4 && (c.y === OB.y || c.y === OB.y + OB.h - 6)));   // the wooden bridge's rails
+        colliders.push({ x: SB.x, y: SB.bandTop - 14, w: SB.w, h: 11 }, { x: SB.x, y: SB.bandBot + 4, w: SB.w, h: 12 });   // the feet (6 px tall, centred) stay in bandTop..bandBot
+        for (let y = SB.bandTop - 3; y <= SB.bandBot + 3; y++) for (let x = SB.x; x < SB.x + SB.w; x++) surfaceMap[y * W + x] = SURF.BRIDGE;
+      }
       if (window.PF_BAKE) window.PF_BAKE({ W, H, ground: terrainCanvas, surfaceMap, waterDistHalf, roadDistHalf, things: JSON.stringify({ foam: foamPoints, flowers, ripples: pondRipples,
         props, colliders, streams: currentStreams.map((q) => Object.assign({}, q, { spline: q.spline === mainRiverSpline ? 0 : 1 })), prox: Array.from(waterProxGrid) }) });
       }
@@ -2739,7 +2769,7 @@
           let col;
           if (surf === SURF.WATER) col = [52, 148, 178];
           else if (surf === SURF.BANK) col = [118, 82, 50];
-          else if (surf === SURF.BRIDGE) col = [171, 118, 68];
+          else if (surf === SURF.BRIDGE) col = wy > 1200 ? [171, 118, 68] : [176, 164, 140];   // v0.127: stone
           else if (surf === SURF.DIRT) col = [196, 150, 98];
           else if (surf === SURF.YARD) col = [176, 146, 104];
           else col = [94, 166, 75];
@@ -2800,7 +2830,7 @@
 
     function getSurfaceAudioName(wx, wy) {
       const s = getSurfaceType(wx, wy);
-      if (s === SURF.BRIDGE) return 'wood';
+      if (s === SURF.BRIDGE) return wy > 1200 ? 'wood' : 'stone';   // v0.127
       if (s === SURF.DIRT || s === SURF.YARD) return 'dirt';
       if (s === SURF.WATER) return 'water';   // v0.46: wading
       return 'grass';
@@ -2814,7 +2844,7 @@
 
     function getZoneName(wx, wy) {
       const s = getSurfaceType(wx, wy);
-      if (s === SURF.BRIDGE) return wy > 1200 ? 'LAKE JETTY' : 'OLD WOODEN BRIDGE';
+      if (s === SURF.BRIDGE) return wy > 1200 ? 'LAKE JETTY' : 'OLD STONE BRIDGE';
       if (wy > 960 && getWaterProximity(wx, wy) > 0.65) return wy < 1330 || wx > 1500 ? 'WINDING RIVERBANK' : (FOREST_LAKE.swamp(wx, wy) > 0.5 ? 'THE OLD SWAMP' : 'FOREST LAKE');
       if (wy > 960) return FOREST_LAKE.glade(wx, wy) > 0.15 ? 'QUIET GLADE' : 'SOUTHERN WOODS';
       if (evalYardDist(wx, wy) < 12) return 'FARM CLEARING';
@@ -6855,11 +6885,12 @@
       leaves = leaves.filter((l) => l.age < 40 && (!l.land || l.age - l.land < 5));
     }
     let SNAP_OK = () => false;
-    return { leafMask, drawTree, air, tick, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
+    return { leafMask, drawTree, air, tick, gustAt: gust, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
   })();
 
-  const LAKE_B64 = "@11:1";
-  const LAKE_CELLS = {"dead1":[0,0,66,93,55,85],"dead2":[67,0,53,77,20,71],"dead3":[121,0,46,60,8,55],"post_lamp":[168,0,18,37,4,35],"carp4":[187,0,22,30,7,19],"carp0":[210,0,22,29,9,10],"trout0":[233,0,16,25,6,9],"trout4":[0,94,17,24,6,15],"carp3":[18,94,28,24,9,14],"carp1":[47,94,29,23,11,7],"boat":[77,94,63,22,31,20],"trout1":[141,94,24,19,9,7],"perch0":[166,94,12,19,5,7],"carp2":[179,94,30,19,11,10],"post":[210,94,9,18,4,16],"trout3":[220,94,24,18,9,11],"perch4":[0,119,15,18,6,11],"perch1":[16,119,18,16,7,6],"perch3":[35,119,19,15,7,9],"perch2":[55,119,20,13,8,7],"trout2":[76,119,26,12,10,6],"frog1":[103,119,11,8,5,6],"frog2":[115,119,11,8,5,6],"frog3":[127,119,15,7,7,5],"leaf00":[143,119,3,3,1,1],"leaf01":[147,119,4,3,1,1],"leaf02":[152,119,3,3,1,1],"leaf10":[156,119,3,3,1,1],"leaf11":[160,119,4,3,1,1],"leaf12":[165,119,3,3,1,1],"leaf20":[169,119,3,3,1,1],"leaf21":[173,119,4,3,1,1],"leaf22":[178,119,3,3,1,1],"leaf30":[182,119,3,3,1,1],"leaf31":[186,119,4,3,1,1],"leaf32":[191,119,3,3,1,1]};   // tools/build_lake.py: x, y, w, h, anchor
+  const TROUT_B64 = "@11:1";   // v0.125: assets/lake/leap/trout_leap_sheet.png
+  const LAKE_B64 = "@11:2";
+  const LAKE_CELLS = {"dead1":[0,0,66,93,55,85],"dead2":[67,0,53,77,20,71],"dead3":[121,0,46,60,8,55],"post_lamp":[168,0,18,37,4,35],"boat":[77,94,63,22,31,20],"post":[210,94,9,18,4,16],"frog1":[103,119,11,8,5,6],"frog2":[115,119,11,8,5,6],"frog3":[127,119,15,7,7,5],"leaf00":[143,119,3,3,1,1],"leaf01":[147,119,4,3,1,1],"leaf02":[152,119,3,3,1,1],"leaf10":[156,119,3,3,1,1],"leaf11":[160,119,4,3,1,1],"leaf12":[165,119,3,3,1,1],"leaf20":[169,119,3,3,1,1],"leaf21":[173,119,4,3,1,1],"leaf22":[178,119,3,3,1,1],"leaf30":[182,119,3,3,1,1],"leaf31":[186,119,4,3,1,1],"leaf32":[191,119,3,3,1,1]};   // tools/build_lake.py: x, y, w, h, anchor
   /* v0.104: LAKELIFE - the forest lake's own things (dead trees, the jetty's posts and lantern, the boat) and all that moves there */
   const LAKELIFE = (() => {
     LATER.add(() => { const img = new Image(); img.onload = () => {
@@ -6899,7 +6930,7 @@
     /* ---------------- what moves ---------------- */
     const SURF = CONFIG.SURF, wetAt = (x, y) => WORLD_GEN.getSurfaceType(x, y) === SURF.WATER, wd = (x, y) => WORLD_GEN.getWaterDist(x, y);
     let last = -1, dt = 0, made = false; const rnd = createRNG(90210);
-    let shoal = [], drift = [], falling = [], rings = [], flies = [], frogs = [], leap = null, leapIn = 6, fallIn = 1, croakIn = 4;
+    let shoal = [], drift = [], falling = [], rings = [], flies = [], frogs = [], fallIn = 1, croakIn = 4;   // v0.125: the leaps are TROUT's now
     const ring = (x, y, r, w) => { if (rings.length < 24) rings.push({ x, y, r: r || 10, age: -(w || 0) }); };
     function make() {
       made = true;
@@ -6925,13 +6956,6 @@
         if (wetAt(nx, ny) && wd(nx, ny) < -8) { f.x = nx; f.y = ny; } else f.a += 2.4 * dt;
         f.ph += dt * (f.dash > 0 ? 18 : 6.5);
         if ((f.rise -= dt) < 0) { f.rise = 7 + rnd() * 22; if (seen(f.x, f.y, 0)) { ring(f.x, f.y, 8); ring(f.x, f.y, 5, 0.3); } }
-      }
-      // one leaps now and then
-      if (leap) { leap.t += dt / leap.dur; if (leap.t >= 1) { const x = leap.x + leap.dx; ring(x, leap.y, 15); ring(x, leap.y, 9, 0.22); for (let i = 0; i < 9; i++) splash(x, leap.y); AUDIO.playPlop(0.22 * loud(x, leap.y)); leap = null; } }
-      else if ((leapIn -= dt) < 0) {
-        leapIn = 9 + rnd() * 16;
-        for (let i = 0; i < 24; i++) { const x = cx + 30 + rnd() * (vw - 60), y = cy + 40 + rnd() * (vh - 60), dx = (rnd() < 0.5 ? -1 : 1) * (20 + rnd() * 14);
-          if (wetAt(x, y) && wd(x, y) < -20 && wetAt(x + dx, y) && wd(x + dx, y) < -16 && Math.hypot(x - P.x, y - P.y) > 46 && x < 1480) { const k = ['trout', 'perch', 'trout', 'carp'][Math.floor(rnd() * 4)]; leap = { k, x, y, dx, t: 0, dur: 0.8, h: 22 + rnd() * 12 }; ring(x, y, 12); for (let n = 0; n < 7; n++) splash(x, y); AUDIO.playPlop(0.14 * loud(x, y)); break; } }
       }
       // leaves come down
       if ((fallIn -= dt) < 0 && falling.length < 9) {
@@ -7004,7 +7028,7 @@
       }
     }
 
-    // above it: the leaping fish, leaves in the air, frogs, dragonflies, the mist
+    // above it: leaves in the air, frogs, dragonflies, the mist
     let mistTile = null, mistMask = null, mc = null;
     function drawAir(g, cx, cy, vw, vh, time, tod) {
       if (!made || !near(cx, cy, vw, vh)) return;
@@ -7014,12 +7038,6 @@
         const bob = f.hop < 0 ? Math.sin(time * 1.1 + f.p.phase) * 0.7 : 0, sx = f.hop < 0 ? Math.sin(time * 0.5 + f.p.phase * 2) * 1.2 : 0;
         const x = Math.round(f.x + sx + (f.hx || 0) * t - cx), y = Math.round(f.y - 1 + bob + (f.hy || 0) * t - Math.sin(Math.PI * t) * 12 - cy); if (x < -12 || y < -12 || x > vw + 12 || y > vh + 12) continue;
         if (f.flip) { g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(s, -s._ax, -s._ay); g.restore(); } else g.drawImage(s, x - s._ax, y - s._ay);
-      }
-      if (leap) {
-        const t = leap.t, k = t < 0.2 ? 0 : t < 0.42 ? 1 : t < 0.58 ? 2 : t < 0.8 ? 3 : 4, s = SP['lk_' + leap.k + k];
-        if (s) { const x = Math.round(leap.x + leap.dx * t - cx), z = Math.sin(Math.PI * t) * leap.h, y = Math.round(leap.y - z - cy), cut = Math.max(0, Math.round(s.height - s._ay - z)), h = s.height - cut;   // the water hides what is still in it
-          g.fillStyle = 'rgba(10, 34, 60, 0.25)'; g.fillRect(x - 7, Math.round(leap.y - cy), 14, 2);
-          if (h > 0) { g.save(); g.translate(x, y); if (leap.dx > 0) g.scale(-1, 1); g.drawImage(s, 0, 0, s.width, h, -s._ax, -s._ay, s.width, h); g.restore(); } }
       }
       for (const l of falling) if (l.z > 0) leafAir(g, l, cx, cy, vw, vh, time);
       if (tod.darkAlpha < 0.35) for (const d of flies) {
@@ -7066,7 +7084,180 @@
     }
     const LAMP = { x: FOREST_LAKE.JETTY.x + FOREST_LAKE.JETTY.dw + 6, y: FOREST_LAKE.JETTY.y1 + FOREST_LAKE.JETTY.dh - 24 };
     function lights(tod) { const a = clamp((tod.darkAlpha - 0.08) / 0.3, 0, 1); return a > 0.03 ? [{ x: LAMP.x, y: LAMP.y, r: 92, a }] : []; }
-    return { place, dead, drawWater, drawAir, lights, _t: () => ({ shoal, frogs, leapNow: () => { leapIn = 0; }, mist: () => !!mistTile }) };
+    return { place, dead, drawWater, drawAir, lights, _t: () => ({ shoal, frogs, leapNow: () => TROUT.leapNow(), mist: () => !!mistTile }) };
+  })();
+
+  /* v0.125: TROUT - one real rainbow trout leap, from a Gemini green-screen video (tools/build_trout_leap.py). The video gives only
+     the POSE (61 frames: the body turning and flexing from take-off to dive, head to the left); the code throws it on a real
+     parabola, so it rises out of the water and goes back in by itself (what is below the water line is not drawn). The water
+     answers: a swirl just before, a splash and rings where it breaks out, drops off its tail that ring where they fall, its
+     shadow on the water under it, then a crown of spray, foam and wide rings where it dives.
+     The farm pond: two trout swim in it as shadows; one dashes, leaps from where it is, and swims on from where it dived.
+     The lake: a trout leaps now and then where one looks (not in the swamp). Size: 22 px long (half the farmer's height). */
+  const TROUT = (() => {
+    const C = 28, N = 61, PEAK = 35, frames = [];
+    LATER.add(() => { const img = new Image(); img.onload = () => { for (let i = 0; i < N; i++) { const c = document.createElement('canvas'); c.width = C; c.height = C; c.getContext('2d').drawImage(img, i * C, 0, C, C, 0, 0, C, C); frames.push(c); } }; img.src = IMG(TROUT_B64); });
+    const SURF = CONFIG.SURF, wetAt = (x, y) => WORLD_GEN.getSurfaceType(x, y) === SURF.WATER, wd = (x, y) => WORLD_GEN.getWaterDist(x, y);
+    const rnd = createRNG(4711), PA = { cx: 1376, cy: 852, rx: 108, ry: 74 }, PB = { cx: 1476, cy: 878, rx: 86, ry: 66 }, P0 = { cx: 1420, cy: 862, rx: 150, ry: 82 };   // the farm pond = WORLD_GEN's POND_A + POND_B
+    const inPond = (x, y, k) => Math.min(((x - PA.cx) / PA.rx) ** 2 + ((y - PA.cy) / PA.ry) ** 2, ((x - PB.cx) / PB.rx) ** 2 + ((y - PB.cy) / PB.ry) ** 2) < (k || 0.62) && wetAt(x, y) && wd(x, y) < -12;
+    const inLake = (x, y) => y > 1330 && x > 440 && x < 1480 && wetAt(x, y) && wd(x, y) < -20 && FOREST_LAKE.swamp(x, y) < 0.25;
+    let last = -1, leap = null, pondIn = 5, lakeIn = 8, rings = [], drops = [], foam = [], fish = null, pads = null;
+    const ring = (x, y, r, w, life) => { if (rings.length < 30) rings.push({ x, y, r, age: -(w || 0), life: life || 1.5 }); };
+    const spray = (x, y, n, up, wide) => { for (let i = 0; i < n; i++) PARTICLES.bursts.push({ x: x + (rnd() - 0.5) * wide, y: y - 1, vx: (rnd() - 0.5) * wide * 6, vy: -up * (0.55 + rnd() * 0.6), gravity: 110, life: 0.3 + rnd() * 0.3, maxLife: 0.6, size: 1, color: ['#f4fbff', '#d2edf8', '#a4d6ec'][Math.floor(rnd() * 3)] }); };
+    // the arc: z(u) = 4h u(1-u) is the height of the fish's middle above the water; it starts and ends fully under water
+    const z = (L, u) => 4 * L.h * u * (1 - u), u0 = (h) => (4 * h - Math.sqrt(16 * h * h + 4 * 4 * h * (C / 2))) / (8 * h);
+    function start(x, y, dir, from) {
+      const h = 14 + rnd() * 8, dx = dir * (24 + rnd() * 10), a = u0(h);
+      for (let k = 0; k <= 4; k++) { const px = x + dx * k / 4; if (!(from === 'pond' ? inPond(px, y, 0.8) : inLake(px, y))) return false; }
+      if (!pads) pads = WORLD_GEN.getProps().filter((p) => p.type === 'lily').map((p) => [p.x + p.w / 2, p.y + p.h / 2]);
+      for (const q of pads) for (const X of [x, x + dx]) if (Math.abs(q[0] - X) < 11 && Math.abs(q[1] - y) < 8) return false;   // not out of, nor into, a lily pad
+      leap = { x, y, dx, h, T: 0.62 + h * 0.012, u: a, a, b: 1 - a, from, out: false, in: false, dripIn: 0 };
+      ring(x, y, 7, 0, 0.9); ring(x, y, 4, 0.15, 0.8);   // the swirl just before it breaks out
+      return true;
+    }
+    function pondFish() {
+      if (fish) return; fish = [];
+      for (let i = 0; i < 2; i++) for (let n = 0; n < 200; n++) { const x = P0.cx + (rnd() - 0.5) * P0.rx * 1.6, y = P0.cy + (rnd() - 0.5) * P0.ry * 1.6; if (inPond(x, y, 0.55)) { fish.push({ x, y, a: rnd() * 6.28, v: 6 + rnd() * 4, ph: rnd() * 6, turn: 0, dash: 0, hide: 0, fade: 1 }); break; } }
+    }
+    function step(dt, cx, cy, vw, vh, tod) {
+      const P = PLAYER.state, loud = (x, y) => clamp(1 - Math.hypot(x - P.x, y - P.y) / 260, 0, 1), seen = (x, y, m) => x > cx + m && x < cx + vw - m && y > cy + m && y < cy + vh - m;
+      const keen = tod.darkAlpha > 0.15 && tod.darkAlpha < 0.6 ? 0.55 : 1;   // trout rise most at dusk and dawn
+      const pondNear = cx < P0.cx + P0.rx + 40 && cx + vw > P0.cx - P0.rx - 40 && cy < P0.cy + P0.ry + 40 && cy + vh > P0.cy - P0.ry - 40;
+      if (pondNear) pondFish();
+      if (fish && pondNear) for (const f of fish) {
+        if (f.hide > 0) continue; f.fade = Math.min(1, f.fade + dt * 0.5);
+        f.turn += (rnd() - 0.5) * dt * 4; f.turn *= 1 - dt * 0.7; f.dash = Math.max(0, f.dash - dt);
+        const hx = f.x + Math.cos(f.a) * 24, hy = f.y + Math.sin(f.a) * 17;
+        if (!inPond(hx, hy, 0.6)) { const c = Math.atan2(P0.cy - f.y, P0.cx - f.x); f.turn = Math.sin(c - f.a) >= 0 ? 1.8 : -1.8; }
+        const pd = Math.hypot(P.x - f.x, P.y - f.y); if (pd < 50 && f.dash <= 0 && pd > 1 && !f.go) { f.a = Math.atan2(f.y - P.y, f.x - P.x); f.dash = 0.8; }
+        f.a += f.turn * dt; const sp = f.v * (f.dash > 0 || f.go ? 4.5 : 1), nx = f.x + Math.cos(f.a) * sp * dt, ny = f.y + Math.sin(f.a) * sp * 0.75 * dt;
+        if (inPond(nx, ny, 0.66)) { f.x = nx; f.y = ny; } else f.a += 2.4 * dt;
+        f.ph += dt * (f.dash > 0 || f.go ? 18 : 6.5);
+        if (f.go && (f.go -= dt) <= 0) { f.go = 0; if (start(f.x, f.y, Math.cos(f.a) < 0 ? -1 : 1, 'pond')) { f.hide = 1; leap.fish = f; AUDIO.playPlop(0.05 * loud(f.x, f.y)); } }
+      }
+      if (leap) {
+        const L = leap, was = L.u; L.u += dt / L.T;
+        const x = L.x + L.dx * Math.max(0, Math.min(1, L.u)), zz = z(L, L.u), P2 = PLAYER.state;
+        if (!L.out && was < 0 && L.u >= 0) { L.out = true; ring(L.x, L.y, 12); ring(L.x, L.y, 7, 0.18); spray(L.x, L.y, 9, 40, 6); AUDIO.playPlop(0.13 * loud(L.x, L.y)); }
+        if (L.out && L.u < 0.45 && (L.dripIn -= dt) < 0) { L.dripIn = 0.04 + rnd() * 0.06; const tail = x - Math.sign(L.dx) * 8; drops.push({ x: tail + (rnd() - 0.5) * 3, y: L.y, z: Math.max(1, zz - 4), vx: -L.dx / L.T * 0.2 + (rnd() - 0.5) * 8, vz: 6 + rnd() * 10 }); }
+        if (!L.in && was < 1 && L.u >= 1) { L.in = true; const xd = L.x + L.dx; ring(xd, L.y, 16); ring(xd, L.y, 10, 0.2); ring(xd, L.y, 22, 0.45, 2.1); spray(xd, L.y, 15, 58, 8); foam.push({ x: xd, y: L.y, age: 0 }); AUDIO.playPlop(0.26 * loud(xd, L.y)); }
+        if (L.u >= L.b) { if (L.fish) { const f = L.fish; f.x = L.x + L.dx; f.y = L.y; f.hide = 0; f.fade = 0.2; f.a = L.dx < 0 ? Math.PI + (rnd() - 0.5) * 0.8 : (rnd() - 0.5) * 0.8; } leap = null; }
+      } else {
+        if (fish && pondNear && (pondIn -= dt * (P.y > P0.cy - 200 && P.y < P0.cy + 200 ? 1 : 0.6) / keen) < 0) {
+          pondIn = 8 + rnd() * 14; const f = fish[Math.floor(rnd() * fish.length)];
+          if (f && !f.hide && seen(f.x, f.y, 30) && Math.hypot(f.x - P.x, f.y - P.y) > 46) f.go = 0.45;   // it dashes, then leaps
+        }
+        if (cy + vh > 1330 && cx < 1500 && (lakeIn -= dt / keen) < 0) {
+          lakeIn = 9 + rnd() * 16;
+          for (let i = 0; i < 24; i++) { const x = cx + 40 + rnd() * (vw - 80), y = cy + 40 + rnd() * (vh - 60); if (inLake(x, y) && Math.hypot(x - P.x, y - P.y) > 46 && start(x, y, rnd() < 0.5 ? -1 : 1, 'lake')) break; }
+        }
+      }
+      for (const d of drops) { d.vz -= 120 * dt; d.z += d.vz * dt; d.x += d.vx * dt; if (d.z <= 0) { d.dead = true; if (wetAt(d.x, d.y)) ring(d.x, d.y, 3, 0, 0.7); } }
+      drops = drops.filter((d) => !d.dead);
+      for (const r of rings) r.age += dt; rings = rings.filter((r) => r.age < r.life);
+      for (const f of foam) f.age += dt; foam = foam.filter((f) => f.age < 0.9);
+    }
+    // on the water: the pond trout's shadows, the rings, the foam, the leaping fish's shadow
+    function drawWater(g, cx, cy, vw, vh, time, tod) {
+      const dt = last < 0 ? 0 : clamp(time - last, 0, 0.1); last = time;
+      if (!WATER.ready()) return;
+      step(dt, cx, cy, vw, vh, tod);
+      if (fish) for (const f of fish) {
+        if (f.hide > 0 || f.x < cx - 30 || f.x > cx + vw + 30 || f.y < cy - 20 || f.y > cy + vh + 20) continue;
+        const c = Math.cos(f.a), s = Math.sin(f.a) * 0.8, L = 15, W = L * 0.17; g.fillStyle = `rgba(8, 30, 58, ${(0.34 * f.fade).toFixed(2)})`;
+        const cells = new Set();
+        for (let k = 0; k <= L; k += 0.5) {
+          const u = k / L, wag = Math.sin(f.ph - u * 4.2) * u * u * L * 0.2, w = u < 0.78 ? W * Math.sin(Math.PI * Math.min(1, u * 0.95 + 0.14)) + 0.4 : (u - 0.78) / 0.22 * W * 0.9 + 0.3;
+          const X = f.x - c * k - s * wag - cx, Y = f.y - s * k + c * wag - cy;
+          for (let q = -w; q <= w; q += 0.7) cells.add(Math.round(X - s * q) * 4096 + Math.round(Y + c * q * 0.85));
+        }
+        for (const v of cells) { const x = Math.floor(v / 4096), y = v - x * 4096; if (y >= 0 && wetAt(x + cx, y + cy)) g.fillRect(x, y, 1, 1); }
+      }
+      if (leap && leap.u > 0 && leap.u < 1) {   // its shadow on the water, smaller and paler the higher it is
+        const L = leap, x = Math.round(L.x + L.dx * L.u - cx), y = Math.round(L.y - cy), zz = z(L, L.u), w = Math.max(4, Math.round(12 - zz * 0.25));
+        g.fillStyle = `rgba(10, 34, 60, ${(0.3 - zz * 0.006).toFixed(2)})`; g.fillRect(x - (w >> 1), y, w, 1); g.fillRect(x - (w >> 1) + 2, y + 1, Math.max(1, w - 4), 1);
+      }
+      for (const r of rings) {
+        if (r.age < 0) continue; const t = r.age / r.life, rx = 1.5 + t * r.r, ry = rx * 0.42; g.fillStyle = `rgba(226, 248, 250, ${((1 - t) * 0.75).toFixed(2)})`;
+        const n = Math.max(8, Math.round(rx * 4)); let px = null;
+        for (let i = 0; i < n; i++) { const a = i / n * 6.283, x = Math.round(r.x - cx + Math.cos(a) * rx), y = Math.round(r.y - cy + Math.sin(a) * ry); if (px === x * 999 + y) continue; px = x * 999 + y; if (wetAt(x + cx, y + cy)) g.fillRect(x, y, 1, 1); }
+      }
+      for (const f of foam) {   // white water where it went in, breaking up
+        const k = 1 - f.age / 0.9, x0 = Math.round(f.x - cx), y0 = Math.round(f.y - cy);
+        for (let i = 0; i < 14; i++) { const a = hash2D(i, 5) / 40.6, r = 1 + (hash2D(i, 9) / 255) * (2 + f.age * 6); if (hash2D(i, 13) / 255 > k + 0.1) continue; g.fillStyle = i & 1 ? `rgba(244, 251, 255, ${(k * 0.85).toFixed(2)})` : `rgba(200, 232, 244, ${(k * 0.7).toFixed(2)})`; g.fillRect(x0 + Math.round(Math.cos(a) * r), y0 + Math.round(Math.sin(a) * r * 0.45), 1, 1); }
+      }
+    }
+    // above everything: the fish in the air and the drops off its tail
+    function drawAir(g, cx, cy, vw, vh, time, tod) {
+      for (const d of drops) { const x = Math.round(d.x - cx), y = Math.round(d.y - d.z - cy); if (x < 0 || y < 0 || x >= vw || y >= vh) continue; g.fillStyle = '#dff3fb'; g.fillRect(x, y, 1, 1); }
+      if (!leap || !frames.length) return;
+      const L = leap, u = Math.max(0, Math.min(1, L.u)), k = Math.round(u < 0.5 ? u / 0.5 * PEAK : PEAK + (u - 0.5) / 0.5 * (N - 1 - PEAK)), s = frames[Math.min(N - 1, k)];
+      const X = Math.round(L.x + L.dx * u - cx), W = Math.round(L.y - cy), top = Math.round(L.y - z(L, L.u) - cy) - C / 2, h = Math.min(C, W - top);   // the water hides what is still in it
+      if (h <= 0 || X < -C || X > vw + C) return;
+      g.save(); g.translate(X, top); if (L.dx > 0) g.scale(-1, 1); g.drawImage(s, 0, 0, C, h, -C / 2, 0, C, h); g.restore();
+    }
+    return { drawWater, drawAir, leapNow: () => { pondIn = 0; lakeIn = 0; }, _t: () => ({ leap, fish, rings: rings.length, go: (i) => { pondFish(); if (fish[i || 0]) fish[i || 0].go = 0.3; } }) };
+  })();
+
+  /* v0.126: CHIMNEY - smoke from the farmhouse chimney, in pixel art. Every puff is a small cloud of real pixels (lit from the
+     top-left, shaded below, a ragged edge), drawn from ready-made pictures (8 sizes x 5 stages of fading by dithering, no blur).
+     A puff leaves the chimney small, dense and quick, slows down as it rises, swells, leans east with the breeze (more in a gust,
+     WIND.gustAt), wobbles, and breaks up into scattered pixels before it is gone. More smoke at breakfast and in the evening,
+     embers only at night, a thin thread at midday; in the rain it stays low and is blown sideways. */
+  const CHIMNEY = (() => {
+    const MX = FARMHOUSE.x - FARMHOUSE.ax + 234, MY = FARMHOUSE.y - FARMHOUSE.ay + 15;   // the slot on top of the chimney
+    const R = 11, ST = 2, pics = [], B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    function make() {
+      for (let r = 1; r <= R; r++) for (let st = 0; st < ST; st++) {
+        const n = 2 * r + 3, c = document.createElement('canvas'); c.width = n; c.height = n; const g = c.getContext('2d'), o = r + 1;
+        for (let y = -r - 1; y <= r + 1; y++) for (let x = -r - 1; x <= r + 1; x++) {
+          const ry = r * 0.88, e = Math.hypot(x / r, y / ry), rag = (hash2D(x + 40 * r, y + 17) / 255 - 0.5) * (r > 2 ? 0.34 : 0.15);
+          if (e > 1 + rag) continue;
+          const keep = st === 0 ? 16 : e > 0.6 ? 6 : 10;   // the last moments: it breaks up, the edge first
+          if (B4[(y & 3) * 4 + (x & 3)] >= keep) continue;
+          const l = (-x * 0.6 - y * 0.8) / Math.max(1, r);
+          g.fillStyle = l > 0.32 ? '#f2f1ec' : l < -0.38 ? '#a7a9b0' : l < -0.05 ? '#c3c4c5' : '#dcdcd8';
+          g.fillRect(x + o, y + o, 1, 1);
+        }
+        pics.push(c);
+      }
+    }
+    const pic = (r, st) => pics[(Math.max(1, Math.min(R, Math.round(r))) - 1) * ST + Math.max(0, Math.min(ST - 1, st))];
+    let puffs = [], last = -1, spawn = 0, idle = 99;
+    const rnd = createRNG(30303);
+    function amount() {   // how much is burning, by the hour
+      const h = CLOCK.minuteOfDay() / 60, bump = (a, b, c, d) => h < a || h > d ? 0 : h < b ? (h - a) / (b - a) : h <= c ? 1 : (d - h) / (d - c);
+      return Math.max(0.28 + 0.27 * (h < 5 || h > 22.5 ? 1 : 0), bump(5, 6.2, 8.5, 10.5), bump(16.5, 18.5, 21.5, 23));
+    }
+    function add() { puffs.push({ x: MX + (rnd() - 0.5) * 2, y: MY, age: 0, life: 5 + rnd() * 1.8, r0: 2 + rnd() * 0.8, grow: 5.5 + rnd() * 3.5, vy: 15 + rnd() * 5, ph: rnd() * 6.28, dx: 0, dy: 0 }); }
+    function step(dt) {
+      const a = amount(), wet = WEATHER.state().rain, g = WIND.gustAt(MX, MY), breeze = 1.8 + g * 16 + wet * 9;
+      if ((spawn -= dt) < 0) { spawn = (0.42 + rnd() * 0.3) / (0.35 + a * 0.65); add(); }   // one puff at a time: the fire breathes
+      for (const p of puffs) {
+        p.age += dt; const u = p.age / p.life, lift = (1 - wet * 0.45) * (p.vy * Math.exp(-p.age * 0.45) + 4);
+        p.dy -= lift * dt; p.dx += (breeze * Math.min(1, 0.15 + u * 1.2) + Math.sin(p.age * 1.3 + p.ph) * 1.6) * dt;
+      }
+      puffs = puffs.filter((p) => p.age < p.life);
+    }
+    function draw(g, cx, cy, vw, vh, time, tod) {
+      if (!pics.length) make();
+      const dt = last < 0 ? 0 : clamp(time - last, 0, 0.1); last = time;
+      const on = MX > cx - 80 && MX < cx + vw + 140 && MY > cy - 40 && MY < cy + vh + 160;
+      if (!on) { idle += dt; return; }
+      if (idle > 3) { puffs = []; for (let i = 0; i < 70; i++) step(0.1); }   // arriving: the plume is already there
+      idle = 0; step(dt);
+      const night = clamp(tod.darkAlpha / 0.5, 0, 1);
+      const base = (0.8 - night * 0.2) * (0.55 + 0.45 * amount());
+      for (const p of puffs) {
+        const u = p.age / p.life, r = p.r0 + p.grow * Math.sqrt(u), st = u > 0.8 ? 1 : 0;
+        g.globalAlpha = base * Math.min(1, p.age / 0.15) * (u < 0.35 ? 1 : 1 - (u - 0.35) / 0.65 * 0.8);   // it thins out as it goes
+        const s = pic(r, st), x = Math.round(p.x + p.dx + Math.sin(p.age * 0.9 + p.ph) * 0.7 - cx - s.width / 2), y = Math.round(p.y + p.dy - cy - s.height / 2);
+        if (x < -20 || y < -20 || x > vw + 20 || y > vh + 20) continue;
+        g.drawImage(s, x, y);
+      }
+      g.globalAlpha = 1;
+    }
+    return { draw, _t: () => ({ n: puffs.length, amount: amount() }) };
   })();
 
   /* v0.84: WATER - the river, its stream and the lake as living pixel-art water (they were flat blue stripes with a few dashes).
@@ -7181,8 +7372,7 @@
 
     function* build() {
       const X0 = 420, BW = W - X0;                // v0.104: (was 1200) the forest lake lies further west
-      const deck = PIXEL_ATLAS.sprites.bridge_deck, B = CONFIG.BRIDGE, dk = deck.getContext('2d').getImageData(0, 0, deck.width, deck.height).data;
-      const solid = (x, y) => x >= B.x && y >= B.y && x < B.x + deck.width && y < B.y + deck.height && dk[((y - B.y) * deck.width + x - B.x) * 4 + 3] > 40;
+      const B = CONFIG.BRIDGE, solid = bridgeSolid;   // v0.127: the stone bridge
       // 1. which pixels are water
       const num = new Int32Array(BW * H).fill(-1); spans = []; let n = 0;
       for (let y = 0; y < H; y++) {
@@ -7238,7 +7428,7 @@
           // the dark strip under a bank that stands above the water, and the shadow of the bridge
           let up = 0; while (up < 9 && y - up > 0 && num[(y - up) * BW + x - X0] >= 0) up++;
           if (up < 8 && WORLD_GEN.getSurfaceType(x, y - up) === SURF.BANK) shade[q] = up === 1 ? 12 : 9 - up;
-          if (x >= B.x + 2 && x < B.x + B.w - 2 && y >= B.y + B.h - 6 && y < B.y + B.h + 11 && shade[q] !== 12) shade[q] = Math.max(shade[q], Math.min(9, B.y + B.h + 12 - y));
+          { const SB = STONE_BRIDGE, i = x - SB.x; if (i >= 0 && i < SB.w && shade[q] !== 12) { const d = SB.hole[i] >= 0 ? y - SB.hole[i] : y - SB.water; if (d >= -1 && d < 9) shade[q] = Math.max(shade[q], SB.hole[i] >= 0 ? 9 : Math.min(9, 9 - d)); } }   // v0.127: under the arch, and its shadow on the water
           if (y > 1340 && y < JY + 24 && Math.abs(x - J.x) < J.dw + 9) {     // v0.104: the jetty's shadow
             if (y >= JY && x >= J.x - J.dw && x < J.x + J.dw + 4) shade[q] = Math.max(shade[q], Math.min(9, JY + 20 - y));
             else if ((y < J.y1 && x >= J.x + J.hw && x < J.x + J.hw + 7) || (y >= J.y1 && x >= J.x + J.dw && x < J.x + J.dw + 6)) shade[q] = Math.max(shade[q], 6);
@@ -7306,8 +7496,9 @@
       const c = document.createElement('canvas'); c.width = BW; c.height = H;
       const g = c.getContext('2d', { willReadFrequently: true }), t = document.createElement('canvas'), tg = t.getContext('2d'), u = document.createElement('canvas'), ug = u.getContext('2d');
       const wet = (x0, x1, y0, y1) => { for (let y = Math.max(0, y0 | 0); y < Math.min(H, y1); y += 5) for (let x = Math.max(X0, x0 | 0); x < Math.min(W, x1); x += 5) if (num[y * BW + x - X0] >= 0) return true; return false; };
-      const list = WORLD_GEN.getProps().filter((p) => (p.type === 'tree' || p.type === 'flora' || p.type === 'reed' || p.type === 'wrock' || p.type === 'boat') && p.x + p.w > X0).sort((p, q) => p.sortY - q.sortY);
+      const list = WORLD_GEN.getProps().filter((p) => (p.type === 'tree' || p.type === 'flora' || p.type === 'reed' || p.type === 'wrock' || p.type === 'boat' || p.type === 'sbridge') && p.x + p.w > X0).sort((p, q) => p.sortY - q.sortY);
       let done = 0;
+      for (let k = 0; k < 900 && !(PIXEL_ATLAS.sprites.sbridge_back && PIXEL_ATLAS.sprites.sbridge_front); k++) yield;   // v0.127: the stone bridge's pictures load a moment later
       for (const p of list) {
         const foot = p.type === 'tree' ? p.cy : (p.by !== undefined ? p.by : p.sortY), tall = Math.round(foot - p.y), off = p.type === 'wrock' || p.wet ? -1 : 3;
         if (!wet(p.x, p.x + p.w, foot, foot + tall + 4)) continue;
@@ -7324,13 +7515,8 @@
         g.setTransform(1, 0, 0, -1, -X0, 2 * foot + off); g.globalAlpha = p.type === 'tree' ? 0.8 : 1; g.drawImage(t, Math.round(p.x), Math.round(p.y)); g.globalAlpha = 1;
         if ((++done & 3) === 0) yield;
       }
-      // the bridge: its posts, the dark underside of the deck, its front rail
-      const B = CONFIG.BRIDGE, yw = B.y + B.h + 9;
+      // v0.127: the stone bridge is in the list above (both its pictures, mirrored at the wall's foot in the river)
       g.setTransform(1, 0, 0, 1, -X0, 0);
-      for (const x of [44, 72]) { g.fillStyle = '#4a2c17'; g.fillRect(B.x + x, yw - 1, 6, 9); g.fillStyle = '#7d5230'; g.fillRect(B.x + x + 1, yw - 1, 2, 9); }
-      const band = (y, h, c) => { g.fillStyle = c; g.fillRect(B.x + 2, yw + y, B.w - 4, h); };
-      band(3, 4, '#2a1a10'); band(7, 2, '#6e4526'); band(9, 5, '#9c673a'); band(14, 2, '#c9935b'); band(16, 1, '#5a371d');
-      for (const x of [2, 24, 48, 72, 96, B.w - 7]) { g.fillStyle = '#7d5230'; g.fillRect(B.x + x, yw + 8, 5, 11); }
       { const J = FOREST_LAKE.JETTY, yj = J.y1 + J.dh + 7, jb = (y, h, c) => { g.fillStyle = c; g.fillRect(J.x - J.dw + 1, yj + y, J.dw * 2 - 2, h); };   // v0.104: the jetty
         for (const x of [J.x - J.dw + 4, J.x - 3, J.x + J.dw - 9]) { g.fillStyle = '#5d3a20'; g.fillRect(x, yj + 3, 5, 12); }
         jb(0, 3, '#2a1a10'); jb(3, 3, '#6e4526'); jb(6, 2, '#9c673a'); }
@@ -7926,17 +8112,11 @@
     }
 
     // Water ripples around bridge pilings
-    function bridgeRipples(cx, cy, time) {
-      const B = CONFIG.BRIDGE;
-      const postXs = [44, 72];   // v0.84: only the two that stand in the water
-      const rip = Math.sin(time * 3.4) > 0 ? 1 : 0;
-      ctx.fillStyle = 'rgba(210, 248, 255, 0.65)';
-      for (let i = 0; i < postXs.length; i++) {
-        const rx = B.x + postXs[i] - cx;
-        const ry = B.y + B.h + 8 - cy;
-        if (rx < -8 || rx > viewW + 8 || ry < -8 || ry > viewH + 8) continue;
-        ctx.fillRect(rx - 1 - rip, ry, 8 + rip * 2, 1);
-      }
+    function bridgeRipples(cx, cy, time) {   // v0.127: where the stone bridge's feet stand in the river
+      const SB = STONE_BRIDGE, rip = Math.sin(time * 3.4) > 0 ? 1 : 0, ry = SB.water + 1 - cy;
+      if (ry < -8 || ry > viewH + 8) return;
+      ctx.fillStyle = 'rgba(210, 248, 255, 0.55)';
+      for (const [x, w] of [[SB.arch[0] - 8, 9], [SB.arch[1] - 2, 9], [1622, 8], [1690, 8]]) { const rx = x - cx; if (rx < -12 || rx > viewW + 12) continue; ctx.fillRect(rx - rip, ry, w + rip * 2, 1); }
     }
 
     function drawTallGrass(g, p, cx, cy, time) {
@@ -8139,6 +8319,7 @@
       // 2. Dynamic Animated Curved Water Foam & River Currents
       renderAnimatedWater(cx, cy, time);
       if (!SNAP) LAKELIFE.drawWater(ctx, cx, cy, viewW, viewH, time, tod);   // v0.104
+      if (!SNAP) TROUT.drawWater(ctx, cx, cy, viewW, viewH, time, tod);      // v0.125
 
       // 3. Swaying Meadow Wildflowers
       const flowers = WORLD_GEN.getFlowers();
@@ -8188,7 +8369,7 @@
         const item = drawList[i];
         if (item.type === 'player') {
           const px = Math.round(pState.x - cx);
-          const py = Math.round(pState.y - cy);
+          const py = Math.round(pState.y - cy) - bridgeLift(pState.x, pState.y);   // v0.127: up the stone bridge
           // Drawn 1:1 pixel-perfect (32x42) with ZERO mixels or blur!
           // v0.14: hidden while riding (the rider sprite is part of the horse), lifted during the mount jump
           const fAlpha = RIDE.farmerAlpha();
@@ -8209,7 +8390,7 @@
         } else if (item.type === 'chicken') {
           const ck = item.ck, spr = CHICKENS.sprite(ck);
           if (spr) {
-            const kx = Math.round(ck.x - cx), ky = Math.round(ck.y - cy);
+            const kx = Math.round(ck.x - cx), ky = Math.round(ck.y - cy) - bridgeLift(ck.x, ck.y);
             ctx.fillStyle = 'rgba(20, 30, 15, 0.22)';
             const sw = ck.kind === 'rooster' ? 7 : 6;
             ctx.fillRect(kx - sw, ky - 1, sw * 2, 2);
@@ -8226,7 +8407,7 @@
           const hf = frontOK ? SP.horse_front_idle12 : (backOK ? SP.horse_back_idle12 : SP.horse_idle12);
           const rf = frontOK ? SP.rider_front_idle12 : (backOK ? SP.rider_back_idle12 : SP.rider_idle12);
           const hx = Math.round(HORSE.x - cx);
-          const hy = Math.round(HORSE.y - cy);
+          const hy = Math.round(HORSE.y - cy) - bridgeLift(HORSE.x, HORSE.y);   // v0.127
           const flip = !narrow && (HORSE.facing === 'left' || (HORSE.facing === 'down' && HORSE.side === 'left'));
           const rAlpha = rf ? RIDE.riderAlpha() : 0;
           const ridingMove = pState.mounted && pState.moving;
@@ -8357,6 +8538,8 @@
           const bs = PIXEL_ATLAS.sprites[item.spriteKey]; if (bs) ctx.drawImage(bs, Math.round(item.x - cx), Math.round(item.y - cy + (SNAP ? 0 : Math.sin(time * 1.1) * 0.9)));
         } else if (item.type === 'wrock') {
           BANKS.drawStone(ctx, item, cx, cy);
+        } else if (item.type === 'sbridge') {
+          const bs = PIXEL_ATLAS.sprites[item.spriteKey]; if (bs) ctx.drawImage(bs, Math.round(item.x - cx), Math.round(item.y - cy));
         } else {
           ctx.drawImage(PIXEL_ATLAS.sprites[item.spriteKey], Math.round(item.x - cx), Math.round(item.y - cy));
         }
@@ -8365,6 +8548,8 @@
       if (SNAP) return;   // v0.55: the map snapshot ends here
 
       LAKELIFE.drawAir(ctx, cx, cy, viewW, viewH, time, tod);   // v0.104
+      TROUT.drawAir(ctx, cx, cy, viewW, viewH, time, tod);      // v0.125: the trout in the air
+      CHIMNEY.draw(ctx, cx, cy, viewW, viewH, time, tod);      // v0.126: smoke from the farmhouse chimney
       if (!SNAP) WIND.air(ctx, cx, cy, viewW, viewH, time);     // v0.105: leaves torn off by the gusts
 
       // 5. Dust Puffs, Leaf Rustles
@@ -8586,7 +8771,7 @@
      water play until their files come). */
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
-  SND_LIB.night_crickets = "@11:2";
+  SND_LIB.night_crickets = "@11:3";
   // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
   SND_LIB.frog = "@12:0";
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
