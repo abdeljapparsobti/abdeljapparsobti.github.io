@@ -8375,8 +8375,9 @@
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
   SND_LIB.river = "@12:1";
   SND_LIB.river_mouth = "@13:0";
-  // v0.117: the lake lapping at its bank - Pixabay dragon-studio #331501, cut into 20 single laps (tools/make_grains.py)
-  SND_LIB.lake_lap = "@14:0";
+  // v0.119: the lake - Pixabay (freesound_community #59256, gentle lapping close to the bank), one natural 45 s loop (v0.120: 69-114 s, the calm part without the low knocks)
+  SND_LIB.lake = "@14:0";
+  // v0.119: lake_lap removed (the user: bad, not in harmony with the game - 20 single laps at random sounded broken)
   // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
   const AMBIENCE = (() => {
     const rnd = (a, b) => a + Math.random() * (b - a);
@@ -8392,6 +8393,7 @@
       { key: 'rain',           vol: 0.75, w: () => RAIN },
       { key: 'river',          vol: 0.8,  place: 'river', near: 30, far: 480, p: 0.5, w: () => 1 },   // v0.116: a long source: heard far, louder step by step
       { key: 'river_mouth',    vol: 0.75, pt: [1480, 1400], near: 30, far: 320, p: 0.7, w: () => 1 },   // v0.115: where the river pours into the lake
+      { key: 'lake',           vol: 0.5,  place: 'still', near: 18, far: 240, p: 0.8, bright: 9000, w: () => (0.6 + 0.4 * gust) * (1 - 0.25 * nightW()) + 0.3 * RAIN },   // v0.121: a calm lake: softer, mostly heard close to the bank, the waves come with the wind and are calmer at night
       { key: 'lake_frogs',     vol: 0.6,  place: 'still', near: 30, far: 380, p: 0.6, w: () => 0.1 + 0.9 * nightW() }
     ];
     // single calls, now and then (every = seconds between two tries; w = how likely at this hour)
@@ -8457,12 +8459,15 @@
     }
     const used = {}, keyOf = new WeakMap(); let gcT = 0;
     const buf = (key) => { if (!SND_LIB[key]) return null; used[key] = gT; const b = AUDIO.sampleBuf('amb_' + key, SND_LIB[key]); if (b) keyOf.set(b, key); return b; };
-    const BIG = ['night_crickets', 'day_meadow', 'wind', 'rain', 'river', 'river_mouth'];   // v0.118: 40 s loops (15 MB each, decoded): freed after 40 s unheard
+    const BIG = ['night_crickets', 'day_meadow', 'wind', 'rain', 'river', 'river_mouth', 'lake'];   // v0.118: 40 s loops (15 MB each, decoded): freed after 40 s unheard
 
     const live = {};
+    // v0.121: how much the still water moves where the ear is: the open lake 1, the pond 0.6, the swamp among the reeds 0.35
+    function waterMood(L) { const p = nearestWater('still', L.x, L.y); if (!p) return 1; if (FOREST_LAKE.swamp(p.x, p.y) > 0.5) return 0.35; return Math.hypot((p.x - 1376) / 108, (p.y - 852) / 74) < 1.6 ? 0.6 : 1; }
     function loopTick(e, L, ac, now) {
       const pl = e.pt ? spot(e.pt[0], e.pt[1], e.near, e.far, L, 0, e.p) : !e.place ? { k: 1, pan: 0, t: 0 } : (() => { const p = nearestWater(e.place, L.x, L.y); return p ? spot(p.x, p.y, e.near, e.far, L, 8, e.p) : { k: 0, pan: 0, t: 1 }; })();
-      const want = e.vol * Math.max(0, e.w()) * pl.k * MIX, b = want > 0.002 ? buf(e.key) : null;   // v0.118: the file is only needed when heard
+      const want = e.vol * Math.max(0, e.w()) * pl.k * (e.key === 'lake' ? waterMood(L) : 1) * MIX, b = want > 0.002 ? buf(e.key) : null;   // v0.118: the file is only needed when heard
+      if (e.bright && live[e.key]) live[e.key].bright = e.bright;
       drive(e.key, b, b ? want : 0, pl, ac, now, 1, 0.5);
     }
     // one looping file at its volume / side / dullness; silent: fade out, and after 4 s stop the file (nothing plays for nothing)
@@ -8477,7 +8482,7 @@
       o.quiet = 0;
       if (!o.src) { o.key = keyOf.get(b); o.src = ac.createBufferSource(); o.src.buffer = b; o.src.loop = true; o.src.playbackRate.value = rate; o.src.connect(o.g); o.src.start(now, off === undefined ? Math.random() * b.duration : off % b.duration); }
       o.g.gain.setTargetAtTime(vol, now, tau);
-      o.lp.frequency.setTargetAtTime(cutoff(pl.t), now, 0.5);
+      o.lp.frequency.setTargetAtTime(Math.min(cutoff(pl.t), o.bright || 20000), now, 0.5);
       if (o.pan) o.pan.pan.setTargetAtTime(pl.pan, now, 0.3);
       o.vol = vol; o.p = pl.pan;
     }
@@ -8553,21 +8558,6 @@
       }
       for (let i = pend.length - 1; i >= 0; i--) if (pend[i].at <= t) { const q = pend.splice(i, 1)[0]; shoot('frog', q.vol, spot(q.x, q.y, 16, 320, L), ac, q.rate); }
     }
-    // v0.117: the lake (and the swamp, the pond) lapping at the bank: single laps cut from one recording, from the nearest still water,
-    // one every 0.9-2.6 s - mostly small ripples, now and then a bigger lap - each with its own strength and pitch and a little to the
-    // left or right along the shore: the same pattern never comes back (a short loop would). A little more on the beaches and the jetty.
-    const LAPS = [[0.0, 2.06, 1], [2.31, 0.62, 0], [3.18, 0.53, 0], [3.96, 1.96, 1], [6.17, 2.2, 1], [8.62, 1.78, 1], [10.65, 0.65, 0], [11.55, 1.79, 1], [13.59, 0.54, 0], [14.38, 0.53, 0], [15.16, 1.08, 1], [16.49, 0.59, 0], [17.33, 0.56, 0], [18.14, 0.54, 0], [18.93, 0.7, 0], [19.88, 1.19, 1], [21.32, 0.53, 0], [22.1, 1.6, 1], [23.95, 0.53, 0], [24.73, 2.09, 1]];   // [start s, length s, big]
-    let lapIn = 1;
-    function laps(L, ac) {
-      if ((lapIn -= STEP) > 0) return;
-      lapIn = rnd(0.9, 2.6);
-      const p = nearestWater('still', L.x, L.y); if (!p) return;
-      const pl = spot(p.x, p.y, 20, 300, L, 8, 0.6); if (pl.k < 0.02) return;
-      pl.pan = Math.max(-0.85, Math.min(0.85, pl.pan + rnd(-0.2, 0.2)));
-      const big = Math.random() < 0.28, pool = LAPS.filter(g => g[2] === (big ? 1 : 0)), g = pool[Math.floor(Math.random() * pool.length)];
-      const more = 1 + 0.3 * Math.min(1, FOREST_LAKE.beach(p.x, p.y) / 6) + (FOREST_LAKE.busy(L.x, L.y) ? 0.3 : 0);
-      shoot('lake_lap', 0.6 * rnd(0.7, 1) * more, pl, ac, rnd(0.92, 1.06), g);
-    }
     let lastL = { x: 0, y: 0 };
     // an event sound at a place in the world (a rooster crowing at dawn, ...): heard by distance and side like the rest
     function play(key, x, y, vol, near, far) {
@@ -8589,7 +8579,6 @@
       for (const e of LOOPS) loopTick(e, L, ac, now);
       crickets(L, ac, now, inside);
       frogs(L, ac);
-      laps(L, ac);
       for (const e of CALLS) callTick(e, L, ac);
     }
     function debug() { const o = { shots, calm: +calm.toFixed(2), swamp: (SW || []).map(f => [Math.round(f.x), Math.round(f.y), +f.rate.toFixed(2)]) }; for (const k in live) o[k] = { vol: +(live[k].vol || 0).toFixed(3), pan: +(live[k].p || 0).toFixed(2), on: !!live[k].src }; return o; }
