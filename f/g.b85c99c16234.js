@@ -413,7 +413,9 @@
           ctx = new AC();
           masterGain = ctx.createGain();
           masterGain.gain.value = enabled ? 1.0 : 0.0;
-          masterGain.connect(ctx.destination);
+          // v0.113: a gentle safety limiter on everything: no sum of sounds ever jumps out or crackles
+          const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -12; lim.knee.value = 6; lim.ratio.value = 6; lim.attack.value = 0.004; lim.release.value = 0.25;
+          masterGain.connect(lim); lim.connect(ctx.destination);
           noiseBuf = buildNoiseBuffer(ctx);
         }
         if (ctx.state !== 'running' && !document.hidden) {
@@ -6933,7 +6935,7 @@
         else if (pd < 50 && seen(f.x, f.y, 20)) { const a = Math.atan2(f.y - P.y, f.x - P.x); f.hx = Math.cos(a) * 22; f.hy = Math.sin(a) * 14; if (!wetAt(f.x + f.hx, f.y + f.hy)) { f.hx = -f.hx; f.hy = -f.hy; } f.flip = f.hx > 0; f.hop = 0; }
       }
       const dusk = Math.max(tod.darkAlpha, tod.fireflies || 0);
-      if ((croakIn -= dt) < 0) { croakIn = (dusk > 0.3 ? 1.2 : 5) + rnd() * (dusk > 0.3 ? 3 : 9); const f = frogs[Math.floor(rnd() * frogs.length)]; if (f && f.gone <= 0 && f.hop < 0) { const v = loud(f.x, f.y); if (v > 0.05) { AUDIO.playCroak(v * (dusk > 0.3 ? 0.11 : 0.06)); f.puff = 0.5; } } }
+      if ((croakIn -= dt) < 0) { croakIn = (dusk > 0.3 ? 1.2 : 5) + rnd() * (dusk > 0.3 ? 3 : 9); const f = frogs[Math.floor(rnd() * frogs.length)]; if (f && f.gone <= 0 && f.hop < 0) { const v = loud(f.x, f.y); if (v > 0.05) { const n = rnd() < 0.3 ? 2 : 1; if (AMBIENCE.has('frog')) AMBIENCE.croak(f.x, f.y, f.rate || (f.rate = 0.85 + rnd() * 0.3), dusk > 0.3 ? 0.5 : 0.28, n); else AUDIO.playCroak(v * (dusk > 0.3 ? 0.11 : 0.06)); f.puff = 0.5 * n; } } }   // v0.114: the recorded croak, from where the frog sits, its own voice
       for (const f of frogs) if (f.puff > 0) f.puff -= dt;
     }
     function splash(x, y) { PARTICLES.bursts.push({ x: x + (rnd() - 0.5) * 7, y: y - 1, vx: (rnd() - 0.5) * 34, vy: -18 - rnd() * 24, gravity: 84, life: 0.35 + rnd() * 0.25, maxLife: 0.6, size: 1, color: ['#eef9ff', '#c4e7f7', '#94cde8'][Math.floor(rnd() * 3)] }); }
@@ -8367,7 +8369,9 @@
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
   SND_LIB.night_crickets = "@11:2";
-  SND_LIB.cricket_near = "@12:0";
+  // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
+  SND_LIB.frog = "@12:0";
+  // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
   const AMBIENCE = (() => {
     const rnd = (a, b) => a + Math.random() * (b - a);
     const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -8377,7 +8381,6 @@
     const STEP = 0.1, MIX = 1;
     // continuous sounds (looped files, 30 s, made seamless in ElevenLabs)
     const LOOPS = [
-      { key: 'night_crickets', vol: 0.55, w: () => nightW() * (1 - 0.6 * RAIN) },
       { key: 'day_meadow',     vol: 0.42, w: () => dayW() * (1 - 0.8 * RAIN) },
       { key: 'wind',           vol: 0.32, w: () => 0.55 + 0.45 * gust + 0.5 * RAIN },
       { key: 'rain',           vol: 0.75, w: () => RAIN },
@@ -8445,7 +8448,7 @@
       drive(e.key, b, vol, pl, ac, now, 1, 0.5);
     }
     // one looping file at its volume / side / dullness; silent: fade out, and after 4 s stop the file (nothing plays for nothing)
-    function drive(id, b, vol, pl, ac, now, rate, tau) {
+    function drive(id, b, vol, pl, ac, now, rate, tau, off) {
       let o = live[id];
       if (vol < 0.002) {
         if (o) o.vol = 0;
@@ -8454,37 +8457,40 @@
       }
       if (!o) o = live[id] = chain(ac);
       o.quiet = 0;
-      if (!o.src) { o.src = ac.createBufferSource(); o.src.buffer = b; o.src.loop = true; o.src.playbackRate.value = rate; o.src.connect(o.g); o.src.start(now, Math.random() * b.duration); }
+      if (!o.src) { o.src = ac.createBufferSource(); o.src.buffer = b; o.src.loop = true; o.src.playbackRate.value = rate; o.src.connect(o.g); o.src.start(now, off === undefined ? Math.random() * b.duration : off % b.duration); }
       o.g.gain.setTargetAtTime(vol, now, tau);
       o.lp.frequency.setTargetAtTime(cutoff(pl.t), now, 0.5);
       if (o.pan) o.pan.pan.setTargetAtTime(pl.pan, now, 0.3);
       o.vol = vol; o.p = pl.pan;
     }
-    // v0.111: three single crickets in the grass around the ear at night, each singing from its own place
-    // (a little faster or slower than the others); one the farmer walks onto goes quiet for a while, like a real one
-    const CRICKETS = [0, 1, 2].map(i => ({ ok: false, x: 0, y: 0, hush: 0, rate: [0.92, 1.03, 1.12][i] }));
+    // v0.113: the crickets' chorus from the grass on each side (two copies of the loop, 20 s apart, left and right): each side as loud
+    // as there is grass on that side within 100 px (a road or the yard on the right: the crickets are on the left). Like real
+    // crickets, the near ones go quiet when the farmer moves (walking a little, running more, a galloping horse most) and start
+    // again little by little once he stands still.
+    const SIDE = [{ id: 'crickets_L', s: -1, off: 0 }, { id: 'crickets_R', s: 1, off: 20 }];
     const grassAt = (x, y) => WORLD_GEN.getSurfaceAudioName(x, y) === 'grass' && WORLD_GEN.getWaterDist(x, y) > 6;
-    function crickets(L, ac, now) {
-      const b = buf('cricket_near'), nw = nightW() * (1 - RAIN);
-      CRICKETS.forEach((c, i) => {
-        let d = Math.hypot(c.x - L.x, c.y - L.y);
-        if ((!c.ok || d > 230) && nw > 0.01) {
-          c.ok = false;
-          for (let k = 0; k < 14 && !c.ok; k++) { const a = rnd(0, Math.PI * 2), r = rnd(35, 110), x = L.x + Math.cos(a) * r, y = L.y + Math.sin(a) * r; if (grassAt(x, y) && !CRICKETS.some(q => q !== c && q.ok && Math.hypot(q.x - x, q.y - y) < 40)) { c.x = x; c.y = y; c.ok = true; c.hush = 0; } }   // apart from the others
-          d = Math.hypot(c.x - L.x, c.y - L.y);
-        }
-        if (c.ok && d < 24 && c.hush <= 0) c.hush = rnd(6, 14);
-        if (c.hush > 0) c.hush -= STEP;
-        const pl = c.ok ? spot(c.x, c.y, 12, 180, L) : { k: 0, pan: 0, t: 1 };
-        drive('cricket_near#' + i, b, b && c.ok && c.hush <= 0 ? 0.5 * nw * pl.k * MIX : 0, pl, ac, now, c.rate, 0.15);
+    let calm = 1;
+    function grassSide(L, sd) {
+      let g = 0, n = 0;
+      for (const r of [22, 54, 96]) for (const a of [-1.2, -0.6, 0, 0.6, 1.2]) { n++; if (grassAt(L.x + sd * Math.cos(a) * r, L.y + Math.sin(a) * r * 0.8)) g++; }
+      return g / n;
+    }
+    function crickets(L, ac, now, inside) {
+      const b = buf('night_crickets'), nw = nightW() * (1 - 0.6 * RAIN), P = PLAYER.state;
+      const want = inside || !P.moving ? 1 : P.mounted ? (P.running ? 0.4 : 0.6) : P.running ? 0.55 : 0.75;
+      calm += (want - calm) * (want < calm ? 0.25 : 0.02);   // quiet fast (~0.4 s), back slowly (~5 s)
+      SIDE.forEach(sd => {
+        const dens = inside ? 0.8 : grassSide(L, sd.s);
+        const vol = b ? 0.26 * nw * (0.3 + 0.7 * dens) * calm * MIX : 0;   // v0.114: 0.4 -> 0.26 (the user: lower)
+        drive(sd.id, b, vol, { k: 1, pan: 0.55 * sd.s, t: 0.18 * (1 - calm) }, ac, now, 1, 0.6, sd.off);
       });
     }
     // one call (a file played once) at a place, or from a side at a distance
-    function shoot(key, vol, pl, ac) {
-      const b = buf(key); if (!b || playing >= 6 || pl.k < 0.01) return false;
+    function shoot(key, vol, pl, ac, rate) {
+      const b = buf(key); if (!b || playing >= 8 || pl.k < 0.01) return false;
       const c = chain(ac), now = ac.currentTime, s = ac.createBufferSource();
       c.g.gain.value = vol * pl.k * MIX; c.lp.frequency.value = cutoff(pl.t); if (c.pan) c.pan.pan.value = pl.pan;
-      s.buffer = b; s.playbackRate.value = rnd(0.95, 1.05);   // never quite the same call twice
+      s.buffer = b; s.playbackRate.value = (rate || 1) * rnd(0.97, 1.03);   // never quite the same call twice (rate: an animal's own voice)
       s.connect(c.g); s.start(now); playing++; shots[key] = (shots[key] || 0) + 1;
       s.onended = () => { playing--; try { c.g.disconnect(); } catch (_) {} };
       return true;
@@ -8500,6 +8506,35 @@
       else { const a = rnd(0, Math.PI * 2), d = rnd(e.dist[0], e.dist[1]); pl = { k: 0.6 + 0.4 * w, pan: Math.cos(a) * 0.8, t: Math.min(1, d / 650) }; }
       shoot(e.key, e.vol, pl, ac);
     }
+    // v0.114: frogs - one recorded croak, each frog with its own voice (pitch) and place: the frogs on the lily pads (FOREST_LAKE
+    // calls AMBIENCE.croak when one puffs its throat) and 7 more hidden in the reeds and shallow water of the swamp. A frog croaks once
+    // or 2-3 times in a row, now and then another answers: a chorus that rises and falls, mostly from dusk to dawn, rare by day.
+    let SW = null, swIn = 3, warm = false; const pend = [];
+    function swampFrogs() {
+      if (SW) return SW; SW = [];
+      for (let k = 0; k < 600 && SW.length < 7; k++) {
+        const x = 260 + Math.random() * 600, y = 1340 + Math.random() * 520, d = WORLD_GEN.getWaterDist(x, y);
+        if (FOREST_LAKE.swamp(x, y) > 0.55 && d > -40 && d < 8 && !SW.some(f => Math.hypot(f.x - x, f.y - y) < 45)) SW.push({ x, y, rate: rnd(0.82, 1.16) });
+      }
+      return SW;
+    }
+    function croak(x, y, rate, vol, n) {
+      const ac = AUDIO.ctx(); if (!ac || pend.length > 24) return;
+      for (let i = 0; i < (n || 1); i++) pend.push({ at: ac.currentTime + i * rnd(0.34, 0.6), x, y, rate, vol: vol * (i ? rnd(0.75, 1) : 1) });
+    }
+    function frogs(L, ac) {
+      const nw = nightW(), t = ac.currentTime;
+      if ((swIn -= STEP) <= 0) {
+        swIn = nw > 0.3 ? rnd(1.2, 4) : rnd(8, 20);
+        const F = swampFrogs();
+        if (F.length && Math.random() > RAIN * 0.5) {
+          const f = F[Math.floor(Math.random() * F.length)], v = nw > 0.3 ? 0.5 : 0.28;
+          croak(f.x, f.y, f.rate, v, Math.random() < 0.25 ? (Math.random() < 0.6 ? 2 : 3) : 1);
+          if (nw > 0.3 && Math.random() < 0.25) { const g = F[Math.floor(Math.random() * F.length)]; if (g !== f) pend.push({ at: t + rnd(0.5, 1.4), x: g.x, y: g.y, rate: g.rate, vol: v * 0.9 }); }   // another answers
+        }
+      }
+      for (let i = pend.length - 1; i >= 0; i--) if (pend[i].at <= t) { const q = pend.splice(i, 1)[0]; shoot('frog', q.vol, spot(q.x, q.y, 20, 260, L), ac, q.rate); }
+    }
     let lastL = { x: 0, y: 0 };
     // an event sound at a place in the world (a rooster crowing at dawn, ...): heard by distance and side like the rest
     function play(key, x, y, vol, near, far) {
@@ -8510,6 +8545,7 @@
     function update(dt, started) {
       const ac = AUDIO.ctx(); if (!ac || ac.state !== 'running' || !started) return;
       if ((acc += dt) < STEP) return; acc = 0;
+      if (!warm) { warm = true; for (const k in SND_LIB) buf(k); }   // v0.114: every file decoded at the start (no first call lost)
       gT += STEP; gust = 0.5 + 0.5 * Math.sin(gT * 0.07) * Math.cos(gT * 0.031);   // the wind rises and falls slowly
       const inside = COOPROOM.visible(), L = inside ? { x: COOP.x, y: COOP.y } : { x: PLAYER.state.x, y: PLAYER.state.y };
       lastL = L;
@@ -8517,11 +8553,12 @@
       AUDIO.synth('wind', !SND_LIB.wind); AUDIO.synth('water', !SND_LIB.river);
       const now = ac.currentTime;
       for (const e of LOOPS) loopTick(e, L, ac, now);
-      crickets(L, ac, now);
+      crickets(L, ac, now, inside);
+      frogs(L, ac);
       for (const e of CALLS) callTick(e, L, ac);
     }
-    function debug() { const o = { shots, crickets: CRICKETS.map(c => [Math.round(c.x), Math.round(c.y), +c.hush.toFixed(1)]) }; for (const k in live) o[k] = { vol: +(live[k].vol || 0).toFixed(3), pan: +(live[k].p || 0).toFixed(2), on: !!live[k].src }; return o; }
-    return { update, play, setRain: (v) => { RAIN = Math.max(0, Math.min(1, v)); }, debug, nearestWater, LOOPS, CALLS };
+    function debug() { const o = { shots, calm: +calm.toFixed(2), swamp: (SW || []).map(f => [Math.round(f.x), Math.round(f.y), +f.rate.toFixed(2)]) }; for (const k in live) o[k] = { vol: +(live[k].vol || 0).toFixed(3), pan: +(live[k].p || 0).toFixed(2), on: !!live[k].src }; return o; }
+    return { update, play, croak, has: (k) => !!SND_LIB[k], setRain: (v) => { RAIN = Math.max(0, Math.min(1, v)); }, debug, nearestWater, LOOPS, CALLS };
   })();
 
   const GAME = (() => {
