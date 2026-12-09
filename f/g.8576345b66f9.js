@@ -6732,6 +6732,7 @@
       for (let i = 0; i < w * h; i++) {
         const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2]; if (d[i * 4 + 3] < 128) continue; op[i] = 1;
         const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx < 34) { op[i] = 2; continue; }          // dark outline: decided below
+        if (s._leafL) { if (s._leafL[i]) L[i] = 1; continue; }                                               // v0.123: a recoloured (autumn) crown says itself which pixels are leaves
         if (mx - mn < 14 || (mx > 140 && (mx - mn) / mx < 0.36)) continue;                                   // white, cream or grey bark (birch): never a leaf
         let hu = mx === r ? ((g - b) / (mx - mn)) * 60 : mx === g ? (2 + (b - r) / (mx - mn)) * 60 : (4 + (r - g) / (mx - mn)) * 60; if (hu < 0) hu += 360;
         if (hu > 46 && hu < 200) L[i] = 1; else if ((hu < 14 || hu > 330) && mx > 120 && (mx - mn) / mx > 0.45) op[i] = 3;   // red berries: decided below
@@ -8393,7 +8394,7 @@
       { key: 'rain',           vol: 0.75, w: () => RAIN },
       { key: 'river',          vol: 0.8,  place: 'river', near: 30, far: 480, p: 0.5, w: () => 1 },   // v0.116: a long source: heard far, louder step by step
       { key: 'river_mouth',    vol: 0.75, pt: [1480, 1400], near: 30, far: 320, p: 0.7, w: () => 1 },   // v0.115: where the river pours into the lake
-      { key: 'lake',           vol: 1.0,  place: 'still', near: 26, far: 340, p: 0.6, w: () => 1 },   // v0.119: the lake lapping at its bank, from the nearest still water
+      { key: 'lake',           vol: 0.5,  place: 'still', near: 18, far: 240, p: 0.8, bright: 9000, w: () => (0.6 + 0.4 * gust) * (1 - 0.25 * nightW()) + 0.3 * RAIN },   // v0.121: a calm lake: softer, mostly heard close to the bank, the waves come with the wind and are calmer at night
       { key: 'lake_frogs',     vol: 0.6,  place: 'still', near: 30, far: 380, p: 0.6, w: () => 0.1 + 0.9 * nightW() }
     ];
     // single calls, now and then (every = seconds between two tries; w = how likely at this hour)
@@ -8462,9 +8463,12 @@
     const BIG = ['night_crickets', 'day_meadow', 'wind', 'rain', 'river', 'river_mouth', 'lake'];   // v0.118: 40 s loops (15 MB each, decoded): freed after 40 s unheard
 
     const live = {};
+    // v0.121: how much the still water moves where the ear is: the open lake 1, the pond 0.6, the swamp among the reeds 0.35
+    function waterMood(L) { const p = nearestWater('still', L.x, L.y); if (!p) return 1; if (FOREST_LAKE.swamp(p.x, p.y) > 0.5) return 0.35; return Math.hypot((p.x - 1376) / 108, (p.y - 852) / 74) < 1.6 ? 0.6 : 1; }
     function loopTick(e, L, ac, now) {
       const pl = e.pt ? spot(e.pt[0], e.pt[1], e.near, e.far, L, 0, e.p) : !e.place ? { k: 1, pan: 0, t: 0 } : (() => { const p = nearestWater(e.place, L.x, L.y); return p ? spot(p.x, p.y, e.near, e.far, L, 8, e.p) : { k: 0, pan: 0, t: 1 }; })();
-      const want = e.vol * Math.max(0, e.w()) * pl.k * MIX, b = want > 0.002 ? buf(e.key) : null;   // v0.118: the file is only needed when heard
+      const want = e.vol * Math.max(0, e.w()) * pl.k * (e.key === 'lake' ? waterMood(L) : 1) * MIX, b = want > 0.002 ? buf(e.key) : null;   // v0.118: the file is only needed when heard
+      if (e.bright && live[e.key]) live[e.key].bright = e.bright;
       drive(e.key, b, b ? want : 0, pl, ac, now, 1, 0.5);
     }
     // one looping file at its volume / side / dullness; silent: fade out, and after 4 s stop the file (nothing plays for nothing)
@@ -8479,7 +8483,7 @@
       o.quiet = 0;
       if (!o.src) { o.key = keyOf.get(b); o.src = ac.createBufferSource(); o.src.buffer = b; o.src.loop = true; o.src.playbackRate.value = rate; o.src.connect(o.g); o.src.start(now, off === undefined ? Math.random() * b.duration : off % b.duration); }
       o.g.gain.setTargetAtTime(vol, now, tau);
-      o.lp.frequency.setTargetAtTime(cutoff(pl.t), now, 0.5);
+      o.lp.frequency.setTargetAtTime(Math.min(cutoff(pl.t), o.bright || 20000), now, 0.5);
       if (o.pan) o.pan.pan.setTargetAtTime(pl.pan, now, 0.3);
       o.vol = vol; o.p = pl.pan;
     }
@@ -8497,11 +8501,13 @@
     }
     function crickets(L, ac, now, inside) {
       const nw = nightW() * (1 - 0.6 * RAIN), b = nw > 0.001 ? buf('night_crickets') : null, P = PLAYER.state;
+      const hr = CLOCK.minuteOfDay() / 60, late = hr < 12 ? 1 - 0.3 * sm(1, 3.5, hr) : 1;   // v0.122: like real crickets, loudest in the evening, calmer after 01:00 (the night cools)
       const want = inside || !P.moving ? 1 : P.mounted ? (P.running ? 0.4 : 0.6) : P.running ? 0.55 : 0.75;
       calm += (want - calm) * (want < calm ? 0.25 : 0.02);   // quiet fast (~0.4 s), back slowly (~5 s)
       SIDE.forEach(sd => {
         const dens = inside ? 0.8 : grassSide(L, sd.s);
-        const vol = b ? 0.26 * nw * (0.3 + 0.7 * dens) * calm * MIX : 0;   // v0.114: 0.4 -> 0.26 (the user: lower)
+        const vol = b ? 0.17 * nw * late * (0.3 + 0.7 * dens) * calm * MIX : 0;   // v0.114: 0.4 -> 0.26, v0.122: 0.17 (the user: they dominate)
+        if (live[sd.id]) live[sd.id].bright = 11000;   // v0.122: their sharpest top a little softer: there, not piercing
         drive(sd.id, b, vol, { k: 1, pan: 0.55 * sd.s, t: 0.18 * (1 - calm) }, ac, now, 1, 0.6, sd.off);
       });
     }
@@ -8884,6 +8890,84 @@
     }
 
     return { boot, started: () => started, showToast: showZoneToast, save: saveGame };
+  })();
+
+  /* v0.123: AUTUMN TEST (temporary, the user's choice: try autumn on ONE tree before deciding whether autumn needs new pictures).
+     The old oak nearest the farmhouse gets an autumn crown made by code from its own picture: only the leaf pixels change (found like
+     WIND finds them: green / yellow-green), each takes an autumn colour by its own brightness (the shading and the light stay exactly as
+     drawn), and the colours drift slowly across the crown between russet red, burnt orange and gold, like a real tree turning; the trunk
+     and the outline are untouched. Under it the ground gets a carpet of fallen leaves. WIND still moves its leaves (s._leafL). */
+  const AUTUMN_TEST = (() => {
+    const RAMPS = [   // dark -> light
+      [[52, 20, 20], [96, 30, 24], [146, 44, 28], [186, 66, 34], [216, 104, 52], [236, 150, 90]],      // russet red
+      [[58, 28, 18], [108, 46, 20], [164, 78, 26], [208, 118, 38], [234, 162, 62], [246, 206, 118]],   // burnt orange
+      [[66, 44, 18], [118, 82, 22], [172, 128, 30], [214, 170, 46], [238, 204, 84], [248, 230, 146]]   // gold
+    ];
+    const lerp = (a, b, t) => a + (b - a) * t;
+    function ramp(R, t) { const x = Math.max(0, Math.min(0.9999, t)) * (R.length - 1), i = Math.floor(x), f = x - i; return [0, 1, 2].map(c => lerp(R[i][c], R[i + 1][c], f)); }
+    function noise(seed) {   // smooth value noise 0..1
+      const h = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453; return n - Math.floor(n); };
+      return (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+        return lerp(lerp(h(xi, yi), h(xi + 1, yi), u), lerp(h(xi, yi + 1), h(xi + 1, yi + 1), u), v); };
+    }
+    function recolor(src) {
+      const w = src.width, h = src.height, c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0);
+      const im = g.getImageData(0, 0, w, h), d = im.data, leaf = new Uint8Array(w * h), lum = new Float32Array(w * h), vs = [];
+      for (let i = 0; i < w * h; i++) {
+        const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2]; if (d[i * 4 + 3] < 128) continue;
+        const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b); if (mx < 34 || mx - mn < 14 || (mx > 140 && (mx - mn) / mx < 0.36)) continue;
+        let hu = mx === r ? ((gg - b) / (mx - mn)) * 60 : mx === gg ? (2 + (b - r) / (mx - mn)) * 60 : (4 + (r - gg) / (mx - mn)) * 60; if (hu < 0) hu += 360;
+        if (hu > 46 && hu < 200) { leaf[i] = 1; lum[i] = 0.3 * r + 0.59 * gg + 0.11 * b; vs.push(lum[i]); }
+      }
+      vs.sort((a, b) => a - b); const lo = vs[Math.floor(vs.length * 0.02)] || 0, hi = vs[Math.floor(vs.length * 0.98)] || 255;
+      const n1 = noise(3.1), n2 = noise(8.7);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x; if (!leaf[i]) continue;
+        const t = Math.pow(Math.max(0, Math.min(1, (lum[i] - lo) / Math.max(1, hi - lo))), 0.95);
+        const m = Math.max(0, Math.min(1, n1(x / 26, y / 22) * 0.8 + n2(x / 9, y / 9) * 0.35 - 0.08)) * 2;   // 0 red .. 1 orange .. 2 gold
+        const a = ramp(RAMPS[Math.min(1, Math.floor(m))], t), b = ramp(RAMPS[Math.min(2, Math.floor(m) + 1)], t), f = m - Math.floor(m);
+        d[i * 4] = Math.round(lerp(a[0], b[0], f)); d[i * 4 + 1] = Math.round(lerp(a[1], b[1], f)); d[i * 4 + 2] = Math.round(lerp(a[2], b[2], f));
+      }
+      g.putImageData(im, 0, 0); c._ax = src._ax; c._ay = src._ay; c._leafL = leaf;
+      return c;
+    }
+    function carpet(cx, cy, w) {   // fallen leaves on the ground under the crown (painted into the ground picture: always under everything)
+      const T = WORLD_GEN.getTerrainCanvas(); if (!T) return;
+      const g = T.getContext('2d'), rx = w * 0.44, ry = 26; let seed = 11;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      const dull = (c, k) => { const m = (c[0] + c[1] + c[2]) / 3; return c.map(v => Math.round(v + (m - v) * k)); };
+      const put = (x, y, col, wd, ht) => { g.fillStyle = `rgb(${col.join(',')})`; g.fillRect(Math.round(x), Math.round(y), wd, ht); };
+      // leaves lie in drifts: denser near the trunk and where the crown drips, a few strays further out
+      for (let k = 0; k < 46; k++) {
+        const a = rnd() * Math.PI * 2, r = Math.pow(rnd(), 0.75), x0 = cx + 4 + Math.cos(a) * r * rx, y0 = cy - 4 + Math.sin(a) * r * ry;
+        const n = Math.round((14 + rnd() * 16) * (1.15 - r * 0.6)), spread = 4 + rnd() * 6, R = RAMPS[Math.floor(rnd() * 3)];
+        for (let j = 0; j < n; j++) {
+          const x = x0 + (rnd() - 0.5) * spread * 2, y = y0 + (rnd() - 0.5) * spread;
+          const col = rnd() < 0.12 ? [124, 80, 42] : dull(ramp(R, 0.45 + rnd() * 0.42).map(Math.round), 0.1);
+          const f = rnd();
+          if (f < 0.45) { put(x, y, col, 2, 1); }                                                  // a leaf lying flat
+          else if (f < 0.7) { put(x, y, col, 1, 2); }
+          else if (f < 0.9) { put(x, y, col, 2, 2); put(x + 1, y + 1, dull(col.map(v => v * 0.72 | 0), 0), 1, 1); }   // a curled one, its shaded side
+          else { put(x, y, col, 1, 1); }
+        }
+      }
+      for (let k = 0; k < 70; k++) {   // strays carried by the wind
+        const a = rnd() * Math.PI * 2, r = 0.7 + rnd() * 0.6, x = cx + Math.cos(a) * r * rx, y = cy - 4 + Math.sin(a) * r * ry * 1.2;
+        put(x, y, dull(ramp(RAMPS[Math.floor(rnd() * 3)], 0.5 + rnd() * 0.4).map(Math.round), 0.1), rnd() < 0.5 ? 2 : 1, 1);
+      }
+    }
+    let done = false;
+    const tick = setInterval(() => {
+      if (done) return clearInterval(tick);
+      const SP = PIXEL_ATLAS.sprites, src = SP.fl_oak_try1, props = WORLD_GEN.getProps && WORLD_GEN.getProps();
+      if (!src || !props || !props.length || !WORLD_GEN.getTerrainCanvas()) return;
+      const oaks = props.filter(p => p.type === 'tree' && p.spriteKey === 'fl_oak_try1'); if (!oaks.length) { done = true; return; }
+      const t = oaks.reduce((a, b) => Math.hypot(a.cx - 470, a.cy - 430) < Math.hypot(b.cx - 470, b.cy - 430) ? a : b);
+      SP.fl_oak_try1_autumn = recolor(src); t.spriteKey = 'fl_oak_try1_autumn'; carpet(t.cx, t.cy, t.w);
+      done = true; window.AUTUMN_AT = [t.cx, t.cy];
+    }, 400);
+    return { recolor };
   })();
 
   /* v0.118: GUARD - on a phone the browser may throw away the game's drawn pictures (the ground, the sprites, the portrait) to free
