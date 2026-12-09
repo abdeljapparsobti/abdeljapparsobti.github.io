@@ -604,6 +604,7 @@
       return outLP;
     }
     function setInside(v) { if (!outBus()) return; const t = ctx.currentTime; outLP.frequency.setTargetAtTime(v ? 650 : 20000, t, 0.35); outGain.gain.setTargetAtTime(v ? 0.5 : 1, t, 0.35); }
+    function dropSample(key) { delete sampleBufs[key]; samplePending[key] = false; }   // v0.118: free the memory of a sound not needed now
     function sampleBuf(key, b64) { if (!ctx) return null; if (!sampleBufs[key]) loadSample(key, b64); return sampleBufs[key] || null; }
     function synth(which, on) { if (which === 'wind') synthWind = on ? 1 : 0; else synthWater = on ? 1 : 0; }
 
@@ -623,7 +624,7 @@
     window.addEventListener('pointerup', () => { away = false; if (ctx && ctx.state !== 'running' && !document.hidden) hush(); }, true);
 
     return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, playCroak, playPlop, toggle, loadSample, playSample, state: () => ctx ? ctx.state : 'none',
-      ctx: () => ctx, outBus, setInside, sampleBuf, synth };   // v0.110: for AMBIENCE
+      ctx: () => ctx, outBus, setInside, sampleBuf, dropSample, synth };   // v0.110: for AMBIENCE
   })();
 
   /* v0.83: SCREEN - on a phone the game is always sideways (landscape). In the app the lock usually works at once; a browser only
@@ -8374,8 +8375,9 @@
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
   SND_LIB.river = "@12:1";
   SND_LIB.river_mouth = "@13:0";
-  // v0.117: the lake lapping at its bank - Pixabay dragon-studio #331501, cut into 20 single laps (tools/make_grains.py)
-  SND_LIB.lake_lap = "@14:0";
+  // v0.119: the lake - Pixabay (freesound_community #59256, gentle lapping close to the bank), one natural 45 s loop (v0.120: 69-114 s, the calm part without the low knocks)
+  SND_LIB.lake = "@14:0";
+  // v0.119: lake_lap removed (the user: bad, not in harmony with the game - 20 single laps at random sounded broken)
   // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
   const AMBIENCE = (() => {
     const rnd = (a, b) => a + Math.random() * (b - a);
@@ -8391,6 +8393,7 @@
       { key: 'rain',           vol: 0.75, w: () => RAIN },
       { key: 'river',          vol: 0.8,  place: 'river', near: 30, far: 480, p: 0.5, w: () => 1 },   // v0.116: a long source: heard far, louder step by step
       { key: 'river_mouth',    vol: 0.75, pt: [1480, 1400], near: 30, far: 320, p: 0.7, w: () => 1 },   // v0.115: where the river pours into the lake
+      { key: 'lake',           vol: 1.0,  place: 'still', near: 26, far: 340, p: 0.6, w: () => 1 },   // v0.119: the lake lapping at its bank, from the nearest still water
       { key: 'lake_frogs',     vol: 0.6,  place: 'still', near: 30, far: 380, p: 0.6, w: () => 0.1 + 0.9 * nightW() }
     ];
     // single calls, now and then (every = seconds between two tries; w = how likely at this hour)
@@ -8454,14 +8457,15 @@
       g.connect(lp); if (pan) { lp.connect(pan); pan.connect(AUDIO.outBus()); } else lp.connect(AUDIO.outBus());
       return { g, lp, pan };
     }
-    const buf = (key) => SND_LIB[key] ? AUDIO.sampleBuf('amb_' + key, SND_LIB[key]) : null;
+    const used = {}, keyOf = new WeakMap(); let gcT = 0;
+    const buf = (key) => { if (!SND_LIB[key]) return null; used[key] = gT; const b = AUDIO.sampleBuf('amb_' + key, SND_LIB[key]); if (b) keyOf.set(b, key); return b; };
+    const BIG = ['night_crickets', 'day_meadow', 'wind', 'rain', 'river', 'river_mouth', 'lake'];   // v0.118: 40 s loops (15 MB each, decoded): freed after 40 s unheard
 
     const live = {};
     function loopTick(e, L, ac, now) {
-      const b = buf(e.key);
       const pl = e.pt ? spot(e.pt[0], e.pt[1], e.near, e.far, L, 0, e.p) : !e.place ? { k: 1, pan: 0, t: 0 } : (() => { const p = nearestWater(e.place, L.x, L.y); return p ? spot(p.x, p.y, e.near, e.far, L, 8, e.p) : { k: 0, pan: 0, t: 1 }; })();
-      const vol = b ? e.vol * Math.max(0, e.w()) * pl.k * MIX : 0;
-      drive(e.key, b, vol, pl, ac, now, 1, 0.5);
+      const want = e.vol * Math.max(0, e.w()) * pl.k * MIX, b = want > 0.002 ? buf(e.key) : null;   // v0.118: the file is only needed when heard
+      drive(e.key, b, b ? want : 0, pl, ac, now, 1, 0.5);
     }
     // one looping file at its volume / side / dullness; silent: fade out, and after 4 s stop the file (nothing plays for nothing)
     function drive(id, b, vol, pl, ac, now, rate, tau, off) {
@@ -8473,7 +8477,7 @@
       }
       if (!o) o = live[id] = chain(ac);
       o.quiet = 0;
-      if (!o.src) { o.src = ac.createBufferSource(); o.src.buffer = b; o.src.loop = true; o.src.playbackRate.value = rate; o.src.connect(o.g); o.src.start(now, off === undefined ? Math.random() * b.duration : off % b.duration); }
+      if (!o.src) { o.key = keyOf.get(b); o.src = ac.createBufferSource(); o.src.buffer = b; o.src.loop = true; o.src.playbackRate.value = rate; o.src.connect(o.g); o.src.start(now, off === undefined ? Math.random() * b.duration : off % b.duration); }
       o.g.gain.setTargetAtTime(vol, now, tau);
       o.lp.frequency.setTargetAtTime(cutoff(pl.t), now, 0.5);
       if (o.pan) o.pan.pan.setTargetAtTime(pl.pan, now, 0.3);
@@ -8492,7 +8496,7 @@
       return g / n;
     }
     function crickets(L, ac, now, inside) {
-      const b = buf('night_crickets'), nw = nightW() * (1 - 0.6 * RAIN), P = PLAYER.state;
+      const nw = nightW() * (1 - 0.6 * RAIN), b = nw > 0.001 ? buf('night_crickets') : null, P = PLAYER.state;
       const want = inside || !P.moving ? 1 : P.mounted ? (P.running ? 0.4 : 0.6) : P.running ? 0.55 : 0.75;
       calm += (want - calm) * (want < calm ? 0.25 : 0.02);   // quiet fast (~0.4 s), back slowly (~5 s)
       SIDE.forEach(sd => {
@@ -8551,21 +8555,6 @@
       }
       for (let i = pend.length - 1; i >= 0; i--) if (pend[i].at <= t) { const q = pend.splice(i, 1)[0]; shoot('frog', q.vol, spot(q.x, q.y, 16, 320, L), ac, q.rate); }
     }
-    // v0.117: the lake (and the swamp, the pond) lapping at the bank: single laps cut from one recording, from the nearest still water,
-    // one every 0.9-2.6 s - mostly small ripples, now and then a bigger lap - each with its own strength and pitch and a little to the
-    // left or right along the shore: the same pattern never comes back (a short loop would). A little more on the beaches and the jetty.
-    const LAPS = [[0.0, 2.06, 1], [2.31, 0.62, 0], [3.18, 0.53, 0], [3.96, 1.96, 1], [6.17, 2.2, 1], [8.62, 1.78, 1], [10.65, 0.65, 0], [11.55, 1.79, 1], [13.59, 0.54, 0], [14.38, 0.53, 0], [15.16, 1.08, 1], [16.49, 0.59, 0], [17.33, 0.56, 0], [18.14, 0.54, 0], [18.93, 0.7, 0], [19.88, 1.19, 1], [21.32, 0.53, 0], [22.1, 1.6, 1], [23.95, 0.53, 0], [24.73, 2.09, 1]];   // [start s, length s, big]
-    let lapIn = 1;
-    function laps(L, ac) {
-      if ((lapIn -= STEP) > 0) return;
-      lapIn = rnd(0.9, 2.6);
-      const p = nearestWater('still', L.x, L.y); if (!p) return;
-      const pl = spot(p.x, p.y, 20, 300, L, 8, 0.6); if (pl.k < 0.02) return;
-      pl.pan = Math.max(-0.85, Math.min(0.85, pl.pan + rnd(-0.2, 0.2)));
-      const big = Math.random() < 0.28, pool = LAPS.filter(g => g[2] === (big ? 1 : 0)), g = pool[Math.floor(Math.random() * pool.length)];
-      const more = 1 + 0.3 * Math.min(1, FOREST_LAKE.beach(p.x, p.y) / 6) + (FOREST_LAKE.busy(L.x, L.y) ? 0.3 : 0);
-      shoot('lake_lap', 0.6 * rnd(0.7, 1) * more, pl, ac, rnd(0.92, 1.06), g);
-    }
     let lastL = { x: 0, y: 0 };
     // an event sound at a place in the world (a rooster crowing at dawn, ...): heard by distance and side like the rest
     function play(key, x, y, vol, near, far) {
@@ -8576,7 +8565,8 @@
     function update(dt, started) {
       const ac = AUDIO.ctx(); if (!ac || ac.state !== 'running' || !started) return;
       if ((acc += dt) < STEP) return; acc = 0;
-      if (!warm) { warm = true; for (const k in SND_LIB) buf(k); }   // v0.114: every file decoded at the start (no first call lost)
+      if (!warm) { warm = true; for (const k in SND_LIB) if (!BIG.includes(k)) buf(k); }   // v0.114: the calls decoded at the start (no first call lost)
+      if ((gcT += STEP) > 10) { gcT = 0; for (const k of BIG) if (used[k] !== undefined && gT - used[k] > 40 && !Object.keys(live).some(id => live[id].src && live[id].src.buffer && live[id].key === k)) { AUDIO.dropSample('amb_' + k); delete used[k]; } }
       gT += STEP; gust = 0.5 + 0.5 * Math.sin(gT * 0.07) * Math.cos(gT * 0.031);   // the wind rises and falls slowly
       const inside = COOPROOM.visible(), L = inside ? { x: COOP.x, y: COOP.y } : { x: PLAYER.state.x, y: PLAYER.state.y };
       lastL = L;
@@ -8586,7 +8576,6 @@
       for (const e of LOOPS) loopTick(e, L, ac, now);
       crickets(L, ac, now, inside);
       frogs(L, ac);
-      laps(L, ac);
       for (const e of CALLS) callTick(e, L, ac);
     }
     function debug() { const o = { shots, calm: +calm.toFixed(2), swamp: (SW || []).map(f => [Math.round(f.x), Math.round(f.y), +f.rate.toFixed(2)]) }; for (const k in live) o[k] = { vol: +(live[k].vol || 0).toFixed(3), pan: +(live[k].p || 0).toFixed(2), on: !!live[k].src }; return o; }
@@ -8895,6 +8884,34 @@
     }
 
     return { boot, started: () => started, showToast: showZoneToast, save: saveGame };
+  })();
+
+  /* v0.118: GUARD - on a phone the browser may throw away the game's drawn pictures (the ground, the sprites, the portrait) to free
+     graphics memory, mostly while the game is in the background or memory is short; they come back blank: a flat green world, no
+     farmer, only the water and the particles (drawn fresh every frame). The game cannot redraw them in place, so the guard looks at one
+     pixel of the ground when the game comes back to the screen, when the canvas says it was restored, and every 20 s; if the ground is
+     gone it saves and reloads the farm, straight back in (no title screen), where it was. */
+  const GUARD = (() => {
+    let busy = false;
+    function lost() {
+      const c = WORLD_GEN.getTerrainCanvas(); if (!c) return false;
+      try { const g = c.getContext('2d'); if (g.isContextLost && g.isContextLost()) return true; return g.getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] === 0; }
+      catch (e) { return false; }
+    }
+    function check() {
+      if (busy || document.hidden || !GAME.started() || !lost()) return false;
+      busy = true;
+      try { GAME.save(); } catch (e) {}
+      try { sessionStorage.setItem('pf_back', '1'); } catch (e) {}
+      location.reload();
+      return true;
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(check, 400); });
+    window.addEventListener('pageshow', () => setTimeout(check, 400));
+    const cv = document.getElementById('game-canvas');
+    if (cv) cv.addEventListener('contextrestored', () => setTimeout(check, 200));
+    setInterval(check, 20000);
+    return { check, lost };
   })();
 
   // v0.67: start as soon as the code is here (it used to wait for the page's 'load' event: every picture and the fonts)
