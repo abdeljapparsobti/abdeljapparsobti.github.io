@@ -172,6 +172,8 @@
      It replaces the jetty painted by code (FOREST_LAKE.JETTY stays as the map's reserved area). No lantern on it for now (the user). */
   const JETTY_PIC = { x: 936, y: 1344, w: 148, h: 181, walk: [54, 95], deck: [3, 145, 118, 160], water: 176 };
   const JETTY_B64 = "@0:2";
+  const BOAT_PIC = { w: 77, h: 46, ring: [2, 9], at: [1088, 1500], tie: [1077, 1497], keel: 40 };   // v0.135: the rowboat (tools/build_boat.py), drawn mirrored (bow to the left): its bow ring at 'at' (world), tied to the jetty's front-right bollard at 'tie'
+  const BOAT_B64 = "@0:3";
   const LANTERN_ON = false;   // v0.133: the jetty's lantern comes back later, on its own
   function bridgeLift(x, y) {   // how high the road lifts whoever stands at (x, y)
     const B = STONE_BRIDGE, i = x - B.x;
@@ -633,6 +635,7 @@
       if (!outLP) { outLP = ctx.createBiquadFilter(); outLP.type = 'lowpass'; outLP.frequency.value = 20000; outLP.Q.value = 0.5; outGain = ctx.createGain(); outLP.connect(outGain); outGain.connect(masterGain); }
       return outLP;
     }
+    const roomBus = () => ctx ? masterGain : null;   // v0.136: the coop's own sounds (rain on its roof): never muffled
     function setInside(v) { if (!outBus()) return; const t = ctx.currentTime; outLP.frequency.setTargetAtTime(v ? 650 : 20000, t, 0.35); outGain.gain.setTargetAtTime(v ? 0.5 : 1, t, 0.35); }
     // v0.124: a soft rain made by code (filtered noise + a few drops), until the recording of the rain comes (through the outside bus:
     // muffled in the coop, where it sounds like rain on the roof)
@@ -671,7 +674,7 @@
     window.addEventListener('pointerup', () => { away = false; if (ctx && ctx.state !== 'running' && !document.hidden) hush(); }, true);
 
     return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, playCroak, playPlop, toggle, loadSample, playSample, state: () => ctx ? ctx.state : 'none',
-      ctx: () => ctx, outBus, setInside, sampleBuf, dropSample, synth, setRainSynth };   // v0.110: for AMBIENCE
+      ctx: () => ctx, outBus, roomBus, setInside, sampleBuf, dropSample, synth, setRainSynth };   // v0.110: for AMBIENCE
   })();
 
   /* v0.83: SCREEN - on a phone the game is always sideways (landscape). In the app the lock usually works at once; a browser only
@@ -1043,7 +1046,7 @@
       sprites.portrait_blink = renderPortrait(true);
       // v0.132: the new portrait (Gemini, tools/build_portrait.py: 51 x 51 true pixels, open + blink) on a calm teal; replaces the drawn one once loaded
       LATER.add(() => {
-        const P = { open: "@0:3", blink: "@0:4" };
+        const P = { open: "@0:4", blink: "@0:5" };
         let n = 0; const got = {};
         for (const k in P) { const img = new Image(); img.onload = () => { got[k] = img; if (++n < 2) return;
           for (const q in got) sprites['portrait_' + q] = make(got[q].width, got[q].height, (g) => { g.fillStyle = '#6fa3a0'; g.fillRect(0, 0, got[q].width, got[q].height); g.drawImage(got[q], 0, 0); });
@@ -1083,7 +1086,14 @@
     }
 
     function buildBridgeSprite() {
-      LATER.add(() => { const im = new Image(); im.onload = () => { sprites.jetty_img = make(im.width, im.height, (g) => { g.drawImage(im, 0, 0); }); }; im.src = IMG(JETTY_B64); });   // v0.133
+      LATER.add(() => { const im = new Image(); im.onload = () => { sprites.jetty_img = make(im.width, im.height, (g) => {   // v0.133
+        g.drawImage(im, 0, 0);
+        // v0.134: the walkway's first rows sink into the earth of the landing: fewer and fewer pixels toward the top (ordered dither), no hard edge
+        const P = JETTY_PIC, x0 = P.walk[0] - 5, x1 = P.walk[1] + 5, d = g.getImageData(x0, 0, x1 - x0, 7), B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], keep = [3, 6, 9, 11, 13, 15, 16];
+        for (let y = 0; y < 7; y++) for (let x = 0; x < x1 - x0; x++) if (B4[(y & 3) * 4 + ((x + x0) & 3)] >= keep[y]) d.data[(y * (x1 - x0) + x) * 4 + 3] = 0;
+        g.putImageData(d, x0, 0);
+      }); }; im.src = IMG(JETTY_B64); });
+      LATER.add(() => { const im = new Image(); im.onload = () => { sprites.boat_img = make(im.width, im.height, (g) => { g.translate(im.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0); }); }; im.src = IMG(BOAT_B64); });   // v0.135
       LATER.add(() => { for (const k in STONE_BRIDGE_B64) { const img = new Image(); img.onload = () => { sprites['sbridge_' + k] = make(img.width, img.height, (g) => { g.drawImage(img, 0, 0); }); }; img.src = IMG(STONE_BRIDGE_B64[k]); } });   // v0.127
       const bw = CONFIG.BRIDGE.w;
       const bh = CONFIG.BRIDGE.h;
@@ -1313,7 +1323,7 @@
     }
 
     // ---- v0.14: farmer RIDING the horse (side view, facing right) - 12 frames, 90x74, seamless 2.0s breathing loop ----
-    const CUSTOM_RIDER_IDLE_B64 = "@0:5";
+    const CUSTOM_RIDER_IDLE_B64 = "@0:6";
     function loadRiderIdle() {
       const img = new Image();
       img.onload = () => {
@@ -1330,7 +1340,7 @@
     }
 
     // ---- v0.14: farmer RIDING the horse WALKING (side view, facing right) - 14 frames, 90x74, seamless gait loop ----
-    const CUSTOM_RIDER_WALK_B64 = "@0:6";
+    const CUSTOM_RIDER_WALK_B64 = "@0:7";
     function loadRiderWalk() {
       const img = new Image();
       img.onload = () => {
@@ -1347,7 +1357,7 @@
     }
 
     // ---- v0.15: HORSE alone, FRONT view (facing the camera) - 12 frames, 56x74, seamless 2.0s breathing loop ----
-    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@0:7";
+    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@0:8";
     function loadHorseFront() {
       const img = new Image();
       img.onload = () => {
@@ -2784,6 +2794,24 @@
         const JP = JETTY_PIC, J = FOREST_LAKE.JETTY, X = (c) => JP.x + c, Y = (r) => JP.y + r;
         for (let y = J.y0; y <= J.y1 + J.dh + 12; y++) for (let x = J.x - J.dw - 1; x <= J.x + J.dw + 1; x++) if (waterDistHalf[y * W + x] < 0) surfaceMap[y * W + x] = SURF.WATER;
         props.push({ type: 'sbridge', spriteKey: 'jetty_img', x: JP.x, y: JP.y, w: JP.w, h: JP.h, sortY: -1e6 + 1, ground: 1, by: Y(JP.water) });
+        // v0.134: where it meets the land. The path ends in a small earthen landing a little wider than the walkway (a rounded patch,
+        // ragged like every road edge), painted by the same ground() as the whole map; the first planks sink into it (the picture's
+        // top rows thin out, see the sprite); grass tufts and stones at its two corners.
+        { const LX = Math.round(X((JP.walk[0] + JP.walk[1]) / 2)), LY = Y(-7), HW = 31, HH = 11, R = 11, BX0 = LX - 50, BX1 = LX + 50, BY0 = LY - 22, BY1 = LY + 22;
+          const box = g.getImageData(BX0, BY0, BX1 - BX0, BY1 - BY0), bd = box.data;
+          for (let y = BY0; y < BY1; y++) for (let x = BX0; x < BX1; x++) {
+            const i = y * W + x, was = roadDistHalf[i]; if (waterDistHalf[i] < 4) continue;
+            const qx = Math.abs(x - LX) - (HW - R), qy = Math.abs(y - LY) - (HH - R);
+            const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - R + roadWobble(x, y) * 0.6;
+            const now = Math.min(was, clamp(Math.round(d * 2), -120, 120)); if (now === was || now >= 8) continue;   // only the landing and its rim: the grass around keeps its baked look
+            roadDistHalf[i] = now;
+            const col = ground(x, y), o = ((y - BY0) * (BX1 - BX0) + x - BX0) * 4; bd[o] = col[0]; bd[o + 1] = col[1]; bd[o + 2] = col[2];
+          }
+          g.putImageData(box, BX0, BY0);
+          const put = (k, x, y) => { const f = PIXEL_ATLAS.FLORA[k]; if (f) props.push({ type: 'flora', spriteKey: 'fl_' + k, x: x - f[1], y: y - f[2], w: f[4], h: f[5], bx: x, by: y, sortY: y }); };   // (x, y) = where it stands
+          put('grass_tuft', X(JP.walk[0]) - 3, Y(2)); put('rock_mossy', X(JP.walk[0]) - 11, Y(7)); put('grass_tuft', X(JP.walk[0]) - 1, Y(9));
+          put('grass_tuft', X(JP.walk[1]) + 3, Y(1)); put('pebbles', X(JP.walk[1]) + 11, Y(6)); put('grass_tuft', X(JP.walk[1]) + 1, Y(8));
+        }
         const walk = (x0, x1, y0, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) surfaceMap[y * W + x] = SURF.BRIDGE; };
         walk(X(JP.walk[0]), X(JP.walk[1]), Y(0) - 4, Y(JP.deck[2] + 6)); walk(X(JP.deck[0] + 2), X(JP.deck[1] - 2), Y(JP.deck[2]), Y(JP.deck[3] - 1));
         colliders.push(   // the feet (12 x 6, centred) stay on the planks: off the ropes, the edges, the front bollards and the coil of rope
@@ -6966,7 +6994,8 @@
       const J = FOREST_LAKE.JETTY, yd = J.y1 + J.dh, rnd = createRNG(10477), surf = (x, y) => E.surfaceMap[Math.round(y) * E.W + Math.round(x)];
       // the jetty: posts along the walkway, on the deck's corners, the lantern at its end, the boat beside it
       // v0.133: the posts and the lantern are in the jetty's picture now (JETTY_PIC; the lantern later); the boat is moored at the deck's right side
-      thing(props, 'boat', JETTY_PIC.x + JETTY_PIC.deck[1] + 37, JETTY_PIC.y + 156, { type: 'boat' });
+      // v0.135: the new rowboat floats alongside the deck's right side, its bow tied to the front-right bollard (to step into it from the deck, later)
+      { const B = BOAT_PIC, x = B.at[0] - B.ring[0], y = B.at[1] - B.ring[1]; props.push({ type: 'boat', spriteKey: 'boat_img', x, y, w: B.w, h: B.h, bx: x + B.w / 2, by: y + B.keel, sortY: y + B.h, wet: 1 }); }
       // the swamp's drowned trees
       const at = [];
       for (let i = 0; i < 6000 && at.length < 11; i++) {
@@ -7253,6 +7282,37 @@
      A puff leaves the chimney small, dense and quick, slows down as it rises, swells, leans east with the breeze (more in a gust,
      WIND.gustAt), wobbles, and breaks up into scattered pixels before it is gone. More smoke at breakfast and in the evening,
      embers only at night, a thin thread at midday; in the rain it stays low and is blown sideways. */
+  /* v0.135: BOAT - the rowboat moored at the jetty. It floats: rises and sinks a pixel on the swell, a soft shade under it in the water,
+     the water lapping in light flecks along its hull, and the rope from its bow ring to the bollard follows it, with a little slack */
+  const BOAT = (() => {
+    let shade = null, keel = null;
+    function prep(sp) {
+      const c = document.createElement('canvas'); c.width = sp.width; c.height = sp.height; const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(sp, 0, 0); const im = g.getImageData(0, 0, c.width, c.height), d = im.data; keel = [];
+      for (let x = 0; x < c.width; x++) { let b = -1; for (let y = 0; y < c.height; y++) if (d[(y * c.width + x) * 4 + 3]) b = y; keel.push(b); }
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { d[i] = 12; d[i + 1] = 34; d[i + 2] = 44; d[i + 3] = 80; }
+      g.putImageData(im, 0, 0); shade = c;
+    }
+    function draw(ctx, item, cx, cy, time, SNAP) {
+      const sp = PIXEL_ATLAS.sprites[item.spriteKey]; if (!sp) return;
+      if (!shade) prep(sp);
+      const x = Math.round(item.x - cx), y = Math.round(item.y - cy), dy = SNAP ? 0 : Math.round(Math.sin(time * 1.1) * 0.9);
+      ctx.drawImage(shade, x + 1, y + 2);
+      ctx.drawImage(sp, x, y + dy);
+      if (!SNAP) for (let i = 0; i < keel.length; i++) {          // the water laps along the hull
+        if (keel[i] < 0) continue; const a = Math.sin(time * 2.2 - i * 0.45) + Math.sin(time * 1.3 + i * 0.9) * 0.5;
+        if (a < 0.45) continue; ctx.fillStyle = a > 1.1 ? 'rgba(214,236,238,0.55)' : 'rgba(190,222,228,0.32)'; ctx.fillRect(x + i, y + keel[i] + 1 + (dy > 0 ? 1 : 0), 1, 1);
+      }
+      // the rope: from the bollard to the bow ring, a little slack that hangs down (more when the boat rises toward it)
+      const B = BOAT_PIC, x0 = B.tie[0] - cx, y0 = B.tie[1] - cy, x1 = B.at[0] - cx, y1 = B.at[1] - cy + dy, n = Math.ceil(Math.hypot(x1 - x0, y1 - y0)) + 2;
+      for (let k = 0; k <= n; k++) {
+        const t = k / n, px = Math.round(x0 + (x1 - x0) * t), py = Math.round(y0 + (y1 - y0) * t + Math.sin(Math.PI * t) * (2.4 - dy * 0.6));
+        ctx.fillStyle = '#5a3a1e'; ctx.fillRect(px + 1, py, 1, 1); ctx.fillStyle = (k & 3) === 1 ? '#b8935a' : '#dcbd82'; ctx.fillRect(px, py, 1, 1);
+      }
+    }
+    return { draw };
+  })();
+
   const CHIMNEY = (() => {
     const MX = FARMHOUSE.x - FARMHOUSE.ax + 234, MY = FARMHOUSE.y - FARMHOUSE.ay + 15;   // the slot on top of the chimney
     const R = 11, ST = 2, pics = [], B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -7548,7 +7608,7 @@
       const wet = (x0, x1, y0, y1) => { for (let y = Math.max(0, y0 | 0); y < Math.min(H, y1); y += 5) for (let x = Math.max(X0, x0 | 0); x < Math.min(W, x1); x += 5) if (num[y * BW + x - X0] >= 0) return true; return false; };
       const list = WORLD_GEN.getProps().filter((p) => (p.type === 'tree' || p.type === 'flora' || p.type === 'reed' || p.type === 'wrock' || p.type === 'boat' || (p.type === 'sbridge' && !p.ground)) && p.x + p.w > X0).sort((p, q) => p.sortY - q.sortY);
       let done = 0;
-      for (let k = 0; k < 900 && !Object.keys(STONE_BRIDGE_B64).every((q) => PIXEL_ATLAS.sprites['sbridge_' + q]); k++) yield;   // v0.127: the stone bridge's pictures load a moment later
+      for (let k = 0; k < 900 && !(Object.keys(STONE_BRIDGE_B64).every((q) => PIXEL_ATLAS.sprites['sbridge_' + q]) && PIXEL_ATLAS.sprites.boat_img); k++) yield;   // v0.135: and the boat's   // v0.127: the stone bridge's pictures load a moment later
       for (const p of list) {
         const foot = p.type === 'tree' ? p.cy : (p.by !== undefined ? p.by : p.sortY), tall = Math.round(foot - p.y), off = p.type === 'wrock' || p.wet ? -1 : 3;
         if (!wet(p.x, p.x + p.w, foot, foot + tall + 4)) continue;
@@ -8586,7 +8646,7 @@
         } else if (item.type === 'reed') {
           BANKS.drawReed(ctx, item, cx, cy, time);
         } else if (item.type === 'boat') {
-          const bs = PIXEL_ATLAS.sprites[item.spriteKey]; if (bs) ctx.drawImage(bs, Math.round(item.x - cx), Math.round(item.y - cy + (SNAP ? 0 : Math.sin(time * 1.1) * 0.9)));
+          BOAT.draw(ctx, item, cx, cy, time, SNAP);   // v0.135
         } else if (item.type === 'wrock') {
           BANKS.drawStone(ctx, item, cx, cy);
         } else if (item.type === 'sbridge') {
@@ -8831,6 +8891,10 @@
   // v0.119: the lake - Pixabay (freesound_community #59256, gentle lapping close to the bank), one natural 45 s loop (v0.120: 69-114 s, the calm part without the low knocks)
   SND_LIB.lake = "@14:0";
   SND_LIB.trees = "@15:0";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
+  // v0.136: rain - Pixabay boons_freak #188158 (steady heavy rain outdoors, 4-44 s; the few sharp ticks lowered) / freesound_community #29298
+  // (rain on a window, heard from inside: the rain on the coop roof, 5-27 s; its 60 Hz hum and low rumble filtered out)
+  SND_LIB.rain = "@16:0";
+  SND_LIB.rain_on_coop_roof = "@17:0";
   // v0.119: lake_lap removed (the user: bad, not in harmony with the game - 20 single laps at random sounded broken)
   // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
   const AMBIENCE = (() => {
@@ -8844,7 +8908,6 @@
     const LOOPS = [
       { key: 'day_meadow',     vol: 0.42, w: () => dayW() * (1 - 0.8 * RAIN) },
       { key: 'wind',           vol: 0.32, w: () => (0.55 + 0.45 * gust + 0.5 * RAIN) * (1 - 0.65 * forestD) },   // v0.131: in the woods the trees' rustle is the wind
-      { key: 'rain',           vol: 0.75, w: () => RAIN },
       { key: 'river',          vol: 0.8,  place: 'river', near: 30, far: 480, p: 0.5, w: () => 1 },   // v0.116: a long source: heard far, louder step by step
       { key: 'river_mouth',    vol: 0.75, pt: [1480, 1400], near: 30, far: 320, p: 0.7, w: () => 1 },   // v0.115: where the river pours into the lake
       { key: 'lake',           vol: 0.5,  place: 'still', near: 18, far: 240, p: 0.8, bright: 9000, w: () => (0.6 + 0.4 * gust) * (1 - 0.25 * nightW()) + 0.3 * RAIN },   // v0.121: a calm lake: softer, mostly heard close to the bank, the waves come with the wind and are calmer at night
@@ -8905,15 +8968,15 @@
       return { k: r * fade, pan: Math.max(-0.85, Math.min(0.85, dx / 140)) * Math.min(1, d / 40), t: Math.max(0, Math.min(1, d / far)) };
     }
     const cutoff = (t) => 1500 * Math.pow(16000 / 1500, 1 - t * t);   // far = duller, gently
-    function chain(ac) {                     // file -> volume -> low-pass -> left / right -> the outside bus
+    function chain(ac, bus) {                // file -> volume -> low-pass -> left / right -> the outside bus (v0.136: or another)
       const g = ac.createGain(), lp = ac.createBiquadFilter(), pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
       g.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 16000; lp.Q.value = 0.5;
-      g.connect(lp); if (pan) { lp.connect(pan); pan.connect(AUDIO.outBus()); } else lp.connect(AUDIO.outBus());
+      const to = bus || AUDIO.outBus(); g.connect(lp); if (pan) { lp.connect(pan); pan.connect(to); } else lp.connect(to);
       return { g, lp, pan };
     }
     const used = {}, keyOf = new WeakMap(); let gcT = 0;
     const buf = (key) => { if (!SND_LIB[key]) return null; used[key] = gT; const b = AUDIO.sampleBuf('amb_' + key, SND_LIB[key]); if (b) keyOf.set(b, key); return b; };
-    const BIG = ['night_crickets', 'day_meadow', 'wind', 'rain', 'river', 'river_mouth', 'lake', 'trees'];   // v0.118: 40 s loops (15 MB each, decoded): freed after 40 s unheard
+    const BIG = ['night_crickets', 'day_meadow', 'wind', 'rain', 'river', 'river_mouth', 'lake', 'trees', 'rain_on_coop_roof'];   // v0.118: 40 s loops (15 MB each, decoded): freed after 40 s unheard
 
     const live = {};
     // v0.121: how much the still water moves where the ear is: the open lake 1, the pond 0.6, the swamp among the reeds 0.35
@@ -8925,14 +8988,14 @@
       drive(e.key, b, b ? want : 0, pl, ac, now, 1, 0.5);
     }
     // one looping file at its volume / side / dullness; silent: fade out, and after 4 s stop the file (nothing plays for nothing)
-    function drive(id, b, vol, pl, ac, now, rate, tau, off) {
+    function drive(id, b, vol, pl, ac, now, rate, tau, off, bus) {
       let o = live[id];
       if (vol < 0.002) {
         if (o) o.vol = 0;
         if (o && o.src) { o.g.gain.setTargetAtTime(0, now, tau * 0.5); if ((o.quiet += STEP) > 4) { try { o.src.stop(); } catch (_) {} o.src = null; } }
         return;
       }
-      if (!o) o = live[id] = chain(ac);
+      if (!o) o = live[id] = chain(ac, bus);
       o.quiet = 0;
       if (!o.src) { o.key = keyOf.get(b); o.src = ac.createBufferSource(); o.src.buffer = b; o.src.loop = true; o.src.playbackRate.value = rate; o.src.connect(o.g); o.src.start(now, off === undefined ? Math.random() * b.duration : off % b.duration); }
       o.g.gain.setTargetAtTime(vol, now, tau);
@@ -8977,6 +9040,16 @@
         drive(sd.id, b, vol, { k: 1, pan: 0.6 * sd.s, t: 0.1 + 0.25 * (1 - dens) }, ac, now, 1, 0.8, sd.off);   // a few trees: farther, duller
       });
       forestD = Math.min(1, sum / 2 * 1.4);
+    }
+    // v0.136: the rain (WEATHER: RAIN 0..1, it swells and eases with the gusts). One recording of a heavy rain: a light rain is the same
+    // rain softer and duller (its sharp top drops away), the downpour the full sound. Inside the coop the outside rain is muffled (the
+    // outside bus) and lower, and the rain on the coop's own roof is heard instead, close and clear (not muffled: it is in the room).
+    function rain(ac, now, inside) {
+      const r = RAIN, b = r > 0.002 ? buf('rain') : null;
+      if (live.rain) live.rain.bright = 5000 + 15000 * r;
+      drive('rain', b, b ? 0.75 * Math.pow(r, 0.8) * (inside ? 0.55 : 1) * MIX : 0, { k: 1, pan: 0, t: 0 }, ac, now, 1, 0.8);
+      const rb = inside && r > 0.002 ? buf('rain_on_coop_roof') : null;
+      drive('rain_roof', rb, rb ? 0.8 * Math.pow(r, 0.7) * MIX : 0, { k: 1, pan: 0, t: 0 }, ac, now, 1, 0.45, undefined, AUDIO.roomBus());
     }
     function grassSide(L, sd) {
       let g = 0, n = 0;
@@ -9066,6 +9139,7 @@
       for (const e of LOOPS) loopTick(e, L, ac, now);
       crickets(L, ac, now, inside);
       trees(L, ac, now, inside);   // v0.131
+      rain(ac, now, inside);   // v0.136
       frogs(L, ac);
       for (const e of CALLS) callTick(e, L, ac);
     }
