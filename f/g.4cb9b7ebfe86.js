@@ -159,6 +159,27 @@
     ]
   };
 
+  /* v0.127/v0.128: the OLD STONE BRIDGE (Gemini, tools/build_stone_bridge.py -> assets/bridge/game/). v0.128: the simple bridge
+     without walls (the user's choice): ONE picture at (x, y), sorted just before the walking band (a FRONT picture, drawn after
+     the band, is still supported if STONE_BRIDGE_B64.front exists). One walks on the band bandTop..bandBot over the stone part
+     stone[0]..stone[1]; lift[] = how much higher the road is there than at the ends (whoever stands on it is drawn that much higher).
+     top/hole = the picture's solid part per column (the water is not drawn under it, but it is inside the arch). water = the wall's foot in the river.
+     The old wooden bridge (CONFIG.BRIDGE) stays as the reserved area of the map, so nothing else on the map moved. */
+  const STONE_BRIDGE = {"x":1531,"y":519,"w":248,"h":85,"lift":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-0.08,-0.18,-0.23,-0.23,-0.23,-0.23,-0.23,-0.15,0.05,0.24,0.34,0.43,0.71,1.01,1.31,1.61,1.91,2.21,2.61,2.88,3.08,3.38,3.63,3.83,4.17,4.53,4.81,5.23,5.59,5.98,6.39,6.74,7.04,7.34,7.61,7.91,8.21,8.57,8.99,9.36,9.67,10.06,10.35,10.66,10.89,11.09,11.29,11.49,11.64,11.8,12.08,12.38,12.61,12.9,13.2,13.5,13.78,13.91,14.01,14.11,14.17,14.26,14.46,14.66,14.86,15.04,15.24,15.44,15.6,15.64,15.64,15.64,15.64,15.65,15.75,15.85,15.95,16.05,16.15,16.25,16.34,16.38,16.38,16.38,16.38,16.38,16.38,16.38,16.35,16.25,16.15,16.05,15.95,15.85,15.75,15.66,15.64,15.64,15.64,15.64,15.6,15.42,15.22,15.04,14.84,14.64,14.44,14.24,14.17,14.12,14.02,13.93,13.78,13.51,13.21,12.91,12.61,12.38,12.1,11.8,11.63,11.48,11.28,11.08,10.88,10.67,10.38,10.07,9.68,9.37,9.0,8.59,8.22,7.91,7.64,7.34,7.04,6.74,6.39,5.98,5.59,5.27,4.86,4.54,4.18,3.84,3.64,3.38,3.09,2.9,2.59,2.19,1.89,1.59,1.3,1.07,0.77,0.51,0.41,0.31,0.13,-0.07,-0.27,-0.29,-0.29,-0.29,-0.29,-0.26,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18],"top":[552,553,552,553,552,553,552,553,553,551,548,547,548,549,546,547,545,545,545,545,544,543,544,545,542,542,543,541,542,541,542,537,536,535,534,534,534,534,534,534,534,534,535,535,535,534,534,534,534,534,534,534,534,533,532,532,532,532,531,531,531,531,531,530,530,530,529,528,528,528,528,527,527,527,527,526,526,525,525,524,524,524,524,523,523,523,523,522,522,522,522,522,521,521,521,520,520,520,520,520,520,520,520,520,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,520,520,520,520,520,520,520,520,520,521,521,521,522,522,522,522,523,523,523,523,523,524,524,524,524,525,525,526,526,526,527,527,527,528,528,528,528,529,530,530,530,531,531,531,531,531,532,532,532,532,533,534,534,534,534,534,534,534,534,535,535,535,535,534,534,534,534,534,534,535,535,536,537,542,539,539,541,542,540,542,543,543,545,544,544,544,542,544,547,548,549,550,547,548,553,554,554,552,553,552,553,554,553,554,9999],"hole":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,603,598,592,591,590,589,588,587,586,585,585,585,584,584,583,582,581,582,581,581,581,580,580,580,580,580,580,579,579,580,579,579,579,579,578,579,580,580,580,580,580,580,580,579,578,579,579,579,579,580,579,579,580,580,580,580,580,580,581,581,581,582,581,582,583,584,584,585,585,585,586,587,588,589,590,592,594,598,603,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],"water":604,"stone":[1562,1743],"bandTop":558,"bandBot":575,"arch":[1614,1694]};
+  const STONE_BRIDGE_B64 = { back: "@0:0" };
+  function bridgeLift(x, y) {   // how high the road lifts whoever stands at (x, y)
+    const B = STONE_BRIDGE, i = x - B.x;
+    if (i < 0 || i >= B.w - 1 || y < B.bandTop - 4 || y > B.bandBot + 3 || x < B.stone[0] - 6 || x > B.stone[1] + 6) return 0;
+    const k = Math.floor(i), f = i - k; return Math.round(B.lift[k] * (1 - f) + B.lift[k + 1] * f);
+  }
+  function bridgeHole(x, y) {   // v0.129: inside the arch's opening (the river flows on there, even where the walking band is marked)
+    const B = STONE_BRIDGE, i = x - B.x; return i >= 0 && i < B.w && B.hole[i] >= 0 && y >= B.hole[i] && y <= B.water + 2;
+  }
+  function bridgeSolid(x, y) {   // a pixel the bridge covers (not the arch's opening)
+    const B = STONE_BRIDGE, i = x - B.x; if (i < 0 || i >= B.w) return false;
+    return y >= B.top[i] && y <= B.water && !(B.hole[i] >= 0 && y >= B.hole[i]);
+  }
+
   function createRNG(seed) {
     let s = seed >>> 0;
     return () => {
@@ -529,6 +550,9 @@
       } else if (surface === 'wood') {
         playNoiseBurst(0.068, 'bandpass', 255 + Math.random() * 38, 165, 3.8, 0.23 * v);
         playNoiseBurst(0.032, 'bandpass', 720 + Math.random() * 110, 480, 2.2, 0.095 * v);
+      } else if (surface === 'stone') {   // v0.127: the stone bridge: a short hard knock
+        playNoiseBurst(0.035, 'bandpass', 1900 + Math.random() * 500, 1100, 1.6, 0.09 * v);
+        playNoiseBurst(0.045, 'lowpass', 420, 160, 1.2, 0.08 * v);
       } else if (surface === 'water') {   // v0.46: wading slosh
         playNoiseBurst(0.16, 'bandpass', 700 + Math.random() * 260, 360, 1.1, 0.12 * v);
         playNoiseBurst(0.09, 'highpass', 3200 + Math.random() * 600, 1800, 0.8, 0.045 * v);
@@ -1045,6 +1069,7 @@
     }
 
     function buildBridgeSprite() {
+      LATER.add(() => { for (const k in STONE_BRIDGE_B64) { const img = new Image(); img.onload = () => { sprites['sbridge_' + k] = make(img.width, img.height, (g) => { g.drawImage(img, 0, 0); }); }; img.src = IMG(STONE_BRIDGE_B64[k]); } });   // v0.127
       const bw = CONFIG.BRIDGE.w;
       const bh = CONFIG.BRIDGE.h;
       sprites.bridge_deck = make(bw, bh + 14, (g) => {
@@ -1135,7 +1160,7 @@
     }
 
     // ---- v0.4: real pixel-art side-walk frames (8 frames, 48x60) generated from the reference farmer ----
-    const CUSTOM_WALK_B64 = "@0:0";
+    const CUSTOM_WALK_B64 = "@1:0";
     function loadCustomWalk() {
       const img = new Image();
       img.onload = () => {
@@ -1155,8 +1180,8 @@
     }
 
     // ---- v0.8: real FRONT and BACK idle (breathing) frames (6 frames each, 48x60) ----
-    const CUSTOM_FRONT_IDLE_B64 = "@0:1";
-    const CUSTOM_BACK_IDLE_B64 = "@0:2";
+    const CUSTOM_FRONT_IDLE_B64 = "@1:1";
+    const CUSTOM_BACK_IDLE_B64 = "@1:2";
     function loadCustomFrontBackIdle() {
       const load = (b64, key, ms) => {
         const img = new Image();
@@ -1178,7 +1203,7 @@
     }
 
     // ---- v0.7: real SIDE idle (breathing) frames (6 frames, 48x60) ----
-    const CUSTOM_SIDE_IDLE_B64 = "@0:3";
+    const CUSTOM_SIDE_IDLE_B64 = "@1:3";
     function loadCustomSideIdle() {
       const img = new Image();
       img.onload = () => {
@@ -1198,7 +1223,7 @@
     }
 
     // ---- v0.5: real pixel-art FRONT-walk frames (8 frames, 48x60) ----
-    const CUSTOM_FRONT_WALK_B64 = "@0:4";
+    const CUSTOM_FRONT_WALK_B64 = "@1:4";
     function loadCustomFront() {
       const img = new Image();
       img.onload = () => {
@@ -1214,12 +1239,12 @@
     }
 
     // ---- v0.6: real pixel-art BACK-walk frames (8 frames, 48x60) ----
-    const CUSTOM_BACK_WALK_B64 = "@0:5";
+    const CUSTOM_BACK_WALK_B64 = "@1:5";
     // v0.61: the farmer's diagonal directions (up-right, v0.63 down-right; the left ones are their mirrors). Same 48x60 frames and feet anchor as the straight ones.
-    const FARMER_UPRIGHT_WALK_B64 = "@0:6";
-    const FARMER_UPRIGHT_IDLE_B64 = "@0:7";
-    const FARMER_DOWNRIGHT_WALK_B64 = "@0:8";
-    const FARMER_DOWNRIGHT_IDLE_B64 = "@0:9";
+    const FARMER_UPRIGHT_WALK_B64 = "@1:6";
+    const FARMER_UPRIGHT_IDLE_B64 = "@1:7";
+    const FARMER_DOWNRIGHT_WALK_B64 = "@1:8";
+    const FARMER_DOWNRIGHT_IDLE_B64 = "@1:9";
     function loadFarmerDiag() {
       const sheet = (b64, right, left, ms) => {
         const img = new Image();
@@ -1256,7 +1281,7 @@
     }
 
     // ---- v0.12: breathing HORSE idle (side view, facing right) - 12 frames, 90x74, seamless 2.5s loop ----
-    const CUSTOM_HORSE_IDLE_B64 = "@0:10";
+    const CUSTOM_HORSE_IDLE_B64 = "@1:10";
     function loadHorseIdle() {
       const img = new Image();
       img.onload = () => {
@@ -1273,7 +1298,7 @@
     }
 
     // ---- v0.14: farmer RIDING the horse (side view, facing right) - 12 frames, 90x74, seamless 2.0s breathing loop ----
-    const CUSTOM_RIDER_IDLE_B64 = "@1:0";
+    const CUSTOM_RIDER_IDLE_B64 = "@0:1";
     function loadRiderIdle() {
       const img = new Image();
       img.onload = () => {
@@ -1290,7 +1315,7 @@
     }
 
     // ---- v0.14: farmer RIDING the horse WALKING (side view, facing right) - 14 frames, 90x74, seamless gait loop ----
-    const CUSTOM_RIDER_WALK_B64 = "@1:1";
+    const CUSTOM_RIDER_WALK_B64 = "@0:2";
     function loadRiderWalk() {
       const img = new Image();
       img.onload = () => {
@@ -1307,7 +1332,7 @@
     }
 
     // ---- v0.15: HORSE alone, FRONT view (facing the camera) - 12 frames, 56x74, seamless 2.0s breathing loop ----
-    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@1:2";
+    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@0:3";
     function loadHorseFront() {
       const img = new Image();
       img.onload = () => {
@@ -1359,9 +1384,9 @@
 
     // ---- v0.20: farmer RIDING the horse WALKING, BACK view - 26 frames, 56x78, seamless gait loop (26 video frames = 1.08s at source speed) ----
     const CUSTOM_RIDER_BACK_WALK_B64 = "@2:2";
-    const CUSTOM_HOUSE_B64 = "@0:11";
+    const CUSTOM_HOUSE_B64 = "@1:11";
     // v0.33: chicken coop (static picture), 142x129, 1 game pixel per Gemini pixel-art block
-    const CUSTOM_COOP_B64 = "@0:12";
+    const CUSTOM_COOP_B64 = "@1:12";
     // v0.40: HAYSTACK - 6 stages (stage 0 = thinnest straw from Gemini try 1, 1..5 = try 3), 1 game px per Gemini block,
     // tools/build_haystack.py. _ax/_ay = centre / bottom row of the pile body (loose straws may lie below it), _bw = body width there.
     const HAY_B64 = [
@@ -2001,11 +2026,12 @@
         [1140, 586, 20],      // v0.53: on across the new animal quarter to the bridge (+384)
         [1270, 588, 20],
         [1400, 585, 20],
-        [1514, 584, 20],
-        [1598, 562, 19],
-        [1658, 558, 19],
-        [1724, 556, 20],
-        [1804, 520, 20],
+        [1514, 583, 20],
+        [1556, 562, 19],      // v0.129: laid straight onto the stone bridge (its road is level at y 556 at both ends)
+        [1610, 556, 19],
+        [1700, 556, 19],
+        [1770, 553, 20],
+        [1812, 518, 20],
         [1864, 465, 19],
         [1889, 415, 18]
       ], 14);
@@ -2355,8 +2381,7 @@
       }
 
       // 5. Wooden Plank Bridge
-      const B = CONFIG.BRIDGE;
-      g.drawImage(PIXEL_ATLAS.sprites.bridge_deck, B.x, B.y);
+      const B = CONFIG.BRIDGE;   // v0.127: its area is kept (the map around it stays the same); the stone bridge is drawn as two pictures
       for (let y = B.walkYTop; y <= B.walkYBot; y++) {
         const rowOff = y * W;
         for (let x = B.x; x < B.x + B.w; x++) {
@@ -2711,6 +2736,16 @@
         }
       }
       for (const i of sandPx) if (surfaceMap[i] === SURF.GRASS) surfaceMap[i] = SURF.DIRT;
+      { // v0.127: the old stone bridge (after everything else was placed, so nothing else on the map moved)
+        const SB = STONE_BRIDGE, inB = (x, y) => x >= SB.x - 2 && x < SB.x + SB.w + 2 && y >= SB.y && y <= SB.water + 3;
+        props = props.filter((q) => q.type !== 'bridge_rail' && !inB((q.x || 0) + (q.w || 0) / 2, q.sortY !== undefined ? q.sortY : (q.y || 0) + (q.h || 0)));
+        props.push({ type: 'sbridge', spriteKey: 'sbridge_back', x: SB.x, y: SB.y, w: SB.w, h: SB.h, sortY: SB.bandTop - 1, by: SB.water });
+        if (STONE_BRIDGE_B64.front) props.push({ type: 'sbridge', spriteKey: 'sbridge_front', x: SB.x, y: SB.y, w: SB.w, h: SB.h, sortY: SB.bandBot + 0.5, by: SB.water });
+        const OB = CONFIG.BRIDGE; colliders = colliders.filter((c) => !(c.x === OB.x + 2 && c.w === OB.w - 4 && (c.y === OB.y || c.y === OB.y + OB.h - 6)));   // the wooden bridge's rails
+        const s0 = SB.stone[0], sw = SB.stone[1] - SB.stone[0];   // over the river only: on the banks one walks freely
+        colliders.push({ x: s0, y: SB.bandTop - 14, w: sw, h: 11 }, { x: s0, y: SB.bandBot + 4, w: sw, h: 12 });   // the feet (6 px tall, centred) stay in bandTop..bandBot
+        for (let y = SB.bandTop - 3; y <= SB.bandBot + 3; y++) for (let x = s0; x < s0 + sw; x++) surfaceMap[y * W + x] = SURF.BRIDGE;
+      }
       if (window.PF_BAKE) window.PF_BAKE({ W, H, ground: terrainCanvas, surfaceMap, waterDistHalf, roadDistHalf, things: JSON.stringify({ foam: foamPoints, flowers, ripples: pondRipples,
         props, colliders, streams: currentStreams.map((q) => Object.assign({}, q, { spline: q.spline === mainRiverSpline ? 0 : 1 })), prox: Array.from(waterProxGrid) }) });
       }
@@ -2739,7 +2774,7 @@
           let col;
           if (surf === SURF.WATER) col = [52, 148, 178];
           else if (surf === SURF.BANK) col = [118, 82, 50];
-          else if (surf === SURF.BRIDGE) col = [171, 118, 68];
+          else if (surf === SURF.BRIDGE) col = wy > 1200 ? [171, 118, 68] : [176, 164, 140];   // v0.127: stone
           else if (surf === SURF.DIRT) col = [196, 150, 98];
           else if (surf === SURF.YARD) col = [176, 146, 104];
           else col = [94, 166, 75];
@@ -2800,7 +2835,7 @@
 
     function getSurfaceAudioName(wx, wy) {
       const s = getSurfaceType(wx, wy);
-      if (s === SURF.BRIDGE) return 'wood';
+      if (s === SURF.BRIDGE) return wy > 1200 ? 'wood' : 'stone';   // v0.127
       if (s === SURF.DIRT || s === SURF.YARD) return 'dirt';
       if (s === SURF.WATER) return 'water';   // v0.46: wading
       return 'grass';
@@ -2814,7 +2849,7 @@
 
     function getZoneName(wx, wy) {
       const s = getSurfaceType(wx, wy);
-      if (s === SURF.BRIDGE) return wy > 1200 ? 'LAKE JETTY' : 'OLD WOODEN BRIDGE';
+      if (s === SURF.BRIDGE) return wy > 1200 ? 'LAKE JETTY' : 'OLD STONE BRIDGE';
       if (wy > 960 && getWaterProximity(wx, wy) > 0.65) return wy < 1330 || wx > 1500 ? 'WINDING RIVERBANK' : (FOREST_LAKE.swamp(wx, wy) > 0.5 ? 'THE OLD SWAMP' : 'FOREST LAKE');
       if (wy > 960) return FOREST_LAKE.glade(wx, wy) > 0.15 ? 'QUIET GLADE' : 'SOUTHERN WOODS';
       if (evalYardDist(wx, wy) < 12) return 'FARM CLEARING';
@@ -7342,16 +7377,16 @@
 
     function* build() {
       const X0 = 420, BW = W - X0;                // v0.104: (was 1200) the forest lake lies further west
-      const deck = PIXEL_ATLAS.sprites.bridge_deck, B = CONFIG.BRIDGE, dk = deck.getContext('2d').getImageData(0, 0, deck.width, deck.height).data;
-      const solid = (x, y) => x >= B.x && y >= B.y && x < B.x + deck.width && y < B.y + deck.height && dk[((y - B.y) * deck.width + x - B.x) * 4 + 3] > 40;
+      const B = CONFIG.BRIDGE, solid = bridgeSolid;   // v0.127: the stone bridge
+      const wetPx = (x, y) => { const s = WORLD_GEN.getSurfaceType(x, y); return s === SURF.WATER || (s === SURF.BRIDGE && bridgeHole(x, y) && WORLD_GEN.getWaterDist(x, y) < 0); };   // v0.129: the river goes on under the arch
       // 1. which pixels are water
       const num = new Int32Array(BW * H).fill(-1); spans = []; let n = 0;
       for (let y = 0; y < H; y++) {
         const r = []; let x = X0;
         while (x < W) {
-          while (x < W && (WORLD_GEN.getSurfaceType(x, y) !== SURF.WATER || solid(x, y))) x++;
+          while (x < W && !(wetPx(x, y) && !solid(x, y))) x++;
           if (x >= W) break;
-          const a = x; while (x < W && WORLD_GEN.getSurfaceType(x, y) === SURF.WATER && !solid(x, y)) x++;
+          const a = x; while (x < W && wetPx(x, y) && !solid(x, y)) x++;
           r.push(a, x, n); for (let k = a; k < x; k++) num[y * BW + k - X0] = n++;
         }
         spans.push(r); if ((y & 127) === 127) yield;
@@ -7399,7 +7434,7 @@
           // the dark strip under a bank that stands above the water, and the shadow of the bridge
           let up = 0; while (up < 9 && y - up > 0 && num[(y - up) * BW + x - X0] >= 0) up++;
           if (up < 8 && WORLD_GEN.getSurfaceType(x, y - up) === SURF.BANK) shade[q] = up === 1 ? 12 : 9 - up;
-          if (x >= B.x + 2 && x < B.x + B.w - 2 && y >= B.y + B.h - 6 && y < B.y + B.h + 11 && shade[q] !== 12) shade[q] = Math.max(shade[q], Math.min(9, B.y + B.h + 12 - y));
+          { const SB = STONE_BRIDGE, i = x - SB.x; if (i >= 0 && i < SB.w && shade[q] !== 12) { const d = SB.hole[i] >= 0 ? y - SB.hole[i] : y - SB.water; if (d >= -1 && d < 9) shade[q] = Math.max(shade[q], SB.hole[i] >= 0 ? 9 : Math.min(9, 9 - d)); } }   // v0.127: under the arch, and its shadow on the water
           if (y > 1340 && y < JY + 24 && Math.abs(x - J.x) < J.dw + 9) {     // v0.104: the jetty's shadow
             if (y >= JY && x >= J.x - J.dw && x < J.x + J.dw + 4) shade[q] = Math.max(shade[q], Math.min(9, JY + 20 - y));
             else if ((y < J.y1 && x >= J.x + J.hw && x < J.x + J.hw + 7) || (y >= J.y1 && x >= J.x + J.dw && x < J.x + J.dw + 6)) shade[q] = Math.max(shade[q], 6);
@@ -7467,8 +7502,9 @@
       const c = document.createElement('canvas'); c.width = BW; c.height = H;
       const g = c.getContext('2d', { willReadFrequently: true }), t = document.createElement('canvas'), tg = t.getContext('2d'), u = document.createElement('canvas'), ug = u.getContext('2d');
       const wet = (x0, x1, y0, y1) => { for (let y = Math.max(0, y0 | 0); y < Math.min(H, y1); y += 5) for (let x = Math.max(X0, x0 | 0); x < Math.min(W, x1); x += 5) if (num[y * BW + x - X0] >= 0) return true; return false; };
-      const list = WORLD_GEN.getProps().filter((p) => (p.type === 'tree' || p.type === 'flora' || p.type === 'reed' || p.type === 'wrock' || p.type === 'boat') && p.x + p.w > X0).sort((p, q) => p.sortY - q.sortY);
+      const list = WORLD_GEN.getProps().filter((p) => (p.type === 'tree' || p.type === 'flora' || p.type === 'reed' || p.type === 'wrock' || p.type === 'boat' || p.type === 'sbridge') && p.x + p.w > X0).sort((p, q) => p.sortY - q.sortY);
       let done = 0;
+      for (let k = 0; k < 900 && !Object.keys(STONE_BRIDGE_B64).every((q) => PIXEL_ATLAS.sprites['sbridge_' + q]); k++) yield;   // v0.127: the stone bridge's pictures load a moment later
       for (const p of list) {
         const foot = p.type === 'tree' ? p.cy : (p.by !== undefined ? p.by : p.sortY), tall = Math.round(foot - p.y), off = p.type === 'wrock' || p.wet ? -1 : 3;
         if (!wet(p.x, p.x + p.w, foot, foot + tall + 4)) continue;
@@ -7485,13 +7521,8 @@
         g.setTransform(1, 0, 0, -1, -X0, 2 * foot + off); g.globalAlpha = p.type === 'tree' ? 0.8 : 1; g.drawImage(t, Math.round(p.x), Math.round(p.y)); g.globalAlpha = 1;
         if ((++done & 3) === 0) yield;
       }
-      // the bridge: its posts, the dark underside of the deck, its front rail
-      const B = CONFIG.BRIDGE, yw = B.y + B.h + 9;
+      // v0.127: the stone bridge is in the list above (both its pictures, mirrored at the wall's foot in the river)
       g.setTransform(1, 0, 0, 1, -X0, 0);
-      for (const x of [44, 72]) { g.fillStyle = '#4a2c17'; g.fillRect(B.x + x, yw - 1, 6, 9); g.fillStyle = '#7d5230'; g.fillRect(B.x + x + 1, yw - 1, 2, 9); }
-      const band = (y, h, c) => { g.fillStyle = c; g.fillRect(B.x + 2, yw + y, B.w - 4, h); };
-      band(3, 4, '#2a1a10'); band(7, 2, '#6e4526'); band(9, 5, '#9c673a'); band(14, 2, '#c9935b'); band(16, 1, '#5a371d');
-      for (const x of [2, 24, 48, 72, 96, B.w - 7]) { g.fillStyle = '#7d5230'; g.fillRect(B.x + x, yw + 8, 5, 11); }
       { const J = FOREST_LAKE.JETTY, yj = J.y1 + J.dh + 7, jb = (y, h, c) => { g.fillStyle = c; g.fillRect(J.x - J.dw + 1, yj + y, J.dw * 2 - 2, h); };   // v0.104: the jetty
         for (const x of [J.x - J.dw + 4, J.x - 3, J.x + J.dw - 9]) { g.fillStyle = '#5d3a20'; g.fillRect(x, yj + 3, 5, 12); }
         jb(0, 3, '#2a1a10'); jb(3, 3, '#6e4526'); jb(6, 2, '#9c673a'); }
@@ -8087,17 +8118,11 @@
     }
 
     // Water ripples around bridge pilings
-    function bridgeRipples(cx, cy, time) {
-      const B = CONFIG.BRIDGE;
-      const postXs = [44, 72];   // v0.84: only the two that stand in the water
-      const rip = Math.sin(time * 3.4) > 0 ? 1 : 0;
-      ctx.fillStyle = 'rgba(210, 248, 255, 0.65)';
-      for (let i = 0; i < postXs.length; i++) {
-        const rx = B.x + postXs[i] - cx;
-        const ry = B.y + B.h + 8 - cy;
-        if (rx < -8 || rx > viewW + 8 || ry < -8 || ry > viewH + 8) continue;
-        ctx.fillRect(rx - 1 - rip, ry, 8 + rip * 2, 1);
-      }
+    function bridgeRipples(cx, cy, time) {   // v0.127: where the stone bridge's feet stand in the river
+      const SB = STONE_BRIDGE, rip = Math.sin(time * 3.4) > 0 ? 1 : 0, ry = SB.water + 1 - cy;
+      if (ry < -8 || ry > viewH + 8) return;
+      ctx.fillStyle = 'rgba(210, 248, 255, 0.55)';
+      for (const [x, w] of [[SB.arch[0] - 6, 9], [SB.arch[1] - 3, 9]]) { const rx = x - cx; if (rx < -12 || rx > viewW + 12) continue; ctx.fillRect(rx - rip, ry, w + rip * 2, 1); }
     }
 
     function drawTallGrass(g, p, cx, cy, time) {
@@ -8350,7 +8375,7 @@
         const item = drawList[i];
         if (item.type === 'player') {
           const px = Math.round(pState.x - cx);
-          const py = Math.round(pState.y - cy);
+          const py = Math.round(pState.y - cy) - bridgeLift(pState.x, pState.y);   // v0.127: up the stone bridge
           // Drawn 1:1 pixel-perfect (32x42) with ZERO mixels or blur!
           // v0.14: hidden while riding (the rider sprite is part of the horse), lifted during the mount jump
           const fAlpha = RIDE.farmerAlpha();
@@ -8371,7 +8396,7 @@
         } else if (item.type === 'chicken') {
           const ck = item.ck, spr = CHICKENS.sprite(ck);
           if (spr) {
-            const kx = Math.round(ck.x - cx), ky = Math.round(ck.y - cy);
+            const kx = Math.round(ck.x - cx), ky = Math.round(ck.y - cy) - bridgeLift(ck.x, ck.y);
             ctx.fillStyle = 'rgba(20, 30, 15, 0.22)';
             const sw = ck.kind === 'rooster' ? 7 : 6;
             ctx.fillRect(kx - sw, ky - 1, sw * 2, 2);
@@ -8388,7 +8413,7 @@
           const hf = frontOK ? SP.horse_front_idle12 : (backOK ? SP.horse_back_idle12 : SP.horse_idle12);
           const rf = frontOK ? SP.rider_front_idle12 : (backOK ? SP.rider_back_idle12 : SP.rider_idle12);
           const hx = Math.round(HORSE.x - cx);
-          const hy = Math.round(HORSE.y - cy);
+          const hy = Math.round(HORSE.y - cy) - bridgeLift(HORSE.x, HORSE.y);   // v0.127
           const flip = !narrow && (HORSE.facing === 'left' || (HORSE.facing === 'down' && HORSE.side === 'left'));
           const rAlpha = rf ? RIDE.riderAlpha() : 0;
           const ridingMove = pState.mounted && pState.moving;
@@ -8519,6 +8544,8 @@
           const bs = PIXEL_ATLAS.sprites[item.spriteKey]; if (bs) ctx.drawImage(bs, Math.round(item.x - cx), Math.round(item.y - cy + (SNAP ? 0 : Math.sin(time * 1.1) * 0.9)));
         } else if (item.type === 'wrock') {
           BANKS.drawStone(ctx, item, cx, cy);
+        } else if (item.type === 'sbridge') {
+          const bs = PIXEL_ATLAS.sprites[item.spriteKey]; if (bs) ctx.drawImage(bs, Math.round(item.x - cx), Math.round(item.y - cy));
         } else {
           ctx.drawImage(PIXEL_ATLAS.sprites[item.spriteKey], Math.round(item.x - cx), Math.round(item.y - cy));
         }
