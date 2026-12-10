@@ -165,12 +165,15 @@
      stone[0]..stone[1]; lift[] = how much higher the road is there than at the ends (whoever stands on it is drawn that much higher).
      top/hole = the picture's solid part per column (the water is not drawn under it, but it is inside the arch). water = the wall's foot in the river.
      The old wooden bridge (CONFIG.BRIDGE) stays as the reserved area of the map, so nothing else on the map moved. */
-  const STONE_BRIDGE = {"x":1557,"y":528,"w":215,"h":74,"lift":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-0.09,-0.18,-0.2,-0.2,-0.2,-0.2,-0.12,0.07,0.24,0.33,0.54,0.83,1.14,1.42,1.73,2.05,2.44,2.63,2.91,3.16,3.38,3.73,4.06,4.41,4.81,5.17,5.59,5.91,6.22,6.5,6.81,7.09,7.46,7.85,8.21,8.53,8.9,9.2,9.45,9.64,9.84,10.03,10.18,10.41,10.72,10.95,11.24,11.53,11.84,12.06,12.16,12.26,12.32,12.41,12.62,12.81,13.01,13.2,13.41,13.57,13.6,13.6,13.6,13.6,13.68,13.77,13.88,13.97,14.07,14.17,14.24,14.24,14.24,14.24,14.24,14.24,14.24,14.15,14.05,13.96,13.85,13.76,13.66,13.6,13.6,13.6,13.6,13.55,13.35,13.16,12.95,12.76,12.56,12.38,12.32,12.25,12.15,12.03,11.77,11.49,11.18,10.92,10.64,10.36,10.13,10.0,9.79,9.6,9.4,9.15,8.83,8.48,8.15,7.79,7.37,7.04,6.73,6.45,6.14,5.86,5.49,5.1,4.74,4.36,4.0,3.67,3.32,3.13,2.85,2.6,2.35,1.97,1.65,1.36,1.08,0.83,0.52,0.38,0.28,0.11,-0.09,-0.25,-0.25,-0.25,-0.25,-0.23,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16,-0.16],"top":[557,558,557,558,558,556,557,556,555,556,555,552,551,552,551,548,550,550,549,549,549,549,548,548,548,546,548,543,542,541,541,541,541,541,541,541,541,542,542,541,541,541,541,541,541,541,540,539,539,539,539,539,538,538,538,537,537,537,536,536,535,535,535,535,535,534,534,533,533,532,532,532,532,531,531,531,531,531,531,531,530,530,529,529,529,529,529,529,529,529,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,528,529,529,529,529,529,529,529,530,530,530,531,531,531,531,531,531,531,532,532,532,532,533,533,534,534,535,535,535,535,536,536,536,537,537,537,538,538,538,539,539,539,539,540,541,541,541,541,541,541,541,541,542,542,542,541,541,541,541,541,542,542,543,544,548,547,547,547,546,548,549,549,549,549,550,548,550,552,553,552,553,556,557,556,557,558,557,558,559,558,559],"hole":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,601,596,593,591,590,589,588,587,586,585,585,584,584,583,583,583,582,582,581,581,581,581,581,581,580,581,580,580,580,580,580,581,581,581,581,581,581,580,580,580,580,580,581,581,580,581,581,581,581,581,581,582,582,583,582,583,584,585,585,585,586,587,588,589,590,591,594,597,601,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],"water":602,"stone":[1584,1741],"bandTop":557,"bandBot":578,"arch":[1629,1699]};
-  const STONE_BRIDGE_B64 = { back: "@0:0" };
+  const STONE_BRIDGE = {"x":1531,"y":519,"w":248,"h":85,"lift":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-0.08,-0.18,-0.23,-0.23,-0.23,-0.23,-0.23,-0.15,0.05,0.24,0.34,0.43,0.71,1.01,1.31,1.61,1.91,2.21,2.61,2.88,3.08,3.38,3.63,3.83,4.17,4.53,4.81,5.23,5.59,5.98,6.39,6.74,7.04,7.34,7.61,7.91,8.21,8.57,8.99,9.36,9.67,10.06,10.35,10.66,10.89,11.09,11.29,11.49,11.64,11.8,12.08,12.38,12.61,12.9,13.2,13.5,13.78,13.91,14.01,14.11,14.17,14.26,14.46,14.66,14.86,15.04,15.24,15.44,15.6,15.64,15.64,15.64,15.64,15.65,15.75,15.85,15.95,16.05,16.15,16.25,16.34,16.38,16.38,16.38,16.38,16.38,16.38,16.38,16.35,16.25,16.15,16.05,15.95,15.85,15.75,15.66,15.64,15.64,15.64,15.64,15.6,15.42,15.22,15.04,14.84,14.64,14.44,14.24,14.17,14.12,14.02,13.93,13.78,13.51,13.21,12.91,12.61,12.38,12.1,11.8,11.63,11.48,11.28,11.08,10.88,10.67,10.38,10.07,9.68,9.37,9.0,8.59,8.22,7.91,7.64,7.34,7.04,6.74,6.39,5.98,5.59,5.27,4.86,4.54,4.18,3.84,3.64,3.38,3.09,2.9,2.59,2.19,1.89,1.59,1.3,1.07,0.77,0.51,0.41,0.31,0.13,-0.07,-0.27,-0.29,-0.29,-0.29,-0.29,-0.26,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18],"top":[552,553,552,553,552,553,552,553,553,551,548,547,548,549,546,547,545,545,545,545,544,543,544,545,542,542,543,541,542,541,539,537,536,535,534,534,534,534,534,534,534,534,535,535,535,534,534,534,534,534,534,534,534,533,532,532,532,532,531,531,531,531,531,530,530,530,529,528,528,528,528,527,527,527,527,526,526,525,525,524,524,524,524,523,523,523,523,522,522,522,522,522,521,521,521,520,520,520,520,520,520,520,520,520,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,520,520,520,520,520,520,520,520,520,521,521,521,522,522,522,522,523,523,523,523,523,524,524,524,524,525,525,526,526,526,527,527,527,528,528,528,528,529,530,530,530,531,531,531,531,531,532,532,532,532,533,534,534,534,534,534,534,534,534,535,535,535,535,534,534,534,534,534,534,535,535,536,537,542,539,539,541,542,540,542,543,543,545,544,544,544,542,544,547,548,549,550,547,548,553,554,554,552,553,552,553,554,553,554,9999],"hole":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,603,598,592,591,590,589,588,587,586,585,585,585,584,584,583,582,581,582,581,581,581,580,580,580,580,580,580,579,579,580,579,579,579,579,578,579,580,580,580,580,580,580,580,579,578,579,579,579,579,580,579,579,580,580,580,580,580,580,581,581,581,582,581,582,583,584,584,585,585,585,586,587,588,589,590,592,594,598,603,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],"water":604,"stone":[1562,1743],"bandTop":557,"bandBot":567,"arch":[1614,1694]};
+  const STONE_BRIDGE_B64 = { ground: "@0:0", back: "@0:1" };
   function bridgeLift(x, y) {   // how high the road lifts whoever stands at (x, y)
     const B = STONE_BRIDGE, i = x - B.x;
     if (i < 0 || i >= B.w - 1 || y < B.bandTop - 4 || y > B.bandBot + 3 || x < B.stone[0] - 6 || x > B.stone[1] + 6) return 0;
     const k = Math.floor(i), f = i - k; return Math.round(B.lift[k] * (1 - f) + B.lift[k + 1] * f);
+  }
+  function bridgeHole(x, y) {   // v0.129: inside the arch's opening (the river flows on there, even where the walking band is marked)
+    const B = STONE_BRIDGE, i = x - B.x; return i >= 0 && i < B.w && B.hole[i] >= 0 && y >= B.hole[i] && y <= B.water + 2;
   }
   function bridgeSolid(x, y) {   // a pixel the bridge covers (not the arch's opening)
     const B = STONE_BRIDGE, i = x - B.x; if (i < 0 || i >= B.w) return false;
@@ -1295,7 +1298,7 @@
     }
 
     // ---- v0.14: farmer RIDING the horse (side view, facing right) - 12 frames, 90x74, seamless 2.0s breathing loop ----
-    const CUSTOM_RIDER_IDLE_B64 = "@0:1";
+    const CUSTOM_RIDER_IDLE_B64 = "@0:2";
     function loadRiderIdle() {
       const img = new Image();
       img.onload = () => {
@@ -1312,7 +1315,7 @@
     }
 
     // ---- v0.14: farmer RIDING the horse WALKING (side view, facing right) - 14 frames, 90x74, seamless gait loop ----
-    const CUSTOM_RIDER_WALK_B64 = "@0:2";
+    const CUSTOM_RIDER_WALK_B64 = "@0:3";
     function loadRiderWalk() {
       const img = new Image();
       img.onload = () => {
@@ -1329,7 +1332,7 @@
     }
 
     // ---- v0.15: HORSE alone, FRONT view (facing the camera) - 12 frames, 56x74, seamless 2.0s breathing loop ----
-    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@0:3";
+    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@0:4";
     function loadHorseFront() {
       const img = new Image();
       img.onload = () => {
@@ -2023,11 +2026,12 @@
         [1140, 586, 20],      // v0.53: on across the new animal quarter to the bridge (+384)
         [1270, 588, 20],
         [1400, 585, 20],
-        [1514, 584, 20],
-        [1598, 562, 19],
-        [1658, 558, 19],
-        [1724, 556, 20],
-        [1804, 520, 20],
+        [1514, 583, 20],
+        [1556, 562, 19],      // v0.129 (what the map was placed with; v0.130 repaints the road at the bridge afterwards: ROAD_AT_BRIDGE)
+        [1610, 556, 19],
+        [1700, 556, 19],
+        [1770, 553, 20],
+        [1812, 518, 20],
         [1864, 465, 19],
         [1889, 415, 18]
       ], 14);
@@ -2735,11 +2739,30 @@
       { // v0.127: the old stone bridge (after everything else was placed, so nothing else on the map moved)
         const SB = STONE_BRIDGE, inB = (x, y) => x >= SB.x - 2 && x < SB.x + SB.w + 2 && y >= SB.y && y <= SB.water + 3;
         props = props.filter((q) => q.type !== 'bridge_rail' && !inB((q.x || 0) + (q.w || 0) / 2, q.sortY !== undefined ? q.sortY : (q.y || 0) + (q.h || 0)));
+        props.push({ type: 'sbridge', spriteKey: 'sbridge_ground', x: SB.x, y: SB.y, w: SB.w, h: SB.h, sortY: -1e6, ground: 1 });   // v0.130: the earth at its ends, under everything (it never hides the feet)
         props.push({ type: 'sbridge', spriteKey: 'sbridge_back', x: SB.x, y: SB.y, w: SB.w, h: SB.h, sortY: SB.bandTop - 1, by: SB.water });
         if (STONE_BRIDGE_B64.front) props.push({ type: 'sbridge', spriteKey: 'sbridge_front', x: SB.x, y: SB.y, w: SB.w, h: SB.h, sortY: SB.bandBot + 0.5, by: SB.water });
         const OB = CONFIG.BRIDGE; colliders = colliders.filter((c) => !(c.x === OB.x + 2 && c.w === OB.w - 4 && (c.y === OB.y || c.y === OB.y + OB.h - 6)));   // the wooden bridge's rails
         const s0 = SB.stone[0], sw = SB.stone[1] - SB.stone[0];   // over the river only: on the banks one walks freely
         colliders.push({ x: s0, y: SB.bandTop - 14, w: sw, h: 11 }, { x: s0, y: SB.bandBot + 4, w: sw, h: 12 });   // the feet (6 px tall, centred) stay in bandTop..bandBot
+        // v0.130: the road meets the bridge properly: narrower, level and straight for a while at both ends, then it bends.
+        // Done here, after everything was placed, so nothing else on the map moves: new road distances in a box around the
+        // bridge, the ground there painted again by the same ground() as everywhere, flowers and small plants on the new road removed.
+        const ROAD_AT_BRIDGE = SPLINE.sampleSpline([[1270, 588, 20], [1400, 585, 20], [1470, 580, 19], [1510, 566, 15], [1540, 559, 13], [1650, 559, 13], [1768, 559, 13], [1798, 553, 15], [1826, 526, 18], [1864, 465, 19], [1889, 415, 18]], 14).segments;
+        const BX0 = 1400, BX1 = 1900, BY0 = 450, BY1 = 640, near = ROAD_AT_BRIDGE.filter((q) => Math.max(q.ax, q.bx) > BX0 - 40 && Math.min(q.ax, q.bx) < BX1 + 40 && Math.max(q.ay, q.by) > BY0 - 40 && Math.min(q.ay, q.by) < BY1 + 40);
+        const box = g.getImageData(BX0, BY0, BX1 - BX0, BY1 - BY0), bd = box.data, onNew = new Uint8Array((BX1 - BX0) * (BY1 - BY0));
+        for (let y = BY0; y < BY1; y++) for (let x = BX0; x < BX1; x++) {
+          const i = y * W + x, was = roadDistHalf[i]; if (waterDistHalf[i] < 6) continue;   // the river and its banks stay as they are
+          let d = 999; for (let k = 0; k < near.length; k++) { const ds = SPLINE.segSignedDist(x, y, near[k]); d = k === 0 ? ds : smin(d, ds, 12); }
+          const now = clamp(Math.round((d + roadWobble(x, y)) * 2), -120, 120); if (now === was) continue;
+          roadDistHalf[i] = now; if (now < 4) onNew[(y - BY0) * (BX1 - BX0) + x - BX0] = 1;
+          if (was > 40 && now > 40) continue;                                        // far from both roads: the same grass
+          const col = ground(x, y), o = ((y - BY0) * (BX1 - BX0) + x - BX0) * 4; bd[o] = col[0]; bd[o + 1] = col[1]; bd[o + 2] = col[2];
+        }
+        g.putImageData(box, BX0, BY0);
+        const onRoad = (x, y) => x >= BX0 && x < BX1 && y >= BY0 && y < BY1 && onNew[(Math.round(y) - BY0) * (BX1 - BX0) + Math.round(x) - BX0];
+        flowers = flowers.filter((f) => !onRoad(f.x, f.y));
+        props = props.filter((q) => !((q.type === 'flora' || q.type === 'tallgrass' || q.type === 'stone' || q.type === 'boulder') && onRoad((q.x || 0) + (q.w || 0) / 2, q.sortY !== undefined ? q.sortY : (q.y || 0) + (q.h || 0))));
         for (let y = SB.bandTop - 3; y <= SB.bandBot + 3; y++) for (let x = s0; x < s0 + sw; x++) surfaceMap[y * W + x] = SURF.BRIDGE;
       }
       if (window.PF_BAKE) window.PF_BAKE({ W, H, ground: terrainCanvas, surfaceMap, waterDistHalf, roadDistHalf, things: JSON.stringify({ foam: foamPoints, flowers, ripples: pondRipples,
@@ -7374,14 +7397,15 @@
     function* build() {
       const X0 = 420, BW = W - X0;                // v0.104: (was 1200) the forest lake lies further west
       const B = CONFIG.BRIDGE, solid = bridgeSolid;   // v0.127: the stone bridge
+      const wetPx = (x, y) => { const s = WORLD_GEN.getSurfaceType(x, y); return s === SURF.WATER || (s === SURF.BRIDGE && bridgeHole(x, y) && WORLD_GEN.getWaterDist(x, y) < 0); };   // v0.129: the river goes on under the arch
       // 1. which pixels are water
       const num = new Int32Array(BW * H).fill(-1); spans = []; let n = 0;
       for (let y = 0; y < H; y++) {
         const r = []; let x = X0;
         while (x < W) {
-          while (x < W && (WORLD_GEN.getSurfaceType(x, y) !== SURF.WATER || solid(x, y))) x++;
+          while (x < W && !(wetPx(x, y) && !solid(x, y))) x++;
           if (x >= W) break;
-          const a = x; while (x < W && WORLD_GEN.getSurfaceType(x, y) === SURF.WATER && !solid(x, y)) x++;
+          const a = x; while (x < W && wetPx(x, y) && !solid(x, y)) x++;
           r.push(a, x, n); for (let k = a; k < x; k++) num[y * BW + k - X0] = n++;
         }
         spans.push(r); if ((y & 127) === 127) yield;
@@ -7497,7 +7521,7 @@
       const c = document.createElement('canvas'); c.width = BW; c.height = H;
       const g = c.getContext('2d', { willReadFrequently: true }), t = document.createElement('canvas'), tg = t.getContext('2d'), u = document.createElement('canvas'), ug = u.getContext('2d');
       const wet = (x0, x1, y0, y1) => { for (let y = Math.max(0, y0 | 0); y < Math.min(H, y1); y += 5) for (let x = Math.max(X0, x0 | 0); x < Math.min(W, x1); x += 5) if (num[y * BW + x - X0] >= 0) return true; return false; };
-      const list = WORLD_GEN.getProps().filter((p) => (p.type === 'tree' || p.type === 'flora' || p.type === 'reed' || p.type === 'wrock' || p.type === 'boat' || p.type === 'sbridge') && p.x + p.w > X0).sort((p, q) => p.sortY - q.sortY);
+      const list = WORLD_GEN.getProps().filter((p) => (p.type === 'tree' || p.type === 'flora' || p.type === 'reed' || p.type === 'wrock' || p.type === 'boat' || (p.type === 'sbridge' && !p.ground)) && p.x + p.w > X0).sort((p, q) => p.sortY - q.sortY);
       let done = 0;
       for (let k = 0; k < 900 && !Object.keys(STONE_BRIDGE_B64).every((q) => PIXEL_ATLAS.sprites['sbridge_' + q]); k++) yield;   // v0.127: the stone bridge's pictures load a moment later
       for (const p of list) {
@@ -8780,6 +8804,7 @@
   SND_LIB.river_mouth = "@13:0";
   // v0.119: the lake - Pixabay (freesound_community #59256, gentle lapping close to the bank), one natural 45 s loop (v0.120: 69-114 s, the calm part without the low knocks)
   SND_LIB.lake = "@14:0";
+  SND_LIB.trees = "@15:0";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
   // v0.119: lake_lap removed (the user: bad, not in harmony with the game - 20 single laps at random sounded broken)
   // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
   const AMBIENCE = (() => {
@@ -8792,7 +8817,7 @@
     // continuous sounds (looped files, 30 s, made seamless in ElevenLabs)
     const LOOPS = [
       { key: 'day_meadow',     vol: 0.42, w: () => dayW() * (1 - 0.8 * RAIN) },
-      { key: 'wind',           vol: 0.32, w: () => 0.55 + 0.45 * gust + 0.5 * RAIN },
+      { key: 'wind',           vol: 0.32, w: () => (0.55 + 0.45 * gust + 0.5 * RAIN) * (1 - 0.65 * forestD) },   // v0.131: in the woods the trees' rustle is the wind
       { key: 'rain',           vol: 0.75, w: () => RAIN },
       { key: 'river',          vol: 0.8,  place: 'river', near: 30, far: 480, p: 0.5, w: () => 1 },   // v0.116: a long source: heard far, louder step by step
       { key: 'river_mouth',    vol: 0.75, pt: [1480, 1400], near: 30, far: 320, p: 0.7, w: () => 1 },   // v0.115: where the river pours into the lake
@@ -8862,7 +8887,7 @@
     }
     const used = {}, keyOf = new WeakMap(); let gcT = 0;
     const buf = (key) => { if (!SND_LIB[key]) return null; used[key] = gT; const b = AUDIO.sampleBuf('amb_' + key, SND_LIB[key]); if (b) keyOf.set(b, key); return b; };
-    const BIG = ['night_crickets', 'day_meadow', 'wind', 'rain', 'river', 'river_mouth', 'lake'];   // v0.118: 40 s loops (15 MB each, decoded): freed after 40 s unheard
+    const BIG = ['night_crickets', 'day_meadow', 'wind', 'rain', 'river', 'river_mouth', 'lake', 'trees'];   // v0.118: 40 s loops (15 MB each, decoded): freed after 40 s unheard
 
     const live = {};
     // v0.121: how much the still water moves where the ear is: the open lake 1, the pond 0.6, the swamp among the reeds 0.35
@@ -8896,6 +8921,37 @@
     const SIDE = [{ id: 'crickets_L', s: -1, off: 0 }, { id: 'crickets_R', s: 1, off: 20 }];
     const grassAt = (x, y) => WORLD_GEN.getSurfaceAudioName(x, y) === 'grass' && WORLD_GEN.getWaterDist(x, y) > 6;
     let calm = 1;
+    // v0.131: the trees: their rustle comes from the side where they are (two copies of the loop, 30 s apart, left and right), as loud as
+    // there are trees on that side within ~120 px, and it swells when a gust crosses (WIND.gustAt: the same gust that moves the leaves).
+    // Deep in the woods it is all around; beside one tree in a meadow, a faint whisper from its side. forestD (0..1) also lowers the open wind.
+    const TSIDE = [{ id: 'trees_L', s: -1, off: 0 }, { id: 'trees_R', s: 1, off: 30 }];
+    let TG = null, forestD = 0, tGust = 0;
+    function treeGrid() {
+      if (TG) return TG;
+      const C = Math.ceil(CONFIG.WORLD_W / 32), R = Math.ceil(CONFIG.WORLD_H / 32); TG = { C, R, n: new Uint8Array(C * R) };
+      for (const p of WORLD_GEN.getProps()) if (p.type === 'tree') { const x = Math.floor((p.x + p.w / 2) / 32), y = Math.floor((p.sortY !== undefined ? p.sortY : p.y + p.h) / 32); if (x >= 0 && y >= 0 && x < C && y < R) TG.n[y * C + x] = Math.min(255, TG.n[y * C + x] + 1); }
+      return TG;
+    }
+    function treeSide(L, sd) {
+      const G = treeGrid(); let s = 0, n = 0;
+      for (const r of [24, 60, 110]) for (const a of [-1.2, -0.6, 0, 0.6, 1.2]) {
+        n++; const x = Math.floor((L.x + sd * Math.cos(a) * r) / 32), y = Math.floor((L.y + Math.sin(a) * r * 0.8) / 32);
+        if (x >= 0 && y >= 0 && x < G.C && y < G.R) s += Math.min(1, G.n[y * G.C + x] / 1.5);
+      }
+      return s / n;
+    }
+    function trees(L, ac, now, inside) {
+      const b = buf('trees'); tGust += ((typeof WIND !== 'undefined' ? Math.min(1, WIND.gustAt(L.x, L.y)) : 0) - tGust) * 0.15;
+      const night = 1 - 0.3 * nightW(), wind = (0.5 + 0.5 * tGust) * night * (1 + 0.25 * RAIN);
+      let sum = 0;
+      TSIDE.forEach(sd => {
+        const dens = treeSide(L, sd.s); sum += dens;
+        const vol = b ? 0.5 * Math.pow(dens, 0.8) * wind * MIX : 0;
+        if (live[sd.id]) live[sd.id].bright = 12000;
+        drive(sd.id, b, vol, { k: 1, pan: 0.6 * sd.s, t: 0.1 + 0.25 * (1 - dens) }, ac, now, 1, 0.8, sd.off);   // a few trees: farther, duller
+      });
+      forestD = Math.min(1, sum / 2 * 1.4);
+    }
     function grassSide(L, sd) {
       let g = 0, n = 0;
       for (const r of [22, 54, 96]) for (const a of [-1.2, -0.6, 0, 0.6, 1.2]) { n++; if (grassAt(L.x + sd * Math.cos(a) * r, L.y + Math.sin(a) * r * 0.8)) g++; }
@@ -8983,6 +9039,7 @@
       const now = ac.currentTime;
       for (const e of LOOPS) loopTick(e, L, ac, now);
       crickets(L, ac, now, inside);
+      trees(L, ac, now, inside);   // v0.131
       frogs(L, ac);
       for (const e of CALLS) callTick(e, L, ac);
     }
