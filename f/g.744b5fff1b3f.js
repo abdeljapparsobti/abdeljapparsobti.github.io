@@ -167,6 +167,14 @@
      The old wooden bridge (CONFIG.BRIDGE) stays as the reserved area of the map, so nothing else on the map moved. */
   const STONE_BRIDGE = {"x":1531,"y":519,"w":248,"h":85,"lift":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-0.08,-0.18,-0.23,-0.23,-0.23,-0.23,-0.23,-0.15,0.05,0.24,0.34,0.43,0.71,1.01,1.31,1.61,1.91,2.21,2.61,2.88,3.08,3.38,3.63,3.83,4.17,4.53,4.81,5.23,5.59,5.98,6.39,6.74,7.04,7.34,7.61,7.91,8.21,8.57,8.99,9.36,9.67,10.06,10.35,10.66,10.89,11.09,11.29,11.49,11.64,11.8,12.08,12.38,12.61,12.9,13.2,13.5,13.78,13.91,14.01,14.11,14.17,14.26,14.46,14.66,14.86,15.04,15.24,15.44,15.6,15.64,15.64,15.64,15.64,15.65,15.75,15.85,15.95,16.05,16.15,16.25,16.34,16.38,16.38,16.38,16.38,16.38,16.38,16.38,16.35,16.25,16.15,16.05,15.95,15.85,15.75,15.66,15.64,15.64,15.64,15.64,15.6,15.42,15.22,15.04,14.84,14.64,14.44,14.24,14.17,14.12,14.02,13.93,13.78,13.51,13.21,12.91,12.61,12.38,12.1,11.8,11.63,11.48,11.28,11.08,10.88,10.67,10.38,10.07,9.68,9.37,9.0,8.59,8.22,7.91,7.64,7.34,7.04,6.74,6.39,5.98,5.59,5.27,4.86,4.54,4.18,3.84,3.64,3.38,3.09,2.9,2.59,2.19,1.89,1.59,1.3,1.07,0.77,0.51,0.41,0.31,0.13,-0.07,-0.27,-0.29,-0.29,-0.29,-0.29,-0.26,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18],"top":[552,553,552,553,552,553,552,553,553,551,548,547,548,549,546,547,545,545,545,545,544,543,544,545,542,542,543,541,542,541,539,537,536,535,534,534,534,534,534,534,534,534,535,535,535,534,534,534,534,534,534,534,534,533,532,532,532,532,531,531,531,531,531,530,530,530,529,528,528,528,528,527,527,527,527,526,526,525,525,524,524,524,524,523,523,523,523,522,522,522,522,522,521,521,521,520,520,520,520,520,520,520,520,520,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,520,520,520,520,520,520,520,520,520,521,521,521,522,522,522,522,523,523,523,523,523,524,524,524,524,525,525,526,526,526,527,527,527,528,528,528,528,529,530,530,530,531,531,531,531,531,532,532,532,532,533,534,534,534,534,534,534,534,534,535,535,535,535,534,534,534,534,534,534,535,535,536,537,542,539,539,541,542,540,542,543,543,545,544,544,544,542,544,547,548,549,550,547,548,553,554,554,552,553,552,553,554,553,554,9999],"hole":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,603,598,592,591,590,589,588,587,586,585,585,585,584,584,583,582,581,582,581,581,581,580,580,580,580,580,580,579,579,580,579,579,579,579,578,579,580,580,580,580,580,580,580,579,578,579,579,579,579,580,579,579,580,580,580,580,580,580,581,581,581,582,581,582,583,584,584,585,585,585,586,587,588,589,590,592,594,598,603,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],"water":604,"stone":[1562,1743],"bandTop":557,"bandBot":567,"arch":[1614,1694]};
   const STONE_BRIDGE_B64 = { ground: "@0:0", back: "@0:1" };
+  /* v0.133: the LAKE JETTY picture (Gemini, tools/build_jetty.py): 148 x 181 true pixels at (x, y). Parts in picture px: the walkway's
+     planks walk[0]..walk[1], rows 0..deck[2]; the deck's planks deck[0]..deck[1], rows deck[2]..deck[3]; the water line at row water.
+     It replaces the jetty painted by code (FOREST_LAKE.JETTY stays as the map's reserved area). No lantern on it for now (the user). */
+  const JETTY_PIC = { x: 936, y: 1344, w: 148, h: 181, walk: [54, 95], deck: [3, 145, 118, 160], water: 176 };
+  const JETTY_B64 = "@0:2";
+  const BOAT_PIC = { w: 77, h: 46, ring: [2, 9], at: [1088, 1500], tie: [1077, 1497], keel: 40 };   // v0.135: the rowboat (tools/build_boat.py), drawn mirrored (bow to the left): its bow ring at 'at' (world), tied to the jetty's front-right bollard at 'tie'
+  const BOAT_B64 = "@0:3";
+  const LANTERN_ON = false;   // v0.133: the jetty's lantern comes back later, on its own
   function bridgeLift(x, y) {   // how high the road lifts whoever stands at (x, y)
     const B = STONE_BRIDGE, i = x - B.x;
     if (i < 0 || i >= B.w - 1 || y < B.bandTop - 4 || y > B.bandBot + 3 || x < B.stone[0] - 6 || x > B.stone[1] + 6) return 0;
@@ -1037,7 +1045,7 @@
       sprites.portrait_blink = renderPortrait(true);
       // v0.132: the new portrait (Gemini, tools/build_portrait.py: 51 x 51 true pixels, open + blink) on a calm teal; replaces the drawn one once loaded
       LATER.add(() => {
-        const P = { open: "@0:2", blink: "@0:3" };
+        const P = { open: "@0:4", blink: "@0:5" };
         let n = 0; const got = {};
         for (const k in P) { const img = new Image(); img.onload = () => { got[k] = img; if (++n < 2) return;
           for (const q in got) sprites['portrait_' + q] = make(got[q].width, got[q].height, (g) => { g.fillStyle = '#6fa3a0'; g.fillRect(0, 0, got[q].width, got[q].height); g.drawImage(got[q], 0, 0); });
@@ -1077,6 +1085,14 @@
     }
 
     function buildBridgeSprite() {
+      LATER.add(() => { const im = new Image(); im.onload = () => { sprites.jetty_img = make(im.width, im.height, (g) => {   // v0.133
+        g.drawImage(im, 0, 0);
+        // v0.134: the walkway's first rows sink into the earth of the landing: fewer and fewer pixels toward the top (ordered dither), no hard edge
+        const P = JETTY_PIC, x0 = P.walk[0] - 5, x1 = P.walk[1] + 5, d = g.getImageData(x0, 0, x1 - x0, 7), B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], keep = [3, 6, 9, 11, 13, 15, 16];
+        for (let y = 0; y < 7; y++) for (let x = 0; x < x1 - x0; x++) if (B4[(y & 3) * 4 + ((x + x0) & 3)] >= keep[y]) d.data[(y * (x1 - x0) + x) * 4 + 3] = 0;
+        g.putImageData(d, x0, 0);
+      }); }; im.src = IMG(JETTY_B64); });
+      LATER.add(() => { const im = new Image(); im.onload = () => { sprites.boat_img = make(im.width, im.height, (g) => { g.translate(im.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0); }); }; im.src = IMG(BOAT_B64); });   // v0.135
       LATER.add(() => { for (const k in STONE_BRIDGE_B64) { const img = new Image(); img.onload = () => { sprites['sbridge_' + k] = make(img.width, img.height, (g) => { g.drawImage(img, 0, 0); }); }; img.src = IMG(STONE_BRIDGE_B64[k]); } });   // v0.127
       const bw = CONFIG.BRIDGE.w;
       const bh = CONFIG.BRIDGE.h;
@@ -1306,7 +1322,7 @@
     }
 
     // ---- v0.14: farmer RIDING the horse (side view, facing right) - 12 frames, 90x74, seamless 2.0s breathing loop ----
-    const CUSTOM_RIDER_IDLE_B64 = "@0:4";
+    const CUSTOM_RIDER_IDLE_B64 = "@0:6";
     function loadRiderIdle() {
       const img = new Image();
       img.onload = () => {
@@ -1323,7 +1339,7 @@
     }
 
     // ---- v0.14: farmer RIDING the horse WALKING (side view, facing right) - 14 frames, 90x74, seamless gait loop ----
-    const CUSTOM_RIDER_WALK_B64 = "@0:5";
+    const CUSTOM_RIDER_WALK_B64 = "@0:7";
     function loadRiderWalk() {
       const img = new Image();
       img.onload = () => {
@@ -1340,7 +1356,7 @@
     }
 
     // ---- v0.15: HORSE alone, FRONT view (facing the camera) - 12 frames, 56x74, seamless 2.0s breathing loop ----
-    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@0:6";
+    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@0:8";
     function loadHorseFront() {
       const img = new Image();
       img.onload = () => {
@@ -1957,7 +1973,7 @@
 
     /* v0.104: the jetty of the forest lake: a walkway of planks from the shore, a wide deck at its end. Painted on the ground; BRIDGE = one walks on it */
     function jetty(g) {
-      const J = FOREST_LAKE.JETTY, dot = (x, y, c, s) => { g.fillStyle = c; g.fillRect(x, y, 1, 1); if (s !== undefined) surfaceMap[y * W + x] = s; };
+      const J = FOREST_LAKE.JETTY, dot = (x, y, c, s) => { if (s !== undefined) surfaceMap[y * W + x] = s; };   // v0.133: only its surfaces (the map was placed with them); the picture is JETTY_PIC
       const P = [['#d39a5e', '#b87c46', '#b27642', '#a86e3c', '#8c5830'], ['#c88f55', '#a96f3d', '#a56b3a', '#9b6335', '#81502b'], ['#dba468', '#c0844c', '#ba7e48', '#b07642', '#926036']];
       const face = (x0, x1, y) => {                // the front edge of the planks above the water: beam, shadow, posts
         for (let x = x0; x < x1; x++) for (let k = 0; k < 7; k++) dot(x, y + k, k === 0 ? '#2c1a0f' : k < 3 ? '#8c5830' : k < 4 ? '#6a4224' : k < 5 ? '#4a2c17' : '#2c1a0f', SURF.BANK);
@@ -2772,6 +2788,37 @@
         flowers = flowers.filter((f) => !onRoad(f.x, f.y));
         props = props.filter((q) => !((q.type === 'flora' || q.type === 'tallgrass' || q.type === 'stone' || q.type === 'boulder') && onRoad((q.x || 0) + (q.w || 0) / 2, q.sortY !== undefined ? q.sortY : (q.y || 0) + (q.h || 0))));
         for (let y = SB.bandTop - 3; y <= SB.bandBot + 3; y++) for (let x = s0; x < s0 + sw; x++) surfaceMap[y * W + x] = SURF.BRIDGE;
+      }
+      { // v0.133: the lake jetty's picture. The old painted jetty's area goes back to water, then the new planks are walked on.
+        const JP = JETTY_PIC, J = FOREST_LAKE.JETTY, X = (c) => JP.x + c, Y = (r) => JP.y + r;
+        for (let y = J.y0; y <= J.y1 + J.dh + 12; y++) for (let x = J.x - J.dw - 1; x <= J.x + J.dw + 1; x++) if (waterDistHalf[y * W + x] < 0) surfaceMap[y * W + x] = SURF.WATER;
+        props.push({ type: 'sbridge', spriteKey: 'jetty_img', x: JP.x, y: JP.y, w: JP.w, h: JP.h, sortY: -1e6 + 1, ground: 1, by: Y(JP.water) });
+        // v0.134: where it meets the land. The path ends in a small earthen landing a little wider than the walkway (a rounded patch,
+        // ragged like every road edge), painted by the same ground() as the whole map; the first planks sink into it (the picture's
+        // top rows thin out, see the sprite); grass tufts and stones at its two corners.
+        { const LX = Math.round(X((JP.walk[0] + JP.walk[1]) / 2)), LY = Y(-7), HW = 31, HH = 11, R = 11, BX0 = LX - 50, BX1 = LX + 50, BY0 = LY - 22, BY1 = LY + 22;
+          const box = g.getImageData(BX0, BY0, BX1 - BX0, BY1 - BY0), bd = box.data;
+          for (let y = BY0; y < BY1; y++) for (let x = BX0; x < BX1; x++) {
+            const i = y * W + x, was = roadDistHalf[i]; if (waterDistHalf[i] < 4) continue;
+            const qx = Math.abs(x - LX) - (HW - R), qy = Math.abs(y - LY) - (HH - R);
+            const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - R + roadWobble(x, y) * 0.6;
+            const now = Math.min(was, clamp(Math.round(d * 2), -120, 120)); if (now === was || now >= 8) continue;   // only the landing and its rim: the grass around keeps its baked look
+            roadDistHalf[i] = now;
+            const col = ground(x, y), o = ((y - BY0) * (BX1 - BX0) + x - BX0) * 4; bd[o] = col[0]; bd[o + 1] = col[1]; bd[o + 2] = col[2];
+          }
+          g.putImageData(box, BX0, BY0);
+          const put = (k, x, y) => { const f = PIXEL_ATLAS.FLORA[k]; if (f) props.push({ type: 'flora', spriteKey: 'fl_' + k, x: x - f[1], y: y - f[2], w: f[4], h: f[5], bx: x, by: y, sortY: y }); };   // (x, y) = where it stands
+          put('grass_tuft', X(JP.walk[0]) - 3, Y(2)); put('rock_mossy', X(JP.walk[0]) - 11, Y(7)); put('grass_tuft', X(JP.walk[0]) - 1, Y(9));
+          put('grass_tuft', X(JP.walk[1]) + 3, Y(1)); put('pebbles', X(JP.walk[1]) + 11, Y(6)); put('grass_tuft', X(JP.walk[1]) + 1, Y(8));
+        }
+        const walk = (x0, x1, y0, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) surfaceMap[y * W + x] = SURF.BRIDGE; };
+        walk(X(JP.walk[0]), X(JP.walk[1]), Y(0) - 4, Y(JP.deck[2] + 6)); walk(X(JP.deck[0] + 2), X(JP.deck[1] - 2), Y(JP.deck[2]), Y(JP.deck[3] - 1));
+        colliders.push(   // the feet (12 x 6, centred) stay on the planks: off the ropes, the edges, the front bollards and the coil of rope
+          { x: X(JP.walk[0]) - 12, y: Y(8), w: 13, h: JP.deck[2] - 14 }, { x: X(JP.walk[1]), y: Y(8), w: 13, h: JP.deck[2] - 14 },
+          { x: X(JP.deck[0]) - 6, y: Y(JP.deck[2] - 4), w: X(JP.walk[0]) - X(JP.deck[0]) + 3, h: 9 }, { x: X(JP.walk[1]) + 3, y: Y(JP.deck[2] - 4), w: X(JP.deck[1]) - X(JP.walk[1]) + 3, h: 9 },
+          { x: X(JP.deck[0]) - 8, y: Y(JP.deck[2]), w: 11, h: JP.deck[3] - JP.deck[2] + 8 }, { x: X(JP.deck[1]) - 3, y: Y(JP.deck[2]), w: 11, h: JP.deck[3] - JP.deck[2] + 8 },
+          { x: X(JP.deck[0]), y: Y(JP.deck[3] - 1), w: JP.deck[1] - JP.deck[0], h: 12 },
+          { x: X(4), y: Y(141), w: 13, h: 18 }, { x: X(132), y: Y(141), w: 14, h: 18 }, { x: X(110), y: Y(144), w: 21, h: 15 });
       }
       if (window.PF_BAKE) window.PF_BAKE({ W, H, ground: terrainCanvas, surfaceMap, waterDistHalf, roadDistHalf, things: JSON.stringify({ foam: foamPoints, flowers, ripples: pondRipples,
         props, colliders, streams: currentStreams.map((q) => Object.assign({}, q, { spline: q.spline === mainRiverSpline ? 0 : 1 })), prox: Array.from(waterProxGrid) }) });
@@ -6945,11 +6992,9 @@
     function place(props, colliders, E) {
       const J = FOREST_LAKE.JETTY, yd = J.y1 + J.dh, rnd = createRNG(10477), surf = (x, y) => E.surfaceMap[Math.round(y) * E.W + Math.round(x)];
       // the jetty: posts along the walkway, on the deck's corners, the lantern at its end, the boat beside it
-      for (const y of [J.y0 + 12]) for (const x of [J.x - J.hw, J.x + J.hw - 1]) thing(props, 'post', x, y);
-      for (const [x, y] of [[J.x - J.dw + 2, J.y1 + 4], [J.x + J.dw - 3, J.y1 + 4], [J.x - J.dw + 2, yd + 1]]) thing(props, 'post', x, y);
-      thing(props, 'post_lamp', J.x + J.dw - 3, yd + 1);
-      for (const x of [J.x - J.hw - 2, J.x + J.hw - 2]) colliders.push({ x, y: J.y0 + 10, w: 4, h: J.y1 - J.y0 - 12 });      // one does not walk off the sides
-      thing(props, 'boat', J.x + J.dw + 54, J.y1 + 20, { type: 'boat' });
+      // v0.133: the posts and the lantern are in the jetty's picture now (JETTY_PIC; the lantern later); the boat is moored at the deck's right side
+      // v0.135: the new rowboat floats alongside the deck's right side, its bow tied to the front-right bollard (to step into it from the deck, later)
+      { const B = BOAT_PIC, x = B.at[0] - B.ring[0], y = B.at[1] - B.ring[1]; props.push({ type: 'boat', spriteKey: 'boat_img', x, y, w: B.w, h: B.h, bx: x + B.w / 2, by: y + B.keel, sortY: y + B.h, wet: 1 }); }
       // the swamp's drowned trees
       const at = [];
       for (let i = 0; i < 6000 && at.length < 11; i++) {
@@ -7115,7 +7160,7 @@
       }
     }
     const LAMP = { x: FOREST_LAKE.JETTY.x + FOREST_LAKE.JETTY.dw + 6, y: FOREST_LAKE.JETTY.y1 + FOREST_LAKE.JETTY.dh - 24 };
-    function lights(tod) { const a = clamp((tod.darkAlpha - 0.08) / 0.3, 0, 1); return a > 0.03 ? [{ x: LAMP.x, y: LAMP.y, r: 92, a }] : []; }
+    function lights(tod) { if (!LANTERN_ON) return []; const a = clamp((tod.darkAlpha - 0.08) / 0.3, 0, 1); return a > 0.03 ? [{ x: LAMP.x, y: LAMP.y, r: 92, a }] : []; }
     return { place, dead, drawWater, drawAir, lights, _t: () => ({ shoal, frogs, leapNow: () => TROUT.leapNow(), mist: () => !!mistTile }) };
   })();
 
@@ -7236,6 +7281,37 @@
      A puff leaves the chimney small, dense and quick, slows down as it rises, swells, leans east with the breeze (more in a gust,
      WIND.gustAt), wobbles, and breaks up into scattered pixels before it is gone. More smoke at breakfast and in the evening,
      embers only at night, a thin thread at midday; in the rain it stays low and is blown sideways. */
+  /* v0.135: BOAT - the rowboat moored at the jetty. It floats: rises and sinks a pixel on the swell, a soft shade under it in the water,
+     the water lapping in light flecks along its hull, and the rope from its bow ring to the bollard follows it, with a little slack */
+  const BOAT = (() => {
+    let shade = null, keel = null;
+    function prep(sp) {
+      const c = document.createElement('canvas'); c.width = sp.width; c.height = sp.height; const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(sp, 0, 0); const im = g.getImageData(0, 0, c.width, c.height), d = im.data; keel = [];
+      for (let x = 0; x < c.width; x++) { let b = -1; for (let y = 0; y < c.height; y++) if (d[(y * c.width + x) * 4 + 3]) b = y; keel.push(b); }
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { d[i] = 12; d[i + 1] = 34; d[i + 2] = 44; d[i + 3] = 80; }
+      g.putImageData(im, 0, 0); shade = c;
+    }
+    function draw(ctx, item, cx, cy, time, SNAP) {
+      const sp = PIXEL_ATLAS.sprites[item.spriteKey]; if (!sp) return;
+      if (!shade) prep(sp);
+      const x = Math.round(item.x - cx), y = Math.round(item.y - cy), dy = SNAP ? 0 : Math.round(Math.sin(time * 1.1) * 0.9);
+      ctx.drawImage(shade, x + 1, y + 2);
+      ctx.drawImage(sp, x, y + dy);
+      if (!SNAP) for (let i = 0; i < keel.length; i++) {          // the water laps along the hull
+        if (keel[i] < 0) continue; const a = Math.sin(time * 2.2 - i * 0.45) + Math.sin(time * 1.3 + i * 0.9) * 0.5;
+        if (a < 0.45) continue; ctx.fillStyle = a > 1.1 ? 'rgba(214,236,238,0.55)' : 'rgba(190,222,228,0.32)'; ctx.fillRect(x + i, y + keel[i] + 1 + (dy > 0 ? 1 : 0), 1, 1);
+      }
+      // the rope: from the bollard to the bow ring, a little slack that hangs down (more when the boat rises toward it)
+      const B = BOAT_PIC, x0 = B.tie[0] - cx, y0 = B.tie[1] - cy, x1 = B.at[0] - cx, y1 = B.at[1] - cy + dy, n = Math.ceil(Math.hypot(x1 - x0, y1 - y0)) + 2;
+      for (let k = 0; k <= n; k++) {
+        const t = k / n, px = Math.round(x0 + (x1 - x0) * t), py = Math.round(y0 + (y1 - y0) * t + Math.sin(Math.PI * t) * (2.4 - dy * 0.6));
+        ctx.fillStyle = '#5a3a1e'; ctx.fillRect(px + 1, py, 1, 1); ctx.fillStyle = (k & 3) === 1 ? '#b8935a' : '#dcbd82'; ctx.fillRect(px, py, 1, 1);
+      }
+    }
+    return { draw };
+  })();
+
   const CHIMNEY = (() => {
     const MX = FARMHOUSE.x - FARMHOUSE.ax + 234, MY = FARMHOUSE.y - FARMHOUSE.ay + 15;   // the slot on top of the chimney
     const R = 11, ST = 2, pics = [], B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -7462,9 +7538,9 @@
           let up = 0; while (up < 9 && y - up > 0 && num[(y - up) * BW + x - X0] >= 0) up++;
           if (up < 8 && WORLD_GEN.getSurfaceType(x, y - up) === SURF.BANK) shade[q] = up === 1 ? 12 : 9 - up;
           { const SB = STONE_BRIDGE, i = x - SB.x; if (i >= 0 && i < SB.w && shade[q] !== 12) { const d = SB.hole[i] >= 0 ? y - SB.hole[i] : y - SB.water; if (d >= -1 && d < 9) shade[q] = Math.max(shade[q], SB.hole[i] >= 0 ? 9 : Math.min(9, 9 - d)); } }   // v0.127: under the arch, and its shadow on the water
-          if (y > 1340 && y < JY + 24 && Math.abs(x - J.x) < J.dw + 9) {     // v0.104: the jetty's shadow
-            if (y >= JY && x >= J.x - J.dw && x < J.x + J.dw + 4) shade[q] = Math.max(shade[q], Math.min(9, JY + 20 - y));
-            else if ((y < J.y1 && x >= J.x + J.hw && x < J.x + J.hw + 7) || (y >= J.y1 && x >= J.x + J.dw && x < J.x + J.dw + 6)) shade[q] = Math.max(shade[q], 6);
+          { const P = JETTY_PIC, wl = P.y + P.water, dk = P.y + P.deck[2];   // v0.133: the jetty's shadow on the water, south and east of its planks
+            if (y >= wl - 2 && y < wl + 16 && x >= P.x + P.deck[0] && x < P.x + P.deck[1] + 3) shade[q] = Math.max(shade[q], Math.min(9, wl + 16 - y));
+            else if ((y >= P.y && y < dk && x >= P.x + P.walk[1] + 4 && x < P.x + P.walk[1] + 12) || (y >= dk && y < wl && x >= P.x + P.deck[1] + 1 && x < P.x + P.deck[1] + 7)) shade[q] = Math.max(shade[q], 6);
           }
         }
         if ((y & 31) === 31) yield;
@@ -7531,7 +7607,7 @@
       const wet = (x0, x1, y0, y1) => { for (let y = Math.max(0, y0 | 0); y < Math.min(H, y1); y += 5) for (let x = Math.max(X0, x0 | 0); x < Math.min(W, x1); x += 5) if (num[y * BW + x - X0] >= 0) return true; return false; };
       const list = WORLD_GEN.getProps().filter((p) => (p.type === 'tree' || p.type === 'flora' || p.type === 'reed' || p.type === 'wrock' || p.type === 'boat' || (p.type === 'sbridge' && !p.ground)) && p.x + p.w > X0).sort((p, q) => p.sortY - q.sortY);
       let done = 0;
-      for (let k = 0; k < 900 && !Object.keys(STONE_BRIDGE_B64).every((q) => PIXEL_ATLAS.sprites['sbridge_' + q]); k++) yield;   // v0.127: the stone bridge's pictures load a moment later
+      for (let k = 0; k < 900 && !(Object.keys(STONE_BRIDGE_B64).every((q) => PIXEL_ATLAS.sprites['sbridge_' + q]) && PIXEL_ATLAS.sprites.boat_img); k++) yield;   // v0.135: and the boat's   // v0.127: the stone bridge's pictures load a moment later
       for (const p of list) {
         const foot = p.type === 'tree' ? p.cy : (p.by !== undefined ? p.by : p.sortY), tall = Math.round(foot - p.y), off = p.type === 'wrock' || p.wet ? -1 : 3;
         if (!wet(p.x, p.x + p.w, foot, foot + tall + 4)) continue;
@@ -7550,9 +7626,10 @@
       }
       // v0.127: the stone bridge is in the list above (both its pictures, mirrored at the wall's foot in the river)
       g.setTransform(1, 0, 0, 1, -X0, 0);
-      { const J = FOREST_LAKE.JETTY, yj = J.y1 + J.dh + 7, jb = (y, h, c) => { g.fillStyle = c; g.fillRect(J.x - J.dw + 1, yj + y, J.dw * 2 - 2, h); };   // v0.104: the jetty
-        for (const x of [J.x - J.dw + 4, J.x - 3, J.x + J.dw - 9]) { g.fillStyle = '#5d3a20'; g.fillRect(x, yj + 3, 5, 12); }
-        jb(0, 3, '#2a1a10'); jb(3, 3, '#6e4526'); jb(6, 2, '#9c673a'); }
+      { const P = JETTY_PIC, yj = P.y + P.water, jb = (y, h, c) => { g.fillStyle = c; g.fillRect(P.x + P.deck[0] + 1, yj + y, P.deck[1] - P.deck[0] - 2, h); };   // v0.133: the jetty's reflection: its posts, the ladder and the deck's edge, upside down
+        for (const c of [5, 37, 98, 135]) { g.fillStyle = '#5d3a20'; g.fillRect(P.x + c, yj, 9, 10); }
+        for (const c of [62, 82]) { g.fillStyle = '#6e4526'; g.fillRect(P.x + c, yj, 3, 18); }
+        jb(10, 3, '#2a1a10'); jb(13, 4, '#6e4526'); jb(17, 2, '#9c673a'); }
       yield;
       const R = new Uint32Array(n);
       for (let y = 0; y < H; y += 48) {            // read in bands, so that no moment is long
@@ -8568,7 +8645,7 @@
         } else if (item.type === 'reed') {
           BANKS.drawReed(ctx, item, cx, cy, time);
         } else if (item.type === 'boat') {
-          const bs = PIXEL_ATLAS.sprites[item.spriteKey]; if (bs) ctx.drawImage(bs, Math.round(item.x - cx), Math.round(item.y - cy + (SNAP ? 0 : Math.sin(time * 1.1) * 0.9)));
+          BOAT.draw(ctx, item, cx, cy, time, SNAP);   // v0.135
         } else if (item.type === 'wrock') {
           BANKS.drawStone(ctx, item, cx, cy);
         } else if (item.type === 'sbridge') {
