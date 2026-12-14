@@ -635,6 +635,7 @@
       if (!outLP) { outLP = ctx.createBiquadFilter(); outLP.type = 'lowpass'; outLP.frequency.value = 20000; outLP.Q.value = 0.5; outGain = ctx.createGain(); outLP.connect(outGain); outGain.connect(masterGain); }
       return outLP;
     }
+    const roomBus = () => ctx ? masterGain : null;   // v0.136: the coop's own sounds (rain on its roof): never muffled
     function setInside(v) { if (!outBus()) return; const t = ctx.currentTime; outLP.frequency.setTargetAtTime(v ? 650 : 20000, t, 0.35); outGain.gain.setTargetAtTime(v ? 0.5 : 1, t, 0.35); }
     // v0.124: a soft rain made by code (filtered noise + a few drops), until the recording of the rain comes (through the outside bus:
     // muffled in the coop, where it sounds like rain on the roof)
@@ -673,7 +674,7 @@
     window.addEventListener('pointerup', () => { away = false; if (ctx && ctx.state !== 'running' && !document.hidden) hush(); }, true);
 
     return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, playCroak, playPlop, toggle, loadSample, playSample, state: () => ctx ? ctx.state : 'none',
-      ctx: () => ctx, outBus, setInside, sampleBuf, dropSample, synth, setRainSynth };   // v0.110: for AMBIENCE
+      ctx: () => ctx, outBus, roomBus, setInside, sampleBuf, dropSample, synth, setRainSynth };   // v0.110: for AMBIENCE
   })();
 
   /* v0.83: SCREEN - on a phone the game is always sideways (landscape). In the app the lock usually works at once; a browser only
@@ -1316,7 +1317,7 @@
           c._ax = 45; c._ay = 70; // anchor = ground contact between the hooves
           frames.push(c);
         }
-        sprites.horse_idle12 = frames;
+        sprites.horse_idle12 = frames; makeLeft();   // v0.138
       };
       img.src = IMG(CUSTOM_HORSE_IDLE_B64);
     }
@@ -1333,7 +1334,7 @@
           c._ax = 46; c._ay = 70; // hooves line up with the unmounted horse sprite
           frames.push(c);
         }
-        sprites.rider_idle12 = frames;
+        sprites.rider_idle12 = frames; makeLeft();   // v0.138
       };
       img.src = IMG(CUSTOM_RIDER_IDLE_B64);
     }
@@ -1350,13 +1351,35 @@
           c._ax = 46; c._ay = 70; // same anchor as the standing rider sheet
           frames.push(c);
         }
-        sprites.rider_walk14 = frames;
+        sprites.rider_walk14 = frames; makeLeft();   // v0.138
       };
       img.src = IMG(CUSTOM_RIDER_WALK_B64);
     }
 
+    // ---- v0.138: the horse facing LEFT. A real horse's socks do not swap sides: the side sheets face right (we see its LEFT side,
+    // white sock on the near front leg = its left front). Facing left we see its RIGHT side: the near front leg (its right front) is
+    // brown and the white sock is on the far front leg. So the left frames are not a plain mirror: mirror + this patch (only the
+    // front-leg pixels that change, made by tools/horse_left_socks.py, assets/horse/left/). Rows of 90x74 frames: standing horse 12,
+    // rider standing 12, rider walking 14. sprites.<name>_L, drawn without flipping (_ax mirrored); SKINS repaints them (mirror, then _patch).
+    const HORSE_LEFT_PATCH_B64 = "@0:8";
+    let leftPatch = null;
+    function makeLeft() {
+      if (!leftPatch) return;
+      [['horse_idle12', 0], ['rider_idle12', 1], ['rider_walk14', 2]].forEach(([k, row]) => {
+        const src = sprites[k];
+        if (!src || sprites[k + '_L']) return;
+        sprites[k + '_L'] = src.map((c, i) => {
+          const patch = make(90, 74, (g) => { g.drawImage(leftPatch, i * 90, row * 74, 90, 74, 0, 0, 90, 74); });
+          const m = make(90, 74, (g) => { g.translate(90, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(patch, 0, 0); });
+          m._ax = 90 - c._ax; m._ay = c._ay; m._patch = patch; m._L = true;
+          return m;
+        });
+      });
+    }
+    function loadHorseLeft() { const img = new Image(); img.onload = () => { leftPatch = img; makeLeft(); }; img.src = IMG(HORSE_LEFT_PATCH_B64); }
+
     // ---- v0.15: HORSE alone, FRONT view (facing the camera) - 12 frames, 56x74, seamless 2.0s breathing loop ----
-    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@0:8";
+    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@2:0";
     function loadHorseFront() {
       const img = new Image();
       img.onload = () => {
@@ -1373,7 +1396,7 @@
     }
 
     // ---- v0.18: HORSE alone, BACK view (tail toward the camera) - 12 frames, 56x74, seamless 2.25s breathing loop. Loaded but NOT drawn yet: it goes live together with the rider-from-behind sheets ----
-    const CUSTOM_HORSE_BACK_IDLE_B64 = "@2:0";
+    const CUSTOM_HORSE_BACK_IDLE_B64 = "@2:1";
     function loadHorseBack() {
       const img = new Image();
       img.onload = () => {
@@ -1390,7 +1413,7 @@
     }
 
     // ---- v0.19: farmer RIDING the horse, BACK view (facing away from the camera) - 12 frames, 56x78 (taller than the front: the hat reaches higher), seamless 2.67s breathing loop ----
-    const CUSTOM_RIDER_BACK_IDLE_B64 = "@2:1";
+    const CUSTOM_RIDER_BACK_IDLE_B64 = "@2:2";
     function loadRiderBack() {
       const img = new Image();
       img.onload = () => {
@@ -1407,7 +1430,7 @@
     }
 
     // ---- v0.20: farmer RIDING the horse WALKING, BACK view - 26 frames, 56x78, seamless gait loop (26 video frames = 1.08s at source speed) ----
-    const CUSTOM_RIDER_BACK_WALK_B64 = "@2:2";
+    const CUSTOM_RIDER_BACK_WALK_B64 = "@2:3";
     const CUSTOM_HOUSE_B64 = "@1:11";
     // v0.33: chicken coop (static picture), 142x129, 1 game pixel per Gemini pixel-art block
     const CUSTOM_COOP_B64 = "@1:12";
@@ -1462,7 +1485,7 @@
     }
     // v0.44: pen gate opening / closing (Gemini Neon video, 1:1 on the Gemini pixel grid, tools/build_gate.py): 23 frames 58x54,
     // 0 closed, 1-3 latch up, 4-11 swing OUT (toward the camera, strap hinges on the left), 12 open, 13-20 swing back, 21-22 latch down.
-    const GATE_ANIM_B64 = "@2:3";
+    const GATE_ANIM_B64 = "@2:4";
     function loadGateAnim() {
       const img = new Image();
       img.onload = () => { const W = 58, H = img.height; sprites.gate_anim = []; for (let k = 0; k < 23; k++) sprites.gate_anim.push(make(W, H, (g) => { g.drawImage(img, k * W, 0, W, H, 0, 0, W, H); })); };
@@ -1473,13 +1496,13 @@
     // the game's dark outline added, so he looks exactly like the game farmer): 51 frames 59x65 at 12 fps; the gate in it lines
     // up with the gate sheet at x+2; gate_open_flat = the open gate alone (door edge-on at its left post); farmer_hold = him
     // alone in the last frame (shown, standing, until the player moves - no jump at the hand-over).
-    const GATE_CLIP_B64 = "@2:4";
-    const GATE_OPEN_FLAT_B64 = "@2:5";
-    const FARMER_HOLD0_B64 = "@2:6";
+    const GATE_CLIP_B64 = "@2:5";
+    const GATE_OPEN_FLAT_B64 = "@2:6";
+    const FARMER_HOLD0_B64 = "@2:7";
     // v0.58: the gate from INSIDE the pen (tools/build_gate_inside2.py): the gate leaf drawn from the game's own gate picture,
     // the farmer = the game sprite with one arm from Gemini 1000145088 (him alone): opening = his arm pushes, closing = it pulls
-    const GATE_IN_OPEN_B64 = "@2:7";
-    const GATE_IN_CLOSE_B64 = "@2:8";
+    const GATE_IN_OPEN_B64 = "@2:8";
+    const GATE_IN_CLOSE_B64 = "@2:9";
     const FARMER_HOLD_B64 = "@5:0";
     function loadGateClip() {
       const img = new Image();
@@ -1745,6 +1768,7 @@
       loadFence();
       loadFlora();   // v0.41
       loadHorseIdle();
+      loadHorseLeft();   // v0.138
       loadChickens();
       loadHay();     // v0.40
       // v0.67: the rest right after it, one at a time
@@ -1777,7 +1801,7 @@
         { k: ['gate_clip'], w: 59, h: 65, m: 1, x: 0, y: 0 }, { k: ['gate_in_open'], w: 61, h: 74, m: 1, x: 0, y: 65 }, { k: ['gate_in_close'], w: 61, h: 74, m: 1, x: 1159, y: 65 },
         { k: ['farmer_hold'], w: 24, h: 55, m: 1, x: 2196, y: 65 }, { k: ['farmer_hold0'], w: 24, h: 55, m: 1, x: 2220, y: 65 },
         { k: ['coop_enter'], w: 88, h: 77, m: 2, x: 0, y: 0 }, { k: ['coop_exit'], w: 88, h: 77, m: 2, x: 0, y: 77 },
-        { k: ['rider_idle12'], w: 90, h: 74, m: 3, x: 0, y: 0 }, { k: ['rider_walk14'], w: 90, h: 74, m: 3, x: 1080, y: 0 },
+        { k: ['rider_idle12', 'rider_idle12_L'], w: 90, h: 74, m: 3, x: 0, y: 0 }, { k: ['rider_walk14', 'rider_walk14_L'], w: 90, h: 74, m: 3, x: 1080, y: 0 },   // v0.138: + the left frames
         { k: ['rider_back_idle12'], w: 56, h: 78, m: 3, x: 0, y: 74 }, { k: ['rider_back_walk26'], w: 56, h: 78, m: 3, x: 672, y: 74 },
         { k: ['rider_front_idle12'], w: 56, h: 74, m: 3, x: 0, y: 152 }, { k: ['rider_front_walk28'], w: 56, h: 74, m: 3, x: 672, y: 152 },
         { k: ['plow_side'], w: 179, h: 72, m: 4, x: 0, y: 72 }, { k: ['plow_turn'], w: 179, h: 72, m: 4, x: 0, y: 0 },
@@ -1834,7 +1858,7 @@
         }
       }
       g.putImageData(out, 0, 0);
-      if (mirror) { const m = mirror.getContext('2d'); m.setTransform(1, 0, 0, 1, 0, 0); m.clearRect(0, 0, FW, FH); m.translate(FW, 0); m.scale(-1, 1); m.drawImage(c, 0, 0); }
+      if (mirror) { const m = mirror.getContext('2d'); m.setTransform(1, 0, 0, 1, 0, 0); m.clearRect(0, 0, FW, FH); m.translate(FW, 0); m.scale(-1, 1); m.drawImage(c, 0, 0); m.setTransform(1, 0, 0, 1, 0, 0); if (mirror._patch) m.drawImage(mirror._patch, 0, 0); }   // v0.138: the horse's left socks
     }
     function dress(job, end) {   // false = its pictures (or the part map) are not loaded yet, or the time of this turn is over
       const sh = job.sh, sets = sh.k.map((k) => PIXEL_ATLAS.sprites[k]), map = maps[sh.m];
@@ -8327,14 +8351,14 @@
       }
       function horseSprite(time) {
         const SP = PIXEL_ATLAS.sprites, f = HORSE.facing;
-        const set = (f === 'down' && SP.horse_front_idle12) ? SP.horse_front_idle12 : (f === 'up' && SP.horse_back_idle12) ? SP.horse_back_idle12 : SP.horse_idle12;
+        const set = (f === 'down' && SP.horse_front_idle12) ? SP.horse_front_idle12 : (f === 'up' && SP.horse_back_idle12) ? SP.horse_back_idle12 : (f === 'left' && SP.horse_idle12_L) ? SP.horse_idle12_L : SP.horse_idle12;   // v0.138
         return set ? set[Math.floor(time * 1000 / HORSE.frameMs) % set.length] : null;
       }
       function actors(g, ox, oy, k, time) {
         const pS = PLAYER.state, mounted = pS.mounted || PLOW.teamOn();
         if (!mounted) {
           const hs = horseSprite(time);
-          if (!real(g, hs, HORSE.x * S - ox, HORSE.y * S - oy, HORSE.facing === 'left', 22)) horse(g, HORSE.x * S - ox, HORSE.y * S - oy, k);
+          if (!real(g, hs, HORSE.x * S - ox, HORSE.y * S - oy, HORSE.facing === 'left' && !(hs && hs._L), 22)) horse(g, HORSE.x * S - ox, HORSE.y * S - oy, k);
         }
         for (const ck of CHICKENS.list) {
           const sp = CHICKENS.sprite(ck);
@@ -8514,11 +8538,14 @@
           // v0.19: back view (tail toward the camera) when the horse faces 'up' and both back sheets are loaded
           const backOK = !frontOK && HORSE.facing === 'up' && SP.horse_back_idle12 && SP.rider_back_idle12;
           const narrow = frontOK || backOK;
-          const hf = frontOK ? SP.horse_front_idle12 : (backOK ? SP.horse_back_idle12 : SP.horse_idle12);
-          const rf = frontOK ? SP.rider_front_idle12 : (backOK ? SP.rider_back_idle12 : SP.rider_idle12);
+          // v0.138: facing left = the left frames (his right side, socks on the right legs), drawn without flipping
+          const faceL = !narrow && (HORSE.facing === 'left' || (HORSE.facing === 'down' && HORSE.side === 'left'));
+          const useL = faceL && !!(SP.horse_idle12_L && SP.rider_idle12_L && SP.rider_walk14_L);
+          const hf = frontOK ? SP.horse_front_idle12 : (backOK ? SP.horse_back_idle12 : (useL ? SP.horse_idle12_L : SP.horse_idle12));
+          const rf = frontOK ? SP.rider_front_idle12 : (backOK ? SP.rider_back_idle12 : (useL ? SP.rider_idle12_L : SP.rider_idle12));
           const hx = Math.round(HORSE.x - cx);
           const hy = Math.round(HORSE.y - cy) - bridgeLift(HORSE.x, HORSE.y);   // v0.127
-          const flip = !narrow && (HORSE.facing === 'left' || (HORSE.facing === 'down' && HORSE.side === 'left'));
+          const flip = faceL && !useL;
           const rAlpha = rf ? RIDE.riderAlpha() : 0;
           const ridingMove = pState.mounted && pState.moving;
           const hs = WADE.sinkOf('horse');   // v0.46: wading
@@ -8540,7 +8567,7 @@
             // v0.14: real side walk cycle while moving (the same cycle, faster, when galloping); standing breathing otherwise
             // v0.16: real FRONT walk cycle (rider_front_walk28); if that sheet is not loaded yet, the front standing rider glides with a small hoof-beat bob instead
             // v0.20: real BACK walk cycle (rider_back_walk26); if that sheet is not loaded yet, the standing back rider glides with a small hoof-beat bob instead (as in v0.19)
-            const wf = frontOK ? SP.rider_front_walk28 : (backOK ? SP.rider_back_walk26 : SP.rider_walk14);
+            const wf = frontOK ? SP.rider_front_walk28 : (backOK ? SP.rider_back_walk26 : (useL ? SP.rider_walk14_L : SP.rider_walk14));
             if (ridingMove && wf) {
               const ms = frontOK ? (pState.running ? HORSE.frontRunMs : HORSE.frontWalkMs)
                                  : (backOK ? (pState.running ? HORSE.backRunMs : HORSE.backWalkMs)
@@ -8566,7 +8593,7 @@
           WATER.saw(rSpr || hSpr, HORSE.x, HORSE.y, hs, flip, 1);
           if (narrow || hsF === hsB) WADE.drawSunk(ctx, narrow ? hs : hsF, hy, -4000, 8000, hfn, hx, narrow ? 12 : 26, time, ridingMove);
           else {   // front legs in the water, hind legs still on the bank (or the other way): the body tilts
-            const fwd = flip ? -1 : 1;
+            const fwd = faceL ? -1 : 1;
             WADE.drawSunk(ctx, { a: hsB, b: hsF, xa: hx - fwd * 26, xb: hx + fwd * 14 }, hy, hx - 60, hx + 60, hfn, 0, 0, time, ridingMove);
             if (hsF) WADE.ripple(ctx, hx + fwd * 14, hy, 11, time, ridingMove);
             if (hsB) WADE.ripple(ctx, hx - fwd * 26, hy, 9, time, ridingMove);
@@ -8890,6 +8917,10 @@
   // v0.119: the lake - Pixabay (freesound_community #59256, gentle lapping close to the bank), one natural 45 s loop (v0.120: 69-114 s, the calm part without the low knocks)
   SND_LIB.lake = "@14:0";
   SND_LIB.trees = "@15:0";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
+  // v0.136: rain - Pixabay boons_freak #188158 (steady heavy rain outdoors, 4-44 s; the few sharp ticks lowered) / freesound_community #29298
+  // (rain on a window, heard from inside: the rain on the coop roof, 5-27 s; its 60 Hz hum and low rumble filtered out)
+  SND_LIB.rain = "@16:0";
+  SND_LIB.rain_on_coop_roof = "@17:0";
   // v0.119: lake_lap removed (the user: bad, not in harmony with the game - 20 single laps at random sounded broken)
   // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
   const AMBIENCE = (() => {
@@ -8903,7 +8934,6 @@
     const LOOPS = [
       { key: 'day_meadow',     vol: 0.42, w: () => dayW() * (1 - 0.8 * RAIN) },
       { key: 'wind',           vol: 0.32, w: () => (0.55 + 0.45 * gust + 0.5 * RAIN) * (1 - 0.65 * forestD) },   // v0.131: in the woods the trees' rustle is the wind
-      { key: 'rain',           vol: 0.75, w: () => RAIN },
       { key: 'river',          vol: 0.8,  place: 'river', near: 30, far: 480, p: 0.5, w: () => 1 },   // v0.116: a long source: heard far, louder step by step
       { key: 'river_mouth',    vol: 0.75, pt: [1480, 1400], near: 30, far: 320, p: 0.7, w: () => 1 },   // v0.115: where the river pours into the lake
       { key: 'lake',           vol: 0.5,  place: 'still', near: 18, far: 240, p: 0.8, bright: 9000, w: () => (0.6 + 0.4 * gust) * (1 - 0.25 * nightW()) + 0.3 * RAIN },   // v0.121: a calm lake: softer, mostly heard close to the bank, the waves come with the wind and are calmer at night
@@ -8964,15 +8994,15 @@
       return { k: r * fade, pan: Math.max(-0.85, Math.min(0.85, dx / 140)) * Math.min(1, d / 40), t: Math.max(0, Math.min(1, d / far)) };
     }
     const cutoff = (t) => 1500 * Math.pow(16000 / 1500, 1 - t * t);   // far = duller, gently
-    function chain(ac) {                     // file -> volume -> low-pass -> left / right -> the outside bus
+    function chain(ac, bus) {                // file -> volume -> low-pass -> left / right -> the outside bus (v0.136: or another)
       const g = ac.createGain(), lp = ac.createBiquadFilter(), pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
       g.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 16000; lp.Q.value = 0.5;
-      g.connect(lp); if (pan) { lp.connect(pan); pan.connect(AUDIO.outBus()); } else lp.connect(AUDIO.outBus());
+      const to = bus || AUDIO.outBus(); g.connect(lp); if (pan) { lp.connect(pan); pan.connect(to); } else lp.connect(to);
       return { g, lp, pan };
     }
     const used = {}, keyOf = new WeakMap(); let gcT = 0;
     const buf = (key) => { if (!SND_LIB[key]) return null; used[key] = gT; const b = AUDIO.sampleBuf('amb_' + key, SND_LIB[key]); if (b) keyOf.set(b, key); return b; };
-    const BIG = ['night_crickets', 'day_meadow', 'wind', 'rain', 'river', 'river_mouth', 'lake', 'trees'];   // v0.118: 40 s loops (15 MB each, decoded): freed after 40 s unheard
+    const BIG = ['night_crickets', 'day_meadow', 'wind', 'rain', 'river', 'river_mouth', 'lake', 'trees', 'rain_on_coop_roof'];   // v0.118: 40 s loops (15 MB each, decoded): freed after 40 s unheard
 
     const live = {};
     // v0.121: how much the still water moves where the ear is: the open lake 1, the pond 0.6, the swamp among the reeds 0.35
@@ -8984,14 +9014,14 @@
       drive(e.key, b, b ? want : 0, pl, ac, now, 1, 0.5);
     }
     // one looping file at its volume / side / dullness; silent: fade out, and after 4 s stop the file (nothing plays for nothing)
-    function drive(id, b, vol, pl, ac, now, rate, tau, off) {
+    function drive(id, b, vol, pl, ac, now, rate, tau, off, bus) {
       let o = live[id];
       if (vol < 0.002) {
         if (o) o.vol = 0;
         if (o && o.src) { o.g.gain.setTargetAtTime(0, now, tau * 0.5); if ((o.quiet += STEP) > 4) { try { o.src.stop(); } catch (_) {} o.src = null; } }
         return;
       }
-      if (!o) o = live[id] = chain(ac);
+      if (!o) o = live[id] = chain(ac, bus);
       o.quiet = 0;
       if (!o.src) { o.key = keyOf.get(b); o.src = ac.createBufferSource(); o.src.buffer = b; o.src.loop = true; o.src.playbackRate.value = rate; o.src.connect(o.g); o.src.start(now, off === undefined ? Math.random() * b.duration : off % b.duration); }
       o.g.gain.setTargetAtTime(vol, now, tau);
@@ -9036,6 +9066,16 @@
         drive(sd.id, b, vol, { k: 1, pan: 0.6 * sd.s, t: 0.1 + 0.25 * (1 - dens) }, ac, now, 1, 0.8, sd.off);   // a few trees: farther, duller
       });
       forestD = Math.min(1, sum / 2 * 1.4);
+    }
+    // v0.136: the rain (WEATHER: RAIN 0..1, it swells and eases with the gusts). One recording of a heavy rain: a light rain is the same
+    // rain softer and duller (its sharp top drops away), the downpour the full sound. Inside the coop the outside rain is muffled (the
+    // outside bus) and lower, and the rain on the coop's own roof is heard instead, close and clear (not muffled: it is in the room).
+    function rain(ac, now, inside) {
+      const r = RAIN, b = r > 0.002 ? buf('rain') : null;
+      if (live.rain) live.rain.bright = 5000 + 15000 * r;
+      drive('rain', b, b ? 0.75 * Math.pow(r, 0.8) * (inside ? 0.55 : 1) * MIX : 0, { k: 1, pan: 0, t: 0 }, ac, now, 1, 0.8);
+      const rb = inside && r > 0.002 ? buf('rain_on_coop_roof') : null;
+      drive('rain_roof', rb, rb ? 0.8 * Math.pow(r, 0.7) * MIX : 0, { k: 1, pan: 0, t: 0 }, ac, now, 1, 0.45, undefined, AUDIO.roomBus());
     }
     function grassSide(L, sd) {
       let g = 0, n = 0;
@@ -9125,6 +9165,7 @@
       for (const e of LOOPS) loopTick(e, L, ac, now);
       crickets(L, ac, now, inside);
       trees(L, ac, now, inside);   // v0.131
+      rain(ac, now, inside);   // v0.136
       frogs(L, ac);
       for (const e of CALLS) callTick(e, L, ac);
     }
