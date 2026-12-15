@@ -1378,6 +1378,45 @@
     }
     function loadHorseLeft() { const img = new Image(); img.onload = () => { leftPatch = img; makeLeft(); }; img.src = IMG(HORSE_LEFT_PATCH_B64); }
 
+    // ---- v0.139: the horse seen three-quarter from the front, bottom-RIGHT (Gemini videos made facing bottom-left, flipped by
+    // tools/build_horse_diag.py: near front leg = its left front = white sock). 80x78 frames, hooves on row 74, centre x 40.
+    // Rider walking 28 / standing 12 / weight shift 15, horse alone standing 12 / weight shift 14. Bottom-LEFT = mirrored + a
+    // sock patch (tools/horse_left_socks.py auto, rows in the same order), like the side view in v0.138.
+    const HORSE_DR_RIDER_WALK_B64 = "";
+    const HORSE_DR_RIDER_IDLE_B64 = "";
+    const HORSE_DR_RIDER_SHIFT_B64 = "";
+    const HORSE_DR_IDLE_B64 = "";
+    const HORSE_DR_SHIFT_B64 = "";
+    const HORSE_DL_PATCH_B64 = "";
+    function loadHorseDiag() {
+      if (!HORSE_DR_RIDER_WALK_B64) return;   // v0.139b: the diagonal is off (his decision 2026-12-15: it did not match the side view); its sheets are kept in assets/horse/diag/
+      const L = [['rider_dr_walk28', HORSE_DR_RIDER_WALK_B64, 28, 0], ['rider_dr_idle12', HORSE_DR_RIDER_IDLE_B64, 12, 1], ['rider_dr_shift15', HORSE_DR_RIDER_SHIFT_B64, 15, 2],
+        ['horse_dr_idle12', HORSE_DR_IDLE_B64, 12, 3], ['horse_dr_shift14', HORSE_DR_SHIFT_B64, 14, 4]];
+      const P = new Image(); let pOK = false;
+      const left = () => {
+        if (!pOK) return;
+        for (const [k, , , row] of L) {
+          const src = sprites[k], kl = k.replace('_dr_', '_dl_');
+          if (!src || sprites[kl]) continue;
+          sprites[kl] = src.map((c, i) => {
+            const patch = make(80, 78, (g) => { g.drawImage(P, i * 80, row * 78, 80, 78, 0, 0, 80, 78); });
+            const m = make(80, 78, (g) => { g.translate(80, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(patch, 0, 0); });
+            m._ax = 80 - c._ax; m._ay = c._ay; m._L = true; return m;
+          });
+        }
+      };
+      P.onload = () => { pOK = true; left(); }; P.src = IMG(HORSE_DL_PATCH_B64);
+      for (const [k, b64, N] of L) {
+        const img = new Image();
+        img.onload = () => {
+          const fr = [];
+          for (let i = 0; i < N; i++) { const c = make(80, 78, (g) => { g.drawImage(img, i * 80, 0, 80, 78, 0, 0, 80, 78); }); c._ax = 40; c._ay = 74; fr.push(c); }
+          sprites[k] = fr; left();
+        };
+        img.src = IMG(b64);
+      }
+    }
+
     // ---- v0.15: HORSE alone, FRONT view (facing the camera) - 12 frames, 56x74, seamless 2.0s breathing loop ----
     const CUSTOM_HORSE_FRONT_IDLE_B64 = "@2:0";
     function loadHorseFront() {
@@ -1768,11 +1807,10 @@
       loadFence();
       loadFlora();   // v0.41
       loadHorseIdle();
-      loadHorseLeft();   // v0.138
       loadChickens();
       loadHay();     // v0.40
       // v0.67: the rest right after it, one at a time
-      for (const f of [loadBasket, loadRiderIdle, loadRiderWalk, loadHorseFront,
+      for (const f of [loadBasket, loadRiderIdle, loadRiderWalk, loadHorseLeft, loadHorseDiag, loadHorseFront,
         loadHorseBack, loadRiderFront, loadRiderBack, loadRiderFrontWalk, loadRiderBackWalk, loadGateAnim, loadGateClip, loadCoopDoor]) LATER.add(f);
     }
 
@@ -3153,7 +3191,10 @@
     frontRunMs: 23,             // v0.16: gallop = the same front cycle played faster (0.64s)
     frontWalkStart: 3,          // v0.16: front walk frame whose legs look most like the standing pose
     side: 'right',              // v0.15: last horizontal facing (used if facing is 'down' but the front sheets are missing)
-    facing: 'right'             // 'right' | 'left' (sprites face right; left = mirrored) | 'down' (v0.15: front view, facing the camera)
+    facing: 'right',            // 'right' | 'left' (sprites face right; left = mirrored) | 'down' (v0.15: front view, facing the camera)
+    view: null, viewOf: null,   // v0.139: the picture when it is a diagonal ('down_right' / 'down_left'; facing is then 'right' / 'left'); valid while facing === viewOf
+    head: null, headOf: null,   // v0.139: heading in degrees (0 right, 90 up, -90 down), turns at a limited rate
+    acc: 0                      // v0.139: 0..1 over its first steps
   };
   // v0.14: riding speeds (px/s) - the farmer's own speeds are 74 walk / 126 run
   const HORSE_SPEED = { walk: 108, run: 184 };
@@ -6205,6 +6246,39 @@
       }
     }
 
+    // v0.139: a real horse never snaps round: its heading turns at a limited rate (it walks an arc, a wider one at a gallop), it
+    // slows down in a sharp turn and picks up speed over its first steps; the picture = the nearest of its drawn views (held a
+    // little past the middle, so it never flickers). Turning through the diagonals is the turning animation.
+    const VIEW_ANG = { right: 0, down_right: -45, down: -90, down_left: -135, left: 180, up: 90 };
+    const angDist = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
+    function horseView() { return (HORSE.view && HORSE.viewOf === HORSE.facing) ? HORSE.view : HORSE.facing; }
+    function horseViews() {
+      const S = PIXEL_ATLAS.sprites, v = ['right', 'left'];
+      if (S.horse_front_idle12 && S.rider_front_idle12) v.push('down');
+      if (S.horse_back_idle12 && S.rider_back_idle12) v.push('up');
+      if (S.rider_dr_walk28 && S.horse_dr_idle12) v.push('down_right');
+      if (S.rider_dl_walk28 && S.horse_dl_idle12) v.push('down_left');
+      return v;
+    }
+    function steerHorse(vx, vy, dt) {
+      const want = Math.atan2(-vy, vx) * 180 / Math.PI, now = horseView();
+      if (HORSE.head == null || HORSE.headOf !== now) HORSE.head = VIEW_ANG[now] ?? 0;
+      const d = ((want - HORSE.head) % 360 + 540) % 360 - 180;
+      const rate = (state.running ? 170 : 240) * (HORSE.acc < 0.5 ? 1.5 : 1);   // deg/s; from a stop it turns round faster
+      HORSE.head = (((HORSE.head + Math.max(-rate * dt, Math.min(rate * dt, d))) % 360) + 540) % 360 - 180;
+      const views = horseViews(); let best = views[0], bd = 999;
+      for (const v of views) { const dd = angDist(HORSE.head, VIEW_ANG[v]); if (dd < bd) { bd = dd; best = v; } }
+      if (views.includes(now) && angDist(HORSE.head, VIEW_ANG[now]) < bd + 12) best = now;
+      const facing = best === 'down_right' ? 'right' : (best === 'down_left' ? 'left' : best);
+      HORSE.facing = facing; if (facing === 'right' || facing === 'left') HORSE.side = facing;
+      HORSE.view = best; HORSE.viewOf = facing; HORSE.headOf = best;
+      state.dir = facing;
+      HORSE.acc = Math.min(1, HORSE.acc + dt / 0.45);
+      const turnSlow = Math.max(0.4, Math.cos(Math.min(Math.abs(d), 180) * Math.PI / 360));
+      const r = HORSE.head * Math.PI / 180;
+      return { mx: Math.cos(r), my: -Math.sin(r), k: (0.5 + 0.5 * HORSE.acc) * turnSlow };
+    }
+
     function update(dt) {
       updateBlink(dt);
 
@@ -6228,22 +6302,14 @@
       if (state.moving) {
         face(vx, vy, dt);
 
-        if (state.mounted) {
-          // v0.15: the horse turns to face the way it is ridden. v0.19: 'up' shows the back view once both back sheets are loaded; until then it keeps the last side view
-          const SPb = PIXEL_ATLAS.sprites;
-          if (state.dir === 'down') HORSE.facing = 'down';
-          else if (state.dir === 'up') {
-            if (SPb.horse_back_idle12 && SPb.rider_back_idle12) HORSE.facing = 'up';
-            else if (HORSE.facing === 'down') HORSE.facing = HORSE.side;
-          }
-          else { HORSE.facing = state.dir; HORSE.side = state.dir; }
-        }
+        let mvx = vx, mvy = vy, hk = 1;
+        if (state.mounted) { const sh = steerHorse(vx, vy, dt); mvx = sh.mx; mvy = sh.my; hk = sh.k; }   // v0.139: it walks along its own heading
         if (state.mounted) HORSE.gaitT += dt;
         const wslow = WADE.slow(state.x, state.y, state.mounted ? 'horse' : 'farmer');   // v0.46: water makes every step heavier
         const speed = (state.mounted
           ? (state.running ? HORSE_SPEED.run : HORSE_SPEED.walk)
-          : (state.running ? CONFIG.PLAYER_RUN_SPEED : CONFIG.PLAYER_WALK_SPEED)) * wslow;
-        trySlideMove(vx * speed * dt, vy * speed * dt);
+          : (state.running ? CONFIG.PLAYER_RUN_SPEED : CONFIG.PLAYER_WALK_SPEED)) * wslow * hk;
+        trySlideMove(mvx * speed * dt, mvy * speed * dt);
 
         state.animTimer += dt * (state.running ? 11.2 : 7.2) * wslow;
         if (state.mounted && wslow < 1) HORSE.gaitT -= dt * (1 - wslow);
@@ -6267,7 +6333,7 @@
           }
         }
       } else {
-        HORSE.gaitT = 0;
+        HORSE.gaitT = 0; HORSE.acc = 0;
         state.animTimer += dt * 1.85;
         state.stepTimer = 0.08;
       }
@@ -6313,7 +6379,7 @@
       return state.blinkTimer > 0;
     }
 
-    return { state, update, updateBlink, getSprite, isBlinking, face };
+    return { state, update, updateBlink, getSprite, isBlinking, face, horseView };
   })();
 
   /* v0.89: BASKET - the farmer collects the eggs. His basket waits on the ground beside the steps of the house (TAKE BASKET); he carries it in
@@ -8279,6 +8345,21 @@
     }
 
     // v0.14: draw a horse sprite, mirrored horizontally when the horse faces left
+    // v0.139: now and then the standing horse shifts its weight (lifts a leg and sets it down): the Gemini clip backwards then
+    // forwards, so it starts and ends on the stance of the breathing loop. Not while it walks.
+    let shiftAt = -1, shiftNext = 6;
+    function diagIdle(set, shift, ms, time) {
+      if (PLAYER.state.mounted && PLAYER.state.moving) { shiftAt = -1; shiftNext = Math.max(shiftNext, time + 4); }
+      else {
+        if (shiftAt < 0 && shift && time > shiftNext) shiftAt = time;
+        if (shiftAt >= 0) {
+          const n = shift.length, k = Math.floor((time - shiftAt) * 12);
+          if (k < 2 * n) return k < n ? shift[n - 1 - k] : shift[k - n];
+          shiftAt = -1; shiftNext = time + 7 + Math.random() * 9;
+        }
+      }
+      return set[Math.floor(time * 1000 / ms) % set.length];
+    }
     function blitHorse(g, spr, hx, hy, flip) {
       if (!flip) { g.drawImage(spr, hx - spr._ax, hy - spr._ay); return; }
       g.save();
@@ -8350,8 +8431,8 @@
         g.restore(); return true;
       }
       function horseSprite(time) {
-        const SP = PIXEL_ATLAS.sprites, f = HORSE.facing;
-        const set = (f === 'down' && SP.horse_front_idle12) ? SP.horse_front_idle12 : (f === 'up' && SP.horse_back_idle12) ? SP.horse_back_idle12 : (f === 'left' && SP.horse_idle12_L) ? SP.horse_idle12_L : SP.horse_idle12;   // v0.138
+        const SP = PIXEL_ATLAS.sprites, f = HORSE.facing, hv = PLAYER.horseView();
+        const set = (hv === 'down_right' && SP.horse_dr_idle12) ? SP.horse_dr_idle12 : (hv === 'down_left' && SP.horse_dl_idle12) ? SP.horse_dl_idle12 : (f === 'down' && SP.horse_front_idle12) ? SP.horse_front_idle12 : (f === 'up' && SP.horse_back_idle12) ? SP.horse_back_idle12 : (f === 'left' && SP.horse_idle12_L) ? SP.horse_idle12_L : SP.horse_idle12;   // v0.138
         return set ? set[Math.floor(time * 1000 / HORSE.frameMs) % set.length] : null;
       }
       function actors(g, ox, oy, k, time) {
@@ -8534,15 +8615,18 @@
         } else if (item.type === 'horse') {
           const SP = PIXEL_ATLAS.sprites;
           // v0.15: front view (facing the camera) when the horse faces 'down' and the front sheets are loaded
-          const frontOK = HORSE.facing === 'down' && SP.horse_front_idle12 && SP.rider_front_idle12;
+          // v0.139: the diagonal views, drawn as they are (bottom-left has its own frames: right-side socks)
+          const hv = PLAYER.horseView();
+          const dg = (hv === 'down_right' && SP.rider_dr_walk28 && SP.horse_dr_idle12) ? 'dr' : ((hv === 'down_left' && SP.rider_dl_walk28 && SP.horse_dl_idle12) ? 'dl' : null);
+          const frontOK = !dg && HORSE.facing === 'down' && SP.horse_front_idle12 && SP.rider_front_idle12;
           // v0.19: back view (tail toward the camera) when the horse faces 'up' and both back sheets are loaded
           const backOK = !frontOK && HORSE.facing === 'up' && SP.horse_back_idle12 && SP.rider_back_idle12;
           const narrow = frontOK || backOK;
           // v0.138: facing left = the left frames (his right side, socks on the right legs), drawn without flipping
-          const faceL = !narrow && (HORSE.facing === 'left' || (HORSE.facing === 'down' && HORSE.side === 'left'));
+          const faceL = !narrow && !dg && (HORSE.facing === 'left' || (HORSE.facing === 'down' && HORSE.side === 'left'));
           const useL = faceL && !!(SP.horse_idle12_L && SP.rider_idle12_L && SP.rider_walk14_L);
-          const hf = frontOK ? SP.horse_front_idle12 : (backOK ? SP.horse_back_idle12 : (useL ? SP.horse_idle12_L : SP.horse_idle12));
-          const rf = frontOK ? SP.rider_front_idle12 : (backOK ? SP.rider_back_idle12 : (useL ? SP.rider_idle12_L : SP.rider_idle12));
+          const hf = dg ? SP['horse_' + dg + '_idle12'] : frontOK ? SP.horse_front_idle12 : (backOK ? SP.horse_back_idle12 : (useL ? SP.horse_idle12_L : SP.horse_idle12));
+          const rf = dg ? SP['rider_' + dg + '_idle12'] : frontOK ? SP.rider_front_idle12 : (backOK ? SP.rider_back_idle12 : (useL ? SP.rider_idle12_L : SP.rider_idle12));
           const hx = Math.round(HORSE.x - cx);
           const hy = Math.round(HORSE.y - cy) - bridgeLift(HORSE.x, HORSE.y);   // v0.127
           const flip = faceL && !useL;
@@ -8552,7 +8636,10 @@
           // soft pixel ground shadow (stacked rects, no blur); narrower seen from the front - none on the water
           ctx.fillStyle = 'rgba(20, 30, 15, 0.22)';
           if (hs > 0) { /* no shadow on water */ }
-          else if (narrow) {
+          else if (dg) {
+            ctx.fillRect(hx - 24, hy - 2, 48, 4);
+            ctx.fillRect(hx - 19, hy - 4, 38, 8);
+          } else if (narrow) {
             ctx.fillRect(hx - 18, hy - 2, 36, 4);
             ctx.fillRect(hx - 14, hy - 4, 28, 8);
           } else {
@@ -8561,22 +8648,22 @@
           }
           let hSpr = null, rSpr = null, bob = 0;
           if (rAlpha < 1) {
-            hSpr = hf[Math.floor(time * 1000 / (frontOK ? HORSE.frontMs : (backOK ? HORSE.backMs : HORSE.frameMs))) % hf.length];
+            hSpr = dg ? diagIdle(hf, SP['horse_' + dg + '_shift14'], 236, time) : hf[Math.floor(time * 1000 / (frontOK ? HORSE.frontMs : (backOK ? HORSE.backMs : HORSE.frameMs))) % hf.length];
           }
           if (rAlpha > 0) {
             // v0.14: real side walk cycle while moving (the same cycle, faster, when galloping); standing breathing otherwise
             // v0.16: real FRONT walk cycle (rider_front_walk28); if that sheet is not loaded yet, the front standing rider glides with a small hoof-beat bob instead
             // v0.20: real BACK walk cycle (rider_back_walk26); if that sheet is not loaded yet, the standing back rider glides with a small hoof-beat bob instead (as in v0.19)
-            const wf = frontOK ? SP.rider_front_walk28 : (backOK ? SP.rider_back_walk26 : (useL ? SP.rider_walk14_L : SP.rider_walk14));
+            const wf = dg ? SP['rider_' + dg + '_walk28'] : frontOK ? SP.rider_front_walk28 : (backOK ? SP.rider_back_walk26 : (useL ? SP.rider_walk14_L : SP.rider_walk14));
             if (ridingMove && wf) {
-              const ms = frontOK ? (pState.running ? HORSE.frontRunMs : HORSE.frontWalkMs)
+              const ms = dg ? (pState.running ? 23 : 36) : frontOK ? (pState.running ? HORSE.frontRunMs : HORSE.frontWalkMs)
                                  : (backOK ? (pState.running ? HORSE.backRunMs : HORSE.backWalkMs)
                                            : (pState.running ? HORSE.runMs : HORSE.walkMs));
-              const w0 = frontOK ? HORSE.frontWalkStart : (backOK ? HORSE.backWalkStart : HORSE.walkStart);
+              const w0 = dg ? 0 : frontOK ? HORSE.frontWalkStart : (backOK ? HORSE.backWalkStart : HORSE.walkStart);
               rSpr = wf[(w0 + Math.floor(HORSE.gaitT * 1000 / ms)) % wf.length];
               if (pState.running) bob = -Math.round(Math.abs(Math.sin(time * 17)));   // 1px extra hoof-beat bounce at a gallop
             } else {
-              rSpr = rf[Math.floor(time * 1000 / (frontOK ? HORSE.riderFrontMs : (backOK ? HORSE.riderBackMs : HORSE.riderFrameMs))) % rf.length];
+              rSpr = dg ? diagIdle(rf, SP['rider_' + dg + '_shift15'], 170, time) : rf[Math.floor(time * 1000 / (frontOK ? HORSE.riderFrontMs : (backOK ? HORSE.riderBackMs : HORSE.riderFrameMs))) % rf.length];
               if (ridingMove && narrow) bob = -Math.round(Math.abs(Math.sin(HORSE.gaitT * (pState.running ? 17 : 11))));
             }
           }
@@ -8591,7 +8678,7 @@
           };
           const hsF = WADE.sinkOf('horseF'), hsB = WADE.sinkOf('horseB');
           WATER.saw(rSpr || hSpr, HORSE.x, HORSE.y, hs, flip, 1);
-          if (narrow || hsF === hsB) WADE.drawSunk(ctx, narrow ? hs : hsF, hy, -4000, 8000, hfn, hx, narrow ? 12 : 26, time, ridingMove);
+          if (narrow || dg || hsF === hsB) WADE.drawSunk(ctx, (narrow || dg) ? hs : hsF, hy, -4000, 8000, hfn, hx, narrow ? 12 : (dg ? 20 : 26), time, ridingMove);
           else {   // front legs in the water, hind legs still on the bank (or the other way): the body tilts
             const fwd = faceL ? -1 : 1;
             WADE.drawSunk(ctx, { a: hsB, b: hsF, xa: hx - fwd * 26, xb: hx + fwd * 14 }, hy, hx - 60, hx + 60, hfn, 0, 0, time, ridingMove);
@@ -9227,7 +9314,7 @@
           v: 1, game: 'ROOTS', savedAt: Date.now(),
           clock: CLOCK.serialize(),
           player: { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, dir: p.dir, mounted: !!p.mounted },
-          horse: { x: Math.round(HORSE.x * 10) / 10, y: Math.round(HORSE.y * 10) / 10, facing: HORSE.facing, side: HORSE.side },
+          horse: { x: Math.round(HORSE.x * 10) / 10, y: Math.round(HORSE.y * 10) / 10, facing: HORSE.facing, side: HORSE.side, view: PLAYER.horseView() },
           pen: { gateOpen: PEN.gateOpen },
           coop: { inside: COOPDOOR.inside() },   // v0.59
           wheat: WHEAT.serialize(),
@@ -9268,6 +9355,7 @@
           HORSE.x = d.horse.x; HORSE.y = d.horse.y;
           if (['right', 'left', 'down', 'up'].includes(d.horse.facing)) HORSE.facing = d.horse.facing;
           if (d.horse.side === 'left' || d.horse.side === 'right') HORSE.side = d.horse.side;
+          if (d.horse.view === 'down_right' || d.horse.view === 'down_left') { HORSE.view = d.horse.view; HORSE.viewOf = HORSE.facing; }   // v0.139
         }
         HORSE.setCollider(true);
       }
