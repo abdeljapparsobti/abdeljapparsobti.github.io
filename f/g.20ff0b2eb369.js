@@ -1378,8 +1378,72 @@
     }
     function loadHorseLeft() { const img = new Image(); img.onload = () => { leftPatch = img; makeLeft(); }; img.src = IMG(HORSE_LEFT_PATCH_B64); }
 
+    // ---- v0.140: RIDING IN TWO LAYERS (side view first, test). The horse walks on its own (a Gemini video of the horse alone,
+    // 18 frames, 90x74 like the standing sheet), and the rider is a separate layer seated on its back (made by his idea: the
+    // character ridden on our own horse coloured magenta, the magenta keyed out) - so any character can ride the same horse,
+    // at its real walking size. The layer rises and falls with the horse's back (SEAT.walkBob), the reins are drawn from the
+    // hand to the halter ring (SEAT.*Nose, per frame). Facing left = the walk mirrored + its sock patch (v0.138).
+    const HORSE_SIDE_WALK18_B64 = "@2:0";
+    const HORSE_SIDE_WALK18_L_PATCH_B64 = "@2:1";
+    const FARMER_SEAT_SIDE_B64 = "@2:2";
+    function loadSeatSide() {
+      const w = new Image(), p = new Image(), st = new Image(); let n = 0;
+      const done = () => {
+        if (++n < 3) return;
+        const fr = [], frL = [];
+        for (let k = 0; k < 18; k++) {
+          const c = make(90, 74, (g) => { g.drawImage(w, k * 90, 0, 90, 74, 0, 0, 90, 74); }); c._ax = 45; c._ay = 70; fr.push(c);
+          const m = make(90, 74, (g) => { g.translate(90, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(p, k * 90, 0, 90, 74, 0, 0, 90, 74); });
+          m._ax = 90 - c._ax; m._ay = c._ay; m._L = true; frL.push(m);
+        }
+        const seat = make(90, 88, (g) => { g.drawImage(st, 0, 0); }); seat._ax = 45; seat._ay = 84;
+        sprites.horse_walk18 = fr; sprites.horse_walk18_L = frL; sprites.seat_farmer_side = seat;
+      };
+      w.onload = done; p.onload = done; st.onload = done;
+      w.src = IMG(HORSE_SIDE_WALK18_B64); p.src = IMG(HORSE_SIDE_WALK18_L_PATCH_B64); st.src = IMG(FARMER_SEAT_SIDE_B64);
+    }
+
+    // ---- v0.139: the horse seen three-quarter from the front, bottom-RIGHT (Gemini videos made facing bottom-left, flipped by
+    // tools/build_horse_diag.py: near front leg = its left front = white sock). 80x78 frames, hooves on row 74, centre x 40.
+    // Rider walking 28 / standing 12 / weight shift 15, horse alone standing 12 / weight shift 14. Bottom-LEFT = mirrored + a
+    // sock patch (tools/horse_left_socks.py auto, rows in the same order), like the side view in v0.138.
+    const HORSE_DR_RIDER_WALK_B64 = "";
+    const HORSE_DR_RIDER_IDLE_B64 = "";
+    const HORSE_DR_RIDER_SHIFT_B64 = "";
+    const HORSE_DR_IDLE_B64 = "";
+    const HORSE_DR_SHIFT_B64 = "";
+    const HORSE_DL_PATCH_B64 = "";
+    function loadHorseDiag() {
+      if (!HORSE_DR_RIDER_WALK_B64) return;   // v0.139b: the diagonal is off (his decision 2026-12-15: it did not match the side view); its sheets are kept in assets/horse/diag/
+      const L = [['rider_dr_walk28', HORSE_DR_RIDER_WALK_B64, 28, 0], ['rider_dr_idle12', HORSE_DR_RIDER_IDLE_B64, 12, 1], ['rider_dr_shift15', HORSE_DR_RIDER_SHIFT_B64, 15, 2],
+        ['horse_dr_idle12', HORSE_DR_IDLE_B64, 12, 3], ['horse_dr_shift14', HORSE_DR_SHIFT_B64, 14, 4]];
+      const P = new Image(); let pOK = false;
+      const left = () => {
+        if (!pOK) return;
+        for (const [k, , , row] of L) {
+          const src = sprites[k], kl = k.replace('_dr_', '_dl_');
+          if (!src || sprites[kl]) continue;
+          sprites[kl] = src.map((c, i) => {
+            const patch = make(80, 78, (g) => { g.drawImage(P, i * 80, row * 78, 80, 78, 0, 0, 80, 78); });
+            const m = make(80, 78, (g) => { g.translate(80, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(patch, 0, 0); });
+            m._ax = 80 - c._ax; m._ay = c._ay; m._L = true; return m;
+          });
+        }
+      };
+      P.onload = () => { pOK = true; left(); }; P.src = IMG(HORSE_DL_PATCH_B64);
+      for (const [k, b64, N] of L) {
+        const img = new Image();
+        img.onload = () => {
+          const fr = [];
+          for (let i = 0; i < N; i++) { const c = make(80, 78, (g) => { g.drawImage(img, i * 80, 0, 80, 78, 0, 0, 80, 78); }); c._ax = 40; c._ay = 74; fr.push(c); }
+          sprites[k] = fr; left();
+        };
+        img.src = IMG(b64);
+      }
+    }
+
     // ---- v0.15: HORSE alone, FRONT view (facing the camera) - 12 frames, 56x74, seamless 2.0s breathing loop ----
-    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@2:0";
+    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@2:3";
     function loadHorseFront() {
       const img = new Image();
       img.onload = () => {
@@ -1396,7 +1460,7 @@
     }
 
     // ---- v0.18: HORSE alone, BACK view (tail toward the camera) - 12 frames, 56x74, seamless 2.25s breathing loop. Loaded but NOT drawn yet: it goes live together with the rider-from-behind sheets ----
-    const CUSTOM_HORSE_BACK_IDLE_B64 = "@2:1";
+    const CUSTOM_HORSE_BACK_IDLE_B64 = "@3:0";
     function loadHorseBack() {
       const img = new Image();
       img.onload = () => {
@@ -1413,7 +1477,7 @@
     }
 
     // ---- v0.19: farmer RIDING the horse, BACK view (facing away from the camera) - 12 frames, 56x78 (taller than the front: the hat reaches higher), seamless 2.67s breathing loop ----
-    const CUSTOM_RIDER_BACK_IDLE_B64 = "@2:2";
+    const CUSTOM_RIDER_BACK_IDLE_B64 = "@3:1";
     function loadRiderBack() {
       const img = new Image();
       img.onload = () => {
@@ -1430,19 +1494,19 @@
     }
 
     // ---- v0.20: farmer RIDING the horse WALKING, BACK view - 26 frames, 56x78, seamless gait loop (26 video frames = 1.08s at source speed) ----
-    const CUSTOM_RIDER_BACK_WALK_B64 = "@2:3";
+    const CUSTOM_RIDER_BACK_WALK_B64 = "@3:2";
     const CUSTOM_HOUSE_B64 = "@1:11";
     // v0.33: chicken coop (static picture), 142x129, 1 game pixel per Gemini pixel-art block
     const CUSTOM_COOP_B64 = "@1:12";
     // v0.40: HAYSTACK - 6 stages (stage 0 = thinnest straw from Gemini try 1, 1..5 = try 3), 1 game px per Gemini block,
     // tools/build_haystack.py. _ax/_ay = centre / bottom row of the pile body (loose straws may lie below it), _bw = body width there.
     const HAY_B64 = [
-      "@3:0",
-      "@3:1",
-      "@3:2",
-      "@3:3",
-      "@3:4",
-      "@3:5"
+      "@4:0",
+      "@4:1",
+      "@4:2",
+      "@4:3",
+      "@4:4",
+      "@4:5"
     ];
     const HAY_ANCH = [[18, 4, 32], [11, 9, 19], [18, 19, 26], [23, 24, 33], [24, 38, 38], [44, 61, 52]];
     function loadHay() {
@@ -1465,7 +1529,7 @@
     }
     // v0.41: FOREST - Gemini trees / plants / rocks, 1 game px per Gemini block (tools/build_flora_js.py): name -> [png, ax, ay, tw, w, h]
     // (ax, ay) = the point standing on the ground, tw = trunk / base width. Loaded into sprites['fl_' + name].
-    const FLORA_B64 = {"oak_try1":["@3:6",86,128,42,163,129],"oak_young_try1":["@3:7",38,128,25,91,129],"oak_small1":["@3:8",43,87,10,86,88],"oak_small2":["@3:9",22,94,5,46,95],"oak_small3":["@3:10",17,95,6,60,96],"pine1":["@3:11",42,129,41,83,130],"pine2":["@3:12",34,109,20,68,110],"pine3":["@3:13",24,75,25,50,76],"birch1":["@3:14",38,128,10,79,129],"birch2":["@3:15",26,99,7,64,100],"birch3":["@3:16",16,60,4,35,61],"maple1":["@3:17",41,126,9,84,127],"maple2":["@3:18",48,97,14,97,98],"maple3":["@4:0",20,63,4,42,64],"willow1":["@4:1",53,125,53,106,126],"willow2":["@4:2",25,95,15,71,96],"willow3":["@4:3",20,61,6,45,62],"sapling_oak":["@4:4",8,39,18,18,40],"sapling_spruce":["@4:5",8,32,18,18,33],"sapling_birch":["@4:6",8,41,17,17,42],"sapling_maple":["@4:7",8,38,18,18,39],"sapling_willow":["@4:8",8,33,17,17,34],"berry_bush":["@4:9",20,35,42,42,36],"flower_bush":["@4:10",20,35,42,42,36],"fern":["@4:11",20,35,41,41,36],"stump":["@4:12",21,26,43,43,27],"mush_brown":["@4:13",4,7,10,10,8],"mush_red":["@4:14",5,9,11,11,10],"rock_moss":["@4:15",6,8,13,13,9],"pebbles":["@4:16",4,7,10,10,8],"flowers_yellow":["@4:17",6,8,12,12,9],"flowers_purple":["@4:18",6,8,12,12,9],"grass_tuft":["@4:19",6,10,12,12,11],"branch":["@4:20",6,10,12,12,11],"log_mossy":["@4:21",14,18,28,28,19],"log_hollow":["@4:22",12,18,25,25,19],"stump_broken":["@4:23",12,27,25,25,28],"root_upturned":["@4:24",16,31,32,32,32],"rock_big1":["@4:25",16,27,33,33,28],"rock_big2":["@4:26",14,29,30,30,30],"rock_big3":["@4:27",20,15,42,42,16],"rock_big4":["@4:28",18,26,36,36,27],"rock_big5":["@4:29",16,24,33,33,25],"rock_big6":["@4:30",18,28,37,37,29],"rock_round":["@4:31",4,6,8,8,7],"rock_flat":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAFCAYAAAB4ka1VAAAAkklEQVR4Xi2NQQqCQABF34wJRYusuUUrbxHerkVBumkXdJVaFBijIigRgdE2EGNyQust/ubB+4I/QbCwSEHT1FTVE33RolP9hNHKmrcB0SKtBUeisytRvEGEy7UdTYfoJMObjJHOgCQtcF2XvCyR2/2Ow/GEUgpvprjdH6R5wYeWV938Ljrmvm9NbcChr6TxuXdfYYM4Bo8+AOUAAAAASUVORK5CYII=",4,4,8,8,5],"rock_cracked":["@4:32",6,10,13,13,11],"rock_mossy":["@4:33",4,5,9,9,6],"rock_mossy_fern":["@4:34",6,9,13,13,10],"rock_sandy":["@4:35",4,6,9,9,7],"rock_pebbles4":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAYAAAD+Bd/7AAAAoUlEQVR4XmNgYGBgYOXk/C8eJvsfxEYHLIxsTP8z8ksYXrx7x7CaYSqDQYH2/4nMZgyXLjxk6Pt2mYERpIOZgen/X6Z/DAz/GBjVOTn+Z9hYMHz9zcIw/fNRBkbNdPX/tVJeDHvPv2DY/HUfw6vdLxkZRBkg1r1mYGR6dPsWw53nnxkevn/DwP2LEyy+qzGbodbbEZuTICDESeu/o5E62BQACPs14QD7giYAAAAASUVORK5CYII=",4,5,8,8,6],"rock_wet_dark":["@4:36",5,7,11,11,8],"rock_pointed":["@4:37",4,6,8,8,7],"rock_pair_grass":["@4:38",4,7,10,10,8]};
+    const FLORA_B64 = {"oak_try1":["@4:6",86,128,42,163,129],"oak_young_try1":["@4:7",38,128,25,91,129],"oak_small1":["@4:8",43,87,10,86,88],"oak_small2":["@4:9",22,94,5,46,95],"oak_small3":["@4:10",17,95,6,60,96],"pine1":["@4:11",42,129,41,83,130],"pine2":["@4:12",34,109,20,68,110],"pine3":["@4:13",24,75,25,50,76],"birch1":["@4:14",38,128,10,79,129],"birch2":["@4:15",26,99,7,64,100],"birch3":["@4:16",16,60,4,35,61],"maple1":["@4:17",41,126,9,84,127],"maple2":["@4:18",48,97,14,97,98],"maple3":["@5:0",20,63,4,42,64],"willow1":["@5:1",53,125,53,106,126],"willow2":["@5:2",25,95,15,71,96],"willow3":["@5:3",20,61,6,45,62],"sapling_oak":["@5:4",8,39,18,18,40],"sapling_spruce":["@5:5",8,32,18,18,33],"sapling_birch":["@5:6",8,41,17,17,42],"sapling_maple":["@5:7",8,38,18,18,39],"sapling_willow":["@5:8",8,33,17,17,34],"berry_bush":["@5:9",20,35,42,42,36],"flower_bush":["@5:10",20,35,42,42,36],"fern":["@5:11",20,35,41,41,36],"stump":["@5:12",21,26,43,43,27],"mush_brown":["@5:13",4,7,10,10,8],"mush_red":["@5:14",5,9,11,11,10],"rock_moss":["@5:15",6,8,13,13,9],"pebbles":["@5:16",4,7,10,10,8],"flowers_yellow":["@5:17",6,8,12,12,9],"flowers_purple":["@5:18",6,8,12,12,9],"grass_tuft":["@5:19",6,10,12,12,11],"branch":["@5:20",6,10,12,12,11],"log_mossy":["@5:21",14,18,28,28,19],"log_hollow":["@5:22",12,18,25,25,19],"stump_broken":["@5:23",12,27,25,25,28],"root_upturned":["@5:24",16,31,32,32,32],"rock_big1":["@5:25",16,27,33,33,28],"rock_big2":["@5:26",14,29,30,30,30],"rock_big3":["@5:27",20,15,42,42,16],"rock_big4":["@5:28",18,26,36,36,27],"rock_big5":["@5:29",16,24,33,33,25],"rock_big6":["@5:30",18,28,37,37,29],"rock_round":["@5:31",4,6,8,8,7],"rock_flat":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAFCAYAAAB4ka1VAAAAkklEQVR4Xi2NQQqCQABF34wJRYusuUUrbxHerkVBumkXdJVaFBijIigRgdE2EGNyQust/ubB+4I/QbCwSEHT1FTVE33RolP9hNHKmrcB0SKtBUeisytRvEGEy7UdTYfoJMObjJHOgCQtcF2XvCyR2/2Ow/GEUgpvprjdH6R5wYeWV938Ljrmvm9NbcChr6TxuXdfYYM4Bo8+AOUAAAAASUVORK5CYII=",4,4,8,8,5],"rock_cracked":["@5:32",6,10,13,13,11],"rock_mossy":["@5:33",4,5,9,9,6],"rock_mossy_fern":["@5:34",6,9,13,13,10],"rock_sandy":["@5:35",4,6,9,9,7],"rock_pebbles4":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAYAAAD+Bd/7AAAAoUlEQVR4XmNgYGBgYOXk/C8eJvsfxEYHLIxsTP8z8ksYXrx7x7CaYSqDQYH2/4nMZgyXLjxk6Pt2mYERpIOZgen/X6Z/DAz/GBjVOTn+Z9hYMHz9zcIw/fNRBkbNdPX/tVJeDHvPv2DY/HUfw6vdLxkZRBkg1r1mYGR6dPsWw53nnxkevn/DwP2LEyy+qzGbodbbEZuTICDESeu/o5E62BQACPs14QD7giYAAAAASUVORK5CYII=",4,5,8,8,6],"rock_wet_dark":["@5:36",5,7,11,11,8],"rock_pointed":["@5:37",4,6,8,8,7],"rock_pair_grass":["@5:38",4,7,10,10,8]};
     function loadFlora() {
       for (const name in FLORA_B64) {
         const f = FLORA_B64[name], img = new Image();
@@ -1485,7 +1549,7 @@
     }
     // v0.44: pen gate opening / closing (Gemini Neon video, 1:1 on the Gemini pixel grid, tools/build_gate.py): 23 frames 58x54,
     // 0 closed, 1-3 latch up, 4-11 swing OUT (toward the camera, strap hinges on the left), 12 open, 13-20 swing back, 21-22 latch down.
-    const GATE_ANIM_B64 = "@2:4";
+    const GATE_ANIM_B64 = "@3:3";
     function loadGateAnim() {
       const img = new Image();
       img.onload = () => { const W = 58, H = img.height; sprites.gate_anim = []; for (let k = 0; k < 23; k++) sprites.gate_anim.push(make(W, H, (g) => { g.drawImage(img, k * W, 0, W, H, 0, 0, W, H); })); };
@@ -1496,14 +1560,14 @@
     // the game's dark outline added, so he looks exactly like the game farmer): 51 frames 59x65 at 12 fps; the gate in it lines
     // up with the gate sheet at x+2; gate_open_flat = the open gate alone (door edge-on at its left post); farmer_hold = him
     // alone in the last frame (shown, standing, until the player moves - no jump at the hand-over).
-    const GATE_CLIP_B64 = "@2:5";
-    const GATE_OPEN_FLAT_B64 = "@2:6";
-    const FARMER_HOLD0_B64 = "@2:7";
+    const GATE_CLIP_B64 = "@3:4";
+    const GATE_OPEN_FLAT_B64 = "@3:5";
+    const FARMER_HOLD0_B64 = "@3:6";
     // v0.58: the gate from INSIDE the pen (tools/build_gate_inside2.py): the gate leaf drawn from the game's own gate picture,
     // the farmer = the game sprite with one arm from Gemini 1000145088 (him alone): opening = his arm pushes, closing = it pulls
-    const GATE_IN_OPEN_B64 = "@2:8";
-    const GATE_IN_CLOSE_B64 = "@2:9";
-    const FARMER_HOLD_B64 = "@5:0";
+    const GATE_IN_OPEN_B64 = "@3:7";
+    const GATE_IN_CLOSE_B64 = "@3:8";
+    const FARMER_HOLD_B64 = "@6:0";
     function loadGateClip() {
       const img = new Image();
       img.onload = () => { const W = 59, H = img.height; sprites.gate_clip = []; for (let k = 0; k < 51; k++) sprites.gate_clip.push(make(W, H, (g) => { g.drawImage(img, k * W, 0, W, H, 0, 0, W, H); })); };
@@ -1525,11 +1589,11 @@
     }
     // v0.59: the farmer going into / coming out of the coop (tools/build_coop_door.py): 88x77 frames over the coop picture
     // (pixels equal to the coop are transparent), 12 fps; enter 108 frames, exit 84 frames
-    const COOP_ENTER_B64 = "@5:1";
-    const COOP_EXIT_B64 = "@5:2";
+    const COOP_ENTER_B64 = "@6:1";
+    const COOP_EXIT_B64 = "@6:2";
     // v0.60: the inside of the coop (Gemini, tools/clean_coop_interior.py + tools/coop_interior_to_game.py): 301x168 game pixels
     // (v0.60b: sampled 0.55x so the crates and nests fit the farmer's size; same pixel size as the farm)
-    const COOP_ROOM_B64 = "@5:3";
+    const COOP_ROOM_B64 = "@6:3";
     function loadCoopDoor() {
       { const im = new Image(); im.onload = () => { sprites.coop_room = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); }; im.src = IMG(COOP_ROOM_B64); }
       for (const [key, src] of [['coop_enter', COOP_ENTER_B64], ['coop_exit', COOP_EXIT_B64]]) {
@@ -1539,12 +1603,12 @@
       }
     }
     // v0.89: the farmer with his egg basket, always in his LEFT hand (tools/build_carry.py, build_egg_take.py, build_basket_atlas.py)
-    const CARRY_B64 = "@6:0";
-    const CARRY_EGGS_B64 = "@6:1";
-    const TAKE_B64 = "@6:2";
-    const TAKE_EGGS_B64 = "@6:3";
-    const DOOR_B64 = "@6:4";        // v0.91: the basket over the coop door clips
-    const DOOR_EGGS_B64 = "@6:5";
+    const CARRY_B64 = "@7:0";
+    const CARRY_EGGS_B64 = "@7:1";
+    const TAKE_B64 = "@7:2";
+    const TAKE_EGGS_B64 = "@7:3";
+    const DOOR_B64 = "@7:4";        // v0.91: the basket over the coop door clips
+    const DOOR_EGGS_B64 = "@7:5";
     function loadBasket() {
       const ways = ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'];
       const cells = (img, x, y, w, h, n, ax, ay) => Array.from({ length: n }, (_, k) => { const c = make(w, h, (g) => { g.drawImage(img, x + k * w, y, w, h, 0, 0, w, h); }); c._ax = ax; c._ay = ay; return c; });
@@ -1564,13 +1628,13 @@
     }
     // v0.34: pen fence pieces (from the Gemini fence picture, 1:1 pixel grid, shortened to 38px by removing rows - tools/build_fence.py)
     const FENCE_B64 = {
-      back: "@4:39",
-      front: "@4:40",
-      frontOpen: "@4:41",
-      sideLt: "@4:42",
-      sideLb: "@4:43",
-      sideRt: "@4:44",
-      sideRb: "@4:45"
+      back: "@5:39",
+      front: "@5:40",
+      frontOpen: "@5:41",
+      sideLt: "@5:42",
+      sideLb: "@5:43",
+      sideRt: "@5:44",
+      sideRb: "@5:45"
     };
     function loadFence() {
       for (const k in FENCE_B64) {
@@ -1603,9 +1667,9 @@
     }
 
     // ---- v0.15: farmer RIDING the horse, FRONT view - 12 frames, 56x74, seamless 1.46s breathing loop ----
-    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@6:6";
+    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@7:6";
     // v0.16: farmer RIDING the horse WALKING, FRONT view (facing the camera) - 28 frames, 56x74, seamless gait loop (28 video frames = 1.17s at source speed)
-    const CUSTOM_RIDER_FRONT_WALK_B64 = "@6:7";
+    const CUSTOM_RIDER_FRONT_WALK_B64 = "@7:7";
     function loadRiderFrontWalk() {
       const img = new Image();
       img.onload = () => {
@@ -1638,40 +1702,40 @@
 
     // ---- v0.25: chickens (hen and rooster) - side view facing LEFT (right = mirrored), from Gemini in-place videos ----
     // each sheet = 8 walk frames + 6 run frames in one row; frame 0 = standing pose until the peck videos arrive
-    const CUSTOM_HEN_SIDE_RUN_B64 = "@4:46";   // v0.94
-    const CUSTOM_HEN_FRONTDIAG_RUN_B64 = "@4:47";   // v0.95
-    const CUSTOM_ROOSTER_FRONTDIAG_WALK_B64 = "@4:48";   // v0.96
-    const CUSTOM_ROOSTER_FRONTDIAG_PECK_B64 = "@4:49";   // v0.97
-    const CUSTOM_ROOSTER_FRONTDIAG_RUN_B64 = "@7:0";   // v0.100
-    const CUSTOM_HEN_BACKDIAG_PECK_B64 = "@7:1";
-    const CUSTOM_HEN_BACKDIAG_RUN_B64 = "@7:2";
-    const CUSTOM_HEN_BACKDIAG_WALK_B64 = "@7:3";   // v0.101
-    const CUSTOM_ROOSTER_BACKDIAG_WALK_B64 = "@7:4";   // v0.106
-    const CUSTOM_ROOSTER_BACKDIAG_PECK_B64 = "@7:5";   // v0.107
-    const CUSTOM_ROOSTER_BACKDIAG_RUN_B64 = "@7:6";   // v0.108
-    const CUSTOM_HEN_B64 = "@7:7";
+    const CUSTOM_HEN_SIDE_RUN_B64 = "@5:46";   // v0.94
+    const CUSTOM_HEN_FRONTDIAG_RUN_B64 = "@5:47";   // v0.95
+    const CUSTOM_ROOSTER_FRONTDIAG_WALK_B64 = "@5:48";   // v0.96
+    const CUSTOM_ROOSTER_FRONTDIAG_PECK_B64 = "@5:49";   // v0.97
+    const CUSTOM_ROOSTER_FRONTDIAG_RUN_B64 = "@8:0";   // v0.100
+    const CUSTOM_HEN_BACKDIAG_PECK_B64 = "@8:1";
+    const CUSTOM_HEN_BACKDIAG_RUN_B64 = "@8:2";
+    const CUSTOM_HEN_BACKDIAG_WALK_B64 = "@8:3";   // v0.101
+    const CUSTOM_ROOSTER_BACKDIAG_WALK_B64 = "@8:4";   // v0.106
+    const CUSTOM_ROOSTER_BACKDIAG_PECK_B64 = "@8:5";   // v0.107
+    const CUSTOM_ROOSTER_BACKDIAG_RUN_B64 = "@8:6";   // v0.108
+    const CUSTOM_HEN_B64 = "@8:7";
     // v0.26: rooster stand (1) + peck (16) + look around (10) frames, 32x27, from the rooster peck video (12 fps: every 2nd video frame)
-    const CUSTOM_ROOSTER_PECK_B64 = "@7:8";
+    const CUSTOM_ROOSTER_PECK_B64 = "@8:8";
     // v0.27: hen stand (1) + peck (11) + look around (8) frames, 24x23, from the hen peck video (12 fps)
-    const CUSTOM_HEN_PECK_B64 = "@7:9";
-    const CUSTOM_ROOSTER_B64 = "@7:10";
+    const CUSTOM_HEN_PECK_B64 = "@8:9";
+    const CUSTOM_ROOSTER_B64 = "@8:10";
     // v0.30: back-view chicken sheets (Gemini back stills -> in-place videos 1000144504/06 walk, 1000144509/10 peck)
-    const CUSTOM_HEN_BACK_WALK_B64 = "@7:11";
-    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@7:12";
-    const CUSTOM_HEN_BACK_PECK_B64 = "@8:0";
+    const CUSTOM_HEN_BACK_WALK_B64 = "@8:11";
+    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@8:12";
+    const CUSTOM_HEN_BACK_PECK_B64 = "@9:0";
     // v0.31: back-view RUN sheets (6 frames, videos 1000144609 hen / 1000144610 rooster)
-    const CUSTOM_HEN_BACK_RUN_B64 = "@8:1";
-    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@8:2";
+    const CUSTOM_HEN_BACK_RUN_B64 = "@9:1";
+    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@9:2";
     // v0.32: FRONT view (walking toward the camera) - hen only so far (videos 1000144620 walk, 1000144621/22 peck+look)
-    const CUSTOM_HEN_FRONT_WALK_B64 = "@8:3";
-    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@8:4";   // v0.74 (video 1000146458)
-    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@8:5";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
-    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@8:6";   // v0.76 (video 1000146460)
-    const CUSTOM_HEN_FRONT_RUN_B64 = "@8:7";   // v0.77 (video 1000146462)
-    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@8:8";   // v0.78: 8 walk + 1 standing (video 1000146464)
-    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@8:9";   // v0.93
-    const CUSTOM_HEN_FRONT_PECK_B64 = "@8:10";
-    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@8:11";
+    const CUSTOM_HEN_FRONT_WALK_B64 = "@9:3";
+    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@9:4";   // v0.74 (video 1000146458)
+    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@9:5";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
+    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@9:6";   // v0.76 (video 1000146460)
+    const CUSTOM_HEN_FRONT_RUN_B64 = "@9:7";   // v0.77 (video 1000146462)
+    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@9:8";   // v0.78: 8 walk + 1 standing (video 1000146464)
+    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@9:9";   // v0.93
+    const CUSTOM_HEN_FRONT_PECK_B64 = "@9:10";
+    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@9:11";
     function loadChickens() {
       const one = (b64, FW, FH, AX, AY, key) => {
         const img = new Image();
@@ -1771,7 +1835,7 @@
       loadChickens();
       loadHay();     // v0.40
       // v0.67: the rest right after it, one at a time
-      for (const f of [loadBasket, loadRiderIdle, loadRiderWalk, loadHorseLeft, loadHorseFront,
+      for (const f of [loadBasket, loadRiderIdle, loadRiderWalk, loadHorseLeft, loadSeatSide, loadHorseDiag, loadHorseFront,
         loadHorseBack, loadRiderFront, loadRiderBack, loadRiderFrontWalk, loadRiderBackWalk, loadGateAnim, loadGateClip, loadCoopDoor]) LATER.add(f);
     }
 
@@ -1785,12 +1849,12 @@
      =========================================================================== */
   const SKINS = (() => {
     const FW = 48, FH = 60;
-    const FARMER_PARTS_B64 = "@8:12";
-    const FARMER_PARTS_B64_GATE = "@8:13";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
-    const FARMER_PARTS_B64_COOP = "@8:14";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
-    const FARMER_PARTS_B64_RIDER = "@8:15";   // v0.71: riding (side, back, front: standing then walking)
-    const FARMER_PARTS_B64_PLOW = "@8:16";   // v0.73: plowing (the U-turn; below it side, front, back)
-    const FARMER_PARTS_B64_BASKET = "@8:17";   // v0.89
+    const FARMER_PARTS_B64 = "@9:12";
+    const FARMER_PARTS_B64_GATE = "@9:13";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
+    const FARMER_PARTS_B64_COOP = "@9:14";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
+    const FARMER_PARTS_B64_RIDER = "@9:15";   // v0.71: riding (side, back, front: standing then walking)
+    const FARMER_PARTS_B64_PLOW = "@9:16";   // v0.73: plowing (the U-turn; below it side, front, back)
+    const FARMER_PARTS_B64_BASKET = "@9:17";   // v0.89
     const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER, FARMER_PARTS_B64_PLOW, FARMER_PARTS_B64_BASKET];
     // sprites (second name = its mirror), frame size, part map, place of the first frame in it (the others follow to the right)
     const SHEETS = ['right_walk8|left_walk8', 'right_idle6|left_idle6', 'down_walk8', 'down_idle6', 'up_walk8', 'up_idle6',
@@ -3152,7 +3216,20 @@
     frontRunMs: 23,             // v0.16: gallop = the same front cycle played faster (0.64s)
     frontWalkStart: 3,          // v0.16: front walk frame whose legs look most like the standing pose
     side: 'right',              // v0.15: last horizontal facing (used if facing is 'down' but the front sheets are missing)
-    facing: 'right'             // 'right' | 'left' (sprites face right; left = mirrored) | 'down' (v0.15: front view, facing the camera)
+    facing: 'right',            // 'right' | 'left' (sprites face right; left = mirrored) | 'down' (v0.15: front view, facing the camera)
+    view: null, viewOf: null,   // v0.139: the picture when it is a diagonal ('down_right' / 'down_left'; facing is then 'right' / 'left'); valid while facing === viewOf
+    head: null, headOf: null,   // v0.139: heading in degrees (0 right, 90 up, -90 down), turns at a limited rate
+    acc: 0                      // v0.139: 0..1 over its first steps
+  };
+  // v0.140: the side seat (two-layer riding): per frame of the horse sheets, the bob of its back (px) and its nose tip
+  // (frame coords; the halter ring = 7px behind it, 1 below); the rider's hand in frame coords. Walk cycle 18 x 48ms = 0.87s
+  // like the old side walk (the legs match 108px/s), 31ms at a gallop.
+  const SEAT = {
+    walkMs: 48, runMs: 31,
+    walkBob: [-1, -1, -1, -1, -1, 0, 0, 0, 0, -1, -1, -1, -1, -1, 0, 0, 0, 0],
+    walkNose: [[85, 23.0], [85, 22.0], [85, 21.0], [85, 22.0], [85, 22.5], [85, 23.5], [85, 24.5], [85, 24.0], [85, 23.5], [85, 22.5], [85, 21.5], [85, 21.0], [85, 21.5], [85, 22.5], [85, 23.5], [85, 24.5], [85, 24.5], [85, 23.5]],
+    idleNose: [[86, 22.5], [86, 21.5], [86, 20.5], [86, 19.5], [86, 20.5], [86, 20.5], [86, 21.5], [86, 22.5], [86, 23.5], [86, 24.5], [86, 23.5], [86, 23.0]],
+    hand: [53.6, 19.6]
   };
   // v0.14: riding speeds (px/s) - the farmer's own speeds are 74 walk / 126 run
   const HORSE_SPEED = { walk: 108, run: 184 };
@@ -4302,10 +4379,10 @@
   })();
 
   // v0.39: plowing team sheets (Gemini videos -> game pixels, 255-colour PNGs; originals in assets/plow/)
-  const PLOW_SIDE_B64 = "@9:0";
-  const PLOW_TURN_B64 = "@9:1";
-  const PLOW_FRONT_B64 = "@9:2";
-  const PLOW_BACK_B64 = "@9:3";   // TEMPORARY: try1 (horse beside the farmer), redo after 12:00
+  const PLOW_SIDE_B64 = "@10:0";
+  const PLOW_TURN_B64 = "@10:1";
+  const PLOW_FRONT_B64 = "@10:2";
+  const PLOW_BACK_B64 = "@10:3";   // TEMPORARY: try1 (horse beside the farmer), redo after 12:00
 
   /* v0.39: FARMLAND + PLOW
      FARMLAND: the plowed ground of the whole farm, in cells of 3x6 px (one 6px row = one furrow line, the same rows
@@ -5624,13 +5701,13 @@
   const GATECLIP = (() => {
     const N = 51, FPS = 12, OX = 133, OY = 2;          // 12 fps = the video's own speed (every 2nd frame), so the sound stays in sync
     const FEET0 = [39, 63], FEET1 = [39, 63];            // v0.48: he never steps - his feet end where they start
-    const SND = "@9:4";
+    const SND = "@10:4";
     // v0.57: from inside the pen (the farmer faces the camera behind the gate): closing = the clip, opening = backwards
     const IN = { NO: 19, NC: 17, OX: 133, OY: -18, FEET: [31, 59], MOVE: 7, SHUT: 14 };   // v0.58: MOVE: the gate starts to swing; SHUT: it hits the post
-    const SND_IN_CREAK = "@10:0";
-    const SND_IN_KNOCK = "@10:1";
-    const SND_CREAK = "@10:2";
-    const SND_CLICK = "@10:3";
+    const SND_IN_CREAK = "@11:0";
+    const SND_IN_KNOCK = "@11:1";
+    const SND_CREAK = "@11:2";
+    const SND_CLICK = "@11:3";
     let phase = 'off', t = 0, target = null, hold = null, closing = false, sndA = false, sndB = false, inside = false;
     const inReady = () => { const S = PIXEL_ATLAS.sprites; return S.gate_in_open && S.gate_in_open.length === IN.NO && S.gate_in_close && S.gate_in_close.length === IN.NC; };
     const isIn = (st) => st.y <= PEN.yFront - 2 && st.y > PEN.yBack;
@@ -5733,8 +5810,8 @@
      Sound: only the door (latch, creak open, creak shut, latch) - tools/coop_door_audio.py. */
   const COOPDOOR = (() => {
     const FPS = 12, OX = 30, OY = 58, FX = 98, FY = 130;
-    const SND_ENTER = "@10:4";
-    const SND_EXIT = "@10:5";
+    const SND_ENTER = "@11:4";
+    const SND_EXIT = "@11:5";
     let phase = 'off', t = 0, target = null;   // off | walk | enter | inside | exit
     const x0 = () => COOP.x - COOP.ax, y0 = () => COOP.y - COOP.ay;
     const spot = () => ({ x: x0() + FX, y: y0() + FY });
@@ -6204,6 +6281,39 @@
       }
     }
 
+    // v0.139: a real horse never snaps round: its heading turns at a limited rate (it walks an arc, a wider one at a gallop), it
+    // slows down in a sharp turn and picks up speed over its first steps; the picture = the nearest of its drawn views (held a
+    // little past the middle, so it never flickers). Turning through the diagonals is the turning animation.
+    const VIEW_ANG = { right: 0, down_right: -45, down: -90, down_left: -135, left: 180, up: 90 };
+    const angDist = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
+    function horseView() { return (HORSE.view && HORSE.viewOf === HORSE.facing) ? HORSE.view : HORSE.facing; }
+    function horseViews() {
+      const S = PIXEL_ATLAS.sprites, v = ['right', 'left'];
+      if (S.horse_front_idle12 && S.rider_front_idle12) v.push('down');
+      if (S.horse_back_idle12 && S.rider_back_idle12) v.push('up');
+      if (S.rider_dr_walk28 && S.horse_dr_idle12) v.push('down_right');
+      if (S.rider_dl_walk28 && S.horse_dl_idle12) v.push('down_left');
+      return v;
+    }
+    function steerHorse(vx, vy, dt) {
+      const want = Math.atan2(-vy, vx) * 180 / Math.PI, now = horseView();
+      if (HORSE.head == null || HORSE.headOf !== now) HORSE.head = VIEW_ANG[now] ?? 0;
+      const d = ((want - HORSE.head) % 360 + 540) % 360 - 180;
+      const rate = (state.running ? 170 : 240) * (HORSE.acc < 0.5 ? 1.5 : 1);   // deg/s; from a stop it turns round faster
+      HORSE.head = (((HORSE.head + Math.max(-rate * dt, Math.min(rate * dt, d))) % 360) + 540) % 360 - 180;
+      const views = horseViews(); let best = views[0], bd = 999;
+      for (const v of views) { const dd = angDist(HORSE.head, VIEW_ANG[v]); if (dd < bd) { bd = dd; best = v; } }
+      if (views.includes(now) && angDist(HORSE.head, VIEW_ANG[now]) < bd + 12) best = now;
+      const facing = best === 'down_right' ? 'right' : (best === 'down_left' ? 'left' : best);
+      HORSE.facing = facing; if (facing === 'right' || facing === 'left') HORSE.side = facing;
+      HORSE.view = best; HORSE.viewOf = facing; HORSE.headOf = best;
+      state.dir = facing;
+      HORSE.acc = Math.min(1, HORSE.acc + dt / 0.45);
+      const turnSlow = Math.max(0.4, Math.cos(Math.min(Math.abs(d), 180) * Math.PI / 360));
+      const r = HORSE.head * Math.PI / 180;
+      return { mx: Math.cos(r), my: -Math.sin(r), k: (0.5 + 0.5 * HORSE.acc) * turnSlow };
+    }
+
     function update(dt) {
       updateBlink(dt);
 
@@ -6227,22 +6337,14 @@
       if (state.moving) {
         face(vx, vy, dt);
 
-        if (state.mounted) {
-          // v0.15: the horse turns to face the way it is ridden. v0.19: 'up' shows the back view once both back sheets are loaded; until then it keeps the last side view
-          const SPb = PIXEL_ATLAS.sprites;
-          if (state.dir === 'down') HORSE.facing = 'down';
-          else if (state.dir === 'up') {
-            if (SPb.horse_back_idle12 && SPb.rider_back_idle12) HORSE.facing = 'up';
-            else if (HORSE.facing === 'down') HORSE.facing = HORSE.side;
-          }
-          else { HORSE.facing = state.dir; HORSE.side = state.dir; }
-        }
+        let mvx = vx, mvy = vy, hk = 1;
+        if (state.mounted) { const sh = steerHorse(vx, vy, dt); mvx = sh.mx; mvy = sh.my; hk = sh.k; }   // v0.139: it walks along its own heading
         if (state.mounted) HORSE.gaitT += dt;
         const wslow = WADE.slow(state.x, state.y, state.mounted ? 'horse' : 'farmer');   // v0.46: water makes every step heavier
         const speed = (state.mounted
           ? (state.running ? HORSE_SPEED.run : HORSE_SPEED.walk)
-          : (state.running ? CONFIG.PLAYER_RUN_SPEED : CONFIG.PLAYER_WALK_SPEED)) * wslow;
-        trySlideMove(vx * speed * dt, vy * speed * dt);
+          : (state.running ? CONFIG.PLAYER_RUN_SPEED : CONFIG.PLAYER_WALK_SPEED)) * wslow * hk;
+        trySlideMove(mvx * speed * dt, mvy * speed * dt);
 
         state.animTimer += dt * (state.running ? 11.2 : 7.2) * wslow;
         if (state.mounted && wslow < 1) HORSE.gaitT -= dt * (1 - wslow);
@@ -6266,7 +6368,7 @@
           }
         }
       } else {
-        HORSE.gaitT = 0;
+        HORSE.gaitT = 0; HORSE.acc = 0;
         state.animTimer += dt * 1.85;
         state.stepTimer = 0.08;
       }
@@ -6312,7 +6414,7 @@
       return state.blinkTimer > 0;
     }
 
-    return { state, update, updateBlink, getSprite, isBlinking, face };
+    return { state, update, updateBlink, getSprite, isBlinking, face, horseView };
   })();
 
   /* v0.89: BASKET - the farmer collects the eggs. His basket waits on the ground beside the steps of the house (TAKE BASKET); he carries it in
@@ -6661,7 +6763,7 @@
   /* v0.82: CLOUDS - the shadows of the clouds on the land (they were plain ovals). One big seamless picture of the sky (1280 x 960,
      made by tools/build_clouds.py): irregular cumulus clouds with billowing edges and scraps that broke off. It drifts over the farm
      with the wind. The edge of a shadow is soft (the sun is not a point): 8 bands of whole pixels, so it stays pixel art. */
-  const CLOUDS_B64 = "@10:6";
+  const CLOUDS_B64 = "@11:6";
   const CLOUDS = (() => {
     const TW = 1280, TH = 960;
     const WIND = { x: 8.5, y: 2.2 };                       // px a second
@@ -6696,7 +6798,7 @@
   /* v0.85: BANKS - what lives along the water: clumps of reeds and cattails swaying in the wind (a gust walks through them), stones
      the current breaks on, stones along the shore, round lily leaves with their blossoms in the quiet water. Pictures: tools/build_banks.py;
      the stones are the forest's. Own RNG, so it is the same river every time. */
-  const BANKS_B64 = "@11:0";
+  const BANKS_B64 = "@12:0";
   const BANKS = (() => {
     const RW = 44, RH = 56, FR = 12, LEAF = [[0, 21, 14], [22, 17, 12], [40, 17, 12], [58, 13, 10], [72, 11, 9]], FLOWERS = [[84, 13, 9], [98, 13, 9]];
     let sheet = null;
@@ -6990,8 +7092,8 @@
     return { leafMask, drawTree, air, tick, gustAt: gust, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
   })();
 
-  const TROUT_B64 = "@11:1";   // v0.125: assets/lake/leap/trout_leap_sheet.png
-  const LAKE_B64 = "@11:2";
+  const TROUT_B64 = "@12:1";   // v0.125: assets/lake/leap/trout_leap_sheet.png
+  const LAKE_B64 = "@12:2";
   const LAKE_CELLS = {"dead1":[0,0,66,93,55,85],"dead2":[67,0,53,77,20,71],"dead3":[121,0,46,60,8,55],"post_lamp":[168,0,18,37,4,35],"boat":[77,94,63,22,31,20],"post":[210,94,9,18,4,16],"frog1":[103,119,11,8,5,6],"frog2":[115,119,11,8,5,6],"frog3":[127,119,15,7,7,5],"leaf00":[143,119,3,3,1,1],"leaf01":[147,119,4,3,1,1],"leaf02":[152,119,3,3,1,1],"leaf10":[156,119,3,3,1,1],"leaf11":[160,119,4,3,1,1],"leaf12":[165,119,3,3,1,1],"leaf20":[169,119,3,3,1,1],"leaf21":[173,119,4,3,1,1],"leaf22":[178,119,3,3,1,1],"leaf30":[182,119,3,3,1,1],"leaf31":[186,119,4,3,1,1],"leaf32":[191,119,3,3,1,1]};   // tools/build_lake.py: x, y, w, h, anchor
   /* v0.104: LAKELIFE - the forest lake's own things (dead trees, the jetty's posts and lantern, the boat) and all that moves there */
   const LAKELIFE = (() => {
@@ -8278,6 +8380,21 @@
     }
 
     // v0.14: draw a horse sprite, mirrored horizontally when the horse faces left
+    // v0.139: now and then the standing horse shifts its weight (lifts a leg and sets it down): the Gemini clip backwards then
+    // forwards, so it starts and ends on the stance of the breathing loop. Not while it walks.
+    let shiftAt = -1, shiftNext = 6;
+    function diagIdle(set, shift, ms, time) {
+      if (PLAYER.state.mounted && PLAYER.state.moving) { shiftAt = -1; shiftNext = Math.max(shiftNext, time + 4); }
+      else {
+        if (shiftAt < 0 && shift && time > shiftNext) shiftAt = time;
+        if (shiftAt >= 0) {
+          const n = shift.length, k = Math.floor((time - shiftAt) * 12);
+          if (k < 2 * n) return k < n ? shift[n - 1 - k] : shift[k - n];
+          shiftAt = -1; shiftNext = time + 7 + Math.random() * 9;
+        }
+      }
+      return set[Math.floor(time * 1000 / ms) % set.length];
+    }
     function blitHorse(g, spr, hx, hy, flip) {
       if (!flip) { g.drawImage(spr, hx - spr._ax, hy - spr._ay); return; }
       g.save();
@@ -8349,8 +8466,8 @@
         g.restore(); return true;
       }
       function horseSprite(time) {
-        const SP = PIXEL_ATLAS.sprites, f = HORSE.facing;
-        const set = (f === 'down' && SP.horse_front_idle12) ? SP.horse_front_idle12 : (f === 'up' && SP.horse_back_idle12) ? SP.horse_back_idle12 : (f === 'left' && SP.horse_idle12_L) ? SP.horse_idle12_L : SP.horse_idle12;   // v0.138
+        const SP = PIXEL_ATLAS.sprites, f = HORSE.facing, hv = PLAYER.horseView();
+        const set = (hv === 'down_right' && SP.horse_dr_idle12) ? SP.horse_dr_idle12 : (hv === 'down_left' && SP.horse_dl_idle12) ? SP.horse_dl_idle12 : (f === 'down' && SP.horse_front_idle12) ? SP.horse_front_idle12 : (f === 'up' && SP.horse_back_idle12) ? SP.horse_back_idle12 : (f === 'left' && SP.horse_idle12_L) ? SP.horse_idle12_L : SP.horse_idle12;   // v0.138
         return set ? set[Math.floor(time * 1000 / HORSE.frameMs) % set.length] : null;
       }
       function actors(g, ox, oy, k, time) {
@@ -8533,15 +8650,20 @@
         } else if (item.type === 'horse') {
           const SP = PIXEL_ATLAS.sprites;
           // v0.15: front view (facing the camera) when the horse faces 'down' and the front sheets are loaded
-          const frontOK = HORSE.facing === 'down' && SP.horse_front_idle12 && SP.rider_front_idle12;
+          // v0.139: the diagonal views, drawn as they are (bottom-left has its own frames: right-side socks)
+          const hv = PLAYER.horseView();
+          const dg = (hv === 'down_right' && SP.rider_dr_walk28 && SP.horse_dr_idle12) ? 'dr' : ((hv === 'down_left' && SP.rider_dl_walk28 && SP.horse_dl_idle12) ? 'dl' : null);
+          const frontOK = !dg && HORSE.facing === 'down' && SP.horse_front_idle12 && SP.rider_front_idle12;
           // v0.19: back view (tail toward the camera) when the horse faces 'up' and both back sheets are loaded
           const backOK = !frontOK && HORSE.facing === 'up' && SP.horse_back_idle12 && SP.rider_back_idle12;
           const narrow = frontOK || backOK;
           // v0.138: facing left = the left frames (his right side, socks on the right legs), drawn without flipping
-          const faceL = !narrow && (HORSE.facing === 'left' || (HORSE.facing === 'down' && HORSE.side === 'left'));
+          const faceL = !narrow && !dg && (HORSE.facing === 'left' || (HORSE.facing === 'down' && HORSE.side === 'left'));
           const useL = faceL && !!(SP.horse_idle12_L && SP.rider_idle12_L && SP.rider_walk14_L);
-          const hf = frontOK ? SP.horse_front_idle12 : (backOK ? SP.horse_back_idle12 : (useL ? SP.horse_idle12_L : SP.horse_idle12));
-          const rf = frontOK ? SP.rider_front_idle12 : (backOK ? SP.rider_back_idle12 : (useL ? SP.rider_idle12_L : SP.rider_idle12));
+          // v0.140: side view riding in two layers (the horse alone + the rider's seat) when its sheets are loaded
+          const seat = (!narrow && !dg && SP.horse_walk18 && SP.horse_walk18_L && SP.seat_farmer_side) ? SP.seat_farmer_side : null;
+          const hf = dg ? SP['horse_' + dg + '_idle12'] : frontOK ? SP.horse_front_idle12 : (backOK ? SP.horse_back_idle12 : (useL ? SP.horse_idle12_L : SP.horse_idle12));
+          const rf = dg ? SP['rider_' + dg + '_idle12'] : frontOK ? SP.rider_front_idle12 : (backOK ? SP.rider_back_idle12 : (useL ? SP.rider_idle12_L : SP.rider_idle12));
           const hx = Math.round(HORSE.x - cx);
           const hy = Math.round(HORSE.y - cy) - bridgeLift(HORSE.x, HORSE.y);   // v0.127
           const flip = faceL && !useL;
@@ -8551,37 +8673,63 @@
           // soft pixel ground shadow (stacked rects, no blur); narrower seen from the front - none on the water
           ctx.fillStyle = 'rgba(20, 30, 15, 0.22)';
           if (hs > 0) { /* no shadow on water */ }
-          else if (narrow) {
+          else if (dg) {
+            ctx.fillRect(hx - 24, hy - 2, 48, 4);
+            ctx.fillRect(hx - 19, hy - 4, 38, 8);
+          } else if (narrow) {
             ctx.fillRect(hx - 18, hy - 2, 36, 4);
             ctx.fillRect(hx - 14, hy - 4, 28, 8);
           } else {
             ctx.fillRect(hx - 30, hy - 2, 60, 4);
             ctx.fillRect(hx - 24, hy - 4, 48, 8);
           }
-          let hSpr = null, rSpr = null, bob = 0;
-          if (rAlpha < 1) {
-            hSpr = hf[Math.floor(time * 1000 / (frontOK ? HORSE.frontMs : (backOK ? HORSE.backMs : HORSE.frameMs))) % hf.length];
+          let hSpr = null, rSpr = null, bob = 0, sBob = 0, nose = null;
+          if (seat) {
+            if (ridingMove) {
+              const k = Math.floor(HORSE.gaitT * 1000 / (pState.running ? SEAT.runMs : SEAT.walkMs)) % 18;
+              hSpr = (faceL ? SP.horse_walk18_L : SP.horse_walk18)[k];
+              sBob = SEAT.walkBob[k] + (pState.running ? -Math.round(Math.abs(Math.sin(time * 17))) : 0); nose = SEAT.walkNose[k];
+            } else {
+              const k = Math.floor(time * 1000 / HORSE.frameMs) % hf.length;
+              hSpr = hf[k]; nose = SEAT.idleNose[k % 12];
+            }
+          } else if (rAlpha < 1) {
+            hSpr = dg ? diagIdle(hf, SP['horse_' + dg + '_shift14'], 236, time) : hf[Math.floor(time * 1000 / (frontOK ? HORSE.frontMs : (backOK ? HORSE.backMs : HORSE.frameMs))) % hf.length];
           }
-          if (rAlpha > 0) {
+          if (rAlpha > 0 && !seat) {
             // v0.14: real side walk cycle while moving (the same cycle, faster, when galloping); standing breathing otherwise
             // v0.16: real FRONT walk cycle (rider_front_walk28); if that sheet is not loaded yet, the front standing rider glides with a small hoof-beat bob instead
             // v0.20: real BACK walk cycle (rider_back_walk26); if that sheet is not loaded yet, the standing back rider glides with a small hoof-beat bob instead (as in v0.19)
-            const wf = frontOK ? SP.rider_front_walk28 : (backOK ? SP.rider_back_walk26 : (useL ? SP.rider_walk14_L : SP.rider_walk14));
+            const wf = dg ? SP['rider_' + dg + '_walk28'] : frontOK ? SP.rider_front_walk28 : (backOK ? SP.rider_back_walk26 : (useL ? SP.rider_walk14_L : SP.rider_walk14));
             if (ridingMove && wf) {
-              const ms = frontOK ? (pState.running ? HORSE.frontRunMs : HORSE.frontWalkMs)
+              const ms = dg ? (pState.running ? 23 : 36) : frontOK ? (pState.running ? HORSE.frontRunMs : HORSE.frontWalkMs)
                                  : (backOK ? (pState.running ? HORSE.backRunMs : HORSE.backWalkMs)
                                            : (pState.running ? HORSE.runMs : HORSE.walkMs));
-              const w0 = frontOK ? HORSE.frontWalkStart : (backOK ? HORSE.backWalkStart : HORSE.walkStart);
+              const w0 = dg ? 0 : frontOK ? HORSE.frontWalkStart : (backOK ? HORSE.backWalkStart : HORSE.walkStart);
               rSpr = wf[(w0 + Math.floor(HORSE.gaitT * 1000 / ms)) % wf.length];
               if (pState.running) bob = -Math.round(Math.abs(Math.sin(time * 17)));   // 1px extra hoof-beat bounce at a gallop
             } else {
-              rSpr = rf[Math.floor(time * 1000 / (frontOK ? HORSE.riderFrontMs : (backOK ? HORSE.riderBackMs : HORSE.riderFrameMs))) % rf.length];
+              rSpr = dg ? diagIdle(rf, SP['rider_' + dg + '_shift15'], 170, time) : rf[Math.floor(time * 1000 / (frontOK ? HORSE.riderFrontMs : (backOK ? HORSE.riderBackMs : HORSE.riderFrameMs))) % rf.length];
               if (ridingMove && narrow) bob = -Math.round(Math.abs(Math.sin(HORSE.gaitT * (pState.running ? 17 : 11))));
             }
           }
           const hfn = (dy) => {
-            if (hSpr) blitHorse(ctx, hSpr, hx, hy + dy, flip);
-            if (rSpr) {
+            if (hSpr) blitHorse(ctx, hSpr, hx, hy + dy, hSpr._L ? false : flip);   // v0.140: the left frames are already mirrored
+            if (seat && rAlpha > 0) {   // v0.140: the rider on its back, then the reins from the hand to the halter ring
+              const a0 = ctx.globalAlpha;
+              ctx.globalAlpha = a0 * rAlpha;
+              blitHorse(ctx, seat, hx, hy + sBob + dy, faceL);
+              const fx = (x) => faceL ? hx + 45 - x - 1 : hx - 45 + x;   // frame x -> screen (mirrored when facing left)
+              const x0 = fx(SEAT.hand[0]), y0 = hy - 70 + SEAT.hand[1] + sBob + dy;
+              const x1 = fx(nose[0] - 7), y1 = hy - 70 + nose[1] + 1 + dy;
+              const n = Math.max(2, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+              ctx.fillStyle = '#4a2c18';
+              for (let i = 0; i <= n; i++) {
+                const t = i / n;
+                ctx.fillRect(Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t + 2.2 * 4 * t * (1 - t)), 1, 1);   // a little slack in the middle
+              }
+              ctx.globalAlpha = a0;
+            } else if (rSpr) {
               const a0 = ctx.globalAlpha;
               if (rAlpha < 1) ctx.globalAlpha = a0 * rAlpha;
               blitHorse(ctx, rSpr, hx, hy + bob + dy, flip);
@@ -8590,7 +8738,7 @@
           };
           const hsF = WADE.sinkOf('horseF'), hsB = WADE.sinkOf('horseB');
           WATER.saw(rSpr || hSpr, HORSE.x, HORSE.y, hs, flip, 1);
-          if (narrow || hsF === hsB) WADE.drawSunk(ctx, narrow ? hs : hsF, hy, -4000, 8000, hfn, hx, narrow ? 12 : 26, time, ridingMove);
+          if (narrow || dg || hsF === hsB) WADE.drawSunk(ctx, (narrow || dg) ? hs : hsF, hy, -4000, 8000, hfn, hx, narrow ? 12 : (dg ? 20 : 26), time, ridingMove);
           else {   // front legs in the water, hind legs still on the bank (or the other way): the body tilts
             const fwd = faceL ? -1 : 1;
             WADE.drawSunk(ctx, { a: hsB, b: hsF, xa: hx - fwd * 26, xb: hx + fwd * 14 }, hy, hx - 60, hx + 60, hfn, 0, 0, time, ridingMove);
@@ -8907,19 +9055,19 @@
      water play until their files come). */
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
-  SND_LIB.night_crickets = "@11:3";
+  SND_LIB.night_crickets = "@12:3";
   // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
-  SND_LIB.frog = "@12:0";
+  SND_LIB.frog = "@13:0";
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
-  SND_LIB.river = "@12:1";
-  SND_LIB.river_mouth = "@13:0";
+  SND_LIB.river = "@13:1";
+  SND_LIB.river_mouth = "@14:0";
   // v0.119: the lake - Pixabay (freesound_community #59256, gentle lapping close to the bank), one natural 45 s loop (v0.120: 69-114 s, the calm part without the low knocks)
-  SND_LIB.lake = "@14:0";
-  SND_LIB.trees = "@15:0";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
+  SND_LIB.lake = "@15:0";
+  SND_LIB.trees = "@16:0";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
   // v0.136: rain - Pixabay boons_freak #188158 (steady heavy rain outdoors, 4-44 s; the few sharp ticks lowered) / freesound_community #29298
   // (rain on a window, heard from inside: the rain on the coop roof, 5-27 s; its 60 Hz hum and low rumble filtered out)
-  SND_LIB.rain = "@16:0";
-  SND_LIB.rain_on_coop_roof = "@17:0";
+  SND_LIB.rain = "@17:0";
+  SND_LIB.rain_on_coop_roof = "@18:0";
   // v0.119: lake_lap removed (the user: bad, not in harmony with the game - 20 single laps at random sounded broken)
   // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
   const AMBIENCE = (() => {
@@ -9226,7 +9374,7 @@
           v: 1, game: 'ROOTS', savedAt: Date.now(),
           clock: CLOCK.serialize(),
           player: { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, dir: p.dir, mounted: !!p.mounted },
-          horse: { x: Math.round(HORSE.x * 10) / 10, y: Math.round(HORSE.y * 10) / 10, facing: HORSE.facing, side: HORSE.side },
+          horse: { x: Math.round(HORSE.x * 10) / 10, y: Math.round(HORSE.y * 10) / 10, facing: HORSE.facing, side: HORSE.side, view: PLAYER.horseView() },
           pen: { gateOpen: PEN.gateOpen },
           coop: { inside: COOPDOOR.inside() },   // v0.59
           wheat: WHEAT.serialize(),
@@ -9267,6 +9415,7 @@
           HORSE.x = d.horse.x; HORSE.y = d.horse.y;
           if (['right', 'left', 'down', 'up'].includes(d.horse.facing)) HORSE.facing = d.horse.facing;
           if (d.horse.side === 'left' || d.horse.side === 'right') HORSE.side = d.horse.side;
+          if (d.horse.view === 'down_right' || d.horse.view === 'down_left') { HORSE.view = d.horse.view; HORSE.viewOf = HORSE.facing; }   // v0.139
         }
         HORSE.setCollider(true);
       }
