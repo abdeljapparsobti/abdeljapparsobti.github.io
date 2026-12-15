@@ -1443,6 +1443,8 @@
       L.forEach(([, b], i) => { imgs[i].src = IMG(b); }); P.src = IMG(HORSE_FDIAG_DL_PATCH_B64); st.src = IMG(FARMER_SEAT_FDIAG_B64);
     }
 
+    // ---- v0.143: the seat = his own picture in a riding pose seen from the front (Gemini 1000149296), hat 16px like the other
+    // views, his face above the horse's ears; the horse's head is drawn again over him.
     // ---- v0.142: the FRONT view in two layers (like the side and the front diagonal). The horse alone walking toward the camera
     // (Gemini video from horse_front_v4_start_16x9.png, 14 frames = one stride, same scale and colour as the other views) and,
     // until its standing video is made, the start picture standing still; the seat = the farmer ridden on the magenta horse
@@ -3307,9 +3309,9 @@
     // follow it); the rings and the hands in frame coordinates (the seat is drawn over the horse, never mirrored)
     front: {
       walkMs: 864 / 14, runMs: 558 / 14,
-      walkBob: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      walkBob: [1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 1],   // v0.142c: down 1px while the head nods down (twice a stride)
       walkHead: [[0, 1], [0, 2], [0, 1], [0, 0], [0, 0], [0, 0], [1, 1], [1, 1], [1, 1], [0, 1], [0, 0], [0, 0], [0, 0], [0, 1]],
-      hands: [[39.3, 17.8], [51.0, 17.8]], rings: [[41.9, 21.3], [48.0, 21.3]]
+      hands: [[39.2, 14.7], [47.2, 14.7]], rings: [[41.9, 21.3], [48.0, 21.3]], headCut: 24   // v0.143: his fists; the horse's head (rows above 24) is drawn again over him
     }
   };
   // v0.14: riding speeds (px/s) - the farmer's own speeds are 74 walk / 126 run
@@ -8857,6 +8859,9 @@
               const a0 = ctx.globalAlpha;
               ctx.globalAlpha = a0 * rAlpha;
               blitHorse(ctx, SP.seat_farmer_front, hx, hy + sBob + dy, false);
+              // v0.143: the horse's head is in front of him: its rows above the chest drawn again over the rider (moves with the nod)
+              const cut = FR.headCut + frHead[1];
+              if (hSpr && cut > 0) { ctx.globalAlpha = a0; ctx.drawImage(hSpr, 0, 0, 90, cut, hx - 45, hy - 70 + dy, 90, cut); ctx.globalAlpha = a0 * rAlpha; }
               for (let r = 0; r < 2; r++) drawReins(ctx, hx - 45 + FR.hands[r][0], hy - 70 + FR.hands[r][1] + sBob + dy, hx - 45 + FR.rings[r][0] + frHead[0], hy - 70 + FR.rings[r][1] + frHead[1] + dy);
               ctx.globalAlpha = a0;
             } else if (fd && rAlpha > 0) {   // v0.141: the seat on its back (mirrored for bottom-right), the reins to the halter ring
