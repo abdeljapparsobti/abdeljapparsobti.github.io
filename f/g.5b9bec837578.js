@@ -3311,7 +3311,7 @@
       walkMs: 864 / 14, runMs: 558 / 14,
       walkBob: [1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 1],   // v0.142c: down 1px while the head nods down (twice a stride)
       walkHead: [[0, 1], [0, 2], [0, 1], [0, 0], [0, 0], [0, 0], [1, 1], [1, 1], [1, 1], [0, 1], [0, 0], [0, 0], [0, 0], [0, 1]],
-      hands: [[39.2, 14.7], [47.2, 14.7]], rings: [[41.9, 21.3], [48.0, 21.3]], headCut: 24   // v0.143: his fists; the horse's head (rows above 24) is drawn again over him
+      hands: [[38.7, 18.5], [48.0, 18.5]], rings: [[41.9, 21.3], [48.0, 21.3]], headCut: 24   // v0.143: his fists; the horse's head (rows above 24) is drawn again over him
     }
   };
   // v0.14: riding speeds (px/s) - the farmer's own speeds are 74 walk / 126 run
@@ -8273,6 +8273,12 @@
   })();
 
   const RENDERER = (() => {
+    // v0.144 (his order 2026-12-15: «ارجعها»): the front view goes back to the old v0.15 horse + rider that worked; the
+    // two-layer front (v0.142-v0.143b) stays in the file, switched off here
+    const FRONT_V2 = false;
+    // v0.145 (his idea 2026-12-15: «نزيد حجم الفلاح والحصان معًا بنفس النسبة»): the old front horse + rider looked ~18% smaller
+    // than the side view on his phone -> both drawn x1.2 (same anchor between the hooves), so they keep their relation
+    const FRONT_OLD_K = 1.2;
     const stageEl = document.getElementById('stage');
     const canvas = document.getElementById('game-canvas');
     let ctx = canvas.getContext('2d');   // v0.55: 'let' - the map snapshot renders the whole world through the same code
@@ -8511,7 +8517,11 @@
         while (px !== qx || py !== qy) { px += Math.sign(qx - px); py += Math.sign(qy - py); g.fillRect(px, py, 1, 1); }
       }
     }
-    function blitHorse(g, spr, hx, hy, flip) {
+    function blitHorse(g, spr, hx, hy, flip, k = 1) {
+      if (k !== 1) {   // v0.145: drawn bigger about its anchor (the old front view)
+        g.save(); g.translate(hx, hy); if (flip) g.scale(-1, 1);
+        g.drawImage(spr, -spr._ax * k, -spr._ay * k, spr.width * k, spr.height * k); g.restore(); return;
+      }
       if (!flip) { g.drawImage(spr, hx - spr._ax, hy - spr._ay); return; }
       g.save();
       g.translate(hx, hy);
@@ -8583,7 +8593,7 @@
       }
       function horseSprite(time) {
         const SP = PIXEL_ATLAS.sprites, f = HORSE.facing, hv = PLAYER.horseView();
-        if (f === 'down' && SP.horse_fr_stand) return SP.horse_fr_stand[0];   // v0.142
+        if (FRONT_V2 && f === 'down' && SP.horse_fr_stand) return SP.horse_fr_stand[0];   // v0.142
         if ((hv === 'down_right' || hv === 'down_left') && SP.horse_fdl_base23) return SP['horse_fd' + (hv === 'down_right' ? 'r' : 'l') + '_base23'][Math.floor(time * 12) % 23];   // v0.141
         const set = (hv === 'down_right' && SP.horse_dr_idle12) ? SP.horse_dr_idle12 : (hv === 'down_left' && SP.horse_dl_idle12) ? SP.horse_dl_idle12 : (f === 'down' && SP.horse_front_idle12) ? SP.horse_front_idle12 : (f === 'up' && SP.horse_back_idle12) ? SP.horse_back_idle12 : (f === 'left' && SP.horse_idle12_L) ? SP.horse_idle12_L : SP.horse_idle12;   // v0.138
         return set ? set[Math.floor(time * 1000 / HORSE.frameMs) % set.length] : null;
@@ -8773,7 +8783,7 @@
           // v0.141: the front diagonal in two layers ('l' bottom-left = the frames as made, 'r' bottom-right = mirrored + socks)
           const fd = ((hv === 'down_right' || hv === 'down_left') && SP.horse_fdl_walk14 && SP.horse_fdr_walk14 && SP.seat_farmer_fdiag) ? (hv === 'down_right' ? 'r' : 'l') : null;
           // v0.142: the front view in two layers
-          const frn = !fd && HORSE.facing === 'down' && !!(SP.horse_fr_walk14 && SP.horse_fr_stand && SP.seat_farmer_front);
+          const frn = FRONT_V2 && !fd && HORSE.facing === 'down' && !!(SP.horse_fr_walk14 && SP.horse_fr_stand && SP.seat_farmer_front);
           const dg = (fd || frn) ? null : (hv === 'down_right' && SP.rider_dr_walk28 && SP.horse_dr_idle12) ? 'dr' : ((hv === 'down_left' && SP.rider_dl_walk28 && SP.horse_dl_idle12) ? 'dl' : null);
           const frontOK = !dg && !fd && !frn && HORSE.facing === 'down' && SP.horse_front_idle12 && SP.rider_front_idle12;
           // v0.19: back view (tail toward the camera) when the horse faces 'up' and both back sheets are loaded
@@ -8854,7 +8864,7 @@
             }
           }
           const hfn = (dy) => {
-            if (hSpr) blitHorse(ctx, hSpr, hx, hy + dy, hSpr._L ? false : flip);   // v0.140: the left frames are already mirrored
+            if (hSpr) blitHorse(ctx, hSpr, hx, hy + dy, hSpr._L ? false : flip, frontOK ? FRONT_OLD_K : 1);   // v0.140: the left frames are already mirrored; v0.145 old front x1.2
             if (frn && rAlpha > 0) {   // v0.142: the front seat over the horse, then one rein from each hand to its halter ring
               const a0 = ctx.globalAlpha;
               ctx.globalAlpha = a0 * rAlpha;
@@ -8883,7 +8893,7 @@
             } else if (rSpr) {
               const a0 = ctx.globalAlpha;
               if (rAlpha < 1) ctx.globalAlpha = a0 * rAlpha;
-              blitHorse(ctx, rSpr, hx, hy + bob + dy, flip);
+              blitHorse(ctx, rSpr, hx, hy + bob + dy, flip, frontOK ? FRONT_OLD_K : 1);
               ctx.globalAlpha = a0;
             }
           };
