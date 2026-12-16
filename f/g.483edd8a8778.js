@@ -1658,9 +1658,9 @@
     // (v0.60b: sampled 0.55x so the crates and nests fit the farmer's size; same pixel size as the farm)
     const COOP_ROOM_B64 = "@9:3";
     // v0.146: the house (living room, empty) and its furniture, all on one grid (tools/house_room_to_game.py)
-    const HOUSE_ROOM_B64 = "@10:0";
-    const FURN_BED_B64 = "@10:1";
-    const FURN_BED_SLEEP_B64 = "@10:2";
+    const HOUSE_ROOM_B64 = "@10:0";   // v0.148: the straight room (no perspective), even bright light, empty fireplace
+    const FURN_BED_B64 = "@10:1";   // v0.149: the straight bed (Stardew view)
+    const FURN_BED_SLEEP_B64 = "@10:2";   // v0.149: the farmer asleep in it
     function loadCoopDoor() {
       for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64]]) {   // v0.146
         const im = new Image(); im.onload = () => { sprites[key] = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); }; im.src = IMG(src);
@@ -6158,15 +6158,18 @@
      clock goes on to 06:00 the next morning, the room comes back, he hops out. Other characters later: only their sleeping picture
      in the same bed. */
   const HOUSE = (() => {
-    const RW = 299, RH = 168, DOOR_X = 150, BACK = 85, FRONT = 157;
-    const FIRE = { x: 216, y: 72 };
-    const sideL = (y) => 43 - (y - 81) * 0.43, sideR = (y) => 258 + (y - 81) * 0.405;
-    const HEARTH = { x: 186, y: 60, w: 60, h: 33 };
+    // v0.148: the room is drawn STRAIGHT now (top-down 3/4 like Stardew, no vanishing point), so a piece fits anywhere on the floor;
+    // straight side walls, back wall base at y 74, the fire is drawn by the code inside the empty fireplace (FIRE_ON)
+    const RW = 299, RH = 168, DOOR_X = 150, WALL = 74, BACK = 78, FRONT = 157;
+    const FIRE = { x: 216, y: 70 };
+    let FIRE_ON = true;
+    const sideL = () => 10, sideR = () => 289;
+    const HEARTH = { x: 190, y: 60, w: 54, h: 28 };
     const DOORWAY = { x: DOOR_X - 15, y: 138, w: 30, h: 40 };
-    const BACKDOOR = { x: 128, y: 78, w: 44, h: 18 };   // the door to the kitchen (later) stays free
+    const BACKDOOR = { x: 126, y: 70, w: 46, h: 18 };   // the door to the kitchen (later) stays free
     // the catalogue: picture (sprite key), its floor footprint inside the picture, what it does
     const CATALOG = {
-      bed: { name: 'BED', desc: 'WOODEN BED, PATCHWORK QUILT. SLEEP UNTIL THE MORNING.', spr: 'furn_bed', sleep: 'furn_bed_sleep', foot: { x: 2, y: 22, w: 74, h: 36 }, use: 'sleep' }
+      bed: { name: 'BED', desc: 'WOODEN BED, PATCHWORK QUILT. SLEEP UNTIL THE MORNING.', spr: 'furn_bed', sleep: 'furn_bed_sleep', foot: { x: 1, y: 21, w: 44, h: 46 }, use: 'sleep' }   // v0.149: straight bed 46x67, its headboard (21 px) stands against the wall
     };
     const IDS = Object.keys(CATALOG);
     let own = { bed: 1 }, placed = [];   // own = how many of each piece he has; placed = [{ id, x, y }] (top-left of the picture)
@@ -6225,10 +6228,8 @@
     // ---- placing ----
     function fits(g) {
       const f = foot(g);
-      // the front corners must be on the floor; the back ones may go a little into the side walls (the picture is in perspective:
-      // a piece pushed against a side wall overlaps its foot, like the bed in the first picture of the room)
-      for (const [x, y] of [[f.x, f.y + f.h], [f.x + f.w, f.y + f.h]]) if (!onFloor(x, y)) return false;
-      if (f.y < BACK - 6 || f.x < sideL(f.y) - 24 || f.x + f.w > sideR(f.y) + 24) return false;
+      // v0.148: straight room - the whole footprint on the floor (it may touch the back wall)
+      if (f.y < WALL || f.y + f.h > FRONT || f.x < sideL() || f.x + f.w > sideR()) return false;
       if (hit(f, HEARTH) || hit(f, DOORWAY) || hit(f, BACKDOOR)) return false;
       for (let i = 0; i < placed.length; i++) if (i !== g.from && hit(f, foot(placed[i]))) return false;
       if (hit(f, { x: rx - 6, y: ry - 3, w: 12, h: 6 })) return false;
@@ -6285,7 +6286,7 @@
       const i = bedNear(); if (i < 0 || phase !== 'free') return;
       const p = placed[i], f = foot(p);
       sleepAt = i; t = 0; phase = 'sleep';
-      hop = { x0: rx, y0: ry, x1: p.x + 30, y1: f.y + 18, x2: Math.max(f.x + 8, Math.min(f.x + f.w - 8, rx)), y2: f.y + f.h + 6 };
+      hop = { x0: rx, y0: ry };   // v0.147: no flying hop (his note): he fades out here, is in the bed, and comes back here
       const s = st(); s.moving = false; s.running = false; s.dir = 'down';
     }
     function morning() {
@@ -6317,8 +6318,9 @@
           PLAYER.face(vx, vy, dt);
           const sp = s.running ? CONFIG.PLAYER_RUN_SPEED : CONFIG.PLAYER_WALK_SPEED;
           const dx = vx * sp * dt, dy = vy * sp * dt;
-          if (free(rx + dx, ry + dy)) { rx += dx; ry += dy; }
+          if (free(rx + dx, ry + dy) || !free(rx, ry)) { rx += dx; ry += dy; }   // v0.147: never stuck inside a piece
           else { if (free(rx + dx, ry)) rx += dx; if (free(rx, ry + dy)) ry += dy; }
+          rx = Math.max(4, Math.min(RW - 4, rx)); ry = Math.max(BACK, Math.min(RH + 6, ry));
           s.animTimer += dt * (s.running ? 11.2 : 7.2); steps(dt, s.running);
         } else { s.animTimer += dt * 1.85; stepT = 0.08; }
       } else if (phase === 'place') {
@@ -6335,7 +6337,7 @@
         else if (t < 3.5) fade = Math.max(0, 1 - (t - 2.6) / 0.9);
         else fade = 0;
         if (t >= 2.6 && t - dt < 2.6) GAME.showToast('GOOD MORNING - DAY ' + CLOCK.dayNumber());
-        if (t >= 4.7) { rx = hop.x2; ry = hop.y2; if (!free(rx, ry)) { ry = Math.min(FRONT - 2, ry + 6); } phase = 'free'; sleepAt = -1; hop = null; s.dir = 'down'; GAME.save(); }
+        if (t >= 4.7) { rx = hop.x0; ry = hop.y0; phase = 'free'; sleepAt = -1; hop = null; s.dir = 'down'; GAME.save(); }
       } else if (phase === 'out') {
         if (ry < FRONT - 2 && Math.abs(rx - DOOR_X) > 1) walkTo(DOOR_X, Math.max(ry, FRONT - 8), dt, 70);
         else walkTo(DOOR_X, RH + 30, dt, 46);
@@ -6379,16 +6381,16 @@
       });
       const hidden = phase === 'sleep' && t >= 0.4 && t < 4.3;
       if (!hidden) {
-        let px = rx, py = ry, lift = 0;
-        if (phase === 'sleep' && hop) {
-          if (t < 0.4) { const k = t / 0.4; px = hop.x0 + (hop.x1 - hop.x0) * k; py = hop.y0 + (hop.y1 - hop.y0) * k; lift = Math.sin(Math.PI * k) * 10; }
-          else { const k = Math.min(1, (t - 4.3) / 0.4); px = hop.x1 + (hop.x2 - hop.x1) * k; py = hop.y1 + (hop.y2 - hop.y1) * k; lift = Math.sin(Math.PI * k) * 10; }
-        }
+        // v0.147: going to bed / getting up = a short fade where he stands (no jump through the air)
+        const px = phase === 'sleep' && hop ? hop.x0 : rx, py = phase === 'sleep' && hop ? hop.y0 : ry;
+        const a = phase !== 'sleep' ? 1 : (t < 0.4 ? 1 - t / 0.4 : Math.min(1, (t - 4.3) / 0.4));
         const spr = PLAYER.getSprite();
-        if (spr) items.push({ y: phase === 'sleep' ? 999 : py, d: () => {
+        if (spr) items.push({ y: py, d: () => {
           const X = Math.round(px) + ox, Y = Math.round(py) + oy;
-          if (!lift) { g.fillStyle = 'rgba(20, 12, 6, 0.28)'; g.fillRect(X - 7, Y - 1, 14, 2); g.fillRect(X - 5, Y - 2, 10, 4); }
-          g.drawImage(spr, X - (spr._ax || 16), Y - (spr._ay || 39) - Math.round(lift));
+          g.globalAlpha = a;
+          g.fillStyle = 'rgba(20, 12, 6, 0.28)'; g.fillRect(X - 7, Y - 1, 14, 2); g.fillRect(X - 5, Y - 2, 10, 4);
+          g.drawImage(spr, X - (spr._ax || 16), Y - (spr._ay || 39));
+          g.globalAlpha = 1;
         } });
       }
       items.sort((a, b) => a.y - b.y).forEach((it) => it.d());
@@ -6401,22 +6403,34 @@
         g.strokeStyle = ok ? '#bff59a' : '#ff8a80'; g.lineWidth = 1;
         g.strokeRect(ox + Math.round(f.x) + 0.5, oy + Math.round(f.y) + 0.5, f.w - 1, f.h - 1);
       }
-      // light: the hour, and the fire glowing in stepped rings
+      // v0.148: the fire, drawn by the code in the empty fireplace (logs + pixel flames that flicker)
+      if (FIRE_ON) {
+        const fx0 = ox + FIRE.x, fy0 = oy + 74;
+        g.fillStyle = '#3a2213'; g.fillRect(fx0 - 9, fy0 - 2, 18, 2); g.fillStyle = '#5a3418'; g.fillRect(fx0 - 7, fy0 - 3, 14, 1);
+        const cols = [['#c2410c', 0], ['#f08a24', 1], ['#ffd25a', 2]];
+        for (let i = -6; i <= 6; i++) {
+          const base = 9 - Math.abs(i) * 1.1, hgt = Math.max(1, Math.round(base + 2.2 * Math.sin(time * 9 + i * 1.7) + 1.3 * Math.sin(time * 15.3 + i * 0.9)));
+          for (const [c, k] of cols) {
+            const h2 = Math.round(hgt * (1 - k * 0.32)); if (h2 <= 0 || Math.abs(i) > 6 - k * 2) continue;
+            g.fillStyle = c; g.fillRect(fx0 + i, fy0 - 3 - h2, 1, h2);
+          }
+        }
+      }
+      // light: the room stays bright and even so it is comfortable to play (his wish); at night only a light blue touch + the fire
       g.save(); g.beginPath(); g.rect(ox, oy, RW, RH); g.clip();
       const night = Math.max(0, Math.min(1, (tod.darkAlpha || 0) / 0.72));
-      if ((tod.tintAlpha || 0) > 0.005) { const [r, gg, b] = tod.tint; g.fillStyle = `rgba(${r},${gg},${b},${(tod.tintAlpha * 0.5).toFixed(3)})`; g.fillRect(0, 0, vw, vh); }
-      const dark = 0.06 + 0.58 * night;
+      const dark = 0.16 * night;
       if (lc.width !== vw || lc.height !== vh) { lc.width = vw; lc.height = vh; }
       lg.globalCompositeOperation = 'source-over'; lg.clearRect(0, 0, vw, vh);
       lg.fillStyle = `rgba(8, 10, 26, ${dark.toFixed(3)})`; lg.fillRect(0, 0, vw, vh);
       const fl = 1 + 0.05 * Math.sin(time * 8.3) + 0.03 * Math.sin(time * 21.1), Lx = ox + FIRE.x, Ly = oy + FIRE.y;
       lg.globalCompositeOperation = 'destination-out';
-      for (const [r, a] of [[120, 0.20], [88, 0.22], [60, 0.24], [34, 0.28]]) {
+      if (FIRE_ON) for (const [r, a] of [[120, 0.20], [88, 0.22], [60, 0.24], [34, 0.28]]) {
         lg.fillStyle = `rgba(0,0,0,${a})`; lg.beginPath(); lg.arc(Lx, Ly, Math.round(r * fl), 0, Math.PI * 2); lg.fill();
       }
-      g.drawImage(lc, 0, 0);
+      if (dark > 0.005) g.drawImage(lc, 0, 0);
       g.globalCompositeOperation = 'lighter';
-      for (const [r, a] of [[46, 0.04 + 0.03 * night], [24, 0.06 + 0.04 * night], [10, 0.09]]) {
+      if (FIRE_ON) for (const [r, a] of [[40, 0.03 + 0.03 * night], [20, 0.05 + 0.04 * night], [9, 0.08]]) {
         g.fillStyle = `rgba(255, 150, 60, ${a.toFixed(3)})`; g.beginPath(); g.arc(Lx, Ly, Math.round(r * fl), 0, Math.PI * 2); g.fill();
       }
       g.globalCompositeOperation = 'source-over';
@@ -6498,7 +6512,14 @@
       if (!d) return;
       if (d.own && typeof d.own === 'object') { own = {}; for (const id of IDS) if (isFinite(d.own[id])) own[id] = Math.max(0, Math.floor(d.own[id])); }
       if (Array.isArray(d.placed)) placed = d.placed.filter((p) => p && CATALOG[p.id] && isFinite(p.x) && isFinite(p.y)).map((p) => ({ id: p.id, x: p.x, y: p.y }));
+      placed = placed.filter((p, i) => {   // v0.149: a piece saved where it no longer fits (older picture) goes back to the store
+        const f = foot(p);
+        if (f.y < WALL || f.y + f.h > FRONT || f.x < sideL() || f.x + f.w > sideR() || hit(f, HEARTH) || hit(f, DOORWAY) || hit(f, BACKDOOR)) return false;
+        for (let j = 0; j < i; j++) if (hit(f, foot(placed[j]))) return false;
+        return true;
+      });
       if (d.inside) { const s = st(), o = doorOut(); s.x = o.x; s.y = o.y; enter(false); }
+      if (on && !free(rx, ry)) { rx = DOOR_X; ry = 146; }   // v0.147
     }
     return { init, toggle, canEnter, enter, update, draw, openPanel, panelOpen, sleep, canSleep, serialize, restore,
       visible: () => on, active: () => phase !== 'off', phase: () => phase, worldFade: () => wfade, worldPos: () => doorOut() };
