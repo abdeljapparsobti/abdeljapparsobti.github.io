@@ -1658,9 +1658,9 @@
     // (v0.60b: sampled 0.55x so the crates and nests fit the farmer's size; same pixel size as the farm)
     const COOP_ROOM_B64 = "@9:3";
     // v0.146: the house (living room, empty) and its furniture, all on one grid (tools/house_room_to_game.py)
-    const HOUSE_ROOM_B64 = "@10:0";
-    const FURN_BED_B64 = "@10:1";
-    const FURN_BED_SLEEP_B64 = "@10:2";
+    const HOUSE_ROOM_B64 = "@10:0";   // v0.148: the straight room (no perspective), even bright light, empty fireplace
+    const FURN_BED_B64 = "@10:1";   // v0.149: the straight bed (Stardew view)
+    const FURN_BED_SLEEP_B64 = "@10:2";   // v0.149: the farmer asleep in it
     function loadCoopDoor() {
       for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64]]) {   // v0.146
         const im = new Image(); im.onload = () => { sprites[key] = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); }; im.src = IMG(src);
@@ -6158,15 +6158,18 @@
      clock goes on to 06:00 the next morning, the room comes back, he hops out. Other characters later: only their sleeping picture
      in the same bed. */
   const HOUSE = (() => {
-    const RW = 299, RH = 168, DOOR_X = 150, BACK = 85, FRONT = 157;
-    const FIRE = { x: 216, y: 72 };
-    const sideL = (y) => 43 - (y - 81) * 0.43, sideR = (y) => 258 + (y - 81) * 0.405;
-    const HEARTH = { x: 186, y: 60, w: 60, h: 33 };
+    // v0.148: the room is drawn STRAIGHT now (top-down 3/4 like Stardew, no vanishing point), so a piece fits anywhere on the floor;
+    // straight side walls, back wall base at y 74, the fire is drawn by the code inside the empty fireplace (FIRE_ON)
+    const RW = 299, RH = 168, DOOR_X = 150, WALL = 74, BACK = 78, FRONT = 157;
+    const FIRE = { x: 216, y: 70 };
+    let FIRE_ON = true;
+    const sideL = () => 10, sideR = () => 289;
+    const HEARTH = { x: 190, y: 60, w: 54, h: 28 };
     const DOORWAY = { x: DOOR_X - 15, y: 138, w: 30, h: 40 };
-    const BACKDOOR = { x: 128, y: 78, w: 44, h: 18 };   // the door to the kitchen (later) stays free
+    const BACKDOOR = { x: 126, y: 70, w: 46, h: 18 };   // the door to the kitchen (later) stays free
     // the catalogue: picture (sprite key), its floor footprint inside the picture, what it does
     const CATALOG = {
-      bed: { name: 'BED', desc: 'WOODEN BED, PATCHWORK QUILT. SLEEP UNTIL THE MORNING.', spr: 'furn_bed', sleep: 'furn_bed_sleep', foot: { x: 2, y: 22, w: 74, h: 36 }, use: 'sleep' }
+      bed: { name: 'BED', desc: 'WOODEN BED, PATCHWORK QUILT. SLEEP UNTIL THE MORNING.', spr: 'furn_bed', sleep: 'furn_bed_sleep', foot: { x: 1, y: 21, w: 44, h: 46 }, use: 'sleep' }   // v0.149: straight bed 46x67, its headboard (21 px) stands against the wall
     };
     const IDS = Object.keys(CATALOG);
     let own = { bed: 1 }, placed = [];   // own = how many of each piece he has; placed = [{ id, x, y }] (top-left of the picture)
@@ -6225,10 +6228,8 @@
     // ---- placing ----
     function fits(g) {
       const f = foot(g);
-      // the front corners must be on the floor; the back ones may go a little into the side walls (the picture is in perspective:
-      // a piece pushed against a side wall overlaps its foot, like the bed in the first picture of the room)
-      for (const [x, y] of [[f.x, f.y + f.h], [f.x + f.w, f.y + f.h]]) if (!onFloor(x, y)) return false;
-      if (f.y < BACK - 6 || f.x < sideL(f.y) - 24 || f.x + f.w > sideR(f.y) + 24) return false;
+      // v0.148: straight room - the whole footprint on the floor (it may touch the back wall)
+      if (f.y < WALL || f.y + f.h > FRONT || f.x < sideL() || f.x + f.w > sideR()) return false;
       if (hit(f, HEARTH) || hit(f, DOORWAY) || hit(f, BACKDOOR)) return false;
       for (let i = 0; i < placed.length; i++) if (i !== g.from && hit(f, foot(placed[i]))) return false;
       if (hit(f, { x: rx - 6, y: ry - 3, w: 12, h: 6 })) return false;
@@ -6402,22 +6403,34 @@
         g.strokeStyle = ok ? '#bff59a' : '#ff8a80'; g.lineWidth = 1;
         g.strokeRect(ox + Math.round(f.x) + 0.5, oy + Math.round(f.y) + 0.5, f.w - 1, f.h - 1);
       }
-      // light: the hour, and the fire glowing in stepped rings
+      // v0.148: the fire, drawn by the code in the empty fireplace (logs + pixel flames that flicker)
+      if (FIRE_ON) {
+        const fx0 = ox + FIRE.x, fy0 = oy + 74;
+        g.fillStyle = '#3a2213'; g.fillRect(fx0 - 9, fy0 - 2, 18, 2); g.fillStyle = '#5a3418'; g.fillRect(fx0 - 7, fy0 - 3, 14, 1);
+        const cols = [['#c2410c', 0], ['#f08a24', 1], ['#ffd25a', 2]];
+        for (let i = -6; i <= 6; i++) {
+          const base = 9 - Math.abs(i) * 1.1, hgt = Math.max(1, Math.round(base + 2.2 * Math.sin(time * 9 + i * 1.7) + 1.3 * Math.sin(time * 15.3 + i * 0.9)));
+          for (const [c, k] of cols) {
+            const h2 = Math.round(hgt * (1 - k * 0.32)); if (h2 <= 0 || Math.abs(i) > 6 - k * 2) continue;
+            g.fillStyle = c; g.fillRect(fx0 + i, fy0 - 3 - h2, 1, h2);
+          }
+        }
+      }
+      // light: the room stays bright and even so it is comfortable to play (his wish); at night only a light blue touch + the fire
       g.save(); g.beginPath(); g.rect(ox, oy, RW, RH); g.clip();
       const night = Math.max(0, Math.min(1, (tod.darkAlpha || 0) / 0.72));
-      if ((tod.tintAlpha || 0) > 0.005) { const [r, gg, b] = tod.tint; g.fillStyle = `rgba(${r},${gg},${b},${(tod.tintAlpha * 0.5).toFixed(3)})`; g.fillRect(0, 0, vw, vh); }
-      const dark = 0.06 + 0.58 * night;
+      const dark = 0.16 * night;
       if (lc.width !== vw || lc.height !== vh) { lc.width = vw; lc.height = vh; }
       lg.globalCompositeOperation = 'source-over'; lg.clearRect(0, 0, vw, vh);
       lg.fillStyle = `rgba(8, 10, 26, ${dark.toFixed(3)})`; lg.fillRect(0, 0, vw, vh);
       const fl = 1 + 0.05 * Math.sin(time * 8.3) + 0.03 * Math.sin(time * 21.1), Lx = ox + FIRE.x, Ly = oy + FIRE.y;
       lg.globalCompositeOperation = 'destination-out';
-      for (const [r, a] of [[120, 0.20], [88, 0.22], [60, 0.24], [34, 0.28]]) {
+      if (FIRE_ON) for (const [r, a] of [[120, 0.20], [88, 0.22], [60, 0.24], [34, 0.28]]) {
         lg.fillStyle = `rgba(0,0,0,${a})`; lg.beginPath(); lg.arc(Lx, Ly, Math.round(r * fl), 0, Math.PI * 2); lg.fill();
       }
-      g.drawImage(lc, 0, 0);
+      if (dark > 0.005) g.drawImage(lc, 0, 0);
       g.globalCompositeOperation = 'lighter';
-      for (const [r, a] of [[46, 0.04 + 0.03 * night], [24, 0.06 + 0.04 * night], [10, 0.09]]) {
+      if (FIRE_ON) for (const [r, a] of [[40, 0.03 + 0.03 * night], [20, 0.05 + 0.04 * night], [9, 0.08]]) {
         g.fillStyle = `rgba(255, 150, 60, ${a.toFixed(3)})`; g.beginPath(); g.arc(Lx, Ly, Math.round(r * fl), 0, Math.PI * 2); g.fill();
       }
       g.globalCompositeOperation = 'source-over';
@@ -6481,6 +6494,15 @@
       tap('fp-prev', () => { page = Math.max(0, page - 1); renderPanel(); });
       tap('fp-next', () => { page++; renderPanel(); });
       tap('place-ok', () => endPlace(true));
+      // v0.150: the arrows move the piece one pixel per tap; held, it keeps moving (slow, then faster)
+      document.querySelectorAll('.pb-a').forEach((b) => {
+        const [dx, dy] = b.dataset.d.split(',').map(Number); let tm = null, n = 0;
+        const step = () => { if (ghost) { ghost.x = Math.round(ghost.x) + dx; ghost.y = Math.round(ghost.y) + dy; } };
+        const stop = () => { if (tm) clearTimeout(tm); tm = null; };
+        const rep = () => { step(); n++; tm = setTimeout(rep, n < 6 ? 110 : 40); };
+        b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); AUDIO.unlock(); stop(); n = 0; step(); tm = setTimeout(rep, 320); });
+        for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, stop);
+      });
       tap('place-cancel', () => endPlace(false));
       // drag the piece with the finger (anywhere on the screen moves it by the same amount)
       const ov = $('place-overlay'); let last = null;
@@ -6499,6 +6521,12 @@
       if (!d) return;
       if (d.own && typeof d.own === 'object') { own = {}; for (const id of IDS) if (isFinite(d.own[id])) own[id] = Math.max(0, Math.floor(d.own[id])); }
       if (Array.isArray(d.placed)) placed = d.placed.filter((p) => p && CATALOG[p.id] && isFinite(p.x) && isFinite(p.y)).map((p) => ({ id: p.id, x: p.x, y: p.y }));
+      placed = placed.filter((p, i) => {   // v0.149: a piece saved where it no longer fits (older picture) goes back to the store
+        const f = foot(p);
+        if (f.y < WALL || f.y + f.h > FRONT || f.x < sideL() || f.x + f.w > sideR() || hit(f, HEARTH) || hit(f, DOORWAY) || hit(f, BACKDOOR)) return false;
+        for (let j = 0; j < i; j++) if (hit(f, foot(placed[j]))) return false;
+        return true;
+      });
       if (d.inside) { const s = st(), o = doorOut(); s.x = o.x; s.y = o.y; enter(false); }
       if (on && !free(rx, ry)) { rx = DOOR_X; ry = 146; }   // v0.147
     }
