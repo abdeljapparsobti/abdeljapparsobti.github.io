@@ -1657,7 +1657,14 @@
     // v0.60: the inside of the coop (Gemini, tools/clean_coop_interior.py + tools/coop_interior_to_game.py): 301x168 game pixels
     // (v0.60b: sampled 0.55x so the crates and nests fit the farmer's size; same pixel size as the farm)
     const COOP_ROOM_B64 = "@9:3";
+    // v0.146: the house (living room, empty) and its furniture, all on one grid (tools/house_room_to_game.py)
+    const HOUSE_ROOM_B64 = "@10:0";
+    const FURN_BED_B64 = "@10:1";
+    const FURN_BED_SLEEP_B64 = "@10:2";
     function loadCoopDoor() {
+      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64]]) {   // v0.146
+        const im = new Image(); im.onload = () => { sprites[key] = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); }; im.src = IMG(src);
+      }
       { const im = new Image(); im.onload = () => { sprites.coop_room = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); }; im.src = IMG(COOP_ROOM_B64); }
       for (const [key, src] of [['coop_enter', COOP_ENTER_B64], ['coop_exit', COOP_EXIT_B64]]) {
         const im = new Image();
@@ -1666,12 +1673,12 @@
       }
     }
     // v0.89: the farmer with his egg basket, always in his LEFT hand (tools/build_carry.py, build_egg_take.py, build_basket_atlas.py)
-    const CARRY_B64 = "@10:0";
-    const CARRY_EGGS_B64 = "@10:1";
-    const TAKE_B64 = "@10:2";
-    const TAKE_EGGS_B64 = "@10:3";
-    const DOOR_B64 = "@10:4";        // v0.91: the basket over the coop door clips
-    const DOOR_EGGS_B64 = "@10:5";
+    const CARRY_B64 = "@10:3";
+    const CARRY_EGGS_B64 = "@11:0";
+    const TAKE_B64 = "@11:1";
+    const TAKE_EGGS_B64 = "@11:2";
+    const DOOR_B64 = "@11:3";        // v0.91: the basket over the coop door clips
+    const DOOR_EGGS_B64 = "@11:4";
     function loadBasket() {
       const ways = ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'];
       const cells = (img, x, y, w, h, n, ax, ay) => Array.from({ length: n }, (_, k) => { const c = make(w, h, (g) => { g.drawImage(img, x + k * w, y, w, h, 0, 0, w, h); }); c._ax = ax; c._ay = ay; return c; });
@@ -1730,9 +1737,9 @@
     }
 
     // ---- v0.15: farmer RIDING the horse, FRONT view - 12 frames, 56x74, seamless 1.46s breathing loop ----
-    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@10:6";
+    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@11:5";
     // v0.16: farmer RIDING the horse WALKING, FRONT view (facing the camera) - 28 frames, 56x74, seamless gait loop (28 video frames = 1.17s at source speed)
-    const CUSTOM_RIDER_FRONT_WALK_B64 = "@10:7";
+    const CUSTOM_RIDER_FRONT_WALK_B64 = "@11:6";
     function loadRiderFrontWalk() {
       const img = new Image();
       img.onload = () => {
@@ -1769,36 +1776,36 @@
     const CUSTOM_HEN_FRONTDIAG_RUN_B64 = "@8:47";   // v0.95
     const CUSTOM_ROOSTER_FRONTDIAG_WALK_B64 = "@8:48";   // v0.96
     const CUSTOM_ROOSTER_FRONTDIAG_PECK_B64 = "@8:49";   // v0.97
-    const CUSTOM_ROOSTER_FRONTDIAG_RUN_B64 = "@11:0";   // v0.100
-    const CUSTOM_HEN_BACKDIAG_PECK_B64 = "@11:1";
-    const CUSTOM_HEN_BACKDIAG_RUN_B64 = "@11:2";
-    const CUSTOM_HEN_BACKDIAG_WALK_B64 = "@11:3";   // v0.101
-    const CUSTOM_ROOSTER_BACKDIAG_WALK_B64 = "@11:4";   // v0.106
-    const CUSTOM_ROOSTER_BACKDIAG_PECK_B64 = "@11:5";   // v0.107
-    const CUSTOM_ROOSTER_BACKDIAG_RUN_B64 = "@11:6";   // v0.108
-    const CUSTOM_HEN_B64 = "@11:7";
+    const CUSTOM_ROOSTER_FRONTDIAG_RUN_B64 = "@12:0";   // v0.100
+    const CUSTOM_HEN_BACKDIAG_PECK_B64 = "@12:1";
+    const CUSTOM_HEN_BACKDIAG_RUN_B64 = "@12:2";
+    const CUSTOM_HEN_BACKDIAG_WALK_B64 = "@12:3";   // v0.101
+    const CUSTOM_ROOSTER_BACKDIAG_WALK_B64 = "@12:4";   // v0.106
+    const CUSTOM_ROOSTER_BACKDIAG_PECK_B64 = "@12:5";   // v0.107
+    const CUSTOM_ROOSTER_BACKDIAG_RUN_B64 = "@12:6";   // v0.108
+    const CUSTOM_HEN_B64 = "@12:7";
     // v0.26: rooster stand (1) + peck (16) + look around (10) frames, 32x27, from the rooster peck video (12 fps: every 2nd video frame)
-    const CUSTOM_ROOSTER_PECK_B64 = "@11:8";
+    const CUSTOM_ROOSTER_PECK_B64 = "@12:8";
     // v0.27: hen stand (1) + peck (11) + look around (8) frames, 24x23, from the hen peck video (12 fps)
-    const CUSTOM_HEN_PECK_B64 = "@11:9";
-    const CUSTOM_ROOSTER_B64 = "@11:10";
+    const CUSTOM_HEN_PECK_B64 = "@12:9";
+    const CUSTOM_ROOSTER_B64 = "@12:10";
     // v0.30: back-view chicken sheets (Gemini back stills -> in-place videos 1000144504/06 walk, 1000144509/10 peck)
-    const CUSTOM_HEN_BACK_WALK_B64 = "@11:11";
-    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@11:12";
-    const CUSTOM_HEN_BACK_PECK_B64 = "@12:0";
+    const CUSTOM_HEN_BACK_WALK_B64 = "@12:11";
+    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@12:12";
+    const CUSTOM_HEN_BACK_PECK_B64 = "@13:0";
     // v0.31: back-view RUN sheets (6 frames, videos 1000144609 hen / 1000144610 rooster)
-    const CUSTOM_HEN_BACK_RUN_B64 = "@12:1";
-    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@12:2";
+    const CUSTOM_HEN_BACK_RUN_B64 = "@13:1";
+    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@13:2";
     // v0.32: FRONT view (walking toward the camera) - hen only so far (videos 1000144620 walk, 1000144621/22 peck+look)
-    const CUSTOM_HEN_FRONT_WALK_B64 = "@12:3";
-    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@12:4";   // v0.74 (video 1000146458)
-    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@12:5";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
-    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@12:6";   // v0.76 (video 1000146460)
-    const CUSTOM_HEN_FRONT_RUN_B64 = "@12:7";   // v0.77 (video 1000146462)
-    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@12:8";   // v0.78: 8 walk + 1 standing (video 1000146464)
-    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@12:9";   // v0.93
-    const CUSTOM_HEN_FRONT_PECK_B64 = "@12:10";
-    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@12:11";
+    const CUSTOM_HEN_FRONT_WALK_B64 = "@13:3";
+    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@13:4";   // v0.74 (video 1000146458)
+    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@13:5";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
+    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@13:6";   // v0.76 (video 1000146460)
+    const CUSTOM_HEN_FRONT_RUN_B64 = "@13:7";   // v0.77 (video 1000146462)
+    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@13:8";   // v0.78: 8 walk + 1 standing (video 1000146464)
+    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@13:9";   // v0.93
+    const CUSTOM_HEN_FRONT_PECK_B64 = "@13:10";
+    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@13:11";
     function loadChickens() {
       const one = (b64, FW, FH, AX, AY, key) => {
         const img = new Image();
@@ -1912,12 +1919,12 @@
      =========================================================================== */
   const SKINS = (() => {
     const FW = 48, FH = 60;
-    const FARMER_PARTS_B64 = "@12:12";
-    const FARMER_PARTS_B64_GATE = "@12:13";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
-    const FARMER_PARTS_B64_COOP = "@12:14";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
-    const FARMER_PARTS_B64_RIDER = "@12:15";   // v0.71: riding (side, back, front: standing then walking)
-    const FARMER_PARTS_B64_PLOW = "@12:16";   // v0.73: plowing (the U-turn; below it side, front, back)
-    const FARMER_PARTS_B64_BASKET = "@12:17";   // v0.89
+    const FARMER_PARTS_B64 = "@13:12";
+    const FARMER_PARTS_B64_GATE = "@13:13";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
+    const FARMER_PARTS_B64_COOP = "@13:14";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
+    const FARMER_PARTS_B64_RIDER = "@13:15";   // v0.71: riding (side, back, front: standing then walking)
+    const FARMER_PARTS_B64_PLOW = "@13:16";   // v0.73: plowing (the U-turn; below it side, front, back)
+    const FARMER_PARTS_B64_BASKET = "@13:17";   // v0.89
     const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER, FARMER_PARTS_B64_PLOW, FARMER_PARTS_B64_BASKET];
     // sprites (second name = its mirror), frame size, part map, place of the first frame in it (the others follow to the right)
     const SHEETS = ['right_walk8|left_walk8', 'right_idle6|left_idle6', 'down_walk8', 'down_idle6', 'up_walk8', 'up_idle6',
@@ -4462,10 +4469,10 @@
   })();
 
   // v0.39: plowing team sheets (Gemini videos -> game pixels, 255-colour PNGs; originals in assets/plow/)
-  const PLOW_SIDE_B64 = "@13:0";
-  const PLOW_TURN_B64 = "@13:1";
-  const PLOW_FRONT_B64 = "@13:2";
-  const PLOW_BACK_B64 = "@13:3";   // TEMPORARY: try1 (horse beside the farmer), redo after 12:00
+  const PLOW_SIDE_B64 = "@14:0";
+  const PLOW_TURN_B64 = "@14:1";
+  const PLOW_FRONT_B64 = "@14:2";
+  const PLOW_BACK_B64 = "@14:3";   // TEMPORARY: try1 (horse beside the farmer), redo after 12:00
 
   /* v0.39: FARMLAND + PLOW
      FARMLAND: the plowed ground of the whole farm, in cells of 3x6 px (one 6px row = one furrow line, the same rows
@@ -5784,13 +5791,13 @@
   const GATECLIP = (() => {
     const N = 51, FPS = 12, OX = 133, OY = 2;          // 12 fps = the video's own speed (every 2nd frame), so the sound stays in sync
     const FEET0 = [39, 63], FEET1 = [39, 63];            // v0.48: he never steps - his feet end where they start
-    const SND = "@13:4";
+    const SND = "@14:4";
     // v0.57: from inside the pen (the farmer faces the camera behind the gate): closing = the clip, opening = backwards
     const IN = { NO: 19, NC: 17, OX: 133, OY: -18, FEET: [31, 59], MOVE: 7, SHUT: 14 };   // v0.58: MOVE: the gate starts to swing; SHUT: it hits the post
-    const SND_IN_CREAK = "@14:0";
-    const SND_IN_KNOCK = "@14:1";
-    const SND_CREAK = "@14:2";
-    const SND_CLICK = "@14:3";
+    const SND_IN_CREAK = "@15:0";
+    const SND_IN_KNOCK = "@15:1";
+    const SND_CREAK = "@15:2";
+    const SND_CLICK = "@15:3";
     let phase = 'off', t = 0, target = null, hold = null, closing = false, sndA = false, sndB = false, inside = false;
     const inReady = () => { const S = PIXEL_ATLAS.sprites; return S.gate_in_open && S.gate_in_open.length === IN.NO && S.gate_in_close && S.gate_in_close.length === IN.NC; };
     const isIn = (st) => st.y <= PEN.yFront - 2 && st.y > PEN.yBack;
@@ -5893,8 +5900,8 @@
      Sound: only the door (latch, creak open, creak shut, latch) - tools/coop_door_audio.py. */
   const COOPDOOR = (() => {
     const FPS = 12, OX = 30, OY = 58, FX = 98, FY = 130;
-    const SND_ENTER = "@14:4";
-    const SND_EXIT = "@14:5";
+    const SND_ENTER = "@15:4";
+    const SND_EXIT = "@15:5";
     let phase = 'off', t = 0, target = null;   // off | walk | enter | inside | exit
     const x0 = () => COOP.x - COOP.ax, y0 = () => COOP.y - COOP.ay;
     const spot = () => ({ x: x0() + FX, y: y0() + FY });
@@ -6137,6 +6144,366 @@
     const ease = (a) => a * a * (3 - 2 * a);
     const collect = () => { if (on && phase === 'free') phase = 'collect'; };   // v0.89
     return { enter, leave, collect, update, draw, dither, ease, visible: () => on, phase: () => phase, pos: () => ({ x: rx, y: ry }) };
+  })();
+
+
+  /* v0.146: HOUSE - inside the farmhouse (his plan, 2026-12-15/16): the house starts EMPTY and the player puts the furniture where
+     he wants, like Stardew Valley; one piece at a time, each piece made by Gemini IN ITS PLACE in a copy of the room on green, so it
+     has the room's own size, angle and pixel grid (tools/house_room_to_game.py). The room: 299x168 game px (same scale as the coop).
+     ENTER HOUSE at the front door -> the farm fades to black (dither), he walks in from the doorway at the bottom; EXIT walks him out.
+     FURNITURE (button) opens the pixel panel: a grid of square slots (his reference: a "dex" screen), the piece's picture, PLACE /
+     MOVE / STORE. Placing: the piece follows the finger (or the stick), green where it fits, red where it does not (outside the
+     floor, on the hearth, on another piece, in the doorway, on the farmer); PLACE / CANCEL. A piece blocks the farmer's feet.
+     SLEEP (near the bed): a little hop into the bed (the bed's sleeping picture, the farmer in it), the room fades to black, the
+     clock goes on to 06:00 the next morning, the room comes back, he hops out. Other characters later: only their sleeping picture
+     in the same bed. */
+  const HOUSE = (() => {
+    const RW = 299, RH = 168, DOOR_X = 150, BACK = 85, FRONT = 157;
+    const FIRE = { x: 216, y: 72 };
+    const sideL = (y) => 43 - (y - 81) * 0.43, sideR = (y) => 258 + (y - 81) * 0.405;
+    const HEARTH = { x: 186, y: 60, w: 60, h: 33 };
+    const DOORWAY = { x: DOOR_X - 15, y: 138, w: 30, h: 40 };
+    const BACKDOOR = { x: 128, y: 78, w: 44, h: 18 };   // the door to the kitchen (later) stays free
+    // the catalogue: picture (sprite key), its floor footprint inside the picture, what it does
+    const CATALOG = {
+      bed: { name: 'BED', desc: 'WOODEN BED, PATCHWORK QUILT. SLEEP UNTIL THE MORNING.', spr: 'furn_bed', sleep: 'furn_bed_sleep', foot: { x: 2, y: 22, w: 74, h: 36 }, use: 'sleep' }
+    };
+    const IDS = Object.keys(CATALOG);
+    let own = { bed: 1 }, placed = [];   // own = how many of each piece he has; placed = [{ id, x, y }] (top-left of the picture)
+    let on = false, phase = 'off', fade = 0, wfade = 0, rx = DOOR_X, ry = 150, camX = 0, camY = 0, camInit = false, t = 0;
+    let ghost = null, sel = IDS[0], page = 0, sleepAt = -1, hop = null, lastVW = 320;
+    const st = () => PLAYER.state;
+    const S = () => PIXEL_ATLAS.sprites;
+    const doorOut = () => ({ x: FARMHOUSE.x - FARMHOUSE.ax + FARMHOUSE.doorX, y: FARMHOUSE.y + 7 });
+    const inStore = (id) => (own[id] || 0) - placed.filter((p) => p.id === id).length;
+    const foot = (p) => { const f = CATALOG[p.id].foot; return { x: p.x + f.x, y: p.y + f.y, w: f.w, h: f.h }; };
+    const hit = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    const onFloor = (x, y) => y >= BACK - 4 && y <= FRONT && x >= sideL(y) + 1 && x <= sideR(y) - 1;
+
+    // ---- going in and out (outside part) ----
+    function near(s) {
+      if (s.mounted || s.mountPhase !== 'none' || phase !== 'off') return false;
+      const d = doorOut();
+      return Math.abs(s.x - d.x) < 18 && s.y > d.y - 10 && s.y < d.y + 24;
+    }
+    const canEnter = (s) => near(s) && !!S().house_room;
+    function toggle() {
+      if (on) { if (phase === 'free') { phase = 'out'; GAME.showToast('LEAVING THE HOUSE'); } return; }
+      const s = st();
+      if (!canEnter(s)) return;
+      if (BASKET.inHand()) { GAME.showToast('PUT THE BASKET DOWN FIRST'); return; }
+      phase = 'walk'; GAME.showToast('GOING INTO THE HOUSE');
+    }
+    function enter(withFade) {
+      on = true; rx = DOOR_X; ry = withFade ? RH + 4 : 146; camInit = false;
+      phase = withFade ? 'in' : 'free'; fade = withFade ? 1 : 0;
+      const s = st(); s.dir = 'up'; s.moving = false; s.running = false;
+    }
+
+    // ---- the farmer inside ----
+    function free(x, y) {
+      const hw = 6, hh = 3;
+      for (const [px, py] of [[x - hw, y - hh], [x + hw, y - hh], [x - hw, y + hh], [x + hw, y + hh]]) {
+        const inDoor = Math.abs(px - DOOR_X) < 22;
+        if (py < BACK || (py > FRONT && !inDoor) || py > RH + 6) return false;
+        if (px < sideL(Math.min(py, FRONT)) + 2 || px > sideR(Math.min(py, FRONT)) - 2) return false;
+        if (px > HEARTH.x && px < HEARTH.x + HEARTH.w && py > HEARTH.y && py < HEARTH.y + HEARTH.h) return false;
+        for (const p of placed) { const f = foot(p); if (px > f.x && px < f.x + f.w && py > f.y && py < f.y + f.h) return false; }
+      }
+      return true;
+    }
+    function walkTo(tx, ty, dt, speed) {
+      const s = st(), dx = tx - rx, dy = ty - ry, d = Math.hypot(dx, dy), step = speed * dt;
+      if (d <= step) { rx = tx; ry = ty; return true; }
+      rx += dx / d * step; ry += dy / d * step; s.moving = true; s.running = false;
+      PLAYER.face(dx, dy, dt); s.animTimer += dt * 7.2;
+      return false;
+    }
+    let stepT = 0;
+    function steps(dt, running) { stepT -= dt; if (stepT <= 0) { AUDIO.playFootstep('wood', running); stepT = running ? 0.24 : 0.36; } }
+
+    // ---- placing ----
+    function fits(g) {
+      const f = foot(g);
+      // the front corners must be on the floor; the back ones may go a little into the side walls (the picture is in perspective:
+      // a piece pushed against a side wall overlaps its foot, like the bed in the first picture of the room)
+      for (const [x, y] of [[f.x, f.y + f.h], [f.x + f.w, f.y + f.h]]) if (!onFloor(x, y)) return false;
+      if (f.y < BACK - 6 || f.x < sideL(f.y) - 24 || f.x + f.w > sideR(f.y) + 24) return false;
+      if (hit(f, HEARTH) || hit(f, DOORWAY) || hit(f, BACKDOOR)) return false;
+      for (let i = 0; i < placed.length; i++) if (i !== g.from && hit(f, foot(placed[i]))) return false;
+      if (hit(f, { x: rx - 6, y: ry - 3, w: 12, h: 6 })) return false;
+      return true;
+    }
+    function startPlace(id, from) {
+      const spr = S()[CATALOG[id].spr]; if (!spr) return;
+      const p = from >= 0 ? placed[from] : null;
+      ghost = { id, from, x: p ? p.x : Math.round(RW / 2 - spr.width / 2), y: p ? p.y : Math.round(112 - spr.height / 2) };
+      if (!p) {   // a new piece starts on the nearest free spot (from the back wall forward, the middle first)
+        let best = null;
+        for (let y = 40; y <= RH - spr.height; y += 2) for (let x = 0; x <= RW - spr.width; x += 2) {
+          const g = { id, from, x, y };
+          if (!fits(g)) continue;
+          const d = Math.abs(x + spr.width / 2 - RW / 2) + Math.abs(y - 60) * 0.5;
+          if (!best || d < best.d) best = { x, y, d };
+        }
+        if (best) { ghost.x = best.x; ghost.y = best.y; }
+      }
+      phase = 'place'; closePanel();
+      document.getElementById('place-overlay').style.display = 'block';
+      document.getElementById('place-bar').classList.add('show');
+      const s = st(); s.moving = false; s.running = false;
+    }
+    function endPlace(ok) {
+      if (!ghost) return;
+      if (ok) {
+        if (!fits(ghost)) { AUDIO.playUiTick && AUDIO.playUiTick(); GAME.showToast('IT DOES NOT FIT THERE'); return; }
+        const q = { id: ghost.id, x: Math.round(ghost.x), y: Math.round(ghost.y) };
+        if (ghost.from >= 0) placed[ghost.from] = q; else placed.push(q);
+        AUDIO.playFootstep('wood', true);
+        GAME.save();
+      }
+      ghost = null; phase = 'free';
+      document.getElementById('place-overlay').style.display = 'none';
+      document.getElementById('place-bar').classList.remove('show');
+    }
+    function store(id) {
+      const i = placed.findIndex((p) => p.id === id); if (i < 0) return;
+      placed.splice(i, 1); GAME.save(); renderPanel();
+    }
+
+    // ---- sleeping ----
+    function bedNear() {
+      for (let i = 0; i < placed.length; i++) {
+        const p = placed[i]; if (CATALOG[p.id].use !== 'sleep') continue;
+        const f = foot(p);
+        if (rx > f.x - 10 && rx < f.x + f.w + 10 && ry > f.y - 8 && ry < f.y + f.h + 12) return i;
+      }
+      return -1;
+    }
+    const canSleep = () => on && phase === 'free' && bedNear() >= 0;
+    function sleep() {
+      const i = bedNear(); if (i < 0 || phase !== 'free') return;
+      const p = placed[i], f = foot(p);
+      sleepAt = i; t = 0; phase = 'sleep';
+      hop = { x0: rx, y0: ry };   // v0.147: no flying hop (his note): he fades out here, is in the bed, and comes back here
+      const s = st(); s.moving = false; s.running = false; s.dir = 'down';
+    }
+    function morning() {
+      const m = CLOCK.minuteOfDay(); let add = (CLOCK.DAY_START - m + CLOCK.DAY) % CLOCK.DAY; if (add < 60) add += CLOCK.DAY;
+      CLOCK.advance(add);
+    }
+
+    function update(dt) {
+      const s = st();
+      if (phase === 'walk') {
+        const d = doorOut(), dx = d.x - s.x, dy = d.y - s.y, dd = Math.hypot(dx, dy), step = 58 * dt;
+        if (dd <= step) { s.x = d.x; s.y = d.y; s.dir = 'up'; s.moving = false; phase = 'fadeout'; }
+        else { s.x += dx / dd * step; s.y += dy / dd * step; s.moving = true; s.running = false; PLAYER.face(dx, dy, dt); s.animTimer += dt * 7.2; }
+        return;
+      }
+      if (phase === 'fadeout') { wfade = Math.min(1, wfade + dt / 0.55); if (wfade >= 1) { enter(true); wfade = 0; GAME.save(); } return; }
+      if (phase === 'back') { wfade = Math.max(0, wfade - dt / 0.6); if (wfade <= 0) { phase = 'off'; GAME.save(); } return; }
+      if (!on) return;
+      PLAYER.updateBlink(dt);
+      if (phase === 'in') {
+        fade = Math.max(0, fade - dt / 0.7);
+        const done = walkTo(DOOR_X, 146, dt, 40); steps(dt, false);
+        if (done) { s.moving = false; s.dir = 'up'; if (fade <= 0) phase = 'free'; }
+      } else if (phase === 'free') {
+        const { vx, vy, sprint } = INPUT.getMoveVector();
+        const mag = Math.hypot(vx, vy);
+        s.moving = mag > 0.05; s.running = s.moving && sprint;
+        if (s.moving) {
+          PLAYER.face(vx, vy, dt);
+          const sp = s.running ? CONFIG.PLAYER_RUN_SPEED : CONFIG.PLAYER_WALK_SPEED;
+          const dx = vx * sp * dt, dy = vy * sp * dt;
+          if (free(rx + dx, ry + dy) || !free(rx, ry)) { rx += dx; ry += dy; }   // v0.147: never stuck inside a piece
+          else { if (free(rx + dx, ry)) rx += dx; if (free(rx, ry + dy)) ry += dy; }
+          rx = Math.max(4, Math.min(RW - 4, rx)); ry = Math.max(BACK, Math.min(RH + 6, ry));
+          s.animTimer += dt * (s.running ? 11.2 : 7.2); steps(dt, s.running);
+        } else { s.animTimer += dt * 1.85; stepT = 0.08; }
+      } else if (phase === 'place') {
+        const { vx, vy } = INPUT.getMoveVector();
+        if (ghost && Math.hypot(vx, vy) > 0.05) { ghost.x += vx * 70 * dt; ghost.y += vy * 70 * dt; }
+        if (ghost) { const spr = S()[CATALOG[ghost.id].spr]; ghost.x = Math.max(0, Math.min(RW - spr.width, ghost.x)); ghost.y = Math.max(40, Math.min(RH - spr.height, ghost.y)); }
+        s.moving = false; s.animTimer += dt * 1.85;
+      } else if (phase === 'sleep') {
+        t += dt;
+        if (t >= 2.0 && t - dt < 2.0) { morning(); }
+        if (t < 1.3) fade = 0;
+        else if (t < 2.0) fade = Math.min(1, (t - 1.3) / 0.7);
+        else if (t < 2.6) fade = 1;
+        else if (t < 3.5) fade = Math.max(0, 1 - (t - 2.6) / 0.9);
+        else fade = 0;
+        if (t >= 2.6 && t - dt < 2.6) GAME.showToast('GOOD MORNING - DAY ' + CLOCK.dayNumber());
+        if (t >= 4.7) { rx = hop.x0; ry = hop.y0; phase = 'free'; sleepAt = -1; hop = null; s.dir = 'down'; GAME.save(); }
+      } else if (phase === 'out') {
+        if (ry < FRONT - 2 && Math.abs(rx - DOOR_X) > 1) walkTo(DOOR_X, Math.max(ry, FRONT - 8), dt, 70);
+        else walkTo(DOOR_X, RH + 30, dt, 46);
+        steps(dt, false);
+        if (Math.abs(rx - DOOR_X) < 2 && ry > FRONT - 8) fade = Math.min(1, fade + dt / 0.6);
+        if (fade >= 1) {
+          on = false; phase = 'back'; wfade = 1; fade = 0;
+          const d = doorOut(); s.x = d.x; s.y = d.y + 4; s.dir = 'down'; s.moving = false;
+        }
+      }
+    }
+
+    // ---- drawing ----
+    const tc = document.createElement('canvas'), tg = tc.getContext('2d');
+    const lc = document.createElement('canvas'), lg = lc.getContext('2d');
+    function tinted(spr, col) {
+      if (tc.width !== spr.width || tc.height !== spr.height) { tc.width = spr.width; tc.height = spr.height; }
+      tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, tc.width, tc.height); tg.drawImage(spr, 0, 0);
+      tg.globalCompositeOperation = 'source-atop'; tg.fillStyle = col; tg.fillRect(0, 0, tc.width, tc.height);
+      tg.globalCompositeOperation = 'source-over';
+      return tc;
+    }
+    function draw(g, vw, vh, time, tod) {
+      lastVW = vw;
+      const SP = S(), room = SP.house_room;
+      g.fillStyle = '#05050a'; g.fillRect(0, 0, vw, vh);
+      if (!room) return;
+      const fx = ghost ? ghost.x + 30 : rx, fy = ghost ? ghost.y + 30 : ry;
+      const tx = RW > vw ? Math.max(0, Math.min(RW - vw, fx - vw / 2)) : (RW - vw) / 2;
+      const ty = RH > vh ? Math.max(0, Math.min(RH - vh, fy - 33 - vh / 2)) : (RH - vh) / 2;
+      if (!camInit) { camX = tx; camY = ty; camInit = true; } else { camX += (tx - camX) * 0.12; camY += (ty - camY) * 0.12; }
+      const ox = -Math.round(camX), oy = -Math.round(camY);
+      g.drawImage(room, ox, oy);
+      // furniture and the farmer, sorted by where they touch the floor
+      const items = [];
+      placed.forEach((p, i) => {
+        if (ghost && ghost.from === i) return;
+        const c = CATALOG[p.id], asleep = phase === 'sleep' && i === sleepAt && t >= 0.4 && t < 4.3;
+        const spr = SP[asleep && SP[c.sleep] ? c.sleep : c.spr];
+        if (spr) { const f = foot(p); items.push({ y: f.y + f.h, d: () => g.drawImage(spr, ox + p.x, oy + p.y) }); }
+      });
+      const hidden = phase === 'sleep' && t >= 0.4 && t < 4.3;
+      if (!hidden) {
+        // v0.147: going to bed / getting up = a short fade where he stands (no jump through the air)
+        const px = phase === 'sleep' && hop ? hop.x0 : rx, py = phase === 'sleep' && hop ? hop.y0 : ry;
+        const a = phase !== 'sleep' ? 1 : (t < 0.4 ? 1 - t / 0.4 : Math.min(1, (t - 4.3) / 0.4));
+        const spr = PLAYER.getSprite();
+        if (spr) items.push({ y: py, d: () => {
+          const X = Math.round(px) + ox, Y = Math.round(py) + oy;
+          g.globalAlpha = a;
+          g.fillStyle = 'rgba(20, 12, 6, 0.28)'; g.fillRect(X - 7, Y - 1, 14, 2); g.fillRect(X - 5, Y - 2, 10, 4);
+          g.drawImage(spr, X - (spr._ax || 16), Y - (spr._ay || 39));
+          g.globalAlpha = 1;
+        } });
+      }
+      items.sort((a, b) => a.y - b.y).forEach((it) => it.d());
+      // the piece being placed: green where it fits, red where it does not
+      if (ghost) {
+        const spr = SP[CATALOG[ghost.id].spr], ok = fits(ghost), f = foot(ghost);
+        g.fillStyle = ok ? 'rgba(107, 191, 80, 0.30)' : 'rgba(201, 46, 42, 0.32)';
+        g.fillRect(ox + Math.round(f.x), oy + Math.round(f.y), f.w, f.h);
+        g.globalAlpha = 0.9; g.drawImage(tinted(spr, ok ? 'rgba(120, 220, 90, 0.28)' : 'rgba(230, 60, 50, 0.38)'), ox + Math.round(ghost.x), oy + Math.round(ghost.y)); g.globalAlpha = 1;
+        g.strokeStyle = ok ? '#bff59a' : '#ff8a80'; g.lineWidth = 1;
+        g.strokeRect(ox + Math.round(f.x) + 0.5, oy + Math.round(f.y) + 0.5, f.w - 1, f.h - 1);
+      }
+      // light: the hour, and the fire glowing in stepped rings
+      g.save(); g.beginPath(); g.rect(ox, oy, RW, RH); g.clip();
+      const night = Math.max(0, Math.min(1, (tod.darkAlpha || 0) / 0.72));
+      if ((tod.tintAlpha || 0) > 0.005) { const [r, gg, b] = tod.tint; g.fillStyle = `rgba(${r},${gg},${b},${(tod.tintAlpha * 0.5).toFixed(3)})`; g.fillRect(0, 0, vw, vh); }
+      const dark = 0.06 + 0.58 * night;
+      if (lc.width !== vw || lc.height !== vh) { lc.width = vw; lc.height = vh; }
+      lg.globalCompositeOperation = 'source-over'; lg.clearRect(0, 0, vw, vh);
+      lg.fillStyle = `rgba(8, 10, 26, ${dark.toFixed(3)})`; lg.fillRect(0, 0, vw, vh);
+      const fl = 1 + 0.05 * Math.sin(time * 8.3) + 0.03 * Math.sin(time * 21.1), Lx = ox + FIRE.x, Ly = oy + FIRE.y;
+      lg.globalCompositeOperation = 'destination-out';
+      for (const [r, a] of [[120, 0.20], [88, 0.22], [60, 0.24], [34, 0.28]]) {
+        lg.fillStyle = `rgba(0,0,0,${a})`; lg.beginPath(); lg.arc(Lx, Ly, Math.round(r * fl), 0, Math.PI * 2); lg.fill();
+      }
+      g.drawImage(lc, 0, 0);
+      g.globalCompositeOperation = 'lighter';
+      for (const [r, a] of [[46, 0.04 + 0.03 * night], [24, 0.06 + 0.04 * night], [10, 0.09]]) {
+        g.fillStyle = `rgba(255, 150, 60, ${a.toFixed(3)})`; g.beginPath(); g.arc(Lx, Ly, Math.round(r * fl), 0, Math.PI * 2); g.fill();
+      }
+      g.globalCompositeOperation = 'source-over';
+      g.restore();
+      COOPROOM.dither(g, vw, vh, COOPROOM.ease(fade));
+    }
+
+    // ---- the furniture panel (pixel "dex" style: square slots, picture, name, actions) ----
+    const PER = 15;
+    function icon(cv, id) {
+      const spr = S()[CATALOG[id].spr], c = cv.getContext('2d');
+      c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height);
+      if (!spr) return;
+      const k = Math.max(1, Math.floor(Math.min(cv.width / spr.width, cv.height / spr.height) * 4) / 4);
+      const w = spr.width * k, h = spr.height * k;
+      c.drawImage(spr, Math.round((cv.width - w) / 2), Math.round((cv.height - h) / 2), w, h);
+    }
+    function renderPanel() {
+      const grid = document.getElementById('fp-grid'); grid.innerHTML = '';
+      const list = IDS.filter((id) => (own[id] || 0) > 0);
+      const pages = Math.max(1, Math.ceil(list.length / PER)); page = Math.min(page, pages - 1);
+      for (let k = 0; k < PER; k++) {
+        const id = list[page * PER + k], b = document.createElement('button');
+        b.type = 'button'; b.className = 'fp-slot' + (id ? '' : ' empty') + (id && id === sel ? ' sel' : '');
+        if (id) {
+          const cv = document.createElement('canvas'); cv.width = 40; cv.height = 32; b.appendChild(cv); icon(cv, id);
+          const n = inStore(id);
+          if (n > 0) { const s = document.createElement('span'); s.className = 'fp-badge'; s.textContent = n; b.appendChild(s); }
+          if (n < (own[id] || 0)) { const s = document.createElement('i'); s.className = 'fp-tag'; b.appendChild(s); }
+          b.addEventListener('pointerdown', (e) => { e.preventDefault(); sel = id; AUDIO.unlock(); renderPanel(); });
+        }
+        grid.appendChild(b);
+      }
+      const total = IDS.reduce((a, id) => a + (own[id] || 0), 0), out = placed.length;
+      document.getElementById('fp-count').textContent = out + '/' + total + ' PLACED';
+      document.getElementById('fp-page').textContent = (page + 1) + '/' + pages;
+      const c = CATALOG[sel], have = own[sel] || 0, n = inStore(sel);
+      icon(document.getElementById('fp-big'), sel);
+      document.getElementById('fp-name').textContent = c ? c.name : '';
+      document.getElementById('fp-stat').textContent = c ? ('OWNED ' + have + '  ·  IN STORE ' + n) : '';
+      document.getElementById('fp-desc').textContent = c ? c.desc : '';
+      const bp = document.getElementById('fp-place'), bs = document.getElementById('fp-store');
+      bp.textContent = n > 0 ? 'PLACE' : 'MOVE'; bp.disabled = !c || have === 0;
+      bs.disabled = !c || n >= have;
+    }
+    function openPanel() {
+      if (!on || phase !== 'free') return;
+      if (!(own[sel] > 0)) sel = IDS.find((id) => own[id] > 0) || IDS[0];
+      renderPanel(); document.getElementById('furn-panel').classList.add('show');
+      const s = st(); s.moving = false;
+    }
+    function closePanel() { document.getElementById('furn-panel').classList.remove('show'); }
+    const panelOpen = () => document.getElementById('furn-panel').classList.contains('show');
+    function init() {
+      const $ = (id) => document.getElementById(id);
+      const tap = (id, fn) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); AUDIO.unlock(); fn(); });
+      tap('fp-close', closePanel);
+      $('furn-panel').addEventListener('pointerdown', (e) => { if (e.target.id === 'furn-panel') closePanel(); });
+      tap('fp-place', () => { const n = inStore(sel); if (n > 0) startPlace(sel, -1); else { const i = placed.findIndex((p) => p.id === sel); if (i >= 0) startPlace(sel, i); } });
+      tap('fp-store', () => store(sel));
+      tap('fp-prev', () => { page = Math.max(0, page - 1); renderPanel(); });
+      tap('fp-next', () => { page++; renderPanel(); });
+      tap('place-ok', () => endPlace(true));
+      tap('place-cancel', () => endPlace(false));
+      // drag the piece with the finger (anywhere on the screen moves it by the same amount)
+      const ov = $('place-overlay'); let last = null;
+      ov.addEventListener('pointerdown', (e) => { e.preventDefault(); last = { x: e.clientX, y: e.clientY }; ov.setPointerCapture(e.pointerId); });
+      ov.addEventListener('pointermove', (e) => {
+        if (!last || !ghost) return;
+        const r = document.getElementById('game-canvas').getBoundingClientRect(), k = lastVW / Math.max(1, r.width);
+        ghost.x += (e.clientX - last.x) * k; ghost.y += (e.clientY - last.y) * k; last = { x: e.clientX, y: e.clientY };
+      });
+      const up = () => { last = null; if (ghost) { ghost.x = Math.round(ghost.x); ghost.y = Math.round(ghost.y); } };
+      ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', up);
+    }
+
+    function serialize() { return { inside: on && phase !== 'out', own: Object.assign({}, own), placed: placed.map((p) => ({ id: p.id, x: p.x, y: p.y })) }; }
+    function restore(d) {
+      if (!d) return;
+      if (d.own && typeof d.own === 'object') { own = {}; for (const id of IDS) if (isFinite(d.own[id])) own[id] = Math.max(0, Math.floor(d.own[id])); }
+      if (Array.isArray(d.placed)) placed = d.placed.filter((p) => p && CATALOG[p.id] && isFinite(p.x) && isFinite(p.y)).map((p) => ({ id: p.id, x: p.x, y: p.y }));
+      if (d.inside) { const s = st(), o = doorOut(); s.x = o.x; s.y = o.y; enter(false); }
+      if (on && !free(rx, ry)) { rx = DOOR_X; ry = 146; }   // v0.147
+    }
+    return { init, toggle, canEnter, enter, update, draw, openPanel, panelOpen, sleep, canSleep, serialize, restore,
+      visible: () => on, active: () => phase !== 'off', phase: () => phase, worldFade: () => wfade, worldPos: () => doorOut() };
   })();
 
   /* v0.40: HAYSTACKS - loose traditional straw piles the player places anywhere on free grass. A pile grows through 6
@@ -6787,7 +7154,7 @@
        basket (v0.89): TAKE BASKET / PUT DOWN at the house, COLLECT at a nest of the shelf */
   const ACTIONS = (() => {
     const st = PLAYER.state;
-    const busy = () => st.mountPhase !== 'none' || PLOW.active() || GATECLIP.active() || COOPDOOR.active();
+    const busy = () => st.mountPhase !== 'none' || PLOW.active() || GATECLIP.active() || COOPDOOR.active() || HOUSE.active();
     const list = {
       ride: {
         id: 'ride-btn', labels: { ride: ['RIDE'], off: ['GET', 'OFF'] }, calm: 'off',
@@ -6800,19 +7167,31 @@
         run: null   // PLOW listens to its own button
       },
       door: {
-        id: 'door-btn', labels: { open: ['OPEN', 'GATE'], close: ['CLOSE', 'GATE'], enter: ['ENTER', 'COOP'], exit: ['EXIT'] }, calm: 'exit',
+        id: 'door-btn', labels: { open: ['OPEN', 'GATE'], close: ['CLOSE', 'GATE'], enter: ['ENTER', 'COOP'], house: ['ENTER', 'HOUSE'], exit: ['EXIT'] }, calm: 'exit',
         now: () => {
           if (COOPDOOR.inside()) return COOPROOM.phase() === 'free' ? 'exit' : null;
+          if (HOUSE.visible()) return HOUSE.phase() === 'free' && !HOUSE.panelOpen() ? 'exit' : null;   // v0.146
+          if (!busy() && !st.mounted && HOUSE.canEnter(st)) return 'house';
           if (busy() || st.mounted) return null;
           if (RIDE.atGate()) return GATE.busy() ? null : (PEN.gateOpen ? 'close' : 'open');
           return COOPDOOR.canUse(st) ? 'enter' : null;
         },
-        run: (k) => { if (k === 'open' || k === 'close') RIDE.toggleGate(); else COOPDOOR.toggle(st); }
+        run: (k) => { if (k === 'open' || k === 'close') RIDE.toggleGate(); else if (k === 'house' || HOUSE.visible()) HOUSE.toggle(); else COOPDOOR.toggle(st); }
       },
       basket: {   // v0.89
         id: 'basket-btn', labels: { take: ['TAKE', 'BASKET'], put: ['PUT', 'DOWN'], collect: ['COLLECT'], full: ['BASKET', 'FULL'] }, calm: 'full',
         now: () => busy() && !COOPDOOR.inside() ? null : BASKET.now(),
         run: (k) => BASKET.run(k)
+      },
+      furn: {   // v0.146: inside the house
+        id: 'furn-btn', labels: { furn: ['FURNI-', 'TURE'] }, calm: 'furn',
+        now: () => HOUSE.visible() && HOUSE.phase() === 'free' && !HOUSE.panelOpen() ? 'furn' : null,
+        run: () => HOUSE.openPanel()
+      },
+      sleep: {   // v0.146
+        id: 'sleep-btn', labels: { sleep: ['SLEEP'] }, calm: 'sleep',
+        now: () => HOUSE.canSleep() && !HOUSE.panelOpen() ? 'sleep' : null,
+        run: () => HOUSE.sleep()
       }
     };
     function init() {
@@ -6846,7 +7225,7 @@
   /* v0.82: CLOUDS - the shadows of the clouds on the land (they were plain ovals). One big seamless picture of the sky (1280 x 960,
      made by tools/build_clouds.py): irregular cumulus clouds with billowing edges and scraps that broke off. It drifts over the farm
      with the wind. The edge of a shadow is soft (the sun is not a point): 8 bands of whole pixels, so it stays pixel art. */
-  const CLOUDS_B64 = "@14:6";
+  const CLOUDS_B64 = "@15:6";
   const CLOUDS = (() => {
     const TW = 1280, TH = 960;
     const WIND = { x: 8.5, y: 2.2 };                       // px a second
@@ -6881,7 +7260,7 @@
   /* v0.85: BANKS - what lives along the water: clumps of reeds and cattails swaying in the wind (a gust walks through them), stones
      the current breaks on, stones along the shore, round lily leaves with their blossoms in the quiet water. Pictures: tools/build_banks.py;
      the stones are the forest's. Own RNG, so it is the same river every time. */
-  const BANKS_B64 = "@15:0";
+  const BANKS_B64 = "@16:0";
   const BANKS = (() => {
     const RW = 44, RH = 56, FR = 12, LEAF = [[0, 21, 14], [22, 17, 12], [40, 17, 12], [58, 13, 10], [72, 11, 9]], FLOWERS = [[84, 13, 9], [98, 13, 9]];
     let sheet = null;
@@ -7175,8 +7554,8 @@
     return { leafMask, drawTree, air, tick, gustAt: gust, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
   })();
 
-  const TROUT_B64 = "@15:1";   // v0.125: assets/lake/leap/trout_leap_sheet.png
-  const LAKE_B64 = "@15:2";
+  const TROUT_B64 = "@16:1";   // v0.125: assets/lake/leap/trout_leap_sheet.png
+  const LAKE_B64 = "@16:2";
   const LAKE_CELLS = {"dead1":[0,0,66,93,55,85],"dead2":[67,0,53,77,20,71],"dead3":[121,0,46,60,8,55],"post_lamp":[168,0,18,37,4,35],"boat":[77,94,63,22,31,20],"post":[210,94,9,18,4,16],"frog1":[103,119,11,8,5,6],"frog2":[115,119,11,8,5,6],"frog3":[127,119,15,7,7,5],"leaf00":[143,119,3,3,1,1],"leaf01":[147,119,4,3,1,1],"leaf02":[152,119,3,3,1,1],"leaf10":[156,119,3,3,1,1],"leaf11":[160,119,4,3,1,1],"leaf12":[165,119,3,3,1,1],"leaf20":[169,119,3,3,1,1],"leaf21":[173,119,4,3,1,1],"leaf22":[178,119,3,3,1,1],"leaf30":[182,119,3,3,1,1],"leaf31":[186,119,4,3,1,1],"leaf32":[191,119,3,3,1,1]};   // tools/build_lake.py: x, y, w, h, anchor
   /* v0.104: LAKELIFE - the forest lake's own things (dead trees, the jetty's posts and lantern, the boat) and all that moves there */
   const LAKELIFE = (() => {
@@ -8276,6 +8655,9 @@
     // v0.144 (his order 2026-12-15: «ارجعها»): the front view goes back to the old v0.15 horse + rider that worked; the
     // two-layer front (v0.142-v0.143b) stays in the file, switched off here
     const FRONT_V2 = false;
+    // v0.145 (his idea 2026-12-15: «نزيد حجم الفلاح والحصان معًا بنفس النسبة»): the old front horse + rider looked ~18% smaller
+    // than the side view on his phone -> both drawn x1.2 (same anchor between the hooves), so they keep their relation
+    const FRONT_OLD_K = 1.2;
     const stageEl = document.getElementById('stage');
     const canvas = document.getElementById('game-canvas');
     let ctx = canvas.getContext('2d');   // v0.55: 'let' - the map snapshot renders the whole world through the same code
@@ -8514,7 +8896,11 @@
         while (px !== qx || py !== qy) { px += Math.sign(qx - px); py += Math.sign(qy - py); g.fillRect(px, py, 1, 1); }
       }
     }
-    function blitHorse(g, spr, hx, hy, flip) {
+    function blitHorse(g, spr, hx, hy, flip, k = 1) {
+      if (k !== 1) {   // v0.145: drawn bigger about its anchor (the old front view)
+        g.save(); g.translate(hx, hy); if (flip) g.scale(-1, 1);
+        g.drawImage(spr, -spr._ax * k, -spr._ay * k, spr.width * k, spr.height * k); g.restore(); return;
+      }
       if (!flip) { g.drawImage(spr, hx - spr._ax, hy - spr._ay); return; }
       g.save();
       g.translate(hx, hy);
@@ -8681,6 +9067,7 @@
       const cx = Math.round(camX);
       const cy = Math.round(camY);
       if (!SNAP && COOPROOM.visible()) { COOPROOM.draw(ctx, viewW, viewH, time, tod); return; }   // v0.60: inside the coop
+      if (!SNAP && HOUSE.visible()) { HOUSE.draw(ctx, viewW, viewH, time, tod); return; }   // v0.146: inside the house
 
       if (!SNAP) updatePortraits();
 
@@ -8857,7 +9244,7 @@
             }
           }
           const hfn = (dy) => {
-            if (hSpr) blitHorse(ctx, hSpr, hx, hy + dy, hSpr._L ? false : flip);   // v0.140: the left frames are already mirrored
+            if (hSpr) blitHorse(ctx, hSpr, hx, hy + dy, hSpr._L ? false : flip, frontOK ? FRONT_OLD_K : 1);   // v0.140: the left frames are already mirrored; v0.145 old front x1.2
             if (frn && rAlpha > 0) {   // v0.142: the front seat over the horse, then one rein from each hand to its halter ring
               const a0 = ctx.globalAlpha;
               ctx.globalAlpha = a0 * rAlpha;
@@ -8886,7 +9273,7 @@
             } else if (rSpr) {
               const a0 = ctx.globalAlpha;
               if (rAlpha < 1) ctx.globalAlpha = a0 * rAlpha;
-              blitHorse(ctx, rSpr, hx, hy + bob + dy, flip);
+              blitHorse(ctx, rSpr, hx, hy + bob + dy, flip, frontOK ? FRONT_OLD_K : 1);
               ctx.globalAlpha = a0;
             }
           };
@@ -9055,7 +9442,7 @@
       }
 
       // v0.60: going into / coming out of the coop - the farm fades to / from black (ordered dither)
-      COOPROOM.dither(ctx, viewW, viewH, COOPROOM.ease(COOPDOOR.worldFade()));
+      COOPROOM.dither(ctx, viewW, viewH, COOPROOM.ease(Math.max(COOPDOOR.worldFade(), HOUSE.worldFade())));   // v0.146: + the house
 
       // 11. v0.55: the live minimap (a painted aerial picture of the real world + live markers)
       if (minimapOpen) MAP.drawMini(time, tod);
@@ -9209,19 +9596,19 @@
      water play until their files come). */
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
-  SND_LIB.night_crickets = "@15:3";
+  SND_LIB.night_crickets = "@16:3";
   // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
-  SND_LIB.frog = "@16:0";
+  SND_LIB.frog = "@17:0";
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
-  SND_LIB.river = "@16:1";
-  SND_LIB.river_mouth = "@17:0";
+  SND_LIB.river = "@17:1";
+  SND_LIB.river_mouth = "@18:0";
   // v0.119: the lake - Pixabay (freesound_community #59256, gentle lapping close to the bank), one natural 45 s loop (v0.120: 69-114 s, the calm part without the low knocks)
-  SND_LIB.lake = "@18:0";
-  SND_LIB.trees = "@19:0";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
+  SND_LIB.lake = "@19:0";
+  SND_LIB.trees = "@20:0";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
   // v0.136: rain - Pixabay boons_freak #188158 (steady heavy rain outdoors, 4-44 s; the few sharp ticks lowered) / freesound_community #29298
   // (rain on a window, heard from inside: the rain on the coop roof, 5-27 s; its 60 Hz hum and low rumble filtered out)
-  SND_LIB.rain = "@20:0";
-  SND_LIB.rain_on_coop_roof = "@21:0";
+  SND_LIB.rain = "@21:0";
+  SND_LIB.rain_on_coop_roof = "@22:0";
   // v0.119: lake_lap removed (the user: bad, not in harmony with the game - 20 single laps at random sounded broken)
   // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
   const AMBIENCE = (() => {
@@ -9458,7 +9845,7 @@
       if (!warm) { warm = true; for (const k in SND_LIB) if (!BIG.includes(k)) buf(k); }   // v0.114: the calls decoded at the start (no first call lost)
       if ((gcT += STEP) > 10) { gcT = 0; for (const k of BIG) if (used[k] !== undefined && gT - used[k] > 40 && !Object.keys(live).some(id => live[id].src && live[id].src.buffer && live[id].key === k)) { AUDIO.dropSample('amb_' + k); delete used[k]; } }
       gT += STEP; gust = 0.5 + 0.5 * Math.sin(gT * 0.07) * Math.cos(gT * 0.031);   // the wind rises and falls slowly
-      const inside = COOPROOM.visible(), L = inside ? { x: COOP.x, y: COOP.y } : { x: PLAYER.state.x, y: PLAYER.state.y };
+      const inside = COOPROOM.visible() || HOUSE.visible(), L = COOPROOM.visible() ? { x: COOP.x, y: COOP.y } : (HOUSE.visible() ? HOUSE.worldPos() : { x: PLAYER.state.x, y: PLAYER.state.y });   // v0.146: + the house
       lastL = L;
       AUDIO.setInside(inside);
       AUDIO.synth('wind', !SND_LIB.wind); AUDIO.synth('water', !SND_LIB.river);
@@ -9531,6 +9918,7 @@
           horse: { x: Math.round(HORSE.x * 10) / 10, y: Math.round(HORSE.y * 10) / 10, facing: HORSE.facing, side: HORSE.side, view: PLAYER.horseView() },
           pen: { gateOpen: PEN.gateOpen },
           coop: { inside: COOPDOOR.inside() },   // v0.59
+          house: HOUSE.serialize(),   // v0.146
           wheat: WHEAT.serialize(),
           hay: HAY.serialize(),   // v0.40: [x, y, amount] per haystack
           farm: FARMLAND.serialize(), farmGW: FARMLAND.GW,   // v0.39: plowed cells (run lengths)   // v0.38: sowing time of each plot (null = only plowed)
@@ -9580,6 +9968,7 @@
       }
       if (d.pen) PEN.gateOpen = !!d.pen.gateOpen;   // v0.34: before the birds, so their zones are right
       COOPDOOR.restore(d.coop);   // v0.59
+      HOUSE.restore(d.house);   // v0.146
       CHICKENS.restore(d.chickens, !!d.pen);
       NESTS.restore(d.nests);   // v0.79: after the clock and the birds
       BASKET.restore(d.basket);   // v0.89
@@ -9672,6 +10061,7 @@
       else if (code === 'KeyE') ACTIONS.use('door');   // v0.66: E = gate / coop door, F = the horse (or the door when there is no horse)
       else if (code === 'KeyF') { if (!ACTIONS.use('ride')) ACTIONS.use('door'); }
       else if (code === 'KeyC') ACTIONS.use('basket');   // v0.89
+      else if (code === 'KeyB') ACTIONS.use('furn');   // v0.146
       else if (code === 'KeyP') { if (!BASKET.inHand()) PLOW.toggleMode(); }   // v0.39
       else if (code === 'KeyX') ERASE.toggle();      // v0.42
       else if (code === 'KeyH') { if (HAY.add(5)) saveGame(); }   // v0.40: TEST ONLY
@@ -9695,6 +10085,7 @@
         saveTimer += dt;
         if (saveTimer >= 10) { saveTimer = 0; saveGame(); }
         if (GATECLIP.active()) GATECLIP.update(dt);   // v0.45: the farmer opens the gate (no control meanwhile)
+        else if (HOUSE.active()) HOUSE.update(dt);   // v0.146: going into / inside / out of the house
         else if (COOPDOOR.active()) COOPDOOR.update(dt);   // v0.59: walking to the coop door / the clip / inside the coop
         else if (PLOW.active()) PLOW.update(dt);   // v0.39: marking / plowing - the farmer does not walk by himself
         else PLAYER.update(dt);
@@ -9765,6 +10156,7 @@
       ERASE.init();  // v0.42
       bindUI();
       ACTIONS.init();   // v0.66
+      HOUSE.init();   // v0.146
       if (loadedSave && loadedSave.player && loadedSave.player.mounted) {
         // he was riding when the game closed: back in the saddle (the horse is where it was saved)
         PLAYER.state.x = HORSE.x; PLAYER.state.y = HORSE.y + 2;
