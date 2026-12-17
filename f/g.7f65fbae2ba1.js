@@ -1715,34 +1715,40 @@
     // the HOUSE recolours them (POT_COLORS) like the doors
     const POT_BIG_B64 = "@11:24";
     const POT_SMALL_B64 = "@11:25";
+    // v0.179: plush toys (Gemini assets/house/plush/plush_try1_green_1000150452.jpg; his choice: only the two bears and the bunny for now;
+    // rebuilt on the 8.6 px grid, reduced with the eyes, nose and mouth kept dark: tools/house_plush_cut.py) - 32, 20 and 24 px tall
+    const PLUSH_BEAR_BIG_B64 = "@11:26";
+    const PLUSH_BEAR_B64 = "@11:27";
+    const PLUSH_BUNNY_B64 = "@11:28";
     // v0.176: the six plants, four growth pictures each (Gemini: the pot four times with the plant growing, assets/house/plants/plant_*_green_*.jpg;
-    // cut on the pot grid - the pot found by its white rows, 1 game pixel = pot height / 26 (big) or / 16 (small) - and over the pot only plant colours kept)
-    const PLANT_MONSTERA_1_B64 = "@11:26";
-    const PLANT_MONSTERA_2_B64 = "@11:27";
-    const PLANT_MONSTERA_3_B64 = "@11:28";
-    const PLANT_MONSTERA_4_B64 = "@11:29";
-    const PLANT_ROSES_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAIElEQVR4XmOon5v2P60l7D8DAwNDVmcMmAaD9M5QMAcAxWsJU2/cmxEAAAAASUVORK5CYII=";
-    const PLANT_ROSES_2_B64 = "@11:30";
-    const PLANT_ROSES_3_B64 = "@11:31";
-    const PLANT_ROSES_4_B64 = "@11:32";
-    const PLANT_LEMON_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAHCAYAAAA1WQxeAAAAdklEQVR4XmO0qtX8z/TtH8N33h8MZxseMjJgA0uOJfxPajL7D5OzaJL6P/9Y+H/bEpX/TCDBK3e+MmgZKzIE11uBFWlzaDDcuPqS4XDPHVQTNVIV/wc1WsJNwgr6t0egKABbgQwEOfiw6wSBFZu6/ptGqKKYAACM9CilfMEOcwAAAABJRU5ErkJggg==";
-    const PLANT_LEMON_2_B64 = "@11:33";
-    const PLANT_LEMON_3_B64 = "@11:34";
-    const PLANT_LEMON_4_B64 = "@11:35";
-    const PLANT_CACTUS_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAG0lEQVR4XmNcsKf5/5VbjxmY7j9/wfD5+1cGAGZGCwCkT2GlAAAAAElFTkSuQmCC";
-    const PLANT_CACTUS_2_B64 = "@11:36";
-    const PLANT_CACTUS_3_B64 = "@11:37";
-    const PLANT_CACTUS_4_B64 = "@11:38";
-    const PLANT_TULIP_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAMUlEQVR4XmPI7Q38zwAFhX0hEPakjRn/G+fHgjksIOLOgxcMTx58hSlkYAjJcIRrAwCKqxEgubygrAAAAABJRU5ErkJggg==";
-    const PLANT_TULIP_2_B64 = "@11:39";
-    const PLANT_TULIP_3_B64 = "@11:40";
-    const PLANT_TULIP_4_B64 = "@12:0";
-    const PLANT_LAVENDER_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAIUlEQVR4XmNwz3X+z4AEWKI8PRkUJZX+v3n7nsHH3YwBAG3hB9MK1WsCAAAAAElFTkSuQmCC";
-    const PLANT_LAVENDER_2_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAkAAAAECAYAAABcDxXOAAAAd0lEQVR4XmNgYGBgcM8O+Q+i52zu+j99Ww+YbZdtB6ZBgLF0dvn/ixeuMTxj/cDgr2XF8PbtFwZ2NkaGbz8YGW6+usjAzMzOwAhSWdhX+p+RhYXh++dvDP///2G4/ugRg7ejKUNZZB1YHgw6VtTDja6aWQVnwwAA5L4qzw0vt94AAAAASUVORK5CYII=";
-    const PLANT_LAVENDER_3_B64 = "@12:1";
-    const PLANT_LAVENDER_4_B64 = "@12:2";
+    // cut on the pot grid - the pot found by its white rows, 1 game pixel = pot height / 26 (big) or / 16 (small) - and over the pot only plant colours kept;
+    // v0.178 (his note: the trunk looked outside the pot, behind it): trunks and stems are kept down into the soil (tools/house_plants_cut.py)
+    const PLANT_MONSTERA_1_B64 = "@11:29";
+    const PLANT_MONSTERA_2_B64 = "@11:30";
+    const PLANT_MONSTERA_3_B64 = "@11:31";
+    const PLANT_MONSTERA_4_B64 = "@11:32";
+    const PLANT_ROSES_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAYAAABxeg0vAAAATklEQVR4XmNgwALq56b9T2sJ+w+SyuqMAdNEgfTOUEzFMdY6/yNtdP6HWmiiSKY46mMo9jdVw22bi6HifxdDJRQF8dZaEH6MpTZunWgAAEqrGLNxy3CAAAAAAElFTkSuQmCC";
+    const PLANT_ROSES_2_B64 = "@11:33";
+    const PLANT_ROSES_3_B64 = "@11:34";
+    const PLANT_ROSES_4_B64 = "@11:35";
+    const PLANT_LEMON_1_B64 = "@11:36";
+    const PLANT_LEMON_2_B64 = "@11:37";
+    const PLANT_LEMON_3_B64 = "@11:38";
+    const PLANT_LEMON_4_B64 = "@11:39";
+    const PLANT_CACTUS_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAoAAAACCAYAAABhYU3QAAAAPklEQVR4XmNgQAML9jT/L5mW9h9dnCXaWuc/IwMTg4w4L8MtZgaG+89fMHz+/hWsrjLA6v+9Nx8ZGP8yMAAASD8Te+MDEQMAAAAASUVORK5CYII=";
+    const PLANT_CACTUS_2_B64 = "@11:40";
+    const PLANT_CACTUS_3_B64 = "@11:41";
+    const PLANT_CACTUS_4_B64 = "@11:42";
+    const PLANT_TULIP_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAECAYAAAC3OK7NAAAAW0lEQVR4XmNgQAK5vYH/YdzCvhA4GyuYtDHjf+P8WAxFLMiq04N8/t958ILhyYOvGIYwxlkb/P/H8IdBQoSHgYHhH8MDSW6GNTP2M4JUFvla/X/z4QvD7z//GACQ9SDmoFigJgAAAABJRU5ErkJggg==";
+    const PLANT_TULIP_2_B64 = "@12:0";
+    const PLANT_TULIP_3_B64 = "@12:1";
+    const PLANT_TULIP_4_B64 = "@12:2";
+    const PLANT_LAVENDER_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAGCAYAAAD68A/GAAAAXElEQVR4XmNgQALuuc7/kfnIgAWZE+XpyaAoqfT/zdv3DD7uZgwJbmWMuDRSDhijbXX+MzIwMYgK8jAwMPxj6N90Amxdgb/NfyaG/wyv3n5i+PkXzQWl/pY4PQMA0cgXqM2BRcsAAAAASUVORK5CYII=";
+    const PLANT_LAVENDER_2_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAHCAYAAAA8sqwkAAAAoklEQVR4XmNgQALu2SH/Qdw5m7v+T9/WA2bbZduBaRhghDFKZ5f/v3jhGsMz1g8M/lpWDG/ffmFgZ2Nk+PaDkeHmq4sMzMzsDPv7djPCNYBAYV/pf0YWFobvn78x/P//h+H6o0cM3o6mDGWRdSjq4KBjRT3c+qqZVShOIRswRtvq////l4FBUoSLoXfTcaxWJ9rq/f/xn5GBGZ81FQEWWJ0EAKATOJ73szVvAAAAAElFTkSuQmCC";
+    const PLANT_LAVENDER_3_B64 = "@12:3";
+    const PLANT_LAVENDER_4_B64 = "@12:4";
     function loadCoopDoor() {
-      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['house_shell', HOUSE_SHELL_B64], ['house_door', HOUSE_DOOR_B64], ['door_white', DOOR_WHITE_B64], ['house_fire', HOUSE_FIRE_B64], ['tile_floor_wood', TILE_FLOOR_WOOD_B64], ['tile_wall_wood', TILE_WALL_WOOD_B64], ['tile_floor_white', TILE_FLOOR_WHITE_B64], ['tile_wall_blue', TILE_WALL_BLUE_B64], ['tile_floor_cobble', TILE_FLOOR_COBBLE_B64], ['tile_wall_flowers', TILE_WALL_FLOWERS_B64], ['tile_floor_pink', TILE_FLOOR_PINK_B64], ['tile_wall_pink', TILE_WALL_PINK_B64], ['tile_floor_herring', TILE_FLOOR_HERRING_B64], ['tile_wall_garden', TILE_WALL_GARDEN_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64], ['furn_tvstand', FURN_TVSTAND_B64], ['furn_tv', FURN_TV_B64], ['furn_sofa_front', FURN_SOFA_FRONT_B64], ['furn_sofa_side', FURN_SOFA_SIDE_B64], ['furn_sofa_back', FURN_SOFA_BACK_B64], ['rug_braided', RUG_BRAIDED_B64], ['rug_red', RUG_RED_B64], ['rug_pink', RUG_PINK_B64], ['rug_roses', RUG_ROSES_B64], ['rug_runner', RUG_RUNNER_B64], ['pot_big', POT_BIG_B64], ['pot_small', POT_SMALL_B64], ['plant_monstera_1', PLANT_MONSTERA_1_B64], ['plant_monstera_2', PLANT_MONSTERA_2_B64], ['plant_monstera_3', PLANT_MONSTERA_3_B64], ['plant_monstera_4', PLANT_MONSTERA_4_B64], ['plant_roses_1', PLANT_ROSES_1_B64], ['plant_roses_2', PLANT_ROSES_2_B64], ['plant_roses_3', PLANT_ROSES_3_B64], ['plant_roses_4', PLANT_ROSES_4_B64], ['plant_lemon_1', PLANT_LEMON_1_B64], ['plant_lemon_2', PLANT_LEMON_2_B64], ['plant_lemon_3', PLANT_LEMON_3_B64], ['plant_lemon_4', PLANT_LEMON_4_B64], ['plant_cactus_1', PLANT_CACTUS_1_B64], ['plant_cactus_2', PLANT_CACTUS_2_B64], ['plant_cactus_3', PLANT_CACTUS_3_B64], ['plant_cactus_4', PLANT_CACTUS_4_B64], ['plant_tulip_1', PLANT_TULIP_1_B64], ['plant_tulip_2', PLANT_TULIP_2_B64], ['plant_tulip_3', PLANT_TULIP_3_B64], ['plant_tulip_4', PLANT_TULIP_4_B64], ['plant_lavender_1', PLANT_LAVENDER_1_B64], ['plant_lavender_2', PLANT_LAVENDER_2_B64], ['plant_lavender_3', PLANT_LAVENDER_3_B64], ['plant_lavender_4', PLANT_LAVENDER_4_B64]]) {   // v0.146 (+ v0.151, v0.154, v0.156)
+      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['house_shell', HOUSE_SHELL_B64], ['house_door', HOUSE_DOOR_B64], ['door_white', DOOR_WHITE_B64], ['house_fire', HOUSE_FIRE_B64], ['tile_floor_wood', TILE_FLOOR_WOOD_B64], ['tile_wall_wood', TILE_WALL_WOOD_B64], ['tile_floor_white', TILE_FLOOR_WHITE_B64], ['tile_wall_blue', TILE_WALL_BLUE_B64], ['tile_floor_cobble', TILE_FLOOR_COBBLE_B64], ['tile_wall_flowers', TILE_WALL_FLOWERS_B64], ['tile_floor_pink', TILE_FLOOR_PINK_B64], ['tile_wall_pink', TILE_WALL_PINK_B64], ['tile_floor_herring', TILE_FLOOR_HERRING_B64], ['tile_wall_garden', TILE_WALL_GARDEN_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64], ['furn_tvstand', FURN_TVSTAND_B64], ['furn_tv', FURN_TV_B64], ['furn_sofa_front', FURN_SOFA_FRONT_B64], ['furn_sofa_side', FURN_SOFA_SIDE_B64], ['furn_sofa_back', FURN_SOFA_BACK_B64], ['rug_braided', RUG_BRAIDED_B64], ['rug_red', RUG_RED_B64], ['rug_pink', RUG_PINK_B64], ['rug_roses', RUG_ROSES_B64], ['rug_runner', RUG_RUNNER_B64], ['pot_big', POT_BIG_B64], ['pot_small', POT_SMALL_B64], ['plush_bear_big', PLUSH_BEAR_BIG_B64], ['plush_bear', PLUSH_BEAR_B64], ['plush_bunny', PLUSH_BUNNY_B64], ['plant_monstera_1', PLANT_MONSTERA_1_B64], ['plant_monstera_2', PLANT_MONSTERA_2_B64], ['plant_monstera_3', PLANT_MONSTERA_3_B64], ['plant_monstera_4', PLANT_MONSTERA_4_B64], ['plant_roses_1', PLANT_ROSES_1_B64], ['plant_roses_2', PLANT_ROSES_2_B64], ['plant_roses_3', PLANT_ROSES_3_B64], ['plant_roses_4', PLANT_ROSES_4_B64], ['plant_lemon_1', PLANT_LEMON_1_B64], ['plant_lemon_2', PLANT_LEMON_2_B64], ['plant_lemon_3', PLANT_LEMON_3_B64], ['plant_lemon_4', PLANT_LEMON_4_B64], ['plant_cactus_1', PLANT_CACTUS_1_B64], ['plant_cactus_2', PLANT_CACTUS_2_B64], ['plant_cactus_3', PLANT_CACTUS_3_B64], ['plant_cactus_4', PLANT_CACTUS_4_B64], ['plant_tulip_1', PLANT_TULIP_1_B64], ['plant_tulip_2', PLANT_TULIP_2_B64], ['plant_tulip_3', PLANT_TULIP_3_B64], ['plant_tulip_4', PLANT_TULIP_4_B64], ['plant_lavender_1', PLANT_LAVENDER_1_B64], ['plant_lavender_2', PLANT_LAVENDER_2_B64], ['plant_lavender_3', PLANT_LAVENDER_3_B64], ['plant_lavender_4', PLANT_LAVENDER_4_B64]]) {   // v0.146 (+ v0.151, v0.154, v0.156)
         const im = new Image(); im.onload = () => {
           sprites[key] = make(im.width, im.height, (g) => g.drawImage(im, 0, 0));
           if (key.startsWith('rug_')) sprites[key + '_r'] = make(im.height, im.width, (g) => { g.translate(im.height, 0); g.rotate(Math.PI / 2); g.drawImage(im, 0, 0); });   // v0.173: a rug turned 90 degrees
@@ -1757,12 +1763,12 @@
       }
     }
     // v0.89: the farmer with his egg basket, always in his LEFT hand (tools/build_carry.py, build_egg_take.py, build_basket_atlas.py)
-    const CARRY_B64 = "@12:3";
-    const CARRY_EGGS_B64 = "@12:4";
-    const TAKE_B64 = "@12:5";
-    const TAKE_EGGS_B64 = "@12:6";
-    const DOOR_B64 = "@12:7";        // v0.91: the basket over the coop door clips
-    const DOOR_EGGS_B64 = "@12:8";
+    const CARRY_B64 = "@12:5";
+    const CARRY_EGGS_B64 = "@12:6";
+    const TAKE_B64 = "@12:7";
+    const TAKE_EGGS_B64 = "@12:8";
+    const DOOR_B64 = "@12:9";        // v0.91: the basket over the coop door clips
+    const DOOR_EGGS_B64 = "@12:10";
     function loadBasket() {
       const ways = ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'];
       const cells = (img, x, y, w, h, n, ax, ay) => Array.from({ length: n }, (_, k) => { const c = make(w, h, (g) => { g.drawImage(img, x + k * w, y, w, h, 0, 0, w, h); }); c._ax = ax; c._ay = ay; return c; });
@@ -1821,9 +1827,9 @@
     }
 
     // ---- v0.15: farmer RIDING the horse, FRONT view - 12 frames, 56x74, seamless 1.46s breathing loop ----
-    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@12:9";
+    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@12:11";
     // v0.16: farmer RIDING the horse WALKING, FRONT view (facing the camera) - 28 frames, 56x74, seamless gait loop (28 video frames = 1.17s at source speed)
-    const CUSTOM_RIDER_FRONT_WALK_B64 = "@12:10";
+    const CUSTOM_RIDER_FRONT_WALK_B64 = "@12:12";
     function loadRiderFrontWalk() {
       const img = new Image();
       img.onload = () => {
@@ -6255,9 +6261,9 @@
     // the catalogue: picture (sprite key), its floor footprint inside the picture, what it does
     const CATALOG = {
       bed: { name: 'BED', cat: 'beds', desc: 'WOODEN BED, PATCHWORK QUILT. SLEEP UNTIL THE MORNING.', use: 'sleep', rots: [   // v0.151: ROTATE turns it
-        { spr: 'furn_bed', sleep: 'furn_bed_sleep', foot: { x: 1, y: 21, w: 44, h: 46 } },               // lengthwise, headboard against the wall (46x67)
-        { spr: 'furn_bed_side', sleep: 'furn_bed_side_sleep', foot: { x: 1, y: 14, w: 65, h: 36 } },     // crosswise, headboard left (67x52)
-        { spr: 'furn_bed_side_m', sleep: 'furn_bed_side_sleep_m', foot: { x: 1, y: 14, w: 65, h: 36 } }  // crosswise, headboard right (mirror)
+        { spr: 'furn_bed', sleep: 'furn_bed_sleep', foot: { x: 1, y: 21, w: 44, h: 46 }, surf: { x: 5, y: 23, w: 36, soft: true } },               // lengthwise, headboard against the wall (46x67)
+        { spr: 'furn_bed_side', sleep: 'furn_bed_side_sleep', foot: { x: 1, y: 14, w: 65, h: 36 }, surf: { x: 4, y: 30, w: 58, soft: true } },     // crosswise, headboard left (67x52)
+        { spr: 'furn_bed_side_m', sleep: 'furn_bed_side_sleep_m', foot: { x: 1, y: 14, w: 65, h: 36 }, surf: { x: 5, y: 30, w: 58, soft: true } }  // crosswise, headboard right (mirror)
       ] },
       // v0.154: a table has a SURFACE (surf: the line where things stand on it, x range inside the picture); a TOP piece (top: true)
       // stands only on a surface, moves with its table, goes back to the store with it, and never blocks the farmer
@@ -6265,7 +6271,7 @@
       tv: { name: 'OLD TV', cat: 'electronics', desc: 'AN OLD BLACK TELEVISION WITH AN ANTENNA. PUT IT ON A TABLE.', spr: 'furn_tv', top: true, foot: { x: 0, y: 48, w: 42, h: 3 } },
       // v0.156: the sofa turns four ways with ROTATE (clockwise seen from above): facing the camera, facing left, back to the camera, facing right
       sofa: { name: 'SOFA', cat: 'seating', desc: 'GREEN TWO-SEAT SOFA. ROTATE TURNS IT FOUR WAYS.', rots: [
-        { spr: 'furn_sofa_front', foot: { x: 0, y: 26, w: 69, h: 15 } },    // backrest against the wall (69x41)
+        { spr: 'furn_sofa_front', foot: { x: 0, y: 26, w: 69, h: 15 }, surf: { x: 10, y: 28, w: 49, soft: true } },   // v0.179: plush toys sit on the seat    // backrest against the wall (69x41)
         { spr: 'furn_sofa_side_m', foot: { x: 0, y: 14, w: 30, h: 51 } },   // seat facing left, backrest on the right (31x65, mirror)
         { spr: 'furn_sofa_back', foot: { x: 0, y: 17, w: 69, h: 18 } },     // back to the camera (69x35)
         { spr: 'furn_sofa_side', foot: { x: 1, y: 14, w: 30, h: 51 } }      // seat facing right, backrest on the left (31x65)
@@ -6278,6 +6284,11 @@
       rug_roses: { name: 'ROSE GARDEN RUG', cat: 'rugs', flat: true, desc: 'A CREAM RUG WITH A BORDER OF CLIMBING PINK ROSES. MADE FOR THE GARDEN SET.', rots: [{ spr: 'rug_roses', foot: { x: 0, y: 0, w: 83, h: 52 } }, { spr: 'rug_roses_r', foot: { x: 0, y: 0, w: 52, h: 83 } }] },
       rug_runner: { name: 'STRIPED RUNNER', cat: 'rugs', flat: true, desc: 'A LONG CREAM RUNNER WITH BLUE STRIPES. GREAT IN FRONT OF A DOOR OR A BED.', rots: [{ spr: 'rug_runner', foot: { x: 0, y: 0, w: 77, h: 24 } }, { spr: 'rug_runner_r', foot: { x: 0, y: 0, w: 24, h: 77 } }] }
     };
+    // v0.179 (his wish: plush toys, of different sizes, and clear): the big bear sits on the floor; the small ones go anywhere - floor,
+    // table, and (soft surfaces, plush only) on a bed or on the sofa. A new plush = one line + its picture.
+    CATALOG.plush_bear_big = { name: 'BIG TEDDY BEAR', cat: 'plush', desc: 'A BIG SOFT TEDDY BEAR THAT SITS ON THE FLOOR. ALMOST AS BIG AS A CHAIR.', spr: 'plush_bear_big', foot: { x: 3, y: 20, w: 26, h: 4 } };
+    CATALOG.plush_bear = { name: 'TEDDY BEAR', cat: 'plush', both: true, desc: 'A LITTLE TEDDY BEAR WITH A RED BOW. ON THE FLOOR, A TABLE, THE BED OR THE SOFA.', spr: 'plush_bear', foot: { x: 2, y: 17, w: 12, h: 3 } };
+    CATALOG.plush_bunny = { name: 'PINK BUNNY', cat: 'plush', both: true, desc: 'A SOFT PINK BUNNY WITH LONG EARS. ON THE FLOOR, A TABLE, THE BED OR THE SOFA.', spr: 'plush_bunny', foot: { x: 1, y: 21, w: 11, h: 3 } };
     // v0.175 (his wish: plants are put in pots, planted, and grow into plants; later many flowers and plants, and pots of many shapes):
     // a POT is a piece (BIG on the floor, SMALL on a table); one white picture per shape, recoloured by the code into POT_COLORS.
     // A new shape = one line in POT_SIZES (+ its picture); a new colour = one line in POT_COLORS. soil = where a plant grows from.
@@ -6286,21 +6297,21 @@
       oak: { name: 'OAK', ramp: [[86, 52, 28], [166, 114, 68], [214, 168, 116]] }, black: { name: 'BLACK', ramp: [[22, 22, 26], [58, 56, 62], [112, 110, 116]] } };
     const POT_SIZES = { b: { base: 'pot_big', name: 'BIG POT', foot: { x: 3, y: 21, w: 20, h: 5 }, soil: { x: 4, y: 3, w: 18, h: 4, px: 13, py: 5 },
         desc: 'A BIG POT FOR THE FLOOR. PLANT A SEED IN IT, WATER IT EVERY DAY AND WATCH IT GROW.' },
-      s: { base: 'pot_small', name: 'SMALL POT', top: true, foot: { x: 0, y: 13, w: 16, h: 3 }, soil: { x: 3, y: 2, w: 10, h: 3, px: 8, py: 3 },
-        desc: 'A SMALL POT FOR A TABLE. PLANT A SEED IN IT, WATER IT EVERY DAY AND WATCH IT GROW.' } };
+      s: { base: 'pot_small', name: 'SMALL POT', both: true, foot: { x: 0, y: 13, w: 16, h: 3 }, soil: { x: 3, y: 2, w: 10, h: 3, px: 8, py: 3 },
+        desc: 'A SMALL POT FOR A TABLE OR THE FLOOR. PLANT A SEED IN IT, WATER IT EVERY DAY AND WATCH IT GROW.' } };
     for (const z in POT_SIZES) for (const c in POT_COLORS) {
       const Z = POT_SIZES[z];
-      CATALOG['pot_' + z + '_' + c] = Object.assign({ name: POT_COLORS[c].name + ' ' + Z.name, cat: 'plants', pot: z, color: c, desc: Z.desc, spr: 'pot_' + z + '_' + c, foot: Z.foot }, Z.top ? { top: true } : {});
+      CATALOG['pot_' + z + '_' + c] = Object.assign({ name: POT_COLORS[c].name + ' ' + Z.name, cat: 'plants', pot: z, color: c, desc: Z.desc, spr: 'pot_' + z + '_' + c, foot: Z.foot }, Z.both ? { both: true } : {});
     }
     // v0.175: PLANTS grow in a pot of their size: st = the four growth pictures (sprout, young, growing, grown); v0.176: at = where each
     // picture sits, from the pot picture's top-left. A plant without its pictures is not offered. A new plant = one line + its pictures.
     const PLANTS = {
-      monstera: { name: 'MONSTERA', pot: 'b', desc: 'BIG LEAVES WITH HOLES, LUSH AND TROPICAL.', st: ['plant_monstera_1', 'plant_monstera_2', 'plant_monstera_3', 'plant_monstera_4'], at: [[8, -5], [3, -13], [-2, -26], [-8, -38]] },
-      roses: { name: 'ROSE BUSH', pot: 'b', desc: 'A BUSH COVERED WITH PINK ROSES.', st: ['plant_roses_1', 'plant_roses_2', 'plant_roses_3', 'plant_roses_4'], at: [[11, 1], [4, -12], [0, -22], [-3, -39]] },
-      lemon: { name: 'DWARF LEMON TREE', pot: 'b', desc: 'A LITTLE TREE WITH LEMONS AND WHITE BLOSSOMS.', st: ['plant_lemon_1', 'plant_lemon_2', 'plant_lemon_3', 'plant_lemon_4'], at: [[9, -4], [6, -14], [0, -27], [-5, -39]] },
-      cactus: { name: 'CACTUS', pot: 's', desc: 'TOUGH AND CUTE, WITH A PINK FLOWER ON TOP.', st: ['plant_cactus_1', 'plant_cactus_2', 'plant_cactus_3', 'plant_cactus_4'], at: [[7, 1], [1, -5], [5, -11], [1, -19]] },
-      tulip: { name: 'PINK TULIPS', pot: 's', desc: 'THREE SOFT PINK TULIPS.', st: ['plant_tulip_1', 'plant_tulip_2', 'plant_tulip_3', 'plant_tulip_4'], at: [[6, -1], [0, -11], [1, -16], [-1, -21]] },
-      lavender: { name: 'LAVENDER', pot: 's', desc: 'PURPLE SPIKES THAT SMELL LIKE SUMMER.', st: ['plant_lavender_1', 'plant_lavender_2', 'plant_lavender_3', 'plant_lavender_4'], at: [[6, -2], [4, -3], [1, -15], [-3, -23]] }
+      monstera: { name: 'MONSTERA', pot: 'b', desc: 'BIG LEAVES WITH HOLES, LUSH AND TROPICAL.', st: ['plant_monstera_1', 'plant_monstera_2', 'plant_monstera_3', 'plant_monstera_4'], at: [[6, -5], [3, -13], [-2, -26], [-8, -38]] },
+      roses: { name: 'ROSE BUSH', pot: 'b', desc: 'A BUSH COVERED WITH PINK ROSES.', st: ['plant_roses_1', 'plant_roses_2', 'plant_roses_3', 'plant_roses_4'], at: [[6, 1], [4, -12], [0, -22], [-3, -39]] },
+      lemon: { name: 'DWARF LEMON TREE', pot: 'b', desc: 'A LITTLE TREE WITH LEMONS AND WHITE BLOSSOMS.', st: ['plant_lemon_1', 'plant_lemon_2', 'plant_lemon_3', 'plant_lemon_4'], at: [[6, -4], [6, -14], [0, -27], [-5, -39]] },
+      cactus: { name: 'CACTUS', pot: 's', desc: 'TOUGH AND CUTE, WITH A PINK FLOWER ON TOP.', st: ['plant_cactus_1', 'plant_cactus_2', 'plant_cactus_3', 'plant_cactus_4'], at: [[3, 1], [1, -5], [2, -11], [1, -19]] },
+      tulip: { name: 'PINK TULIPS', pot: 's', desc: 'THREE SOFT PINK TULIPS.', st: ['plant_tulip_1', 'plant_tulip_2', 'plant_tulip_3', 'plant_tulip_4'], at: [[3, -1], [0, -11], [1, -16], [-1, -21]] },
+      lavender: { name: 'LAVENDER', pot: 's', desc: 'PURPLE SPIKES THAT SMELL LIKE SUMMER.', st: ['plant_lavender_1', 'plant_lavender_2', 'plant_lavender_3', 'plant_lavender_4'], at: [[3, -2], [2, -3], [1, -15], [-3, -23]] }
     };
     const IDS = Object.keys(CATALOG);
     // v0.172: cat = the panel category of a piece: beds, seating, tables, electronics, rugs, plants, decor (vases, ornaments...),
@@ -6494,9 +6505,10 @@
       if (!over) roomDirty = false; return cv;
     }
     const OWN0 = { bed: 1, tvstand: 1, tv: 1, sofa: 1, rug_braided: 1, rug_red: 1, rug_pink: 1, rug_roses: 1, rug_runner: 1 };   // v0.173: + the five rugs
-    for (const id in CATALOG) if (CATALOG[id].pot) OWN0[id] = 1;   // v0.175: + one pot of each shape and colour   // what a new player has in the store (v0.154: + the TV table and the TV)
+    for (const id in CATALOG) if (CATALOG[id].pot || CATALOG[id].cat === 'plush') OWN0[id] = 1;   // (v0.179: + the plush toys)   // v0.175: + one pot of each shape and colour   // what a new player has in the store (v0.154: + the TV table and the TV)
     let own = Object.assign({}, OWN0), placed = [], U = 1;   // placed = [{ id, x, y, u }] floor pieces (top-left of the picture) + [{ id, on, ox }] top pieces
-    const isTop = (p) => !!(CATALOG[p.id] && CATALOG[p.id].top);
+    // v0.177 (his wish: the small pots go anywhere, floor or table): a 'both' piece is a top piece while it stands on a table (on), a floor piece otherwise
+    const isTop = (p) => !!(CATALOG[p.id] && (CATALOG[p.id].top || (CATALOG[p.id].both && p.on != null)));
     const isFlat = (p) => !!(CATALOG[p.id] && CATALOG[p.id].flat);   // v0.173: a rug
     const sameLayer = (a, b) => isFlat(a) === isFlat(b);   // rugs block only rugs, furniture only furniture
     const tableOf = (u) => placed.find((q) => q.u === u && !isTop(q));
@@ -6531,7 +6543,7 @@
       const W = spr.width, H = spr.height, rx0 = Math.round(ghost.rx), ry0 = Math.round(ghost.ry), base = ry0 + H, cx = rx0 + W / 2;
       let best = null;
       placed.forEach((tb, i) => {
-        if (isTop(tb)) return; const sf = view(tb).surf; if (!sf || sf.w < W) return;
+        if (isTop(tb)) return; const sf = view(tb).surf; if (!sf || sf.w < W || (sf.soft && CATALOG[ghost.id].cat !== 'plush')) return;   // v0.179: beds and sofas: plush only
         const tx = tb;
         const sy = tx.y + sf.y, x0 = tx.x + sf.x, dy = Math.abs(base - sy);
         const dx = cx < x0 ? x0 - cx : cx > x0 + sf.w ? cx - x0 - sf.w : 0;
@@ -6545,7 +6557,7 @@
     }
     function applySnap() {   // the raw spot follows the finger/stick; the piece shows where it sticks
       if (!ghost) return;
-      if (isTop(ghost)) { tableSnap(); return; }
+      if (isTop(ghost) || CATALOG[ghost.id].both) { tableSnap(); if (isTop(ghost) || CATALOG[ghost.id].top) return; }   // v0.177: a small pot: on a table near one, else on the floor
       if (!ghost.snap) { ghost.x = Math.round(ghost.rx); ghost.y = Math.round(ghost.ry); ghost.stuck = false; return; }
       const p = snapPos(ghost, Math.round(ghost.rx), Math.round(ghost.ry));
       if (p.hitW && !fits(Object.assign({}, ghost, { x: p.x, y: p.y }))) {   // sticks only where it fits (not in front of a door / the fireplace)
@@ -6627,17 +6639,19 @@
       if (tp) { ghost.on = p.on; ghost.ox = p.ox; }
       const nr = (CATALOG[id].rots || [0]).length;
       document.getElementById('place-rot').style.display = nr > 1 ? '' : 'none';
-      if (!p && isTop(ghost)) {   // v0.154: a new top piece starts on the first table with room for it
+      const C = CATALOG[id];
+      if (!p && (C.top || C.both)) {   // v0.154: a new top piece starts on the first table with room for it (v0.177: a small pot too, if there is room)
         const W = spr.width;
         for (const tb of placed) {
-          if (isTop(tb) || ghost.on) continue; const sf = view(tb).surf; if (!sf || sf.w < W) continue;
+          if (isTop(tb) || ghost.on) continue; const sf = view(tb).surf; if (!sf || sf.w < W || sf.soft) continue;   // (a new piece starts on a real table)
           for (let k = 0; k <= sf.w; k++) {
             const o = Math.round((sf.w - W) / 2) + (k % 2 ? -1 : 1) * Math.ceil(k / 2); if (o < 0 || o > sf.w - W) continue;
             const g = { id, from, on: tb.u, ox: o };
             if (topFits(g)) { ghost.on = tb.u; ghost.ox = o; ghost.x = tb.x + sf.x + o; ghost.y = tb.y + sf.y - spr.height; break; }
           }
         }
-      } else if (!p) {   // a new piece starts on the nearest free spot (from the back wall forward, the middle first)
+      }
+      if (!p && !C.top && !ghost.on) {   // a new piece starts on the nearest free spot (from the back wall forward, the middle first)
         let best = null;
         for (let y = 40; y <= RH - spr.height; y += 2) for (let x = 0; x <= RW - spr.width; x += 2) {
           const g = { id, from, r, x, y };
@@ -6657,11 +6671,16 @@
     function endPlace(ok) {
       if (!ghost) return;
       if (ok) {
-        if (!fits(ghost)) { AUDIO.playUiTick && AUDIO.playUiTick(); GAME.showToast(isTop(ghost) ? (ghost.on ? 'NO ROOM ON THIS TABLE' : 'PUT IT ON A TABLE') : 'IT DOES NOT FIT THERE'); return; }
+        if (!fits(ghost)) { AUDIO.playUiTick && AUDIO.playUiTick(); GAME.showToast(isTop(ghost) || CATALOG[ghost.id].top ? (ghost.on ? 'NO ROOM ON THIS TABLE' : 'PUT IT ON A TABLE') : 'IT DOES NOT FIT THERE'); return; }
         const q = isTop(ghost) ? { id: ghost.id, on: ghost.on, ox: Math.round(ghost.ox) }   // v0.154
-          : { id: ghost.id, r: ghost.r || 0, x: Math.round(ghost.x), y: Math.round(ghost.y), u: ghost.from >= 0 ? placed[ghost.from].u : U++ };
+          : { id: ghost.id, r: ghost.r || 0, x: Math.round(ghost.x), y: Math.round(ghost.y), u: (ghost.from >= 0 && placed[ghost.from].u) || U++ };   // (v0.177: a pot from a table gets its own u)
         if (ghost.from >= 0) { if (placed[ghost.from].pl) q.pl = placed[ghost.from].pl; placed[ghost.from] = q; }   // v0.175: a pot keeps its plant
         else { const sp = storedPl[q.id]; if (sp && sp.length) q.pl = sp.pop(); placed.push(q); }
+        if (!isTop(q)) {   // v0.179: turned so that nothing can sit on it any more (the sofa's back or side): its toys go back to the store
+          const sf = view(q).surf, before = placed.length;
+          placed = placed.filter((t) => { if (!isTop(t) || t.on !== q.u) return true; const w = (S()[CATALOG[t.id].spr] || {}).width || 0; const ok = sf && t.ox + w <= sf.w; if (!ok && t.pl) (storedPl[t.id] = storedPl[t.id] || []).push(t.pl); return ok; });
+          if (placed.length < before) GAME.showToast('WHAT SAT ON IT WENT BACK TO THE STORE');
+        }
         AUDIO.playFootstep('wood', true);
         GAME.save();
       }
@@ -7067,7 +7086,7 @@
     // LIGHTING, STORAGE, ROOMS and EXTERIOR are ready and appear with their first piece (a piece's category = CATALOG[id].cat).
     const SECTIONS = [
       { id: 'furnish', name: 'FURNISH', cats: [['all', 'ALL'], ['beds', 'BEDS'], ['seating', 'SEATING'], ['tables', 'TABLES'], ['electronics', 'ELECTRONICS'],
-        ['rugs', 'RUGS'], ['plants', 'PLANTS'], ['decor', 'DECOR'], ['walldecor', 'WALL DECOR'], ['lighting', 'LIGHTING'], ['storage', 'STORAGE']] },
+        ['rugs', 'RUGS'], ['plants', 'PLANTS'], ['plush', 'PLUSH TOYS'], ['decor', 'DECOR'], ['walldecor', 'WALL DECOR'], ['lighting', 'LIGHTING'], ['storage', 'STORAGE']] },
       { id: 'style', name: 'STYLE', cats: [['floor', 'FLOOR'], ['walls', 'WALLS'], ['trim', 'TRIM'], ['doors', 'DOORS']] },
       { id: 'house', name: 'HOUSE', cats: [['size', 'ROOM SIZE'], ['rooms', 'ROOMS'], ['exterior', 'EXTERIOR']] }];
     let sec = 'furnish', selT = null, selD = null;   // selT / selD: the trim and door picked in the panel (APPLY puts them on the room)
@@ -7078,9 +7097,9 @@
     // (Floors, walls, trims and doors are free for everyone for now, so they count as had; when the shop comes they will be bought.)
     const SETS = [
       { id: 'rustic', name: 'RUSTIC FARMHOUSE', desc: 'THE FARMHOUSE AS IT WAS BUILT: OLD BOARDS, DARK WOOD AND A WARM BRAIDED RUG.',
-        items: [['floor', 'orig'], ['wall', 'orig'], ['trim', 'dark'], ['door', 'orig'], ['furn', 'rug_braided'], ['furn', 'bed'], ['furn', 'pot_b_oak'], ['furn', 'pot_s_oak']] },
+        items: [['floor', 'orig'], ['wall', 'orig'], ['trim', 'dark'], ['door', 'orig'], ['furn', 'rug_braided'], ['furn', 'bed'], ['furn', 'plush_bear'], ['furn', 'pot_b_oak'], ['furn', 'pot_s_oak']] },
       { id: 'pastel', name: 'SWEET PASTEL', desc: 'SOFT PINKS AND CREAM, LITTLE HEARTS AND A FLUFFY RUG. SWEET AND CUTE.',
-        items: [['floor', 'pink'], ['wall', 'pink'], ['trim', 'white'], ['door', 'pink'], ['furn', 'rug_pink'], ['furn', 'pot_b_pink'], ['furn', 'pot_s_pink']] },
+        items: [['floor', 'pink'], ['wall', 'pink'], ['trim', 'white'], ['door', 'pink'], ['furn', 'rug_pink'], ['furn', 'plush_bunny'], ['furn', 'pot_b_pink'], ['furn', 'pot_s_pink']] },
       { id: 'garden', name: 'ROSE GARDEN', desc: 'CLIMBING ROSES, LIGHT OAK AND HERRINGBONE. THE GARDEN COMES INSIDE.',
         items: [['floor', 'herring'], ['wall', 'garden'], ['trim', 'light'], ['door', 'oak'], ['furn', 'rug_roses'], ['furn', 'pot_b_sage'], ['furn', 'pot_s_sage']] },
       { id: 'cottage', name: 'COUNTRY COTTAGE', desc: 'STONE FLOORS, ROSE WALLPAPER AND A RICH RED RUG. OLD COUNTRY CHARM.',
@@ -7295,7 +7314,7 @@
       const c = CATALOG[sel], have = c ? own[sel] || 0 : 0, n = c ? inStore(sel) : 0;
       if (c) { const tc = document.createElement('canvas'); icon(tc, sel); fitCanvas(tc); } else fitBig(null, 0, 0, 1, 1);
       $('fp-name').textContent = c ? c.name : 'NOTHING HERE YET';
-      chips(c ? [['PLACED ' + (have - n), have - n > 0], ['STORED ' + n, false]].concat(setChip('furn', sel)).concat(c.flat ? [['WALKABLE', false]] : []).concat(c.pot ? [['GROWS PLANTS', false]] : []).concat(c.pot && !c.top ? [['ON THE FLOOR', false]] : []).concat(c.rots ? [['ROTATES', false]] : c.top ? [['GOES ON A TABLE', false]] : c.surf ? [['HOLDS THINGS', false]] : []) : []);
+      chips(c ? [['PLACED ' + (have - n), have - n > 0], ['STORED ' + n, false]].concat(setChip('furn', sel)).concat(c.flat ? [['WALKABLE', false]] : []).concat(c.pot ? [['GROWS PLANTS', false]] : []).concat(c.pot && !c.top && !c.both ? [['ON THE FLOOR', false]] : []).concat(c.both ? [[c.cat === 'plush' ? 'FLOOR, TABLE, BED, SOFA' : 'FLOOR OR TABLE', false]] : []).concat(c.rots ? [['ROTATES', false]] : c.top ? [['GOES ON A TABLE', false]] : c.surf ? [['HOLDS THINGS', false]] : []) : []);
       $('fp-desc').textContent = c ? c.desc : '';
       buttons(n > 0 ? 'PLACE' : 'MOVE', !c || have === 0, 'PUT AWAY', !c || n >= have);
     }
@@ -7384,9 +7403,9 @@
       roomDirty = true;
       if (d.own && typeof d.own === 'object') { own = Object.assign({}, OWN0); for (const id of IDS) if (isFinite(d.own[id])) own[id] = Math.max(0, Math.floor(d.own[id])); }   // v0.154: new pieces keep their start count
       if (Array.isArray(d.placed)) {
-        const fl = d.placed.filter((p) => p && CATALOG[p.id] && !CATALOG[p.id].top && isFinite(p.x) && isFinite(p.y)).map((p) => Object.assign({ id: p.id, r: (p.r | 0) || 0, x: p.x, y: p.y, u: p.u | 0 }, validPl(p.pl) ? { pl: validPl(p.pl) } : {}));
+        const fl = d.placed.filter((p) => p && CATALOG[p.id] && !CATALOG[p.id].top && p.on == null && isFinite(p.x) && isFinite(p.y)).map((p) => Object.assign({ id: p.id, r: (p.r | 0) || 0, x: p.x, y: p.y, u: p.u | 0 }, validPl(p.pl) ? { pl: validPl(p.pl) } : {}));
         U = 1; for (const p of fl) U = Math.max(U, p.u + 1); for (const p of fl) if (!p.u) p.u = U++;
-        const tp = d.placed.filter((p) => p && CATALOG[p.id] && CATALOG[p.id].top && isFinite(p.on) && isFinite(p.ox)).map((p) => Object.assign({ id: p.id, on: p.on, ox: p.ox }, validPl(p.pl) ? { pl: validPl(p.pl) } : {}));
+        const tp = d.placed.filter((p) => p && CATALOG[p.id] && (CATALOG[p.id].top || CATALOG[p.id].both) && p.on != null && isFinite(p.on) && isFinite(p.ox)).map((p) => Object.assign({ id: p.id, on: p.on, ox: p.ox }, validPl(p.pl) ? { pl: validPl(p.pl) } : {}));
         placed = fl.concat(tp);
       }
       storedPl = {}; if (d.spl && typeof d.spl === 'object') for (const id in d.spl) if (CATALOG[id] && Array.isArray(d.spl[id])) storedPl[id] = d.spl[id].map(validPl).filter(Boolean);   // v0.175
