@@ -4,6 +4,15 @@
      bytes in pack files, the ground is already painted (world file), and window.PF (a few lines in index.html) fetches them; here they are
      '@pack:n' references. In this single file PF does not exist and everything works as before. */
   const PF = window.PF || null;
+  // v0.153 (his note: the first seconds after opening were heavy): every picture the game loads is counted until it is decoded and
+  // prepared (its onload has run), so ENTER waits on the title screen until all the work is done instead of doing it while he plays
+  const PEND = { n: 0 };
+  const Image = function (w, h) {
+    const im = new window.Image(w, h); PEND.n++;
+    let done = false; const end = () => { if (done) return; done = true; setTimeout(() => { PEND.n--; }, 0); };
+    im.addEventListener('load', end); im.addEventListener('error', end);
+    return im;
+  };
   const IMG = (v) => v[0] === '@' ? PF.url(v) : 'data:image/png;base64,' + v;
   function BYTES(v) {
     if (v[0] === '@') return PF.bytes(v);
@@ -13,11 +22,13 @@
   }
   // work that is not needed for the first picture waits here and runs piece by piece once the game is on the screen
   const LATER = (() => {
-    const q = []; let on = false;
+    const q = []; let on = false, all = 0, ran = 0, over = false;
     const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 250 }) : (f) => setTimeout(f, 16);
-    const step = () => { const f = q.shift(); if (!f) { on = false; return; } try { f(); } catch (e) { console.error(e); } idle(step); };
+    const step = () => { const f = q.shift(); if (!f) { on = false; over = true; return; } try { f(); } catch (e) { console.error(e); } ran++; idle(step); };
     return {
-      add(f) { q.push(f); },
+      add(f) { q.push(f); all++; over = false; },
+      ready: () => over && q.length === 0 && PEND.n === 0 && WATER.ready(),   // v0.153 (the water is built in small steps after its task)
+      progress: () => all ? Math.min(99, Math.round(ran / all * 90 + (PEND.n === 0 ? 9 : 0))) : 0,
       go() { if (on) return; on = true; (PF ? PF.lazy : Promise.resolve()).then(() => idle(step), () => idle(step)); }
     };
   })();
@@ -683,19 +694,16 @@
   const SCREEN = (() => {
     const so = window.screen && screen.orientation, el = document.documentElement;
     const phone = window.matchMedia && matchMedia('(pointer: coarse)').matches && !!(so && so.lock);
-    let locked = false, busy = false, fails = 0;
+    let locked = false, busy = false, fails = 0, fsFails = 0;
     async function landscape(touch) {
-      if (!phone || busy || locked || document.hidden) return;
+      if (!phone || busy || document.hidden) return;
+      // v0.153 (his note: a brown bar at the top after coming back to the game): a touch always brings full screen back,
+      // also in the app where the sideways lock works without it (the app's own full screen is lost when it comes back)
+      const wantFs = touch && !document.fullscreenElement && fsFails < 4 && !!el.requestFullscreen;
+      if (locked && !wantFs) return;
       busy = true;
-      try { await so.lock('landscape'); locked = true; }
-      catch (e) {
-        if (touch && fails < 4) {
-          try {
-            if (!document.fullscreenElement) await el.requestFullscreen({ navigationUI: 'hide' });
-            await so.lock('landscape'); locked = true; fails = 0;
-          } catch (e2) { fails++; }                        // this phone does not allow it: no nagging
-        }
-      }
+      if (wantFs) { try { await el.requestFullscreen({ navigationUI: 'hide' }); fsFails = 0; } catch (e) { fsFails++; } }   // not allowed: no nagging
+      if (!locked && fails < 4) { try { await so.lock('landscape'); locked = true; fails = 0; } catch (e) { if (touch) fails++; } }
       busy = false;
     }
     const again = () => { locked = false; landscape(false); };
@@ -1661,9 +1669,14 @@
     const HOUSE_ROOM_B64 = "@10:0";   // v0.148: the straight room (no perspective), even bright light, empty fireplace
     const FURN_BED_B64 = "@10:1";   // v0.149: the straight bed (Stardew view)
     const FURN_BED_SLEEP_B64 = "@10:2";   // v0.149: the farmer asleep in it
+    const FURN_BED_SIDE_B64 = "@10:3";   // v0.151: the bed crosswise (headboard left)
+    const FURN_BED_SIDE_SLEEP_B64 = "@10:4";
     function loadCoopDoor() {
-      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64]]) {   // v0.146
-        const im = new Image(); im.onload = () => { sprites[key] = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); }; im.src = IMG(src);
+      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64]]) {   // v0.146 (+ v0.151)
+        const im = new Image(); im.onload = () => {
+          sprites[key] = make(im.width, im.height, (g) => g.drawImage(im, 0, 0));
+          if (key.startsWith('furn_bed_side')) sprites[key + '_m'] = make(im.width, im.height, (g) => { g.translate(im.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0); });   // v0.151: headboard right = the mirror
+        }; im.src = IMG(src);
       }
       { const im = new Image(); im.onload = () => { sprites.coop_room = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); }; im.src = IMG(COOP_ROOM_B64); }
       for (const [key, src] of [['coop_enter', COOP_ENTER_B64], ['coop_exit', COOP_EXIT_B64]]) {
@@ -1673,7 +1686,7 @@
       }
     }
     // v0.89: the farmer with his egg basket, always in his LEFT hand (tools/build_carry.py, build_egg_take.py, build_basket_atlas.py)
-    const CARRY_B64 = "@10:3";
+    const CARRY_B64 = "@10:5";
     const CARRY_EGGS_B64 = "@11:0";
     const TAKE_B64 = "@11:1";
     const TAKE_EGGS_B64 = "@11:2";
@@ -6169,7 +6182,11 @@
     const BACKDOOR = { x: 126, y: 70, w: 46, h: 18 };   // the door to the kitchen (later) stays free
     // the catalogue: picture (sprite key), its floor footprint inside the picture, what it does
     const CATALOG = {
-      bed: { name: 'BED', desc: 'WOODEN BED, PATCHWORK QUILT. SLEEP UNTIL THE MORNING.', spr: 'furn_bed', sleep: 'furn_bed_sleep', foot: { x: 1, y: 21, w: 44, h: 46 }, use: 'sleep' }   // v0.149: straight bed 46x67, its headboard (21 px) stands against the wall
+      bed: { name: 'BED', desc: 'WOODEN BED, PATCHWORK QUILT. SLEEP UNTIL THE MORNING.', use: 'sleep', rots: [   // v0.151: ROTATE turns it
+        { spr: 'furn_bed', sleep: 'furn_bed_sleep', foot: { x: 1, y: 21, w: 44, h: 46 } },               // lengthwise, headboard against the wall (46x67)
+        { spr: 'furn_bed_side', sleep: 'furn_bed_side_sleep', foot: { x: 1, y: 14, w: 65, h: 36 } },     // crosswise, headboard left (67x52)
+        { spr: 'furn_bed_side_m', sleep: 'furn_bed_side_sleep_m', foot: { x: 1, y: 14, w: 65, h: 36 } }  // crosswise, headboard right (mirror)
+      ] }
     };
     const IDS = Object.keys(CATALOG);
     let own = { bed: 1 }, placed = [];   // own = how many of each piece he has; placed = [{ id, x, y }] (top-left of the picture)
@@ -6179,9 +6196,32 @@
     const S = () => PIXEL_ATLAS.sprites;
     const doorOut = () => ({ x: FARMHOUSE.x - FARMHOUSE.ax + FARMHOUSE.doorX, y: FARMHOUSE.y + 7 });
     const inStore = (id) => (own[id] || 0) - placed.filter((p) => p.id === id).length;
-    const foot = (p) => { const f = CATALOG[p.id].foot; return { x: p.x + f.x, y: p.y + f.y, w: f.w, h: f.h }; };
+    const view = (p) => { const c = CATALOG[p.id]; return c.rots ? c.rots[(p.r || 0) % c.rots.length] : c; };   // v0.151: the piece's current rotation
+    const foot = (p) => { const f = view(p).foot; return { x: p.x + f.x, y: p.y + f.y, w: f.w, h: f.h }; };
     const hit = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
     const onFloor = (x, y) => y >= BACK - 4 && y <= FRONT && x >= sideL(y) + 1 && x <= sideR(y) - 1;
+    // v0.153: a piece dragged near a wall (or into it) sticks to it - back wall, left wall, right wall; the front edge only stops it
+    const SNAP = 6;
+    function snapPos(g, x, y) {
+      const f = view(g).foot, fx = x + f.x, fy = y + f.y;
+      let sx = x, sy = y, hitW = false;
+      if (fy <= WALL + SNAP) { sy = WALL - f.y; hitW = true; }
+      else if (fy + f.h > FRONT) sy = FRONT - f.h - f.y;
+      if (fx <= sideL() + SNAP) { sx = sideL() - f.x; hitW = true; }
+      else if (fx + f.w >= sideR() - SNAP) { sx = sideR() - f.w - f.x; hitW = true; }
+      return { x: sx, y: sy, hitW };
+    }
+    function applySnap() {   // the raw spot follows the finger/stick; the piece shows where it sticks
+      if (!ghost) return;
+      if (!ghost.snap) { ghost.x = Math.round(ghost.rx); ghost.y = Math.round(ghost.ry); ghost.stuck = false; return; }
+      const p = snapPos(ghost, Math.round(ghost.rx), Math.round(ghost.ry));
+      if (p.hitW && !fits(Object.assign({}, ghost, { x: p.x, y: p.y }))) {   // sticks only where it fits (not in front of a door / the fireplace)
+        const f = view(ghost).foot, rx0 = Math.round(ghost.rx), ry0 = Math.round(ghost.ry);
+        p.x = Math.max(sideL() - f.x, Math.min(sideR() - f.w - f.x, rx0)); p.y = Math.max(WALL - f.y, Math.min(FRONT - f.h - f.y, ry0)); p.hitW = false;
+      }
+      if (p.hitW && !ghost.stuck) AUDIO.playFootstep('wood', false);   // a small knock when it touches the wall
+      ghost.x = p.x; ghost.y = p.y; ghost.stuck = p.hitW;
+    }
 
     // ---- going in and out (outside part) ----
     function near(s) {
@@ -6236,19 +6276,23 @@
       return true;
     }
     function startPlace(id, from) {
-      const spr = S()[CATALOG[id].spr]; if (!spr) return;
-      const p = from >= 0 ? placed[from] : null;
-      ghost = { id, from, x: p ? p.x : Math.round(RW / 2 - spr.width / 2), y: p ? p.y : Math.round(112 - spr.height / 2) };
+      const p = from >= 0 ? placed[from] : null, r = p ? (p.r || 0) : 0;
+      const spr = S()[view({ id, r }).spr]; if (!spr) return;
+      ghost = { id, from, r, x: p ? p.x : Math.round(RW / 2 - spr.width / 2), y: p ? p.y : Math.round(112 - spr.height / 2) };
+      const nr = (CATALOG[id].rots || [0]).length;
+      document.getElementById('place-rot').style.display = nr > 1 ? '' : 'none';
       if (!p) {   // a new piece starts on the nearest free spot (from the back wall forward, the middle first)
         let best = null;
         for (let y = 40; y <= RH - spr.height; y += 2) for (let x = 0; x <= RW - spr.width; x += 2) {
-          const g = { id, from, x, y };
+          const g = { id, from, r, x, y };
           if (!fits(g)) continue;
           const d = Math.abs(x + spr.width / 2 - RW / 2) + Math.abs(y - 60) * 0.5;
           if (!best || d < best.d) best = { x, y, d };
         }
         if (best) { ghost.x = best.x; ghost.y = best.y; }
       }
+      ghost.rx = ghost.x; ghost.ry = ghost.y; ghost.snap = !p; ghost.stuck = false;   // v0.153: a moved piece keeps its exact spot until he drags it
+      if (!p) { const q = snapPos(ghost, ghost.x, ghost.y), t0 = { id, from, r, x: q.x, y: q.y }; if (q.hitW && fits(t0)) { ghost.x = ghost.rx = q.x; ghost.y = ghost.ry = q.y; ghost.stuck = true; } }
       phase = 'place'; closePanel();
       document.getElementById('place-overlay').style.display = 'block';
       document.getElementById('place-bar').classList.add('show');
@@ -6258,7 +6302,7 @@
       if (!ghost) return;
       if (ok) {
         if (!fits(ghost)) { AUDIO.playUiTick && AUDIO.playUiTick(); GAME.showToast('IT DOES NOT FIT THERE'); return; }
-        const q = { id: ghost.id, x: Math.round(ghost.x), y: Math.round(ghost.y) };
+        const q = { id: ghost.id, r: ghost.r || 0, x: Math.round(ghost.x), y: Math.round(ghost.y) };
         if (ghost.from >= 0) placed[ghost.from] = q; else placed.push(q);
         AUDIO.playFootstep('wood', true);
         GAME.save();
@@ -6266,6 +6310,16 @@
       ghost = null; phase = 'free';
       document.getElementById('place-overlay').style.display = 'none';
       document.getElementById('place-bar').classList.remove('show');
+    }
+    function rotate() {   // v0.151
+      if (!ghost) return;
+      const rots = CATALOG[ghost.id].rots; if (!rots || rots.length < 2) return;
+      const a = foot(ghost), cx = a.x + a.w / 2, cy = a.y + a.h / 2;
+      ghost.r = ((ghost.r || 0) + 1) % rots.length;
+      const f = view(ghost).foot;
+      ghost.x = ghost.rx = Math.round(cx - f.w / 2 - f.x); ghost.y = ghost.ry = Math.round(cy - f.h / 2 - f.y);
+      ghost.stuck = false; applySnap();   // v0.153: still sticks to the wall after turning
+      AUDIO.playFootstep('wood', false);
     }
     function store(id) {
       const i = placed.findIndex((p) => p.id === id); if (i < 0) return;
@@ -6325,8 +6379,12 @@
         } else { s.animTimer += dt * 1.85; stepT = 0.08; }
       } else if (phase === 'place') {
         const { vx, vy } = INPUT.getMoveVector();
-        if (ghost && Math.hypot(vx, vy) > 0.05) { ghost.x += vx * 70 * dt; ghost.y += vy * 70 * dt; }
-        if (ghost) { const spr = S()[CATALOG[ghost.id].spr]; ghost.x = Math.max(0, Math.min(RW - spr.width, ghost.x)); ghost.y = Math.max(40, Math.min(RH - spr.height, ghost.y)); }
+        if (ghost && Math.hypot(vx, vy) > 0.05) { ghost.rx += vx * 70 * dt; ghost.ry += vy * 70 * dt; ghost.snap = true; }
+        if (ghost) {
+          const spr = S()[view(ghost).spr];
+          ghost.rx = Math.max(0, Math.min(RW - spr.width, ghost.rx)); ghost.ry = Math.max(40, Math.min(RH - spr.height, ghost.ry));
+          applySnap();
+        }
         s.moving = false; s.animTimer += dt * 1.85;
       } else if (phase === 'sleep') {
         t += dt;
@@ -6360,6 +6418,18 @@
       tg.globalCompositeOperation = 'source-over';
       return tc;
     }
+    // v0.153: a light shadow under each piece - its own outline, dark, 1px out at the sides and 3px below (pixel steps, no blur)
+    const shadows = {};
+    function shadowOf(key) {
+      const spr = S()[key]; if (!spr) return null;
+      if (shadows[key] && shadows[key].src === spr) return shadows[key].cv;
+      const w = spr.width + 2, h = spr.height + 5, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const c = cv.getContext('2d');
+      for (const [dx, dy] of [[0, 2], [2, 2], [0, 3], [2, 3], [1, 4], [1, 1]]) c.drawImage(spr, dx, dy);
+      c.globalCompositeOperation = 'source-in'; c.fillStyle = 'rgb(20, 12, 6)'; c.fillRect(0, 0, w, h);
+      shadows[key] = { src: spr, cv };
+      return cv;
+    }
     function draw(g, vw, vh, time, tod) {
       lastVW = vw;
       const SP = S(), room = SP.house_room;
@@ -6371,11 +6441,18 @@
       if (!camInit) { camX = tx; camY = ty; camInit = true; } else { camX += (tx - camX) * 0.12; camY += (ty - camY) * 0.12; }
       const ox = -Math.round(camX), oy = -Math.round(camY);
       g.drawImage(room, ox, oy);
+      // v0.153: the shadows lie on the floor, under everything
+      g.globalAlpha = 0.3;
+      placed.forEach((p, i) => {
+        if (ghost && ghost.from === i) return;
+        const sh = shadowOf(view(p).spr); if (sh) g.drawImage(sh, ox + p.x - 1, oy + p.y - 1);
+      });
+      g.globalAlpha = 1;
       // furniture and the farmer, sorted by where they touch the floor
       const items = [];
       placed.forEach((p, i) => {
         if (ghost && ghost.from === i) return;
-        const c = CATALOG[p.id], asleep = phase === 'sleep' && i === sleepAt && t >= 0.4 && t < 4.3;
+        const c = view(p), asleep = phase === 'sleep' && i === sleepAt && t >= 0.4 && t < 4.3;
         const spr = SP[asleep && SP[c.sleep] ? c.sleep : c.spr];
         if (spr) { const f = foot(p); items.push({ y: f.y + f.h, d: () => g.drawImage(spr, ox + p.x, oy + p.y) }); }
       });
@@ -6396,7 +6473,7 @@
       items.sort((a, b) => a.y - b.y).forEach((it) => it.d());
       // the piece being placed: green where it fits, red where it does not
       if (ghost) {
-        const spr = SP[CATALOG[ghost.id].spr], ok = fits(ghost), f = foot(ghost);
+        const spr = SP[view(ghost).spr], ok = fits(ghost), f = foot(ghost);
         g.fillStyle = ok ? 'rgba(107, 191, 80, 0.30)' : 'rgba(201, 46, 42, 0.32)';
         g.fillRect(ox + Math.round(f.x), oy + Math.round(f.y), f.w, f.h);
         g.globalAlpha = 0.9; g.drawImage(tinted(spr, ok ? 'rgba(120, 220, 90, 0.28)' : 'rgba(230, 60, 50, 0.38)'), ox + Math.round(ghost.x), oy + Math.round(ghost.y)); g.globalAlpha = 1;
@@ -6441,12 +6518,11 @@
     // ---- the furniture panel (pixel "dex" style: square slots, picture, name, actions) ----
     const PER = 15;
     function icon(cv, id) {
-      const spr = S()[CATALOG[id].spr], c = cv.getContext('2d');
-      c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height);
+      const spr = S()[view({ id, r: 0 }).spr];
       if (!spr) return;
-      const k = Math.max(1, Math.floor(Math.min(cv.width / spr.width, cv.height / spr.height) * 4) / 4);
-      const w = spr.width * k, h = spr.height * k;
-      c.drawImage(spr, Math.round((cv.width - w) / 2), Math.round((cv.height - h) / 2), w, h);
+      // v0.151 (his note): the whole piece shows in the slot - the canvas is the picture itself, the CSS fits it in the square
+      cv.width = spr.width; cv.height = spr.height;
+      const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height); c.drawImage(spr, 0, 0);
     }
     function renderPanel() {
       const grid = document.getElementById('fp-grid'); grid.innerHTML = '';
@@ -6494,10 +6570,11 @@
       tap('fp-prev', () => { page = Math.max(0, page - 1); renderPanel(); });
       tap('fp-next', () => { page++; renderPanel(); });
       tap('place-ok', () => endPlace(true));
+      tap('place-rot', rotate);   // v0.151
       // v0.150: the arrows move the piece one pixel per tap; held, it keeps moving (slow, then faster)
       document.querySelectorAll('.pb-a').forEach((b) => {
         const [dx, dy] = b.dataset.d.split(',').map(Number); let tm = null, n = 0;
-        const step = () => { if (ghost) { ghost.x = Math.round(ghost.x) + dx; ghost.y = Math.round(ghost.y) + dy; } };
+        const step = () => { if (ghost) { ghost.rx = ghost.x + dx; ghost.ry = ghost.y + dy; ghost.snap = false; } };   // v0.153: arrows = exact pixels, no sticking
         const stop = () => { if (tm) clearTimeout(tm); tm = null; };
         const rep = () => { step(); n++; tm = setTimeout(rep, n < 6 ? 110 : 40); };
         b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); AUDIO.unlock(); stop(); n = 0; step(); tm = setTimeout(rep, 320); });
@@ -6510,17 +6587,18 @@
       ov.addEventListener('pointermove', (e) => {
         if (!last || !ghost) return;
         const r = document.getElementById('game-canvas').getBoundingClientRect(), k = lastVW / Math.max(1, r.width);
-        ghost.x += (e.clientX - last.x) * k; ghost.y += (e.clientY - last.y) * k; last = { x: e.clientX, y: e.clientY };
+        if (!ghost.snap) { ghost.rx = ghost.x; ghost.ry = ghost.y; ghost.snap = true; }
+        ghost.rx += (e.clientX - last.x) * k; ghost.ry += (e.clientY - last.y) * k; last = { x: e.clientX, y: e.clientY };
       });
-      const up = () => { last = null; if (ghost) { ghost.x = Math.round(ghost.x); ghost.y = Math.round(ghost.y); } };
+      const up = () => { last = null; if (ghost) { ghost.rx = ghost.x; ghost.ry = ghost.y; } };   // v0.153: let go = it stays where it shows
       ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', up);
     }
 
-    function serialize() { return { inside: on && phase !== 'out', own: Object.assign({}, own), placed: placed.map((p) => ({ id: p.id, x: p.x, y: p.y })) }; }
+    function serialize() { return { inside: on && phase !== 'out', own: Object.assign({}, own), placed: placed.map((p) => ({ id: p.id, r: p.r || 0, x: p.x, y: p.y })) }; }
     function restore(d) {
       if (!d) return;
       if (d.own && typeof d.own === 'object') { own = {}; for (const id of IDS) if (isFinite(d.own[id])) own[id] = Math.max(0, Math.floor(d.own[id])); }
-      if (Array.isArray(d.placed)) placed = d.placed.filter((p) => p && CATALOG[p.id] && isFinite(p.x) && isFinite(p.y)).map((p) => ({ id: p.id, x: p.x, y: p.y }));
+      if (Array.isArray(d.placed)) placed = d.placed.filter((p) => p && CATALOG[p.id] && isFinite(p.x) && isFinite(p.y)).map((p) => ({ id: p.id, r: (p.r | 0) || 0, x: p.x, y: p.y }));
       placed = placed.filter((p, i) => {   // v0.149: a piece saved where it no longer fits (older picture) goes back to the store
         const f = foot(p);
         if (f.y < WALL || f.y + f.h > FRONT || f.x < sideL() || f.x + f.w > sideR() || hit(f, HEARTH) || hit(f, DOORWAY) || hit(f, BACKDOOR)) return false;
@@ -6530,7 +6608,7 @@
       if (d.inside) { const s = st(), o = doorOut(); s.x = o.x; s.y = o.y; enter(false); }
       if (on && !free(rx, ry)) { rx = DOOR_X; ry = 146; }   // v0.147
     }
-    return { init, toggle, canEnter, enter, update, draw, openPanel, panelOpen, sleep, canSleep, serialize, restore,
+    return { init, toggle, canEnter, enter, update, draw, openPanel, panelOpen, sleep, canSleep, serialize, restore, rotate,
       visible: () => on, active: () => phase !== 'off', phase: () => phase, worldFade: () => wfade, worldPos: () => doorOut() };
   })();
 
@@ -8753,6 +8831,10 @@
     function updatePortraits() {
       const blink = PLAYER.isBlinking(), key = blink + ':' + (PIXEL_ATLAS.sprites.portrait_ver || 0);
       if (key === lastPortraitBlink) return;
+      if (!PIXEL_ATLAS.sprites.portrait_ver && !LATER.ready()) {   // v0.153 (his note): the old face no longer flashes first
+        if (lastPortraitBlink !== 'wait') for (const [cv, cx2] of [[hudPortraitCanvas, hudPortraitCtx], [titlePortraitCanvas, titlePortraitCtx]]) { cx2.fillStyle = '#6fa3a0'; cx2.fillRect(0, 0, cv.width, cv.height); }
+        lastPortraitBlink = 'wait'; return;
+      }
       lastPortraitBlink = key;
       const spr = blink ? PIXEL_ATLAS.sprites.portrait_blink : PIXEL_ATLAS.sprites.portrait_open;
       for (const [cv, cx2] of [[hudPortraitCanvas, hudPortraitCtx], [titlePortraitCanvas, titlePortraitCtx]]) {   // v0.132: the canvas takes the picture's size (51 px)
@@ -10034,8 +10116,17 @@
     }
     function toggleLight() { lightOn = !lightOn; showLight(); showZoneToast(lightOn ? 'LIGHT: ON' : 'LIGHT: OFF'); saveGame(); }
 
+    let waitT = null, waitFrom = 0;
     function enterFarm() {
       if (started) return;
+      // v0.153: still preparing pictures -> wait here (button shows LOADING n%), then open the farm smooth from the first second
+      const b = document.getElementById('btn-enter');
+      if (!LATER.ready() && !(waitFrom && performance.now() - waitFrom > 25000)) {   // never more than 25 s, whatever happens
+        AUDIO.unlock(); if (!waitFrom) waitFrom = performance.now();
+        if (!waitT) waitT = setInterval(() => { if (LATER.ready() || performance.now() - waitFrom > 25000) { clearInterval(waitT); waitT = null; enterFarm(); } else b.textContent = 'LOADING ' + LATER.progress() + '%'; }, 120);
+        b.textContent = 'LOADING ' + LATER.progress() + '%';
+        return;
+      }
       started = true;
       AUDIO.unlock();
       document.getElementById('title-overlay').classList.add('hidden');
@@ -10090,6 +10181,7 @@
       else if (code === 'KeyF') { if (!ACTIONS.use('ride')) ACTIONS.use('door'); }
       else if (code === 'KeyC') ACTIONS.use('basket');   // v0.89
       else if (code === 'KeyB') ACTIONS.use('furn');   // v0.146
+      else if (code === 'KeyR' && HOUSE.phase() === 'place') HOUSE.rotate();   // v0.151
       else if (code === 'KeyP') { if (!BASKET.inHand()) PLOW.toggleMode(); }   // v0.39
       else if (code === 'KeyX') ERASE.toggle();      // v0.42
       else if (code === 'KeyH') { if (HAY.add(5)) saveGame(); }   // v0.40: TEST ONLY
