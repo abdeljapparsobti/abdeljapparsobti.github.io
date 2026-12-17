@@ -694,18 +694,23 @@
   const SCREEN = (() => {
     const so = window.screen && screen.orientation, el = document.documentElement;
     const phone = window.matchMedia && matchMedia('(pointer: coarse)').matches && !!(so && so.lock);
-    let locked = false, busy = false, fails = 0, fsFails = 0;
+    let locked = false, busy = false, fails = 0;
     async function landscape(touch) {
-      if (!phone || busy || document.hidden) return;
-      // v0.153 (his note: a brown bar at the top after coming back to the game): a touch always brings full screen back,
-      // also in the app where the sideways lock works without it (the app's own full screen is lost when it comes back)
-      const wantFs = touch && !document.fullscreenElement && fsFails < 4 && !!el.requestFullscreen;
-      if (locked && !wantFs) return;
+      if (!phone || busy || locked || document.hidden) return;
       busy = true;
-      if (wantFs) { try { await el.requestFullscreen({ navigationUI: 'hide' }); fsFails = 0; } catch (e) { fsFails++; } }   // not allowed: no nagging
-      if (!locked && fails < 4) { try { await so.lock('landscape'); locked = true; fails = 0; } catch (e) { if (touch) fails++; } }
+      try { await so.lock('landscape'); locked = true; }
+      catch (e) {
+        if (touch && fails < 4) {
+          try {
+            if (!document.fullscreenElement) await el.requestFullscreen({ navigationUI: 'hide' });
+            await so.lock('landscape'); locked = true; fails = 0;
+          } catch (e2) { fails++; }                        // this phone does not allow it: no nagging
+        }
+      }
       busy = false;
     }
+    // v0.155: the v0.153 try (full screen on every touch, for the brown bar) was taken back: in the app it showed Chrome's
+    // 'swipe to exit full screen' message and, when full screen ended, the game turned upright. The bar needs another way.
     const again = () => { locked = false; landscape(false); };
     if (phone) {
       for (const ev of ['pointerup', 'touchend', 'click']) window.addEventListener(ev, () => landscape(true), true);
@@ -1667,17 +1672,27 @@
     const COOP_ROOM_B64 = "@9:3";
     // v0.146: the house (living room, empty) and its furniture, all on one grid (tools/house_room_to_game.py)
     const HOUSE_ROOM_B64 = "@10:0";   // v0.148: the straight room (no perspective), even bright light, empty fireplace
-    const FURN_BED_B64 = "@10:1";   // v0.149: the straight bed (Stardew view)
-    const FURN_BED_SLEEP_B64 = "@10:2";   // v0.149: the farmer asleep in it
-    const FURN_BED_SIDE_B64 = "@10:3";   // v0.151: the bed crosswise (headboard left)
-    const FURN_BED_SIDE_SLEEP_B64 = "@10:4";
-    const FURN_TVSTAND_B64 = "@10:5";   // v0.154: the TV table (51x21), Gemini on green tvstand_alone_green_1000149992.jpg
-    const FURN_TV_B64 = "@10:6";   // v0.154: the old black TV (42x51), tv_alone_green_1000149991.jpg
+    // v0.157: the room in LAYERS (tools/house_layers.py): shell = frame + baseboard, the back door and the fireplace as their own pieces,
+    // and seamless floor / wall tiles that fill the room cell by cell (HOUSE.compose)
+    const HOUSE_SHELL_B64 = "@10:1";
+    const HOUSE_DOOR_B64 = "@10:2";
+    const HOUSE_FIRE_B64 = "@10:3";
+    const TILE_FLOOR_WOOD_B64 = "@10:4";
+    const TILE_WALL_WOOD_B64 = "@10:5";
+    const FURN_BED_B64 = "@10:6";   // v0.149: the straight bed (Stardew view)
+    const FURN_BED_SLEEP_B64 = "@10:7";   // v0.149: the farmer asleep in it
+    const FURN_BED_SIDE_B64 = "@10:8";   // v0.151: the bed crosswise (headboard left)
+    const FURN_BED_SIDE_SLEEP_B64 = "@10:9";
+    const FURN_TVSTAND_B64 = "@10:10";   // v0.154: the TV table (51x21), Gemini on green tvstand_alone_green_1000149992.jpg
+    const FURN_TV_B64 = "@10:11";   // v0.154: the old black TV (42x51), tv_alone_green_1000149991.jpg
+    const FURN_SOFA_FRONT_B64 = "@10:12";   // v0.156: the green sofa, 4 ways (front 69x41, side 31x65 + its mirror, back 69x35)
+    const FURN_SOFA_SIDE_B64 = "@11:0";
+    const FURN_SOFA_BACK_B64 = "@11:1";
     function loadCoopDoor() {
-      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64], ['furn_tvstand', FURN_TVSTAND_B64], ['furn_tv', FURN_TV_B64]]) {   // v0.146 (+ v0.151, v0.154)
+      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['house_shell', HOUSE_SHELL_B64], ['house_door', HOUSE_DOOR_B64], ['house_fire', HOUSE_FIRE_B64], ['tile_floor_wood', TILE_FLOOR_WOOD_B64], ['tile_wall_wood', TILE_WALL_WOOD_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64], ['furn_tvstand', FURN_TVSTAND_B64], ['furn_tv', FURN_TV_B64], ['furn_sofa_front', FURN_SOFA_FRONT_B64], ['furn_sofa_side', FURN_SOFA_SIDE_B64], ['furn_sofa_back', FURN_SOFA_BACK_B64]]) {   // v0.146 (+ v0.151, v0.154, v0.156)
         const im = new Image(); im.onload = () => {
           sprites[key] = make(im.width, im.height, (g) => g.drawImage(im, 0, 0));
-          if (key.startsWith('furn_bed_side')) sprites[key + '_m'] = make(im.width, im.height, (g) => { g.translate(im.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0); });   // v0.151: headboard right = the mirror
+          if (key.startsWith('furn_bed_side') || key === 'furn_sofa_side') sprites[key + '_m'] = make(im.width, im.height, (g) => { g.translate(im.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0); });   // v0.151: headboard right = the mirror
         }; im.src = IMG(src);
       }
       { const im = new Image(); im.onload = () => { sprites.coop_room = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); }; im.src = IMG(COOP_ROOM_B64); }
@@ -1688,12 +1703,12 @@
       }
     }
     // v0.89: the farmer with his egg basket, always in his LEFT hand (tools/build_carry.py, build_egg_take.py, build_basket_atlas.py)
-    const CARRY_B64 = "@10:7";
-    const CARRY_EGGS_B64 = "@11:0";
-    const TAKE_B64 = "@11:1";
-    const TAKE_EGGS_B64 = "@11:2";
-    const DOOR_B64 = "@11:3";        // v0.91: the basket over the coop door clips
-    const DOOR_EGGS_B64 = "@11:4";
+    const CARRY_B64 = "@11:2";
+    const CARRY_EGGS_B64 = "@11:3";
+    const TAKE_B64 = "@11:4";
+    const TAKE_EGGS_B64 = "@11:5";
+    const DOOR_B64 = "@11:6";        // v0.91: the basket over the coop door clips
+    const DOOR_EGGS_B64 = "@11:7";
     function loadBasket() {
       const ways = ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'];
       const cells = (img, x, y, w, h, n, ax, ay) => Array.from({ length: n }, (_, k) => { const c = make(w, h, (g) => { g.drawImage(img, x + k * w, y, w, h, 0, 0, w, h); }); c._ax = ax; c._ay = ay; return c; });
@@ -1752,9 +1767,9 @@
     }
 
     // ---- v0.15: farmer RIDING the horse, FRONT view - 12 frames, 56x74, seamless 1.46s breathing loop ----
-    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@11:5";
+    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@11:8";
     // v0.16: farmer RIDING the horse WALKING, FRONT view (facing the camera) - 28 frames, 56x74, seamless gait loop (28 video frames = 1.17s at source speed)
-    const CUSTOM_RIDER_FRONT_WALK_B64 = "@11:6";
+    const CUSTOM_RIDER_FRONT_WALK_B64 = "@11:9";
     function loadRiderFrontWalk() {
       const img = new Image();
       img.onload = () => {
@@ -6192,10 +6207,44 @@
       // v0.154: a table has a SURFACE (surf: the line where things stand on it, x range inside the picture); a TOP piece (top: true)
       // stands only on a surface, moves with its table, goes back to the store with it, and never blocks the farmer
       tvstand: { name: 'TV TABLE', desc: 'LOW WOODEN TABLE WITH TWO DRAWERS. SMALL THINGS GO ON TOP OF IT.', spr: 'furn_tvstand', foot: { x: 0, y: 10, w: 51, h: 11 }, surf: { x: 1, y: 6, w: 49 } },
-      tv: { name: 'OLD TV', desc: 'AN OLD BLACK TELEVISION WITH AN ANTENNA. PUT IT ON A TABLE.', spr: 'furn_tv', top: true, foot: { x: 0, y: 48, w: 42, h: 3 } }
+      tv: { name: 'OLD TV', desc: 'AN OLD BLACK TELEVISION WITH AN ANTENNA. PUT IT ON A TABLE.', spr: 'furn_tv', top: true, foot: { x: 0, y: 48, w: 42, h: 3 } },
+      // v0.156: the sofa turns four ways with ROTATE (clockwise seen from above): facing the camera, facing left, back to the camera, facing right
+      sofa: { name: 'SOFA', desc: 'GREEN TWO-SEAT SOFA. ROTATE TURNS IT FOUR WAYS.', rots: [
+        { spr: 'furn_sofa_front', foot: { x: 0, y: 26, w: 69, h: 15 } },    // backrest against the wall (69x41)
+        { spr: 'furn_sofa_side_m', foot: { x: 0, y: 14, w: 30, h: 51 } },   // seat facing left, backrest on the right (31x65, mirror)
+        { spr: 'furn_sofa_back', foot: { x: 0, y: 17, w: 69, h: 18 } },     // back to the camera (69x35)
+        { spr: 'furn_sofa_side', foot: { x: 1, y: 14, w: 30, h: 51 } }      // seat facing right, backrest on the left (31x65)
+      ] }
     };
     const IDS = Object.keys(CATALOG);
-    const OWN0 = { bed: 1, tvstand: 1, tv: 1 };   // what a new player has in the store (v0.154: + the TV table and the TV)
+    // v0.157: FLOORS and WALLS are tile types (a seamless picture repeated); the floor is a grid of 16 x 16 cells and the wall a row of
+    // 16 px strips, each holding a type id, so they can be changed cell by cell later (painting). The room picture is composed from them.
+    const FLOORS = { wood: { name: 'WOOD FLOOR', spr: 'tile_floor_wood' } };
+    const WALLS = { wood: { name: 'WOOD PLANKS', spr: 'tile_wall_wood' } };
+    const CELL = 16, WB = 74, FC = Math.ceil(RW / CELL), FR = Math.ceil((RH - WB) / CELL), WC = Math.ceil(RW / CELL);
+    let floorMap = new Array(FC * FR).fill('wood'), wallMap = new Array(WC).fill('wood'), roomCv = null, roomDirty = true;
+    const DOOR_POS = { x: 126, y: 10 }, FIRE_POS = { x: 190, y: 0 };   // the back door and the fireplace (pieces of their own)
+    function compose() {
+      const SP = S(), need = ['house_shell', 'house_door', 'house_fire'];
+      for (const k of need) if (!SP[k]) return null;
+      for (const t of new Set(floorMap)) if (!FLOORS[t] || !SP[FLOORS[t].spr]) return null;
+      for (const t of new Set(wallMap)) if (!WALLS[t] || !SP[WALLS[t].spr]) return null;
+      const cv = roomCv || document.createElement('canvas'); cv.width = RW; cv.height = RH;
+      const g = cv.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, RW, RH);
+      const fill = (spr, x0, y0, w, h, oy) => {   // the tile picture repeated, anchored to the room (so neighbouring cells of one type join)
+        for (let y = y0; y < y0 + h; y++) { const ty = ((y - oy) % spr.height + spr.height) % spr.height;
+          for (let x = x0; x < x0 + w;) { const tx = x % spr.width, run = Math.min(spr.width - tx, x0 + w - x); g.drawImage(spr, tx, ty, run, 1, x, y, run, 1); x += run; } }
+      };
+      for (let c = 0; c < WC; c++) fill(SP[WALLS[wallMap[c]].spr], c * CELL, 0, Math.min(CELL, RW - c * CELL), WB, 0);
+      for (let r = 0; r < FR; r++) for (let c = 0; c < FC; c++) {
+        const y = WB + r * CELL; fill(SP[FLOORS[floorMap[r * FC + c]].spr], c * CELL, y, Math.min(CELL, RW - c * CELL), Math.min(CELL, RH - y), WB);
+      }
+      // the same soft light on every floor and wall: a little shadow under the top beam and where the floor meets the wall
+      for (const [y, a] of [[7, 0.16], [8, 0.13], [9, 0.10], [10, 0.06], [11, 0.03], [WB, 0.20], [WB + 1, 0.15], [WB + 2, 0.10], [WB + 3, 0.05]]) { g.fillStyle = `rgba(0,0,0,${a})`; g.fillRect(0, y, RW, 1); }
+      g.drawImage(SP.house_shell, 0, 0); g.drawImage(SP.house_door, DOOR_POS.x, DOOR_POS.y); g.drawImage(SP.house_fire, FIRE_POS.x, FIRE_POS.y);
+      roomDirty = false; return cv;
+    }
+    const OWN0 = { bed: 1, tvstand: 1, tv: 1, sofa: 1 };   // what a new player has in the store (v0.154: + the TV table and the TV)
     let own = Object.assign({}, OWN0), placed = [], U = 1;   // placed = [{ id, x, y, u }] floor pieces (top-left of the picture) + [{ id, on, ox }] top pieces
     const isTop = (p) => !!(CATALOG[p.id] && CATALOG[p.id].top);
     const tableOf = (u) => placed.find((q) => q.u === u && !isTop(q));
@@ -6490,7 +6539,9 @@
     }
     function draw(g, vw, vh, time, tod) {
       lastVW = vw;
-      const SP = S(), room = SP.house_room;
+      const SP = S();
+      if (roomDirty) { const c = compose(); if (c) roomCv = c; }
+      const room = roomCv || SP.house_room;   // v0.157: the layered room; the old single picture only until the layers are ready
       g.fillStyle = '#05050a'; g.fillRect(0, 0, vw, vh);
       if (!room) return;
       const fx = ghost ? ghost.x + 30 : rx, fy = ghost ? ghost.y + 30 : ry;
@@ -6666,9 +6717,12 @@
       ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', up);
     }
 
-    function serialize() { return { inside: on && phase !== 'out', own: Object.assign({}, own), placed: placed.map((p) => isTop(p) ? { id: p.id, on: p.on, ox: p.ox } : { id: p.id, r: p.r || 0, x: p.x, y: p.y, u: p.u }) }; }
+    function serialize() { return { inside: on && phase !== 'out', fl: floorMap.slice(), wl: wallMap.slice(), own: Object.assign({}, own), placed: placed.map((p) => isTop(p) ? { id: p.id, on: p.on, ox: p.ox } : { id: p.id, r: p.r || 0, x: p.x, y: p.y, u: p.u }) }; }
     function restore(d) {
       if (!d) return;
+      if (Array.isArray(d.fl) && d.fl.length === floorMap.length) floorMap = d.fl.map((t) => FLOORS[t] ? t : 'wood');   // v0.157
+      if (Array.isArray(d.wl) && d.wl.length === wallMap.length) wallMap = d.wl.map((t) => WALLS[t] ? t : 'wood');
+      roomDirty = true;
       if (d.own && typeof d.own === 'object') { own = Object.assign({}, OWN0); for (const id of IDS) if (isFinite(d.own[id])) own[id] = Math.max(0, Math.floor(d.own[id])); }   // v0.154: new pieces keep their start count
       if (Array.isArray(d.placed)) {
         const fl = d.placed.filter((p) => p && CATALOG[p.id] && !CATALOG[p.id].top && isFinite(p.x) && isFinite(p.y)).map((p) => ({ id: p.id, r: (p.r | 0) || 0, x: p.x, y: p.y, u: p.u | 0 }));
@@ -8907,6 +8961,7 @@
       return { x: camX + (clientX - r.left) / r.width * viewW, y: camY + (clientY - r.top) / r.height * viewH };
     }
 
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) lastPortraitBlink = null; });   // v0.155: back from another app = draw the portrait again
     function updatePortraits() {
       const blink = PLAYER.isBlinking(), key = blink + ':' + (PIXEL_ATLAS.sprites.portrait_ver || 0);
       if (key === lastPortraitBlink) return;
