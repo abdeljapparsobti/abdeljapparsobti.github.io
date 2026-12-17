@@ -1681,17 +1681,23 @@
     const TILE_WALL_WOOD_B64 = "@10:5";
     const TILE_FLOOR_WHITE_B64 = "@10:6";   // v0.159: modern cream ceramic tiles, 16 px each = one paint cell (tools/house_layers.py grid)
     const TILE_WALL_BLUE_B64 = "@10:7";   // v0.161: modern blue-grey board and batten, one batten per 16 px strip
-    const FURN_BED_B64 = "@11:0";   // v0.149: the straight bed (Stardew view)
-    const FURN_BED_SLEEP_B64 = "@11:1";   // v0.149: the farmer asleep in it
-    const FURN_BED_SIDE_B64 = "@11:2";   // v0.151: the bed crosswise (headboard left)
-    const FURN_BED_SIDE_SLEEP_B64 = "@11:3";
-    const FURN_TVSTAND_B64 = "@11:4";   // v0.154: the TV table (51x21), Gemini on green tvstand_alone_green_1000149992.jpg
-    const FURN_TV_B64 = "@11:5";   // v0.154: the old black TV (42x51), tv_alone_green_1000149991.jpg
-    const FURN_SOFA_FRONT_B64 = "@11:6";   // v0.156: the green sofa, 4 ways (front 69x41, side 31x65 + its mirror, back 69x35)
-    const FURN_SOFA_SIDE_B64 = "@11:7";
-    const FURN_SOFA_BACK_B64 = "@11:8";
+    const TILE_FLOOR_COBBLE_B64 = "@11:0";   // v0.163: rustic cobblestone (mortar warmed by the code)
+    const TILE_WALL_FLOWERS_B64 = "@11:1";   // v0.163: cream wallpaper with small roses
+    const TILE_FLOOR_PINK_B64 = "@11:2";   // v0.164: pastel pink + cream checker (8 px tiles, 2 per paint cell)
+    const TILE_WALL_PINK_B64 = "@11:3";   // v0.164: pastel pink wallpaper, thin stripes and little white hearts
+    const TILE_FLOOR_HERRING_B64 = "@11:4";   // v0.165: light oak herringbone parquet, 128 px (the game's animal drawing style: dark outlines, rich shading)
+    const TILE_WALL_GARDEN_B64 = "@11:5";   // v0.165: sage green wall with climbing roses, 128 px so the roses keep their petals
+    const FURN_BED_B64 = "@11:6";   // v0.149: the straight bed (Stardew view)
+    const FURN_BED_SLEEP_B64 = "@11:7";   // v0.149: the farmer asleep in it
+    const FURN_BED_SIDE_B64 = "@11:8";   // v0.151: the bed crosswise (headboard left)
+    const FURN_BED_SIDE_SLEEP_B64 = "@11:9";
+    const FURN_TVSTAND_B64 = "@11:10";   // v0.154: the TV table (51x21), Gemini on green tvstand_alone_green_1000149992.jpg
+    const FURN_TV_B64 = "@11:11";   // v0.154: the old black TV (42x51), tv_alone_green_1000149991.jpg
+    const FURN_SOFA_FRONT_B64 = "@11:12";   // v0.156: the green sofa, 4 ways (front 69x41, side 31x65 + its mirror, back 69x35)
+    const FURN_SOFA_SIDE_B64 = "@11:13";
+    const FURN_SOFA_BACK_B64 = "@11:14";
     function loadCoopDoor() {
-      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['house_shell', HOUSE_SHELL_B64], ['house_door', HOUSE_DOOR_B64], ['house_fire', HOUSE_FIRE_B64], ['tile_floor_wood', TILE_FLOOR_WOOD_B64], ['tile_wall_wood', TILE_WALL_WOOD_B64], ['tile_floor_white', TILE_FLOOR_WHITE_B64], ['tile_wall_blue', TILE_WALL_BLUE_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64], ['furn_tvstand', FURN_TVSTAND_B64], ['furn_tv', FURN_TV_B64], ['furn_sofa_front', FURN_SOFA_FRONT_B64], ['furn_sofa_side', FURN_SOFA_SIDE_B64], ['furn_sofa_back', FURN_SOFA_BACK_B64]]) {   // v0.146 (+ v0.151, v0.154, v0.156)
+      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['house_shell', HOUSE_SHELL_B64], ['house_door', HOUSE_DOOR_B64], ['house_fire', HOUSE_FIRE_B64], ['tile_floor_wood', TILE_FLOOR_WOOD_B64], ['tile_wall_wood', TILE_WALL_WOOD_B64], ['tile_floor_white', TILE_FLOOR_WHITE_B64], ['tile_wall_blue', TILE_WALL_BLUE_B64], ['tile_floor_cobble', TILE_FLOOR_COBBLE_B64], ['tile_wall_flowers', TILE_WALL_FLOWERS_B64], ['tile_floor_pink', TILE_FLOOR_PINK_B64], ['tile_wall_pink', TILE_WALL_PINK_B64], ['tile_floor_herring', TILE_FLOOR_HERRING_B64], ['tile_wall_garden', TILE_WALL_GARDEN_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64], ['furn_tvstand', FURN_TVSTAND_B64], ['furn_tv', FURN_TV_B64], ['furn_sofa_front', FURN_SOFA_FRONT_B64], ['furn_sofa_side', FURN_SOFA_SIDE_B64], ['furn_sofa_back', FURN_SOFA_BACK_B64]]) {   // v0.146 (+ v0.151, v0.154, v0.156)
         const im = new Image(); im.onload = () => {
           sprites[key] = make(im.width, im.height, (g) => g.drawImage(im, 0, 0));
           if (key.startsWith('furn_bed_side') || key === 'furn_sofa_side') sprites[key + '_m'] = make(im.width, im.height, (g) => { g.translate(im.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0); });   // v0.151: headboard right = the mirror
@@ -1705,12 +1711,12 @@
       }
     }
     // v0.89: the farmer with his egg basket, always in his LEFT hand (tools/build_carry.py, build_egg_take.py, build_basket_atlas.py)
-    const CARRY_B64 = "@11:9";
-    const CARRY_EGGS_B64 = "@11:10";
-    const TAKE_B64 = "@11:11";
-    const TAKE_EGGS_B64 = "@11:12";
-    const DOOR_B64 = "@11:13";        // v0.91: the basket over the coop door clips
-    const DOOR_EGGS_B64 = "@11:14";
+    const CARRY_B64 = "@11:15";
+    const CARRY_EGGS_B64 = "@12:0";
+    const TAKE_B64 = "@12:1";
+    const TAKE_EGGS_B64 = "@12:2";
+    const DOOR_B64 = "@12:3";        // v0.91: the basket over the coop door clips
+    const DOOR_EGGS_B64 = "@12:4";
     function loadBasket() {
       const ways = ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'];
       const cells = (img, x, y, w, h, n, ax, ay) => Array.from({ length: n }, (_, k) => { const c = make(w, h, (g) => { g.drawImage(img, x + k * w, y, w, h, 0, 0, w, h); }); c._ax = ax; c._ay = ay; return c; });
@@ -1769,9 +1775,9 @@
     }
 
     // ---- v0.15: farmer RIDING the horse, FRONT view - 12 frames, 56x74, seamless 1.46s breathing loop ----
-    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@11:15";
+    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@12:5";
     // v0.16: farmer RIDING the horse WALKING, FRONT view (facing the camera) - 28 frames, 56x74, seamless gait loop (28 video frames = 1.17s at source speed)
-    const CUSTOM_RIDER_FRONT_WALK_B64 = "@11:16";
+    const CUSTOM_RIDER_FRONT_WALK_B64 = "@12:6";
     function loadRiderFrontWalk() {
       const img = new Image();
       img.onload = () => {
@@ -1808,36 +1814,36 @@
     const CUSTOM_HEN_FRONTDIAG_RUN_B64 = "@8:47";   // v0.95
     const CUSTOM_ROOSTER_FRONTDIAG_WALK_B64 = "@8:48";   // v0.96
     const CUSTOM_ROOSTER_FRONTDIAG_PECK_B64 = "@8:49";   // v0.97
-    const CUSTOM_ROOSTER_FRONTDIAG_RUN_B64 = "@12:0";   // v0.100
-    const CUSTOM_HEN_BACKDIAG_PECK_B64 = "@12:1";
-    const CUSTOM_HEN_BACKDIAG_RUN_B64 = "@12:2";
-    const CUSTOM_HEN_BACKDIAG_WALK_B64 = "@12:3";   // v0.101
-    const CUSTOM_ROOSTER_BACKDIAG_WALK_B64 = "@12:4";   // v0.106
-    const CUSTOM_ROOSTER_BACKDIAG_PECK_B64 = "@12:5";   // v0.107
-    const CUSTOM_ROOSTER_BACKDIAG_RUN_B64 = "@12:6";   // v0.108
-    const CUSTOM_HEN_B64 = "@12:7";
+    const CUSTOM_ROOSTER_FRONTDIAG_RUN_B64 = "@13:0";   // v0.100
+    const CUSTOM_HEN_BACKDIAG_PECK_B64 = "@13:1";
+    const CUSTOM_HEN_BACKDIAG_RUN_B64 = "@13:2";
+    const CUSTOM_HEN_BACKDIAG_WALK_B64 = "@13:3";   // v0.101
+    const CUSTOM_ROOSTER_BACKDIAG_WALK_B64 = "@13:4";   // v0.106
+    const CUSTOM_ROOSTER_BACKDIAG_PECK_B64 = "@13:5";   // v0.107
+    const CUSTOM_ROOSTER_BACKDIAG_RUN_B64 = "@13:6";   // v0.108
+    const CUSTOM_HEN_B64 = "@13:7";
     // v0.26: rooster stand (1) + peck (16) + look around (10) frames, 32x27, from the rooster peck video (12 fps: every 2nd video frame)
-    const CUSTOM_ROOSTER_PECK_B64 = "@12:8";
+    const CUSTOM_ROOSTER_PECK_B64 = "@13:8";
     // v0.27: hen stand (1) + peck (11) + look around (8) frames, 24x23, from the hen peck video (12 fps)
-    const CUSTOM_HEN_PECK_B64 = "@12:9";
-    const CUSTOM_ROOSTER_B64 = "@12:10";
+    const CUSTOM_HEN_PECK_B64 = "@13:9";
+    const CUSTOM_ROOSTER_B64 = "@13:10";
     // v0.30: back-view chicken sheets (Gemini back stills -> in-place videos 1000144504/06 walk, 1000144509/10 peck)
-    const CUSTOM_HEN_BACK_WALK_B64 = "@12:11";
-    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@12:12";
-    const CUSTOM_HEN_BACK_PECK_B64 = "@13:0";
+    const CUSTOM_HEN_BACK_WALK_B64 = "@13:11";
+    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@13:12";
+    const CUSTOM_HEN_BACK_PECK_B64 = "@14:0";
     // v0.31: back-view RUN sheets (6 frames, videos 1000144609 hen / 1000144610 rooster)
-    const CUSTOM_HEN_BACK_RUN_B64 = "@13:1";
-    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@13:2";
+    const CUSTOM_HEN_BACK_RUN_B64 = "@14:1";
+    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@14:2";
     // v0.32: FRONT view (walking toward the camera) - hen only so far (videos 1000144620 walk, 1000144621/22 peck+look)
-    const CUSTOM_HEN_FRONT_WALK_B64 = "@13:3";
-    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@13:4";   // v0.74 (video 1000146458)
-    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@13:5";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
-    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@13:6";   // v0.76 (video 1000146460)
-    const CUSTOM_HEN_FRONT_RUN_B64 = "@13:7";   // v0.77 (video 1000146462)
-    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@13:8";   // v0.78: 8 walk + 1 standing (video 1000146464)
-    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@13:9";   // v0.93
-    const CUSTOM_HEN_FRONT_PECK_B64 = "@13:10";
-    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@13:11";
+    const CUSTOM_HEN_FRONT_WALK_B64 = "@14:3";
+    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@14:4";   // v0.74 (video 1000146458)
+    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@14:5";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
+    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@14:6";   // v0.76 (video 1000146460)
+    const CUSTOM_HEN_FRONT_RUN_B64 = "@14:7";   // v0.77 (video 1000146462)
+    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@14:8";   // v0.78: 8 walk + 1 standing (video 1000146464)
+    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@14:9";   // v0.93
+    const CUSTOM_HEN_FRONT_PECK_B64 = "@14:10";
+    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@14:11";
     function loadChickens() {
       const one = (b64, FW, FH, AX, AY, key) => {
         const img = new Image();
@@ -1951,12 +1957,12 @@
      =========================================================================== */
   const SKINS = (() => {
     const FW = 48, FH = 60;
-    const FARMER_PARTS_B64 = "@13:12";
-    const FARMER_PARTS_B64_GATE = "@13:13";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
-    const FARMER_PARTS_B64_COOP = "@13:14";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
-    const FARMER_PARTS_B64_RIDER = "@13:15";   // v0.71: riding (side, back, front: standing then walking)
-    const FARMER_PARTS_B64_PLOW = "@13:16";   // v0.73: plowing (the U-turn; below it side, front, back)
-    const FARMER_PARTS_B64_BASKET = "@13:17";   // v0.89
+    const FARMER_PARTS_B64 = "@14:12";
+    const FARMER_PARTS_B64_GATE = "@14:13";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
+    const FARMER_PARTS_B64_COOP = "@14:14";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
+    const FARMER_PARTS_B64_RIDER = "@14:15";   // v0.71: riding (side, back, front: standing then walking)
+    const FARMER_PARTS_B64_PLOW = "@14:16";   // v0.73: plowing (the U-turn; below it side, front, back)
+    const FARMER_PARTS_B64_BASKET = "@14:17";   // v0.89
     const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER, FARMER_PARTS_B64_PLOW, FARMER_PARTS_B64_BASKET];
     // sprites (second name = its mirror), frame size, part map, place of the first frame in it (the others follow to the right)
     const SHEETS = ['right_walk8|left_walk8', 'right_idle6|left_idle6', 'down_walk8', 'down_idle6', 'up_walk8', 'up_idle6',
@@ -4501,10 +4507,10 @@
   })();
 
   // v0.39: plowing team sheets (Gemini videos -> game pixels, 255-colour PNGs; originals in assets/plow/)
-  const PLOW_SIDE_B64 = "@14:0";
-  const PLOW_TURN_B64 = "@14:1";
-  const PLOW_FRONT_B64 = "@14:2";
-  const PLOW_BACK_B64 = "@14:3";   // TEMPORARY: try1 (horse beside the farmer), redo after 12:00
+  const PLOW_SIDE_B64 = "@15:0";
+  const PLOW_TURN_B64 = "@15:1";
+  const PLOW_FRONT_B64 = "@15:2";
+  const PLOW_BACK_B64 = "@15:3";   // TEMPORARY: try1 (horse beside the farmer), redo after 12:00
 
   /* v0.39: FARMLAND + PLOW
      FARMLAND: the plowed ground of the whole farm, in cells of 3x6 px (one 6px row = one furrow line, the same rows
@@ -5823,13 +5829,13 @@
   const GATECLIP = (() => {
     const N = 51, FPS = 12, OX = 133, OY = 2;          // 12 fps = the video's own speed (every 2nd frame), so the sound stays in sync
     const FEET0 = [39, 63], FEET1 = [39, 63];            // v0.48: he never steps - his feet end where they start
-    const SND = "@14:4";
+    const SND = "@15:4";
     // v0.57: from inside the pen (the farmer faces the camera behind the gate): closing = the clip, opening = backwards
     const IN = { NO: 19, NC: 17, OX: 133, OY: -18, FEET: [31, 59], MOVE: 7, SHUT: 14 };   // v0.58: MOVE: the gate starts to swing; SHUT: it hits the post
-    const SND_IN_CREAK = "@15:0";
-    const SND_IN_KNOCK = "@15:1";
-    const SND_CREAK = "@15:2";
-    const SND_CLICK = "@15:3";
+    const SND_IN_CREAK = "@16:0";
+    const SND_IN_KNOCK = "@16:1";
+    const SND_CREAK = "@16:2";
+    const SND_CLICK = "@16:3";
     let phase = 'off', t = 0, target = null, hold = null, closing = false, sndA = false, sndB = false, inside = false;
     const inReady = () => { const S = PIXEL_ATLAS.sprites; return S.gate_in_open && S.gate_in_open.length === IN.NO && S.gate_in_close && S.gate_in_close.length === IN.NC; };
     const isIn = (st) => st.y <= PEN.yFront - 2 && st.y > PEN.yBack;
@@ -5932,8 +5938,8 @@
      Sound: only the door (latch, creak open, creak shut, latch) - tools/coop_door_audio.py. */
   const COOPDOOR = (() => {
     const FPS = 12, OX = 30, OY = 58, FX = 98, FY = 130;
-    const SND_ENTER = "@15:4";
-    const SND_EXIT = "@15:5";
+    const SND_ENTER = "@16:4";
+    const SND_EXIT = "@16:5";
     let phase = 'off', t = 0, target = null;   // off | walk | enter | inside | exit
     const x0 = () => COOP.x - COOP.ax, y0 = () => COOP.y - COOP.ay;
     const spot = () => ({ x: x0() + FX, y: y0() + FY });
@@ -6226,10 +6232,16 @@
     // in its own place (src: the picture, icon: the part shown in the panel), so a house left as it is looks exactly as it was
     const FLOORS = { orig: { name: 'ORIGINAL FLOOR', desc: 'THE FARMHOUSE FLOOR AS IT WAS BUILT. OLD BOARDS WITH THEIR OWN STORY.', spr: 'house_room', orig: true, icon: { x: 40, y: 86, w: 64, h: 64 }, edge: 'line' },
       wood: { name: 'WOOD FLOOR', desc: 'LONG WARM FLOORBOARDS. THE CLASSIC FARMHOUSE FLOOR.', spr: 'tile_floor_wood', edge: 'line' },
-      white: { name: 'CREAM TILES', desc: 'MODERN SQUARE CERAMIC TILES IN SOFT CREAM, WITH LIGHT GROUT.', spr: 'tile_floor_white', edge: 'line' } };   // v0.159
+      white: { name: 'CREAM TILES', desc: 'MODERN SQUARE CERAMIC TILES IN SOFT CREAM, WITH LIGHT GROUT.', spr: 'tile_floor_white', edge: 'line' },   // v0.159
+      cobble: { name: 'COBBLESTONE', desc: 'OLD ROUNDED STONES SET BY HAND. WARM, RUSTIC AND STRONG.', spr: 'tile_floor_cobble', edge: 'line' },   // v0.163
+      pink: { name: 'PINK CHECKER', desc: 'SWEET PASTEL PINK AND CREAM CHECKERED TILES, GLOSSY AND CUTE.', spr: 'tile_floor_pink', edge: 'line' },   // v0.164
+      herring: { name: 'OAK HERRINGBONE', desc: 'LIGHT OAK PARQUET LAID IN A ZIGZAG. ELEGANT AND WARM.', spr: 'tile_floor_herring', edge: 'line' } };   // v0.165 (garden set)
     const WALLS = { orig: { name: 'ORIGINAL WALL', desc: 'THE FARMHOUSE WALL AS IT WAS BUILT, WITH ITS OLD STAINS.', spr: 'house_room', orig: true, icon: { x: 20, y: 6, w: 64, h: 64 }, edge: 'line' },
       wood: { name: 'WOOD PLANKS', desc: 'TALL WOODEN WALL PLANKS, RUSTIC AND COZY.', spr: 'tile_wall_wood', edge: 'line', trim: 'dark' },
-      blue: { name: 'BLUE BATTEN', desc: 'MODERN BOARD AND BATTEN WALL, PAINTED A CALM BLUE-GREY.', spr: 'tile_wall_blue', edge: 'line', trim: 'white' } };   // v0.161
+      blue: { name: 'BLUE BATTEN', desc: 'MODERN BOARD AND BATTEN WALL, PAINTED A CALM BLUE-GREY.', spr: 'tile_wall_blue', edge: 'line', trim: 'white' },   // v0.161
+      flowers: { name: 'ROSE WALLPAPER', desc: 'SOFT CREAM WALLPAPER WITH LITTLE RED ROSES. COZY FARMHOUSE CHARM.', spr: 'tile_wall_flowers', edge: 'line', trim: 'light' },   // v0.163
+      pink: { name: 'PINK HEARTS', desc: 'PASTEL PINK WALLPAPER WITH SOFT STRIPES AND LITTLE WHITE HEARTS.', spr: 'tile_wall_pink', edge: 'line', trim: 'white' },   // v0.164
+      garden: { name: 'CLIMBING ROSES', desc: 'SAGE GREEN WALL WITH CLIMBING ROSE BRANCHES IN FULL BLOOM.', spr: 'tile_wall_garden', edge: 'line', trim: 'light' } };   // v0.165 (garden set)
     WALLS.orig.trim = 'dark';
     // v0.162: TRIM = the room's frame (tops of the cut walls) and the baseboard. The picture keeps its wood texture; the code recolours it
     // along a ramp (dark, middle, light). AUTO = the trim suggested by the wall type that covers most of the wall.
@@ -7617,7 +7629,7 @@
   /* v0.82: CLOUDS - the shadows of the clouds on the land (they were plain ovals). One big seamless picture of the sky (1280 x 960,
      made by tools/build_clouds.py): irregular cumulus clouds with billowing edges and scraps that broke off. It drifts over the farm
      with the wind. The edge of a shadow is soft (the sun is not a point): 8 bands of whole pixels, so it stays pixel art. */
-  const CLOUDS_B64 = "@15:6";
+  const CLOUDS_B64 = "@16:6";
   const CLOUDS = (() => {
     const TW = 1280, TH = 960;
     const WIND = { x: 8.5, y: 2.2 };                       // px a second
@@ -7652,7 +7664,7 @@
   /* v0.85: BANKS - what lives along the water: clumps of reeds and cattails swaying in the wind (a gust walks through them), stones
      the current breaks on, stones along the shore, round lily leaves with their blossoms in the quiet water. Pictures: tools/build_banks.py;
      the stones are the forest's. Own RNG, so it is the same river every time. */
-  const BANKS_B64 = "@16:0";
+  const BANKS_B64 = "@17:0";
   const BANKS = (() => {
     const RW = 44, RH = 56, FR = 12, LEAF = [[0, 21, 14], [22, 17, 12], [40, 17, 12], [58, 13, 10], [72, 11, 9]], FLOWERS = [[84, 13, 9], [98, 13, 9]];
     let sheet = null;
@@ -7946,8 +7958,8 @@
     return { leafMask, drawTree, air, tick, gustAt: gust, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
   })();
 
-  const TROUT_B64 = "@16:1";   // v0.125: assets/lake/leap/trout_leap_sheet.png
-  const LAKE_B64 = "@16:2";
+  const TROUT_B64 = "@17:1";   // v0.125: assets/lake/leap/trout_leap_sheet.png
+  const LAKE_B64 = "@17:2";
   const LAKE_CELLS = {"dead1":[0,0,66,93,55,85],"dead2":[67,0,53,77,20,71],"dead3":[121,0,46,60,8,55],"post_lamp":[168,0,18,37,4,35],"boat":[77,94,63,22,31,20],"post":[210,94,9,18,4,16],"frog1":[103,119,11,8,5,6],"frog2":[115,119,11,8,5,6],"frog3":[127,119,15,7,7,5],"leaf00":[143,119,3,3,1,1],"leaf01":[147,119,4,3,1,1],"leaf02":[152,119,3,3,1,1],"leaf10":[156,119,3,3,1,1],"leaf11":[160,119,4,3,1,1],"leaf12":[165,119,3,3,1,1],"leaf20":[169,119,3,3,1,1],"leaf21":[173,119,4,3,1,1],"leaf22":[178,119,3,3,1,1],"leaf30":[182,119,3,3,1,1],"leaf31":[186,119,4,3,1,1],"leaf32":[191,119,3,3,1,1]};   // tools/build_lake.py: x, y, w, h, anchor
   /* v0.104: LAKELIFE - the forest lake's own things (dead trees, the jetty's posts and lantern, the boat) and all that moves there */
   const LAKELIFE = (() => {
@@ -9993,19 +10005,19 @@
      water play until their files come). */
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
-  SND_LIB.night_crickets = "@16:3";
+  SND_LIB.night_crickets = "@17:3";
   // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
-  SND_LIB.frog = "@17:0";
+  SND_LIB.frog = "@18:0";
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
-  SND_LIB.river = "@17:1";
-  SND_LIB.river_mouth = "@18:0";
+  SND_LIB.river = "@18:1";
+  SND_LIB.river_mouth = "@19:0";
   // v0.119: the lake - Pixabay (freesound_community #59256, gentle lapping close to the bank), one natural 45 s loop (v0.120: 69-114 s, the calm part without the low knocks)
-  SND_LIB.lake = "@19:0";
-  SND_LIB.trees = "@20:0";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
+  SND_LIB.lake = "@20:0";
+  SND_LIB.trees = "@21:0";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
   // v0.136: rain - Pixabay boons_freak #188158 (steady heavy rain outdoors, 4-44 s; the few sharp ticks lowered) / freesound_community #29298
   // (rain on a window, heard from inside: the rain on the coop roof, 5-27 s; its 60 Hz hum and low rumble filtered out)
-  SND_LIB.rain = "@21:0";
-  SND_LIB.rain_on_coop_roof = "@22:0";
+  SND_LIB.rain = "@22:0";
+  SND_LIB.rain_on_coop_roof = "@23:0";
   // v0.119: lake_lap removed (the user: bad, not in harmony with the game - 20 single laps at random sounded broken)
   // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
   const AMBIENCE = (() => {
