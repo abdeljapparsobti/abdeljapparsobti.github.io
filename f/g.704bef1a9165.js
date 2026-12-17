@@ -4,6 +4,15 @@
      bytes in pack files, the ground is already painted (world file), and window.PF (a few lines in index.html) fetches them; here they are
      '@pack:n' references. In this single file PF does not exist and everything works as before. */
   const PF = window.PF || null;
+  // v0.153 (his note: the first seconds after opening were heavy): every picture the game loads is counted until it is decoded and
+  // prepared (its onload has run), so ENTER waits on the title screen until all the work is done instead of doing it while he plays
+  const PEND = { n: 0 };
+  const Image = function (w, h) {
+    const im = new window.Image(w, h); PEND.n++;
+    let done = false; const end = () => { if (done) return; done = true; setTimeout(() => { PEND.n--; }, 0); };
+    im.addEventListener('load', end); im.addEventListener('error', end);
+    return im;
+  };
   const IMG = (v) => v[0] === '@' ? PF.url(v) : 'data:image/png;base64,' + v;
   function BYTES(v) {
     if (v[0] === '@') return PF.bytes(v);
@@ -13,11 +22,13 @@
   }
   // work that is not needed for the first picture waits here and runs piece by piece once the game is on the screen
   const LATER = (() => {
-    const q = []; let on = false;
+    const q = []; let on = false, all = 0, ran = 0, over = false;
     const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 250 }) : (f) => setTimeout(f, 16);
-    const step = () => { const f = q.shift(); if (!f) { on = false; return; } try { f(); } catch (e) { console.error(e); } idle(step); };
+    const step = () => { const f = q.shift(); if (!f) { on = false; over = true; return; } try { f(); } catch (e) { console.error(e); } ran++; idle(step); };
     return {
-      add(f) { q.push(f); },
+      add(f) { q.push(f); all++; over = false; },
+      ready: () => over && q.length === 0 && PEND.n === 0 && WATER.ready(),   // v0.153 (the water is built in small steps after its task)
+      progress: () => all ? Math.min(99, Math.round(ran / all * 90 + (PEND.n === 0 ? 9 : 0))) : 0,
       go() { if (on) return; on = true; (PF ? PF.lazy : Promise.resolve()).then(() => idle(step), () => idle(step)); }
     };
   })();
@@ -698,6 +709,8 @@
       }
       busy = false;
     }
+    // v0.155: the v0.153 try (full screen on every touch, for the brown bar) was taken back: in the app it showed Chrome's
+    // 'swipe to exit full screen' message and, when full screen ended, the game turned upright. The bar needs another way.
     const again = () => { locked = false; landscape(false); };
     if (phone) {
       for (const ev of ['pointerup', 'touchend', 'click']) window.addEventListener(ev, () => landscape(true), true);
@@ -1663,8 +1676,10 @@
     const FURN_BED_SLEEP_B64 = "@10:2";   // v0.149: the farmer asleep in it
     const FURN_BED_SIDE_B64 = "@10:3";   // v0.151: the bed crosswise (headboard left)
     const FURN_BED_SIDE_SLEEP_B64 = "@10:4";
+    const FURN_TVSTAND_B64 = "@10:5";   // v0.154: the TV table (51x21), Gemini on green tvstand_alone_green_1000149992.jpg
+    const FURN_TV_B64 = "@10:6";   // v0.154: the old black TV (42x51), tv_alone_green_1000149991.jpg
     function loadCoopDoor() {
-      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64]]) {   // v0.146 (+ v0.151)
+      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64], ['furn_tvstand', FURN_TVSTAND_B64], ['furn_tv', FURN_TV_B64]]) {   // v0.146 (+ v0.151, v0.154)
         const im = new Image(); im.onload = () => {
           sprites[key] = make(im.width, im.height, (g) => g.drawImage(im, 0, 0));
           if (key.startsWith('furn_bed_side')) sprites[key + '_m'] = make(im.width, im.height, (g) => { g.translate(im.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0); });   // v0.151: headboard right = the mirror
@@ -1678,7 +1693,7 @@
       }
     }
     // v0.89: the farmer with his egg basket, always in his LEFT hand (tools/build_carry.py, build_egg_take.py, build_basket_atlas.py)
-    const CARRY_B64 = "@10:5";
+    const CARRY_B64 = "@10:7";
     const CARRY_EGGS_B64 = "@11:0";
     const TAKE_B64 = "@11:1";
     const TAKE_EGGS_B64 = "@11:2";
@@ -6178,10 +6193,22 @@
         { spr: 'furn_bed', sleep: 'furn_bed_sleep', foot: { x: 1, y: 21, w: 44, h: 46 } },               // lengthwise, headboard against the wall (46x67)
         { spr: 'furn_bed_side', sleep: 'furn_bed_side_sleep', foot: { x: 1, y: 14, w: 65, h: 36 } },     // crosswise, headboard left (67x52)
         { spr: 'furn_bed_side_m', sleep: 'furn_bed_side_sleep_m', foot: { x: 1, y: 14, w: 65, h: 36 } }  // crosswise, headboard right (mirror)
-      ] }
+      ] },
+      // v0.154: a table has a SURFACE (surf: the line where things stand on it, x range inside the picture); a TOP piece (top: true)
+      // stands only on a surface, moves with its table, goes back to the store with it, and never blocks the farmer
+      tvstand: { name: 'TV TABLE', desc: 'LOW WOODEN TABLE WITH TWO DRAWERS. SMALL THINGS GO ON TOP OF IT.', spr: 'furn_tvstand', foot: { x: 0, y: 10, w: 51, h: 11 }, surf: { x: 1, y: 6, w: 49 } },
+      tv: { name: 'OLD TV', desc: 'AN OLD BLACK TELEVISION WITH AN ANTENNA. PUT IT ON A TABLE.', spr: 'furn_tv', top: true, foot: { x: 0, y: 48, w: 42, h: 3 } }
     };
     const IDS = Object.keys(CATALOG);
-    let own = { bed: 1 }, placed = [];   // own = how many of each piece he has; placed = [{ id, x, y }] (top-left of the picture)
+    const OWN0 = { bed: 1, tvstand: 1, tv: 1 };   // what a new player has in the store (v0.154: + the TV table and the TV)
+    let own = Object.assign({}, OWN0), placed = [], U = 1;   // placed = [{ id, x, y, u }] floor pieces (top-left of the picture) + [{ id, on, ox }] top pieces
+    const isTop = (p) => !!(CATALOG[p.id] && CATALOG[p.id].top);
+    const tableOf = (u) => placed.find((q) => q.u === u && !isTop(q));
+    function topPos(p, tb) {   // where a top piece stands: on its table's surface line
+      tb = tb || tableOf(p.on); const spr = S()[CATALOG[p.id].spr]; if (!tb || !spr) return null;
+      const sf = view(tb).surf; if (!sf) return null;
+      return { x: tb.x + sf.x + p.ox, y: tb.y + sf.y - spr.height };
+    }
     let on = false, phase = 'off', fade = 0, wfade = 0, rx = DOOR_X, ry = 150, camX = 0, camY = 0, camInit = false, t = 0;
     let ghost = null, sel = IDS[0], page = 0, sleepAt = -1, hop = null, lastVW = 320;
     const st = () => PLAYER.state;
@@ -6192,6 +6219,46 @@
     const foot = (p) => { const f = view(p).foot; return { x: p.x + f.x, y: p.y + f.y, w: f.w, h: f.h }; };
     const hit = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
     const onFloor = (x, y) => y >= BACK - 4 && y <= FRONT && x >= sideL(y) + 1 && x <= sideR(y) - 1;
+    // v0.153: a piece dragged near a wall (or into it) sticks to it - back wall, left wall, right wall; the front edge only stops it
+    const SNAP = 6;
+    function snapPos(g, x, y) {
+      const f = view(g).foot, fx = x + f.x, fy = y + f.y;
+      let sx = x, sy = y, hitW = false;
+      if (fy <= WALL + SNAP) { sy = WALL - f.y; hitW = true; }
+      else if (fy + f.h > FRONT) sy = FRONT - f.h - f.y;
+      if (fx <= sideL() + SNAP) { sx = sideL() - f.x; hitW = true; }
+      else if (fx + f.w >= sideR() - SNAP) { sx = sideR() - f.w - f.x; hitW = true; }
+      return { x: sx, y: sy, hitW };
+    }
+    function tableSnap() {   // v0.154: a top piece near a table's surface jumps onto it (nearest table); elsewhere it floats, red
+      const spr = S()[CATALOG[ghost.id].spr]; if (!spr) return;
+      const W = spr.width, H = spr.height, rx0 = Math.round(ghost.rx), ry0 = Math.round(ghost.ry), base = ry0 + H, cx = rx0 + W / 2;
+      let best = null;
+      placed.forEach((tb, i) => {
+        if (isTop(tb)) return; const sf = view(tb).surf; if (!sf || sf.w < W) return;
+        const tx = tb;
+        const sy = tx.y + sf.y, x0 = tx.x + sf.x, dy = Math.abs(base - sy);
+        const dx = cx < x0 ? x0 - cx : cx > x0 + sf.w ? cx - x0 - sf.w : 0;
+        if (dy > 16 || dx > 10) return;
+        const d = dy + dx; if (!best || d < best.d) best = { d, tb, x0, sy, sf };
+      });
+      if (!best) { if (ghost.on) ghost.stuck = false; ghost.on = null; ghost.x = rx0; ghost.y = ry0; return; }
+      const ox = Math.max(0, Math.min(best.sf.w - W, rx0 - best.x0));
+      if (ghost.on !== best.tb.u) AUDIO.playFootstep('wood', false);   // a small knock when it lands on the table
+      ghost.on = best.tb.u; ghost.ox = ox; ghost.x = best.x0 + ox; ghost.y = best.sy - H;
+    }
+    function applySnap() {   // the raw spot follows the finger/stick; the piece shows where it sticks
+      if (!ghost) return;
+      if (isTop(ghost)) { tableSnap(); return; }
+      if (!ghost.snap) { ghost.x = Math.round(ghost.rx); ghost.y = Math.round(ghost.ry); ghost.stuck = false; return; }
+      const p = snapPos(ghost, Math.round(ghost.rx), Math.round(ghost.ry));
+      if (p.hitW && !fits(Object.assign({}, ghost, { x: p.x, y: p.y }))) {   // sticks only where it fits (not in front of a door / the fireplace)
+        const f = view(ghost).foot, rx0 = Math.round(ghost.rx), ry0 = Math.round(ghost.ry);
+        p.x = Math.max(sideL() - f.x, Math.min(sideR() - f.w - f.x, rx0)); p.y = Math.max(WALL - f.y, Math.min(FRONT - f.h - f.y, ry0)); p.hitW = false;
+      }
+      if (p.hitW && !ghost.stuck) AUDIO.playFootstep('wood', false);   // a small knock when it touches the wall
+      ghost.x = p.x; ghost.y = p.y; ghost.stuck = p.hitW;
+    }
 
     // ---- going in and out (outside part) ----
     function near(s) {
@@ -6221,7 +6288,7 @@
         if (py < BACK || (py > FRONT && !inDoor) || py > RH + 6) return false;
         if (px < sideL(Math.min(py, FRONT)) + 2 || px > sideR(Math.min(py, FRONT)) - 2) return false;
         if (px > HEARTH.x && px < HEARTH.x + HEARTH.w && py > HEARTH.y && py < HEARTH.y + HEARTH.h) return false;
-        for (const p of placed) { const f = foot(p); if (px > f.x && px < f.x + f.w && py > f.y && py < f.y + f.h) return false; }
+        for (const p of placed) { if (isTop(p)) continue; const f = foot(p); if (px > f.x && px < f.x + f.w && py > f.y && py < f.y + f.h) return false; }
       }
       return true;
     }
@@ -6236,22 +6303,45 @@
     function steps(dt, running) { stepT -= dt; if (stepT <= 0) { AUDIO.playFootstep('wood', running); stepT = running ? 0.24 : 0.36; } }
 
     // ---- placing ----
+    function topFits(g) {   // v0.154: on a table, not over another top piece of the same table
+      if (!g.on) return false; const tb = tableOf(g.on); if (!tb) return false;
+      const spr = S()[CATALOG[g.id].spr], W = spr ? spr.width : 0;
+      for (let i = 0; i < placed.length; i++) {
+        const q = placed[i]; if (i === g.from || !isTop(q) || q.on !== g.on) continue;
+        const qs = S()[CATALOG[q.id].spr], qw = qs ? qs.width : 0;
+        if (g.ox < q.ox + qw && g.ox + W > q.ox) return false;
+      }
+      return true;
+    }
     function fits(g) {
+      if (isTop(g)) return topFits(g);
       const f = foot(g);
       // v0.148: straight room - the whole footprint on the floor (it may touch the back wall)
       if (f.y < WALL || f.y + f.h > FRONT || f.x < sideL() || f.x + f.w > sideR()) return false;
       if (hit(f, HEARTH) || hit(f, DOORWAY) || hit(f, BACKDOOR)) return false;
-      for (let i = 0; i < placed.length; i++) if (i !== g.from && hit(f, foot(placed[i]))) return false;
+      for (let i = 0; i < placed.length; i++) if (i !== g.from && !isTop(placed[i]) && hit(f, foot(placed[i]))) return false;
       if (hit(f, { x: rx - 6, y: ry - 3, w: 12, h: 6 })) return false;
       return true;
     }
     function startPlace(id, from) {
       const p = from >= 0 ? placed[from] : null, r = p ? (p.r || 0) : 0;
       const spr = S()[view({ id, r }).spr]; if (!spr) return;
-      ghost = { id, from, r, x: p ? p.x : Math.round(RW / 2 - spr.width / 2), y: p ? p.y : Math.round(112 - spr.height / 2) };
+      const tp = p && isTop(p) ? topPos(p) : null;
+      ghost = { id, from, r, x: tp ? tp.x : p ? p.x : Math.round(RW / 2 - spr.width / 2), y: tp ? tp.y : p ? p.y : Math.round(112 - spr.height / 2) };
+      if (tp) { ghost.on = p.on; ghost.ox = p.ox; }
       const nr = (CATALOG[id].rots || [0]).length;
       document.getElementById('place-rot').style.display = nr > 1 ? '' : 'none';
-      if (!p) {   // a new piece starts on the nearest free spot (from the back wall forward, the middle first)
+      if (!p && isTop(ghost)) {   // v0.154: a new top piece starts on the first table with room for it
+        const W = spr.width;
+        for (const tb of placed) {
+          if (isTop(tb) || ghost.on) continue; const sf = view(tb).surf; if (!sf || sf.w < W) continue;
+          for (let k = 0; k <= sf.w; k++) {
+            const o = Math.round((sf.w - W) / 2) + (k % 2 ? -1 : 1) * Math.ceil(k / 2); if (o < 0 || o > sf.w - W) continue;
+            const g = { id, from, on: tb.u, ox: o };
+            if (topFits(g)) { ghost.on = tb.u; ghost.ox = o; ghost.x = tb.x + sf.x + o; ghost.y = tb.y + sf.y - spr.height; break; }
+          }
+        }
+      } else if (!p) {   // a new piece starts on the nearest free spot (from the back wall forward, the middle first)
         let best = null;
         for (let y = 40; y <= RH - spr.height; y += 2) for (let x = 0; x <= RW - spr.width; x += 2) {
           const g = { id, from, r, x, y };
@@ -6261,6 +6351,8 @@
         }
         if (best) { ghost.x = best.x; ghost.y = best.y; }
       }
+      ghost.rx = ghost.x; ghost.ry = ghost.y; ghost.snap = !p; ghost.stuck = false;   // v0.153: a moved piece keeps its exact spot until he drags it
+      if (!p && !isTop(ghost)) { const q = snapPos(ghost, ghost.x, ghost.y), t0 = { id, from, r, x: q.x, y: q.y }; if (q.hitW && fits(t0)) { ghost.x = ghost.rx = q.x; ghost.y = ghost.ry = q.y; ghost.stuck = true; } }
       phase = 'place'; closePanel();
       document.getElementById('place-overlay').style.display = 'block';
       document.getElementById('place-bar').classList.add('show');
@@ -6269,8 +6361,9 @@
     function endPlace(ok) {
       if (!ghost) return;
       if (ok) {
-        if (!fits(ghost)) { AUDIO.playUiTick && AUDIO.playUiTick(); GAME.showToast('IT DOES NOT FIT THERE'); return; }
-        const q = { id: ghost.id, r: ghost.r || 0, x: Math.round(ghost.x), y: Math.round(ghost.y) };
+        if (!fits(ghost)) { AUDIO.playUiTick && AUDIO.playUiTick(); GAME.showToast(isTop(ghost) ? (ghost.on ? 'NO ROOM ON THIS TABLE' : 'PUT IT ON A TABLE') : 'IT DOES NOT FIT THERE'); return; }
+        const q = isTop(ghost) ? { id: ghost.id, on: ghost.on, ox: Math.round(ghost.ox) }   // v0.154
+          : { id: ghost.id, r: ghost.r || 0, x: Math.round(ghost.x), y: Math.round(ghost.y), u: ghost.from >= 0 ? placed[ghost.from].u : U++ };
         if (ghost.from >= 0) placed[ghost.from] = q; else placed.push(q);
         AUDIO.playFootstep('wood', true);
         GAME.save();
@@ -6285,18 +6378,21 @@
       const a = foot(ghost), cx = a.x + a.w / 2, cy = a.y + a.h / 2;
       ghost.r = ((ghost.r || 0) + 1) % rots.length;
       const f = view(ghost).foot;
-      ghost.x = Math.round(cx - f.w / 2 - f.x); ghost.y = Math.round(cy - f.h / 2 - f.y);
+      ghost.x = ghost.rx = Math.round(cx - f.w / 2 - f.x); ghost.y = ghost.ry = Math.round(cy - f.h / 2 - f.y);
+      ghost.stuck = false; applySnap();   // v0.153: still sticks to the wall after turning
       AUDIO.playFootstep('wood', false);
     }
     function store(id) {
       const i = placed.findIndex((p) => p.id === id); if (i < 0) return;
-      placed.splice(i, 1); GAME.save(); renderPanel();
+      const gone = placed.splice(i, 1)[0];
+      if (!isTop(gone)) placed = placed.filter((p) => !(isTop(p) && p.on === gone.u));   // v0.154: what stood on it goes back too
+      GAME.save(); renderPanel();
     }
 
     // ---- sleeping ----
     function bedNear() {
       for (let i = 0; i < placed.length; i++) {
-        const p = placed[i]; if (CATALOG[p.id].use !== 'sleep') continue;
+        const p = placed[i]; if (isTop(p) || CATALOG[p.id].use !== 'sleep') continue;
         const f = foot(p);
         if (rx > f.x - 10 && rx < f.x + f.w + 10 && ry > f.y - 8 && ry < f.y + f.h + 12) return i;
       }
@@ -6346,8 +6442,12 @@
         } else { s.animTimer += dt * 1.85; stepT = 0.08; }
       } else if (phase === 'place') {
         const { vx, vy } = INPUT.getMoveVector();
-        if (ghost && Math.hypot(vx, vy) > 0.05) { ghost.x += vx * 70 * dt; ghost.y += vy * 70 * dt; }
-        if (ghost) { const spr = S()[view(ghost).spr]; ghost.x = Math.max(0, Math.min(RW - spr.width, ghost.x)); ghost.y = Math.max(40, Math.min(RH - spr.height, ghost.y)); }
+        if (ghost && Math.hypot(vx, vy) > 0.05) { ghost.rx += vx * 70 * dt; ghost.ry += vy * 70 * dt; ghost.snap = true; }
+        if (ghost) {
+          const spr = S()[view(ghost).spr];
+          ghost.rx = Math.max(0, Math.min(RW - spr.width, ghost.rx)); ghost.ry = Math.max(isTop(ghost) ? 0 : 40, Math.min(RH - spr.height, ghost.ry));
+          applySnap();
+        }
         s.moving = false; s.animTimer += dt * 1.85;
       } else if (phase === 'sleep') {
         t += dt;
@@ -6381,6 +6481,18 @@
       tg.globalCompositeOperation = 'source-over';
       return tc;
     }
+    // v0.153: a light shadow under each piece - its own outline, dark, 1px out at the sides and 3px below (pixel steps, no blur)
+    const shadows = {};
+    function shadowOf(key) {
+      const spr = S()[key]; if (!spr) return null;
+      if (shadows[key] && shadows[key].src === spr) return shadows[key].cv;
+      const w = spr.width + 2, h = spr.height + 5, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const c = cv.getContext('2d');
+      for (const [dx, dy] of [[0, 2], [2, 2], [0, 3], [2, 3], [1, 4], [1, 1]]) c.drawImage(spr, dx, dy);
+      c.globalCompositeOperation = 'source-in'; c.fillStyle = 'rgb(20, 12, 6)'; c.fillRect(0, 0, w, h);
+      shadows[key] = { src: spr, cv };
+      return cv;
+    }
     function draw(g, vw, vh, time, tod) {
       lastVW = vw;
       const SP = S(), room = SP.house_room;
@@ -6392,10 +6504,27 @@
       if (!camInit) { camX = tx; camY = ty; camInit = true; } else { camX += (tx - camX) * 0.12; camY += (ty - camY) * 0.12; }
       const ox = -Math.round(camX), oy = -Math.round(camY);
       g.drawImage(room, ox, oy);
+      // v0.153: the shadows lie on the floor, under everything
+      g.globalAlpha = 0.3;
+      placed.forEach((p, i) => {
+        if ((ghost && ghost.from === i) || isTop(p)) return;
+        const sh = shadowOf(view(p).spr); if (sh) g.drawImage(sh, ox + p.x - 1, oy + p.y - 1);
+      });
+      g.globalAlpha = 1;
       // furniture and the farmer, sorted by where they touch the floor
       const items = [];
+      const drawTop = (p, tb, a) => {   // v0.154: a top piece with its own light shadow on the table
+        const pp = topPos(p, tb), spr = S()[CATALOG[p.id].spr]; if (!pp || !spr) return;
+        const sh = shadowOf(CATALOG[p.id].spr);
+        g.globalAlpha = 0.3 * a; if (sh) g.drawImage(sh, ox + pp.x - 1, oy + pp.y - 1);
+        g.globalAlpha = a; g.drawImage(spr, ox + pp.x, oy + pp.y); g.globalAlpha = 1;
+      };
       placed.forEach((p, i) => {
         if (ghost && ghost.from === i) return;
+        if (isTop(p)) {
+          const tb = tableOf(p.on); if (!tb || (ghost && ghost.from >= 0 && placed[ghost.from] === tb)) return;   // on the table being moved: drawn with it
+          const f = foot(tb); items.push({ y: f.y + f.h + 0.5, d: () => drawTop(p, tb, 1) }); return;
+        }
         const c = view(p), asleep = phase === 'sleep' && i === sleepAt && t >= 0.4 && t < 4.3;
         const spr = SP[asleep && SP[c.sleep] ? c.sleep : c.spr];
         if (spr) { const f = foot(p); items.push({ y: f.y + f.h, d: () => g.drawImage(spr, ox + p.x, oy + p.y) }); }
@@ -6423,6 +6552,10 @@
         g.globalAlpha = 0.9; g.drawImage(tinted(spr, ok ? 'rgba(120, 220, 90, 0.28)' : 'rgba(230, 60, 50, 0.38)'), ox + Math.round(ghost.x), oy + Math.round(ghost.y)); g.globalAlpha = 1;
         g.strokeStyle = ok ? '#bff59a' : '#ff8a80'; g.lineWidth = 1;
         g.strokeRect(ox + Math.round(f.x) + 0.5, oy + Math.round(f.y) + 0.5, f.w - 1, f.h - 1);
+        if (!isTop(ghost) && ghost.from >= 0) {   // v0.154: a table being moved carries what stands on it
+          const tb = placed[ghost.from], gt = { id: tb.id, r: ghost.r, x: Math.round(ghost.x), y: Math.round(ghost.y), u: tb.u };
+          for (const q of placed) if (isTop(q) && q.on === tb.u) drawTop(q, gt, 0.9);
+        }
       }
       // v0.148: the fire, drawn by the code in the empty fireplace (logs + pixel flames that flicker)
       if (FIRE_ON) {
@@ -6518,7 +6651,7 @@
       // v0.150: the arrows move the piece one pixel per tap; held, it keeps moving (slow, then faster)
       document.querySelectorAll('.pb-a').forEach((b) => {
         const [dx, dy] = b.dataset.d.split(',').map(Number); let tm = null, n = 0;
-        const step = () => { if (ghost) { ghost.x = Math.round(ghost.x) + dx; ghost.y = Math.round(ghost.y) + dy; } };
+        const step = () => { if (ghost) { ghost.rx = ghost.x + dx; ghost.ry = ghost.y + dy; ghost.snap = false; } };   // v0.153: arrows = exact pixels, no sticking
         const stop = () => { if (tm) clearTimeout(tm); tm = null; };
         const rep = () => { step(); n++; tm = setTimeout(rep, n < 6 ? 110 : 40); };
         b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); AUDIO.unlock(); stop(); n = 0; step(); tm = setTimeout(rep, 320); });
@@ -6531,23 +6664,31 @@
       ov.addEventListener('pointermove', (e) => {
         if (!last || !ghost) return;
         const r = document.getElementById('game-canvas').getBoundingClientRect(), k = lastVW / Math.max(1, r.width);
-        ghost.x += (e.clientX - last.x) * k; ghost.y += (e.clientY - last.y) * k; last = { x: e.clientX, y: e.clientY };
+        if (!ghost.snap) { ghost.rx = ghost.x; ghost.ry = ghost.y; ghost.snap = true; }
+        ghost.rx += (e.clientX - last.x) * k; ghost.ry += (e.clientY - last.y) * k; last = { x: e.clientX, y: e.clientY };
       });
-      const up = () => { last = null; if (ghost) { ghost.x = Math.round(ghost.x); ghost.y = Math.round(ghost.y); } };
+      const up = () => { last = null; if (ghost) { ghost.rx = ghost.x; ghost.ry = ghost.y; } };   // v0.153: let go = it stays where it shows
       ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', up);
     }
 
-    function serialize() { return { inside: on && phase !== 'out', own: Object.assign({}, own), placed: placed.map((p) => ({ id: p.id, r: p.r || 0, x: p.x, y: p.y })) }; }
+    function serialize() { return { inside: on && phase !== 'out', own: Object.assign({}, own), placed: placed.map((p) => isTop(p) ? { id: p.id, on: p.on, ox: p.ox } : { id: p.id, r: p.r || 0, x: p.x, y: p.y, u: p.u }) }; }
     function restore(d) {
       if (!d) return;
-      if (d.own && typeof d.own === 'object') { own = {}; for (const id of IDS) if (isFinite(d.own[id])) own[id] = Math.max(0, Math.floor(d.own[id])); }
-      if (Array.isArray(d.placed)) placed = d.placed.filter((p) => p && CATALOG[p.id] && isFinite(p.x) && isFinite(p.y)).map((p) => ({ id: p.id, r: (p.r | 0) || 0, x: p.x, y: p.y }));
+      if (d.own && typeof d.own === 'object') { own = Object.assign({}, OWN0); for (const id of IDS) if (isFinite(d.own[id])) own[id] = Math.max(0, Math.floor(d.own[id])); }   // v0.154: new pieces keep their start count
+      if (Array.isArray(d.placed)) {
+        const fl = d.placed.filter((p) => p && CATALOG[p.id] && !CATALOG[p.id].top && isFinite(p.x) && isFinite(p.y)).map((p) => ({ id: p.id, r: (p.r | 0) || 0, x: p.x, y: p.y, u: p.u | 0 }));
+        U = 1; for (const p of fl) U = Math.max(U, p.u + 1); for (const p of fl) if (!p.u) p.u = U++;
+        const tp = d.placed.filter((p) => p && CATALOG[p.id] && CATALOG[p.id].top && isFinite(p.on) && isFinite(p.ox)).map((p) => ({ id: p.id, on: p.on, ox: p.ox }));
+        placed = fl.concat(tp);
+      }
       placed = placed.filter((p, i) => {   // v0.149: a piece saved where it no longer fits (older picture) goes back to the store
+        if (isTop(p)) return true;
         const f = foot(p);
         if (f.y < WALL || f.y + f.h > FRONT || f.x < sideL() || f.x + f.w > sideR() || hit(f, HEARTH) || hit(f, DOORWAY) || hit(f, BACKDOOR)) return false;
-        for (let j = 0; j < i; j++) if (hit(f, foot(placed[j]))) return false;
+        for (let j = 0; j < i; j++) if (!isTop(placed[j]) && hit(f, foot(placed[j]))) return false;
         return true;
       });
+      placed = placed.filter((p, i) => !isTop(p) || (tableOf(p.on) && view(tableOf(p.on)).surf && topFits(Object.assign({ from: i }, p))));   // v0.154
       if (d.inside) { const s = st(), o = doorOut(); s.x = o.x; s.y = o.y; enter(false); }
       if (on && !free(rx, ry)) { rx = DOOR_X; ry = 146; }   // v0.147
     }
@@ -8771,9 +8912,14 @@
       return { x: camX + (clientX - r.left) / r.width * viewW, y: camY + (clientY - r.top) / r.height * viewH };
     }
 
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) lastPortraitBlink = null; });   // v0.155: back from another app = draw the portrait again
     function updatePortraits() {
       const blink = PLAYER.isBlinking(), key = blink + ':' + (PIXEL_ATLAS.sprites.portrait_ver || 0);
       if (key === lastPortraitBlink) return;
+      if (!PIXEL_ATLAS.sprites.portrait_ver && !LATER.ready()) {   // v0.153 (his note): the old face no longer flashes first
+        if (lastPortraitBlink !== 'wait') for (const [cv, cx2] of [[hudPortraitCanvas, hudPortraitCtx], [titlePortraitCanvas, titlePortraitCtx]]) { cx2.fillStyle = '#6fa3a0'; cx2.fillRect(0, 0, cv.width, cv.height); }
+        lastPortraitBlink = 'wait'; return;
+      }
       lastPortraitBlink = key;
       const spr = blink ? PIXEL_ATLAS.sprites.portrait_blink : PIXEL_ATLAS.sprites.portrait_open;
       for (const [cv, cx2] of [[hudPortraitCanvas, hudPortraitCtx], [titlePortraitCanvas, titlePortraitCtx]]) {   // v0.132: the canvas takes the picture's size (51 px)
@@ -10055,8 +10201,17 @@
     }
     function toggleLight() { lightOn = !lightOn; showLight(); showZoneToast(lightOn ? 'LIGHT: ON' : 'LIGHT: OFF'); saveGame(); }
 
+    let waitT = null, waitFrom = 0;
     function enterFarm() {
       if (started) return;
+      // v0.153: still preparing pictures -> wait here (button shows LOADING n%), then open the farm smooth from the first second
+      const b = document.getElementById('btn-enter');
+      if (!LATER.ready() && !(waitFrom && performance.now() - waitFrom > 25000)) {   // never more than 25 s, whatever happens
+        AUDIO.unlock(); if (!waitFrom) waitFrom = performance.now();
+        if (!waitT) waitT = setInterval(() => { if (LATER.ready() || performance.now() - waitFrom > 25000) { clearInterval(waitT); waitT = null; enterFarm(); } else b.textContent = 'LOADING ' + LATER.progress() + '%'; }, 120);
+        b.textContent = 'LOADING ' + LATER.progress() + '%';
+        return;
+      }
       started = true;
       AUDIO.unlock();
       document.getElementById('title-overlay').classList.add('hidden');
