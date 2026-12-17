@@ -1672,17 +1672,27 @@
     const COOP_ROOM_B64 = "@9:3";
     // v0.146: the house (living room, empty) and its furniture, all on one grid (tools/house_room_to_game.py)
     const HOUSE_ROOM_B64 = "@10:0";   // v0.148: the straight room (no perspective), even bright light, empty fireplace
-    const FURN_BED_B64 = "@10:1";   // v0.149: the straight bed (Stardew view)
-    const FURN_BED_SLEEP_B64 = "@10:2";   // v0.149: the farmer asleep in it
-    const FURN_BED_SIDE_B64 = "@10:3";   // v0.151: the bed crosswise (headboard left)
-    const FURN_BED_SIDE_SLEEP_B64 = "@10:4";
-    const FURN_TVSTAND_B64 = "@10:5";   // v0.154: the TV table (51x21), Gemini on green tvstand_alone_green_1000149992.jpg
-    const FURN_TV_B64 = "@10:6";   // v0.154: the old black TV (42x51), tv_alone_green_1000149991.jpg
+    // v0.157: the room in LAYERS (tools/house_layers.py): shell = frame + baseboard, the back door and the fireplace as their own pieces,
+    // and seamless floor / wall tiles that fill the room cell by cell (HOUSE.compose)
+    const HOUSE_SHELL_B64 = "@10:1";
+    const HOUSE_DOOR_B64 = "@10:2";
+    const HOUSE_FIRE_B64 = "@10:3";
+    const TILE_FLOOR_WOOD_B64 = "@10:4";
+    const TILE_WALL_WOOD_B64 = "@11:0";
+    const FURN_BED_B64 = "@11:1";   // v0.149: the straight bed (Stardew view)
+    const FURN_BED_SLEEP_B64 = "@11:2";   // v0.149: the farmer asleep in it
+    const FURN_BED_SIDE_B64 = "@11:3";   // v0.151: the bed crosswise (headboard left)
+    const FURN_BED_SIDE_SLEEP_B64 = "@11:4";
+    const FURN_TVSTAND_B64 = "@11:5";   // v0.154: the TV table (51x21), Gemini on green tvstand_alone_green_1000149992.jpg
+    const FURN_TV_B64 = "@11:6";   // v0.154: the old black TV (42x51), tv_alone_green_1000149991.jpg
+    const FURN_SOFA_FRONT_B64 = "@11:7";   // v0.156: the green sofa, 4 ways (front 69x41, side 31x65 + its mirror, back 69x35)
+    const FURN_SOFA_SIDE_B64 = "@11:8";
+    const FURN_SOFA_BACK_B64 = "@11:9";
     function loadCoopDoor() {
-      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64], ['furn_tvstand', FURN_TVSTAND_B64], ['furn_tv', FURN_TV_B64]]) {   // v0.146 (+ v0.151, v0.154)
+      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['house_shell', HOUSE_SHELL_B64], ['house_door', HOUSE_DOOR_B64], ['house_fire', HOUSE_FIRE_B64], ['tile_floor_wood', TILE_FLOOR_WOOD_B64], ['tile_wall_wood', TILE_WALL_WOOD_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64], ['furn_tvstand', FURN_TVSTAND_B64], ['furn_tv', FURN_TV_B64], ['furn_sofa_front', FURN_SOFA_FRONT_B64], ['furn_sofa_side', FURN_SOFA_SIDE_B64], ['furn_sofa_back', FURN_SOFA_BACK_B64]]) {   // v0.146 (+ v0.151, v0.154, v0.156)
         const im = new Image(); im.onload = () => {
           sprites[key] = make(im.width, im.height, (g) => g.drawImage(im, 0, 0));
-          if (key.startsWith('furn_bed_side')) sprites[key + '_m'] = make(im.width, im.height, (g) => { g.translate(im.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0); });   // v0.151: headboard right = the mirror
+          if (key.startsWith('furn_bed_side') || key === 'furn_sofa_side') sprites[key + '_m'] = make(im.width, im.height, (g) => { g.translate(im.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0); });   // v0.151: headboard right = the mirror
         }; im.src = IMG(src);
       }
       { const im = new Image(); im.onload = () => { sprites.coop_room = make(im.width, im.height, (g) => g.drawImage(im, 0, 0)); }; im.src = IMG(COOP_ROOM_B64); }
@@ -1693,12 +1703,12 @@
       }
     }
     // v0.89: the farmer with his egg basket, always in his LEFT hand (tools/build_carry.py, build_egg_take.py, build_basket_atlas.py)
-    const CARRY_B64 = "@10:7";
-    const CARRY_EGGS_B64 = "@11:0";
-    const TAKE_B64 = "@11:1";
-    const TAKE_EGGS_B64 = "@11:2";
-    const DOOR_B64 = "@11:3";        // v0.91: the basket over the coop door clips
-    const DOOR_EGGS_B64 = "@11:4";
+    const CARRY_B64 = "@11:10";
+    const CARRY_EGGS_B64 = "@11:11";
+    const TAKE_B64 = "@11:12";
+    const TAKE_EGGS_B64 = "@11:13";
+    const DOOR_B64 = "@11:14";        // v0.91: the basket over the coop door clips
+    const DOOR_EGGS_B64 = "@11:15";
     function loadBasket() {
       const ways = ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'];
       const cells = (img, x, y, w, h, n, ax, ay) => Array.from({ length: n }, (_, k) => { const c = make(w, h, (g) => { g.drawImage(img, x + k * w, y, w, h, 0, 0, w, h); }); c._ax = ax; c._ay = ay; return c; });
@@ -1757,9 +1767,9 @@
     }
 
     // ---- v0.15: farmer RIDING the horse, FRONT view - 12 frames, 56x74, seamless 1.46s breathing loop ----
-    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@11:5";
+    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@11:16";
     // v0.16: farmer RIDING the horse WALKING, FRONT view (facing the camera) - 28 frames, 56x74, seamless gait loop (28 video frames = 1.17s at source speed)
-    const CUSTOM_RIDER_FRONT_WALK_B64 = "@11:6";
+    const CUSTOM_RIDER_FRONT_WALK_B64 = "@11:17";
     function loadRiderFrontWalk() {
       const img = new Image();
       img.onload = () => {
@@ -6197,10 +6207,54 @@
       // v0.154: a table has a SURFACE (surf: the line where things stand on it, x range inside the picture); a TOP piece (top: true)
       // stands only on a surface, moves with its table, goes back to the store with it, and never blocks the farmer
       tvstand: { name: 'TV TABLE', desc: 'LOW WOODEN TABLE WITH TWO DRAWERS. SMALL THINGS GO ON TOP OF IT.', spr: 'furn_tvstand', foot: { x: 0, y: 10, w: 51, h: 11 }, surf: { x: 1, y: 6, w: 49 } },
-      tv: { name: 'OLD TV', desc: 'AN OLD BLACK TELEVISION WITH AN ANTENNA. PUT IT ON A TABLE.', spr: 'furn_tv', top: true, foot: { x: 0, y: 48, w: 42, h: 3 } }
+      tv: { name: 'OLD TV', desc: 'AN OLD BLACK TELEVISION WITH AN ANTENNA. PUT IT ON A TABLE.', spr: 'furn_tv', top: true, foot: { x: 0, y: 48, w: 42, h: 3 } },
+      // v0.156: the sofa turns four ways with ROTATE (clockwise seen from above): facing the camera, facing left, back to the camera, facing right
+      sofa: { name: 'SOFA', desc: 'GREEN TWO-SEAT SOFA. ROTATE TURNS IT FOUR WAYS.', rots: [
+        { spr: 'furn_sofa_front', foot: { x: 0, y: 26, w: 69, h: 15 } },    // backrest against the wall (69x41)
+        { spr: 'furn_sofa_side_m', foot: { x: 0, y: 14, w: 30, h: 51 } },   // seat facing left, backrest on the right (31x65, mirror)
+        { spr: 'furn_sofa_back', foot: { x: 0, y: 17, w: 69, h: 18 } },     // back to the camera (69x35)
+        { spr: 'furn_sofa_side', foot: { x: 1, y: 14, w: 30, h: 51 } }      // seat facing right, backrest on the left (31x65)
+      ] }
     };
     const IDS = Object.keys(CATALOG);
-    const OWN0 = { bed: 1, tvstand: 1, tv: 1 };   // what a new player has in the store (v0.154: + the TV table and the TV)
+    // v0.157: FLOORS and WALLS are tile types (a seamless picture repeated); the floor is a grid of 16 x 16 cells and the wall a row of
+    // 16 px strips, each holding a type id, so they can be changed cell by cell later (painting). The room picture is composed from them.
+    // edge: how a type meets a different one ('line' = a clean threshold strip, like between rooms in a real house)
+    const FLOORS = { wood: { name: 'WOOD FLOOR', desc: 'LONG WARM FLOORBOARDS. THE CLASSIC FARMHOUSE FLOOR.', spr: 'tile_floor_wood', edge: 'line' } };
+    const WALLS = { wood: { name: 'WOOD PLANKS', desc: 'TALL WOODEN WALL PLANKS, RUSTIC AND COZY.', spr: 'tile_wall_wood', edge: 'line' } };
+    let tab = 'furn', selF = 'wood', selW = 'wood', paintKind = null, paintHover = null;   // v0.158
+    const CELL = 16, WB = 74, FC = Math.ceil(RW / CELL), FR = Math.ceil((RH - WB) / CELL), WC = Math.ceil(RW / CELL);
+    let floorMap = new Array(FC * FR).fill('wood'), wallMap = new Array(WC).fill('wood'), roomCv = null, roomDirty = true;
+    const DOOR_POS = { x: 126, y: 10 }, FIRE_POS = { x: 190, y: 0 };   // the back door and the fireplace (pieces of their own)
+    function compose() {
+      const SP = S(), need = ['house_shell', 'house_door', 'house_fire'];
+      for (const k of need) if (!SP[k]) return null;
+      for (const t of new Set(floorMap)) if (!FLOORS[t] || !SP[FLOORS[t].spr]) return null;
+      for (const t of new Set(wallMap)) if (!WALLS[t] || !SP[WALLS[t].spr]) return null;
+      const cv = roomCv || document.createElement('canvas'); cv.width = RW; cv.height = RH;
+      const g = cv.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, RW, RH);
+      const fill = (spr, x0, y0, w, h, oy) => {   // the tile picture repeated, anchored to the room (so neighbouring cells of one type join)
+        for (let y = y0; y < y0 + h; y++) { const ty = ((y - oy) % spr.height + spr.height) % spr.height;
+          for (let x = x0; x < x0 + w;) { const tx = x % spr.width, run = Math.min(spr.width - tx, x0 + w - x); g.drawImage(spr, tx, ty, run, 1, x, y, run, 1); x += run; } }
+      };
+      for (let c = 0; c < WC; c++) fill(SP[WALLS[wallMap[c]].spr], c * CELL, 0, Math.min(CELL, RW - c * CELL), WB, 0);
+      for (let r = 0; r < FR; r++) for (let c = 0; c < FC; c++) {
+        const y = WB + r * CELL; fill(SP[FLOORS[floorMap[r * FC + c]].spr], c * CELL, y, Math.min(CELL, RW - c * CELL), Math.min(CELL, RH - y), WB);
+      }
+      // v0.158: where two different types meet, a clean threshold strip (dark line + light line), drawn by the code for any pair
+      const strip = (x, y, w, h, vert) => { g.fillStyle = 'rgba(46, 24, 12, 0.75)'; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(255, 228, 180, 0.28)'; if (vert) g.fillRect(x + 1, y, 1, h); else g.fillRect(x, y + 1, w, 1); };
+      for (let r = 0; r < FR; r++) for (let c = 0; c < FC; c++) {
+        const t0 = floorMap[r * FC + c], y = WB + r * CELL;
+        if (c + 1 < FC && floorMap[r * FC + c + 1] !== t0) strip((c + 1) * CELL - 1, y, 2, Math.min(CELL, RH - y), true);
+        if (r + 1 < FR && floorMap[(r + 1) * FC + c] !== t0) strip(c * CELL, y + CELL - 1, Math.min(CELL, RW - c * CELL), 2, false);
+      }
+      for (let c = 0; c + 1 < WC; c++) if (wallMap[c + 1] !== wallMap[c]) strip((c + 1) * CELL - 1, 0, 2, WB, true);
+      // the same soft light on every floor and wall: a little shadow under the top beam and where the floor meets the wall
+      for (const [y, a] of [[7, 0.16], [8, 0.13], [9, 0.10], [10, 0.06], [11, 0.03], [WB, 0.20], [WB + 1, 0.15], [WB + 2, 0.10], [WB + 3, 0.05]]) { g.fillStyle = `rgba(0,0,0,${a})`; g.fillRect(0, y, RW, 1); }
+      g.drawImage(SP.house_shell, 0, 0); g.drawImage(SP.house_door, DOOR_POS.x, DOOR_POS.y); g.drawImage(SP.house_fire, FIRE_POS.x, FIRE_POS.y);
+      roomDirty = false; return cv;
+    }
+    const OWN0 = { bed: 1, tvstand: 1, tv: 1, sofa: 1 };   // what a new player has in the store (v0.154: + the TV table and the TV)
     let own = Object.assign({}, OWN0), placed = [], U = 1;   // placed = [{ id, x, y, u }] floor pieces (top-left of the picture) + [{ id, on, ox }] top pieces
     const isTop = (p) => !!(CATALOG[p.id] && CATALOG[p.id].top);
     const tableOf = (u) => placed.find((q) => q.u === u && !isTop(q));
@@ -6389,6 +6443,35 @@
       GAME.save(); renderPanel();
     }
 
+    // ---- v0.158: painting the floor / wall cell by cell ----
+    function startPaint(kind) {
+      paintKind = kind; paintHover = null; phase = 'paint'; closePanel();
+      document.getElementById('paint-hint').textContent = kind === 'floor' ? 'TAP OR DRAG ON THE FLOOR' : 'TAP OR DRAG ON THE WALL';
+      document.getElementById('paint-overlay').style.display = 'block'; document.getElementById('paint-bar').classList.add('show');
+      const s = st(); s.moving = false; s.running = false;
+    }
+    function endPaint() {
+      if (phase !== 'paint') return;
+      phase = 'free'; paintKind = null; paintHover = null;
+      document.getElementById('paint-overlay').style.display = 'none'; document.getElementById('paint-bar').classList.remove('show');
+      GAME.save();
+    }
+    function cellAt(x, y) {   // room point -> the floor cell or the wall strip under it (or null)
+      if (paintKind === 'floor') { if (y < WB || y >= RH || x < 0 || x >= RW) return null; return { i: Math.floor((y - WB) / CELL) * FC + Math.floor(x / CELL) }; }
+      if (y < 0 || y >= WB + 6 || x < 0 || x >= RW) return null; return { i: Math.floor(x / CELL) };
+    }
+    function paintAt(x, y) {
+      const c = cellAt(x, y); paintHover = c; if (!c) return;
+      const map = paintKind === 'floor' ? floorMap : wallMap, t = paintKind === 'floor' ? selF : selW;
+      if (map[c.i] !== t) { map[c.i] = t; roomDirty = true; AUDIO.playFootstep('wood', false); }
+    }
+    function fillAll(kind) {
+      const map = kind === 'floor' ? floorMap : wallMap, t = kind === 'floor' ? selF : selW;
+      let ch = false; for (let i = 0; i < map.length; i++) if (map[i] !== t) { map[i] = t; ch = true; }
+      if (ch) { roomDirty = true; AUDIO.playFootstep('wood', true); GAME.save(); }
+      GAME.showToast(ch ? 'DONE - ALL ' + (kind === 'floor' ? 'FLOOR' : 'WALL') + ' CHANGED' : 'IT IS ALL LIKE THIS ALREADY');
+    }
+
     // ---- sleeping ----
     function bedNear() {
       for (let i = 0; i < placed.length; i++) {
@@ -6449,6 +6532,8 @@
           applySnap();
         }
         s.moving = false; s.animTimer += dt * 1.85;
+      } else if (phase === 'paint') {
+        s.moving = false; s.animTimer += dt * 1.85;
       } else if (phase === 'sleep') {
         t += dt;
         if (t >= 2.0 && t - dt < 2.0) { morning(); }
@@ -6495,7 +6580,9 @@
     }
     function draw(g, vw, vh, time, tod) {
       lastVW = vw;
-      const SP = S(), room = SP.house_room;
+      const SP = S();
+      if (roomDirty) { const c = compose(); if (c) roomCv = c; }
+      const room = roomCv || SP.house_room;   // v0.157: the layered room; the old single picture only until the layers are ready
       g.fillStyle = '#05050a'; g.fillRect(0, 0, vw, vh);
       if (!room) return;
       const fx = ghost ? ghost.x + 30 : rx, fy = ghost ? ghost.y + 30 : ry;
@@ -6504,6 +6591,20 @@
       if (!camInit) { camX = tx; camY = ty; camInit = true; } else { camX += (tx - camX) * 0.12; camY += (ty - camY) * 0.12; }
       const ox = -Math.round(camX), oy = -Math.round(camY);
       g.drawImage(room, ox, oy);
+      // v0.158: the fire is inside the fireplace on the back wall, so it is drawn BEHIND the farmer and the furniture (his note).
+      // v0.148: the fire, drawn by the code in the empty fireplace (logs + pixel flames that flicker)
+      if (FIRE_ON) {
+        const fx0 = ox + FIRE.x, fy0 = oy + 74;
+        g.fillStyle = '#3a2213'; g.fillRect(fx0 - 9, fy0 - 2, 18, 2); g.fillStyle = '#5a3418'; g.fillRect(fx0 - 7, fy0 - 3, 14, 1);
+        const cols = [['#c2410c', 0], ['#f08a24', 1], ['#ffd25a', 2]];
+        for (let i = -6; i <= 6; i++) {
+          const base = 9 - Math.abs(i) * 1.1, hgt = Math.max(1, Math.round(base + 2.2 * Math.sin(time * 9 + i * 1.7) + 1.3 * Math.sin(time * 15.3 + i * 0.9)));
+          for (const [c, k] of cols) {
+            const h2 = Math.round(hgt * (1 - k * 0.32)); if (h2 <= 0 || Math.abs(i) > 6 - k * 2) continue;
+            g.fillStyle = c; g.fillRect(fx0 + i, fy0 - 3 - h2, 1, h2);
+          }
+        }
+      }
       // v0.153: the shadows lie on the floor, under everything
       g.globalAlpha = 0.3;
       placed.forEach((p, i) => {
@@ -6557,17 +6658,14 @@
           for (const q of placed) if (isTop(q) && q.on === tb.u) drawTop(q, gt, 0.9);
         }
       }
-      // v0.148: the fire, drawn by the code in the empty fireplace (logs + pixel flames that flicker)
-      if (FIRE_ON) {
-        const fx0 = ox + FIRE.x, fy0 = oy + 74;
-        g.fillStyle = '#3a2213'; g.fillRect(fx0 - 9, fy0 - 2, 18, 2); g.fillStyle = '#5a3418'; g.fillRect(fx0 - 7, fy0 - 3, 14, 1);
-        const cols = [['#c2410c', 0], ['#f08a24', 1], ['#ffd25a', 2]];
-        for (let i = -6; i <= 6; i++) {
-          const base = 9 - Math.abs(i) * 1.1, hgt = Math.max(1, Math.round(base + 2.2 * Math.sin(time * 9 + i * 1.7) + 1.3 * Math.sin(time * 15.3 + i * 0.9)));
-          for (const [c, k] of cols) {
-            const h2 = Math.round(hgt * (1 - k * 0.32)); if (h2 <= 0 || Math.abs(i) > 6 - k * 2) continue;
-            g.fillStyle = c; g.fillRect(fx0 + i, fy0 - 3 - h2, 1, h2);
-          }
+      // v0.158: painting guides: the cells (floor) or strips (wall), the one under the finger lit
+      if (phase === 'paint') {
+        g.fillStyle = 'rgba(255, 240, 196, 0.22)';
+        if (paintKind === 'floor') { for (let c = 1; c < FC; c++) g.fillRect(ox + c * CELL, oy + WB, 1, RH - WB); for (let r = 1; r < FR; r++) g.fillRect(ox, oy + WB + r * CELL, RW, 1); }
+        else for (let c = 1; c < WC; c++) g.fillRect(ox + c * CELL, oy, 1, WB);
+        if (paintHover) {
+          const i = paintHover.i, x = paintKind === 'floor' ? (i % FC) * CELL : i * CELL, y = paintKind === 'floor' ? WB + Math.floor(i / FC) * CELL : 0, h = paintKind === 'floor' ? CELL : WB;
+          g.strokeStyle = '#fff0c4'; g.lineWidth = 1; g.strokeRect(ox + x + 0.5, oy + y + 0.5, CELL - 1, h - 1);
         }
       }
       // light: the room stays bright and even so it is comfortable to play (his wish); at night only a light blue touch + the fire
@@ -6601,7 +6699,40 @@
       cv.width = spr.width; cv.height = spr.height;
       const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height); c.drawImage(spr, 0, 0);
     }
+    function tileIcon(cv, spr) {   // a tile shown as a 2 x 2 repeat, so the player sees how it joins
+      if (!spr) return; cv.width = spr.width; cv.height = spr.height;
+      const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height);
+      for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) c.drawImage(spr, 0, 0, spr.width, spr.height, x * spr.width / 2, y * spr.height / 2, spr.width / 2, spr.height / 2);
+    }
+    function renderTiles() {   // v0.158: the FLOOR / WALL tabs
+      const T = tab === 'floor' ? FLOORS : WALLS, map = tab === 'floor' ? floorMap : wallMap, ids = Object.keys(T);
+      let sl = tab === 'floor' ? selF : selW; if (!T[sl]) sl = ids[0];
+      const grid = document.getElementById('fp-grid'); grid.innerHTML = '';
+      const pages = Math.max(1, Math.ceil(ids.length / PER)); page = Math.min(page, pages - 1);
+      for (let k = 0; k < PER; k++) {
+        const id = ids[page * PER + k], b = document.createElement('button');
+        b.type = 'button'; b.className = 'fp-slot' + (id ? '' : ' empty') + (id && id === sl ? ' sel' : '');
+        if (id) {
+          const cv = document.createElement('canvas'); b.appendChild(cv); tileIcon(cv, S()[T[id].spr]);
+          if (map.includes(id)) { const s = document.createElement('i'); s.className = 'fp-tag'; b.appendChild(s); }
+          b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (tab === 'floor') selF = id; else selW = id; AUDIO.unlock(); renderPanel(); });
+        }
+        grid.appendChild(b);
+      }
+      const n = map.filter((t) => t === sl).length;
+      document.getElementById('fp-count').textContent = ids.length + (tab === 'floor' ? ' FLOORS' : ' WALLS');
+      document.getElementById('fp-page').textContent = (page + 1) + '/' + pages;
+      tileIcon(document.getElementById('fp-big'), S()[T[sl].spr]);
+      document.getElementById('fp-name').textContent = T[sl].name;
+      document.getElementById('fp-stat').textContent = 'IN THIS ROOM: ' + n + '/' + map.length + (tab === 'floor' ? ' TILES' : ' STRIPS');
+      document.getElementById('fp-desc').textContent = T[sl].desc;
+      const bp = document.getElementById('fp-place'), bs = document.getElementById('fp-store');
+      bp.textContent = 'PAINT'; bp.disabled = false; bs.textContent = 'FILL ALL'; bs.disabled = n === map.length;
+    }
     function renderPanel() {
+      document.querySelectorAll('.fp-tab').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
+      if (tab !== 'furn') { renderTiles(); return; }
+      document.getElementById('fp-store').textContent = 'STORE';
       const grid = document.getElementById('fp-grid'); grid.innerHTML = '';
       const list = IDS.filter((id) => (own[id] || 0) > 0);
       const pages = Math.max(1, Math.ceil(list.length / PER)); page = Math.min(page, pages - 1);
@@ -6642,8 +6773,18 @@
       const tap = (id, fn) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); AUDIO.unlock(); fn(); });
       tap('fp-close', closePanel);
       $('furn-panel').addEventListener('pointerdown', (e) => { if (e.target.id === 'furn-panel') closePanel(); });
-      tap('fp-place', () => { const n = inStore(sel); if (n > 0) startPlace(sel, -1); else { const i = placed.findIndex((p) => p.id === sel); if (i >= 0) startPlace(sel, i); } });
-      tap('fp-store', () => store(sel));
+      // v0.158: the tabs; in FLOOR / WALL the two buttons are PAINT and FILL ALL
+      document.querySelectorAll('.fp-tab').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); AUDIO.unlock(); tab = b.dataset.t; page = 0; renderPanel(); }));
+      tap('paint-done', endPaint);
+      tap('paint-fill', () => fillAll(paintKind));
+      const po = $('paint-overlay'); let down = false;
+      const roomPt = (e) => { const r = document.getElementById('game-canvas').getBoundingClientRect(), k = lastVW / Math.max(1, r.width);
+        return { x: (e.clientX - r.left) * k + Math.round(camX), y: (e.clientY - r.top) * k + Math.round(camY) }; };
+      po.addEventListener('pointerdown', (e) => { e.preventDefault(); down = true; po.setPointerCapture(e.pointerId); const p = roomPt(e); paintAt(p.x, p.y); });
+      po.addEventListener('pointermove', (e) => { const p = roomPt(e); if (down) paintAt(p.x, p.y); else paintHover = cellAt(p.x, p.y); });
+      for (const ev of ['pointerup', 'pointercancel']) po.addEventListener(ev, () => { down = false; });
+      tap('fp-place', () => { if (tab !== 'furn') { startPaint(tab); return; } const n = inStore(sel); if (n > 0) startPlace(sel, -1); else { const i = placed.findIndex((p) => p.id === sel); if (i >= 0) startPlace(sel, i); } });
+      tap('fp-store', () => { if (tab !== 'furn') { fillAll(tab); renderPanel(); return; } store(sel); });
       tap('fp-prev', () => { page = Math.max(0, page - 1); renderPanel(); });
       tap('fp-next', () => { page++; renderPanel(); });
       tap('place-ok', () => endPlace(true));
@@ -6671,9 +6812,12 @@
       ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', up);
     }
 
-    function serialize() { return { inside: on && phase !== 'out', own: Object.assign({}, own), placed: placed.map((p) => isTop(p) ? { id: p.id, on: p.on, ox: p.ox } : { id: p.id, r: p.r || 0, x: p.x, y: p.y, u: p.u }) }; }
+    function serialize() { return { inside: on && phase !== 'out', fl: floorMap.slice(), wl: wallMap.slice(), own: Object.assign({}, own), placed: placed.map((p) => isTop(p) ? { id: p.id, on: p.on, ox: p.ox } : { id: p.id, r: p.r || 0, x: p.x, y: p.y, u: p.u }) }; }
     function restore(d) {
       if (!d) return;
+      if (Array.isArray(d.fl) && d.fl.length === floorMap.length) floorMap = d.fl.map((t) => FLOORS[t] ? t : 'wood');   // v0.157
+      if (Array.isArray(d.wl) && d.wl.length === wallMap.length) wallMap = d.wl.map((t) => WALLS[t] ? t : 'wood');
+      roomDirty = true;
       if (d.own && typeof d.own === 'object') { own = Object.assign({}, OWN0); for (const id of IDS) if (isFinite(d.own[id])) own[id] = Math.max(0, Math.floor(d.own[id])); }   // v0.154: new pieces keep their start count
       if (Array.isArray(d.placed)) {
         const fl = d.placed.filter((p) => p && CATALOG[p.id] && !CATALOG[p.id].top && isFinite(p.x) && isFinite(p.y)).map((p) => ({ id: p.id, r: (p.r | 0) || 0, x: p.x, y: p.y, u: p.u | 0 }));
