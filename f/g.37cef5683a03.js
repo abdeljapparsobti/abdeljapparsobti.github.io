@@ -1678,19 +1678,20 @@
     const HOUSE_DOOR_B64 = "@10:2";
     const HOUSE_FIRE_B64 = "@10:3";
     const TILE_FLOOR_WOOD_B64 = "@10:4";
-    const TILE_WALL_WOOD_B64 = "@11:0";
-    const TILE_FLOOR_WHITE_B64 = "@11:1";   // v0.159: modern cream ceramic tiles, 16 px each = one paint cell (tools/house_layers.py grid)
-    const FURN_BED_B64 = "@11:2";   // v0.149: the straight bed (Stardew view)
-    const FURN_BED_SLEEP_B64 = "@11:3";   // v0.149: the farmer asleep in it
-    const FURN_BED_SIDE_B64 = "@11:4";   // v0.151: the bed crosswise (headboard left)
-    const FURN_BED_SIDE_SLEEP_B64 = "@11:5";
-    const FURN_TVSTAND_B64 = "@11:6";   // v0.154: the TV table (51x21), Gemini on green tvstand_alone_green_1000149992.jpg
-    const FURN_TV_B64 = "@11:7";   // v0.154: the old black TV (42x51), tv_alone_green_1000149991.jpg
-    const FURN_SOFA_FRONT_B64 = "@11:8";   // v0.156: the green sofa, 4 ways (front 69x41, side 31x65 + its mirror, back 69x35)
-    const FURN_SOFA_SIDE_B64 = "@11:9";
-    const FURN_SOFA_BACK_B64 = "@11:10";
+    const TILE_WALL_WOOD_B64 = "@10:5";
+    const TILE_FLOOR_WHITE_B64 = "@10:6";   // v0.159: modern cream ceramic tiles, 16 px each = one paint cell (tools/house_layers.py grid)
+    const TILE_WALL_BLUE_B64 = "@10:7";   // v0.161: modern blue-grey board and batten, one batten per 16 px strip
+    const FURN_BED_B64 = "@11:0";   // v0.149: the straight bed (Stardew view)
+    const FURN_BED_SLEEP_B64 = "@11:1";   // v0.149: the farmer asleep in it
+    const FURN_BED_SIDE_B64 = "@11:2";   // v0.151: the bed crosswise (headboard left)
+    const FURN_BED_SIDE_SLEEP_B64 = "@11:3";
+    const FURN_TVSTAND_B64 = "@11:4";   // v0.154: the TV table (51x21), Gemini on green tvstand_alone_green_1000149992.jpg
+    const FURN_TV_B64 = "@11:5";   // v0.154: the old black TV (42x51), tv_alone_green_1000149991.jpg
+    const FURN_SOFA_FRONT_B64 = "@11:6";   // v0.156: the green sofa, 4 ways (front 69x41, side 31x65 + its mirror, back 69x35)
+    const FURN_SOFA_SIDE_B64 = "@11:7";
+    const FURN_SOFA_BACK_B64 = "@11:8";
     function loadCoopDoor() {
-      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['house_shell', HOUSE_SHELL_B64], ['house_door', HOUSE_DOOR_B64], ['house_fire', HOUSE_FIRE_B64], ['tile_floor_wood', TILE_FLOOR_WOOD_B64], ['tile_wall_wood', TILE_WALL_WOOD_B64], ['tile_floor_white', TILE_FLOOR_WHITE_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64], ['furn_tvstand', FURN_TVSTAND_B64], ['furn_tv', FURN_TV_B64], ['furn_sofa_front', FURN_SOFA_FRONT_B64], ['furn_sofa_side', FURN_SOFA_SIDE_B64], ['furn_sofa_back', FURN_SOFA_BACK_B64]]) {   // v0.146 (+ v0.151, v0.154, v0.156)
+      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['house_shell', HOUSE_SHELL_B64], ['house_door', HOUSE_DOOR_B64], ['house_fire', HOUSE_FIRE_B64], ['tile_floor_wood', TILE_FLOOR_WOOD_B64], ['tile_wall_wood', TILE_WALL_WOOD_B64], ['tile_floor_white', TILE_FLOOR_WHITE_B64], ['tile_wall_blue', TILE_WALL_BLUE_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64], ['furn_tvstand', FURN_TVSTAND_B64], ['furn_tv', FURN_TV_B64], ['furn_sofa_front', FURN_SOFA_FRONT_B64], ['furn_sofa_side', FURN_SOFA_SIDE_B64], ['furn_sofa_back', FURN_SOFA_BACK_B64]]) {   // v0.146 (+ v0.151, v0.154, v0.156)
         const im = new Image(); im.onload = () => {
           sprites[key] = make(im.width, im.height, (g) => g.drawImage(im, 0, 0));
           if (key.startsWith('furn_bed_side') || key === 'furn_sofa_side') sprites[key + '_m'] = make(im.width, im.height, (g) => { g.translate(im.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0); });   // v0.151: headboard right = the mirror
@@ -1704,12 +1705,12 @@
       }
     }
     // v0.89: the farmer with his egg basket, always in his LEFT hand (tools/build_carry.py, build_egg_take.py, build_basket_atlas.py)
-    const CARRY_B64 = "@11:11";
-    const CARRY_EGGS_B64 = "@11:12";
-    const TAKE_B64 = "@11:13";
-    const TAKE_EGGS_B64 = "@11:14";
-    const DOOR_B64 = "@11:15";        // v0.91: the basket over the coop door clips
-    const DOOR_EGGS_B64 = "@11:16";
+    const CARRY_B64 = "@11:9";
+    const CARRY_EGGS_B64 = "@11:10";
+    const TAKE_B64 = "@11:11";
+    const TAKE_EGGS_B64 = "@11:12";
+    const DOOR_B64 = "@11:13";        // v0.91: the basket over the coop door clips
+    const DOOR_EGGS_B64 = "@11:14";
     function loadBasket() {
       const ways = ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'];
       const cells = (img, x, y, w, h, n, ax, ay) => Array.from({ length: n }, (_, k) => { const c = make(w, h, (g) => { g.drawImage(img, x + k * w, y, w, h, 0, 0, w, h); }); c._ax = ax; c._ay = ay; return c; });
@@ -1768,9 +1769,9 @@
     }
 
     // ---- v0.15: farmer RIDING the horse, FRONT view - 12 frames, 56x74, seamless 1.46s breathing loop ----
-    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@11:17";
+    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@11:15";
     // v0.16: farmer RIDING the horse WALKING, FRONT view (facing the camera) - 28 frames, 56x74, seamless gait loop (28 video frames = 1.17s at source speed)
-    const CUSTOM_RIDER_FRONT_WALK_B64 = "@11:18";
+    const CUSTOM_RIDER_FRONT_WALK_B64 = "@11:16";
     function loadRiderFrontWalk() {
       const img = new Image();
       img.onload = () => {
@@ -6221,13 +6222,48 @@
     // v0.157: FLOORS and WALLS are tile types (a seamless picture repeated); the floor is a grid of 16 x 16 cells and the wall a row of
     // 16 px strips, each holding a type id, so they can be changed cell by cell later (painting). The room picture is composed from them.
     // edge: how a type meets a different one ('line' = a clean threshold strip, like between rooms in a real house)
-    const FLOORS = { wood: { name: 'WOOD FLOOR', desc: 'LONG WARM FLOORBOARDS. THE CLASSIC FARMHOUSE FLOOR.', spr: 'tile_floor_wood', edge: 'line' },
+    // v0.160 (his wish): ORIGINAL = the house's first picture itself: a cell of this type shows the same part of the original room
+    // in its own place (src: the picture, icon: the part shown in the panel), so a house left as it is looks exactly as it was
+    const FLOORS = { orig: { name: 'ORIGINAL FLOOR', desc: 'THE FARMHOUSE FLOOR AS IT WAS BUILT. OLD BOARDS WITH THEIR OWN STORY.', spr: 'house_room', orig: true, icon: { x: 40, y: 86, w: 64, h: 64 }, edge: 'line' },
+      wood: { name: 'WOOD FLOOR', desc: 'LONG WARM FLOORBOARDS. THE CLASSIC FARMHOUSE FLOOR.', spr: 'tile_floor_wood', edge: 'line' },
       white: { name: 'CREAM TILES', desc: 'MODERN SQUARE CERAMIC TILES IN SOFT CREAM, WITH LIGHT GROUT.', spr: 'tile_floor_white', edge: 'line' } };   // v0.159
-    const WALLS = { wood: { name: 'WOOD PLANKS', desc: 'TALL WOODEN WALL PLANKS, RUSTIC AND COZY.', spr: 'tile_wall_wood', edge: 'line' } };
-    let tab = 'furn', selF = 'wood', selW = 'wood', paintKind = null, paintHover = null;   // v0.158
+    const WALLS = { orig: { name: 'ORIGINAL WALL', desc: 'THE FARMHOUSE WALL AS IT WAS BUILT, WITH ITS OLD STAINS.', spr: 'house_room', orig: true, icon: { x: 20, y: 6, w: 64, h: 64 }, edge: 'line' },
+      wood: { name: 'WOOD PLANKS', desc: 'TALL WOODEN WALL PLANKS, RUSTIC AND COZY.', spr: 'tile_wall_wood', edge: 'line', trim: 'dark' },
+      blue: { name: 'BLUE BATTEN', desc: 'MODERN BOARD AND BATTEN WALL, PAINTED A CALM BLUE-GREY.', spr: 'tile_wall_blue', edge: 'line', trim: 'white' } };   // v0.161
+    WALLS.orig.trim = 'dark';
+    // v0.162: TRIM = the room's frame (tops of the cut walls) and the baseboard. The picture keeps its wood texture; the code recolours it
+    // along a ramp (dark, middle, light). AUTO = the trim suggested by the wall type that covers most of the wall.
+    const TRIMS = { dark: { name: 'DARK WOOD', sw: '#5a2a18' }, light: { name: 'LIGHT WOOD', sw: '#c8955c', ramp: [[86, 52, 30], [190, 142, 92], [236, 198, 148]] },
+      white: { name: 'WHITE', sw: '#eeeae2', ramp: [[120, 118, 116], [220, 217, 210], [252, 250, 244]] }, black: { name: 'BLACK', sw: '#262326', ramp: [[16, 15, 17], [50, 47, 50], [98, 94, 94]] },
+      stone: { name: 'STONE GREY', sw: '#8c8c8e', ramp: [[58, 60, 64], [126, 126, 128], [182, 182, 180]] } };
+    let trimSel = 'auto';
+    const trimCache = {};
+    function trimNow() {
+      if (trimSel !== 'auto' && TRIMS[trimSel]) return trimSel;
+      const n = {}; for (const t of wallMap) n[t] = (n[t] || 0) + 1;
+      const top = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+      return (WALLS[top] && WALLS[top].trim) || 'dark';
+    }
+    function trimShell(key) {   // the shell recoloured for one trim style (made once, kept)
+      const src = S().house_shell, T = TRIMS[key]; if (!src || !T || !T.ramp) return src;
+      if (trimCache[key] && trimCache[key].src === src) return trimCache[key].cv;
+      const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height;
+      const g = cv.getContext('2d'); g.drawImage(src, 0, 0);
+      const im = g.getImageData(0, 0, cv.width, cv.height), d = im.data, [c0, c1, c2] = T.ramp;
+      for (let i = 0; i < d.length; i += 4) {
+        if (!d[i + 3]) continue;
+        const L = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+        if (L < 8) continue;   // only the black outlines stay black (the dark red grain is recoloured too)
+        const t = Math.max(0, Math.min(1, (L - 8) / (134 - 8)));
+        const [a, b, f] = t < 0.5 ? [c0, c1, t / 0.5] : [c1, c2, (t - 0.5) / 0.5];
+        for (let k = 0; k < 3; k++) d[i + k] = Math.round(a[k] + (b[k] - a[k]) * f);
+      }
+      g.putImageData(im, 0, 0); trimCache[key] = { src, cv }; return cv;
+    }
+    let tab = 'furn', selF = 'orig', selW = 'orig', paintKind = null, paintHover = null;   // v0.158
     const CELL = 16, WB = 74, FC = Math.ceil(RW / CELL), FR = Math.ceil((RH - WB) / CELL), WC = Math.ceil(RW / CELL);
-    let floorMap = new Array(FC * FR).fill('wood'), wallMap = new Array(WC).fill('wood'), roomCv = null, roomDirty = true;
-    const DOOR_POS = { x: 126, y: 10 }, FIRE_POS = { x: 190, y: 0 };   // the back door and the fireplace (pieces of their own)
+    let floorMap = new Array(FC * FR).fill('orig'), wallMap = new Array(WC).fill('orig'), roomCv = null, roomDirty = true;
+    const DOOR_POS = { x: 129, y: 10 }, FIRE_POS = { x: 190, y: 0 };   // the back door and the fireplace (pieces of their own)
     function compose() {
       const SP = S(), need = ['house_shell', 'house_door', 'house_fire'];
       for (const k of need) if (!SP[k]) return null;
@@ -6236,6 +6272,7 @@
       const cv = roomCv || document.createElement('canvas'); cv.width = RW; cv.height = RH;
       const g = cv.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, RW, RH);
       const fill = (spr, x0, y0, w, h, oy) => {   // the tile picture repeated, anchored to the room (so neighbouring cells of one type join)
+        if (spr === SP.house_room) { g.drawImage(spr, x0, y0, w, h, x0, y0, w, h); return; }   // v0.160: ORIGINAL = the same place of the first picture
         for (let y = y0; y < y0 + h; y++) { const ty = ((y - oy) % spr.height + spr.height) % spr.height;
           for (let x = x0; x < x0 + w;) { const tx = x % spr.width, run = Math.min(spr.width - tx, x0 + w - x); g.drawImage(spr, tx, ty, run, 1, x, y, run, 1); x += run; } }
       };
@@ -6252,8 +6289,9 @@
       }
       for (let c = 0; c + 1 < WC; c++) if (wallMap[c + 1] !== wallMap[c]) strip((c + 1) * CELL - 1, 0, 2, WB, true);
       // the same soft light on every floor and wall: a little shadow under the top beam and where the floor meets the wall
-      for (const [y, a] of [[7, 0.16], [8, 0.13], [9, 0.10], [10, 0.06], [11, 0.03], [WB, 0.20], [WB + 1, 0.15], [WB + 2, 0.10], [WB + 3, 0.05]]) { g.fillStyle = `rgba(0,0,0,${a})`; g.fillRect(0, y, RW, 1); }
-      g.drawImage(SP.house_shell, 0, 0); g.drawImage(SP.house_door, DOOR_POS.x, DOOR_POS.y); g.drawImage(SP.house_fire, FIRE_POS.x, FIRE_POS.y);
+      for (const [y, a] of [[7, 0.16], [8, 0.13], [9, 0.10], [10, 0.06], [11, 0.03]]) for (let c = 0; c < WC; c++) if (!WALLS[wallMap[c]].orig) { g.fillStyle = `rgba(0,0,0,${a})`; g.fillRect(c * CELL, y, CELL, 1); }
+      for (const [y, a] of [[WB, 0.20], [WB + 1, 0.15], [WB + 2, 0.10], [WB + 3, 0.05]]) for (let c = 0; c < FC; c++) if (!FLOORS[floorMap[c]].orig) { g.fillStyle = `rgba(0,0,0,${a})`; g.fillRect(c * CELL, y, CELL, 1); }   // (the original has its own light)
+      g.drawImage(trimShell(trimNow()), 0, 0); g.drawImage(SP.house_door, DOOR_POS.x, DOOR_POS.y); g.drawImage(SP.house_fire, FIRE_POS.x, FIRE_POS.y);
       roomDirty = false; return cv;
     }
     const OWN0 = { bed: 1, tvstand: 1, tv: 1, sofa: 1 };   // what a new player has in the store (v0.154: + the TV table and the TV)
@@ -6465,7 +6503,7 @@
     function paintAt(x, y) {
       const c = cellAt(x, y); paintHover = c; if (!c) return;
       const map = paintKind === 'floor' ? floorMap : wallMap, t = paintKind === 'floor' ? selF : selW;
-      if (map[c.i] !== t) { map[c.i] = t; roomDirty = true; AUDIO.playFootstep('wood', false); }
+      if (map[c.i] !== t) { map[c.i] = t; roomDirty = true; AUDIO.playFootstep('wood', false); }   // (an AUTO trim follows by itself: compose asks trimNow)
     }
     function fillAll(kind) {
       const map = kind === 'floor' ? floorMap : wallMap, t = kind === 'floor' ? selF : selW;
@@ -6701,8 +6739,10 @@
       cv.width = spr.width; cv.height = spr.height;
       const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height); c.drawImage(spr, 0, 0);
     }
-    function tileIcon(cv, spr) {   // a tile shown as a 2 x 2 repeat, so the player sees how it joins
-      if (!spr) return; cv.width = spr.width; cv.height = spr.height;
+    function tileIcon(cv, spr, ic) {   // a tile shown as a 2 x 2 repeat, so the player sees how it joins
+      if (!spr) return;
+      if (ic) { cv.width = ic.w; cv.height = ic.h; const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.drawImage(spr, ic.x, ic.y, ic.w, ic.h, 0, 0, ic.w, ic.h); return; }   // v0.160: ORIGINAL
+      cv.width = spr.width; cv.height = spr.height;
       const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height);
       for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) c.drawImage(spr, 0, 0, spr.width, spr.height, x * spr.width / 2, y * spr.height / 2, spr.width / 2, spr.height / 2);
     }
@@ -6715,7 +6755,7 @@
         const id = ids[page * PER + k], b = document.createElement('button');
         b.type = 'button'; b.className = 'fp-slot' + (id ? '' : ' empty') + (id && id === sl ? ' sel' : '');
         if (id) {
-          const cv = document.createElement('canvas'); b.appendChild(cv); tileIcon(cv, S()[T[id].spr]);
+          const cv = document.createElement('canvas'); b.appendChild(cv); tileIcon(cv, S()[T[id].spr], T[id].icon);
           if (map.includes(id)) { const s = document.createElement('i'); s.className = 'fp-tag'; b.appendChild(s); }
           b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (tab === 'floor') selF = id; else selW = id; AUDIO.unlock(); renderPanel(); });
         }
@@ -6724,16 +6764,30 @@
       const n = map.filter((t) => t === sl).length;
       document.getElementById('fp-count').textContent = ids.length + (tab === 'floor' ? ' FLOORS' : ' WALLS');
       document.getElementById('fp-page').textContent = (page + 1) + '/' + pages;
-      tileIcon(document.getElementById('fp-big'), S()[T[sl].spr]);
+      tileIcon(document.getElementById('fp-big'), S()[T[sl].spr], T[sl].icon);
       document.getElementById('fp-name').textContent = T[sl].name;
       document.getElementById('fp-stat').textContent = 'IN THIS ROOM: ' + n + '/' + map.length + (tab === 'floor' ? ' TILES' : ' STRIPS');
       document.getElementById('fp-desc').textContent = T[sl].desc;
       const bp = document.getElementById('fp-place'), bs = document.getElementById('fp-store');
       bp.textContent = 'PAINT'; bp.disabled = false; bs.textContent = 'FILL ALL'; bs.disabled = n === map.length;
+      // v0.162: the TRIM row (WALL tab only)
+      const tr = document.getElementById('fp-trim'); tr.classList.toggle('show', tab === 'wall');
+      if (tab === 'wall') {
+        const row = document.getElementById('fp-trim-row'); row.innerHTML = '';
+        for (const k of ['auto'].concat(Object.keys(TRIMS))) {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'fp-sw' + (k === trimSel ? ' sel' : '');
+          if (k === 'auto') { b.textContent = 'AUTO'; b.style.background = '#f1dcae'; b.style.width = 'auto'; b.style.padding = '0 4px'; b.title = 'FOLLOWS THE WALL'; }
+          else { b.style.background = TRIMS[k].sw; b.title = TRIMS[k].name; }
+          b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); AUDIO.unlock(); trimSel = k; roomDirty = true; AUDIO.playFootstep('wood', false); GAME.save(); renderPanel(); });
+          row.appendChild(b);
+        }
+        document.getElementById('fp-stat').textContent += '  ·  TRIM: ' + (trimSel === 'auto' ? 'AUTO (' + TRIMS[trimNow()].name + ')' : TRIMS[trimSel].name);
+      }
     }
     function renderPanel() {
       document.querySelectorAll('.fp-tab').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
       if (tab !== 'furn') { renderTiles(); return; }
+      document.getElementById('fp-trim').classList.remove('show');
       document.getElementById('fp-store').textContent = 'STORE';
       const grid = document.getElementById('fp-grid'); grid.innerHTML = '';
       const list = IDS.filter((id) => (own[id] || 0) > 0);
@@ -6814,11 +6868,13 @@
       ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', up);
     }
 
-    function serialize() { return { inside: on && phase !== 'out', fl: floorMap.slice(), wl: wallMap.slice(), own: Object.assign({}, own), placed: placed.map((p) => isTop(p) ? { id: p.id, on: p.on, ox: p.ox } : { id: p.id, r: p.r || 0, x: p.x, y: p.y, u: p.u }) }; }
+    function serialize() { return { inside: on && phase !== 'out', tv: 2, tr: trimSel, fl: floorMap.slice(), wl: wallMap.slice(), own: Object.assign({}, own), placed: placed.map((p) => isTop(p) ? { id: p.id, on: p.on, ox: p.ox } : { id: p.id, r: p.r || 0, x: p.x, y: p.y, u: p.u }) }; }
     function restore(d) {
       if (!d) return;
-      if (Array.isArray(d.fl) && d.fl.length === floorMap.length) floorMap = d.fl.map((t) => FLOORS[t] ? t : 'wood');   // v0.157
-      if (Array.isArray(d.wl) && d.wl.length === wallMap.length) wallMap = d.wl.map((t) => WALLS[t] ? t : 'wood');
+      trimSel = TRIMS[d.tr] ? d.tr : 'auto';   // v0.162
+      const old = d.tv !== 2;   // v0.160: before ORIGINAL existed, 'wood' was the untouched default
+      if (Array.isArray(d.fl) && d.fl.length === floorMap.length) floorMap = d.fl.map((t) => (old && t === 'wood') || !FLOORS[t] ? 'orig' : t);   // v0.157
+      if (Array.isArray(d.wl) && d.wl.length === wallMap.length) wallMap = d.wl.map((t) => (old && t === 'wood') || !WALLS[t] ? 'orig' : t);
       roomDirty = true;
       if (d.own && typeof d.own === 'object') { own = Object.assign({}, OWN0); for (const id of IDS) if (isFinite(d.own[id])) own[id] = Math.max(0, Math.floor(d.own[id])); }   // v0.154: new pieces keep their start count
       if (Array.isArray(d.placed)) {
