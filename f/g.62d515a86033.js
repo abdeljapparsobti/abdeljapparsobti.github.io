@@ -1677,7 +1677,8 @@
     // and seamless floor / wall tiles that fill the room cell by cell (HOUSE.compose)
     const HOUSE_SHELL_B64 = "@10:1";
     const HOUSE_DOOR_B64 = "@10:2";
-    const HOUSE_FIRE_B64 = "@10:3";
+    const DOOR_WHITE_B64 = "@10:3";   // v0.168: modern white panel door with a brass knob (tools/house_layers.py door)
+    const HOUSE_FIRE_B64 = "@10:4";
     const TILE_FLOOR_WOOD_B64 = "@11:0";
     const TILE_WALL_WOOD_B64 = "@11:1";
     const TILE_FLOOR_WHITE_B64 = "@11:2";   // v0.159: modern cream ceramic tiles, 16 px each = one paint cell (tools/house_layers.py grid)
@@ -1698,7 +1699,7 @@
     const FURN_SOFA_SIDE_B64 = "@11:17";
     const FURN_SOFA_BACK_B64 = "@11:18";
     function loadCoopDoor() {
-      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['house_shell', HOUSE_SHELL_B64], ['house_door', HOUSE_DOOR_B64], ['house_fire', HOUSE_FIRE_B64], ['tile_floor_wood', TILE_FLOOR_WOOD_B64], ['tile_wall_wood', TILE_WALL_WOOD_B64], ['tile_floor_white', TILE_FLOOR_WHITE_B64], ['tile_wall_blue', TILE_WALL_BLUE_B64], ['tile_floor_cobble', TILE_FLOOR_COBBLE_B64], ['tile_wall_flowers', TILE_WALL_FLOWERS_B64], ['tile_floor_pink', TILE_FLOOR_PINK_B64], ['tile_wall_pink', TILE_WALL_PINK_B64], ['tile_floor_herring', TILE_FLOOR_HERRING_B64], ['tile_wall_garden', TILE_WALL_GARDEN_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64], ['furn_tvstand', FURN_TVSTAND_B64], ['furn_tv', FURN_TV_B64], ['furn_sofa_front', FURN_SOFA_FRONT_B64], ['furn_sofa_side', FURN_SOFA_SIDE_B64], ['furn_sofa_back', FURN_SOFA_BACK_B64]]) {   // v0.146 (+ v0.151, v0.154, v0.156)
+      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['house_shell', HOUSE_SHELL_B64], ['house_door', HOUSE_DOOR_B64], ['door_white', DOOR_WHITE_B64], ['house_fire', HOUSE_FIRE_B64], ['tile_floor_wood', TILE_FLOOR_WOOD_B64], ['tile_wall_wood', TILE_WALL_WOOD_B64], ['tile_floor_white', TILE_FLOOR_WHITE_B64], ['tile_wall_blue', TILE_WALL_BLUE_B64], ['tile_floor_cobble', TILE_FLOOR_COBBLE_B64], ['tile_wall_flowers', TILE_WALL_FLOWERS_B64], ['tile_floor_pink', TILE_FLOOR_PINK_B64], ['tile_wall_pink', TILE_WALL_PINK_B64], ['tile_floor_herring', TILE_FLOOR_HERRING_B64], ['tile_wall_garden', TILE_WALL_GARDEN_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64], ['furn_tvstand', FURN_TVSTAND_B64], ['furn_tv', FURN_TV_B64], ['furn_sofa_front', FURN_SOFA_FRONT_B64], ['furn_sofa_side', FURN_SOFA_SIDE_B64], ['furn_sofa_back', FURN_SOFA_BACK_B64]]) {   // v0.146 (+ v0.151, v0.154, v0.156)
         const im = new Image(); im.onload = () => {
           sprites[key] = make(im.width, im.height, (g) => g.drawImage(im, 0, 0));
           if (key.startsWith('furn_bed_side') || key === 'furn_sofa_side') sprites[key + '_m'] = make(im.width, im.height, (g) => { g.translate(im.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0); });   // v0.151: headboard right = the mirror
@@ -6199,10 +6200,11 @@
   const HOUSE = (() => {
     // v0.148: the room is drawn STRAIGHT now (top-down 3/4 like Stardew, no vanishing point), so a piece fits anywhere on the floor;
     // straight side walls, back wall base at y 74, the fire is drawn by the code inside the empty fireplace (FIRE_ON)
-    const RW = 299, RH = 168, DOOR_X = 150, WALL = 74, BACK = 78, FRONT = 157;
+    // v0.170: the room can grow (LEVELS): width, height, the entrance, the back door, the fireplace and the front edge follow the size
+    let RW = 299, RH = 168, DOOR_X = 150, FRONT = 157; const WALL = 74, BACK = 78;
     const FIRE = { x: 216, y: 70 };
     let FIRE_ON = true;
-    const sideL = () => 10, sideR = () => 289;
+    const sideL = () => 10, sideR = () => RW - 10;
     const HEARTH = { x: 190, y: 60, w: 54, h: 28 };
     const DOORWAY = { x: DOOR_X - 15, y: 138, w: 30, h: 40 };
     const BACKDOOR = { x: 126, y: 70, w: 46, h: 18 };   // the door to the kitchen (later) stays free
@@ -6239,10 +6241,10 @@
       herring: { name: 'OAK HERRINGBONE', desc: 'LIGHT OAK PARQUET LAID IN A ZIGZAG. ELEGANT AND WARM.', spr: 'tile_floor_herring', edge: 'line' } };   // v0.165 (garden set)
     const WALLS = { orig: { name: 'ORIGINAL WALL', desc: 'THE FARMHOUSE WALL AS IT WAS BUILT, WITH ITS OLD STAINS.', spr: 'house_room', orig: true, icon: { x: 20, y: 6, w: 64, h: 64 }, edge: 'line' },
       wood: { name: 'WOOD PLANKS', desc: 'TALL WOODEN WALL PLANKS, RUSTIC AND COZY.', spr: 'tile_wall_wood', edge: 'line', trim: 'dark' },
-      blue: { name: 'BLUE BATTEN', desc: 'MODERN BOARD AND BATTEN WALL, PAINTED A CALM BLUE-GREY.', spr: 'tile_wall_blue', edge: 'line', trim: 'white' },   // v0.161
-      flowers: { name: 'ROSE WALLPAPER', desc: 'SOFT CREAM WALLPAPER WITH LITTLE RED ROSES. COZY FARMHOUSE CHARM.', spr: 'tile_wall_flowers', edge: 'line', trim: 'light' },   // v0.163
-      pink: { name: 'PINK HEARTS', desc: 'PASTEL PINK WALLPAPER WITH SOFT STRIPES AND LITTLE WHITE HEARTS.', spr: 'tile_wall_pink', edge: 'line', trim: 'white' },   // v0.164
-      garden: { name: 'CLIMBING ROSES', desc: 'SAGE GREEN WALL WITH CLIMBING ROSE BRANCHES IN FULL BLOOM.', spr: 'tile_wall_garden', edge: 'line', trim: 'light' } };   // v0.165 (garden set)
+      blue: { name: 'BLUE BATTEN', desc: 'MODERN BOARD AND BATTEN WALL, PAINTED A CALM BLUE-GREY.', spr: 'tile_wall_blue', edge: 'line', trim: 'white', door: 'white' },   // v0.161
+      flowers: { name: 'ROSE WALLPAPER', desc: 'SOFT CREAM WALLPAPER WITH LITTLE RED ROSES. COZY FARMHOUSE CHARM.', spr: 'tile_wall_flowers', edge: 'line', trim: 'light', door: 'sage' },   // v0.163
+      pink: { name: 'PINK HEARTS', desc: 'PASTEL PINK WALLPAPER WITH SOFT STRIPES AND LITTLE WHITE HEARTS.', spr: 'tile_wall_pink', edge: 'line', trim: 'white', door: 'white' },   // v0.164
+      garden: { name: 'CLIMBING ROSES', desc: 'SAGE GREEN WALL WITH CLIMBING ROSE BRANCHES IN FULL BLOOM.', spr: 'tile_wall_garden', edge: 'line', trim: 'light', door: 'oak' } };   // v0.165 (garden set)
     WALLS.orig.trim = 'dark';
     // v0.162: TRIM = the room's frame (tops of the cut walls) and the baseboard. The picture keeps its wood texture; the code recolours it
     // along a ramp (dark, middle, light). AUTO = the trim suggested by the wall type that covers most of the wall.
@@ -6250,6 +6252,41 @@
       white: { name: 'WHITE', sw: '#eeeae2', ramp: [[120, 118, 116], [220, 217, 210], [252, 250, 244]] }, black: { name: 'BLACK', sw: '#262326', ramp: [[16, 15, 17], [50, 47, 50], [98, 94, 94]] },
       stone: { name: 'STONE GREY', sw: '#8c8c8e', ramp: [[58, 60, 64], [126, 126, 128], [182, 182, 180]] } };
     let trimSel = 'auto';
+    // v0.168: the back door is chosen like the trim: AUTO = the door suggested by the wall that covers most of the wall, or one picked
+    // v0.169 (his wish: "like the white one, but play with its colours to suit our floors and walls"): the white panel door recoloured by
+    // the code along a ramp (dark, middle, light); the brass knob keeps its colour. Made once, kept (doorPic).
+    const DOORS = { orig: { name: 'RUSTIC PLANK DOOR', spr: 'house_door' }, white: { name: 'WHITE PANEL DOOR', spr: 'door_white' },
+      sage: { name: 'SAGE PANEL DOOR', base: 'door_white', ramp: [[44, 62, 48], [124, 148, 116], [176, 198, 164]] },
+      oak: { name: 'OAK PANEL DOOR', base: 'door_white', ramp: [[78, 46, 24], [184, 134, 84], [226, 186, 134]] },
+      pink: { name: 'ROSE PANEL DOOR', base: 'door_white', ramp: [[120, 62, 74], [220, 150, 162], [246, 206, 212]] },
+      blue: { name: 'BLUE PANEL DOOR', base: 'door_white', ramp: [[42, 56, 76], [112, 134, 158], [170, 188, 206]] },
+      black: { name: 'BLACK PANEL DOOR', base: 'door_white', ramp: [[10, 10, 12], [44, 42, 46], [92, 90, 92]] } };
+    const doorCache = {};
+    function doorPic(k) {
+      const D = DOORS[k]; if (!D) return null;
+      if (!D.base) return S()[D.spr];
+      const src = S()[D.base]; if (!src) return null;
+      if (doorCache[k] && doorCache[k].src === src) return doorCache[k].cv;
+      const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height;
+      const g = cv.getContext('2d'); g.drawImage(src, 0, 0);
+      const im = g.getImageData(0, 0, cv.width, cv.height), d = im.data, [c0, c1, c2] = D.ramp;
+      for (let i = 0; i < d.length; i += 4) {
+        if (!d[i + 3]) continue;
+        const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+        if (mx - mn > 45) continue;   // the brass knob
+        const L = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11, t = Math.max(0, Math.min(1, (L - 86) / (240 - 86)));
+        const [a, b, f] = t < 0.55 ? [c0, c1, t / 0.55] : [c1, c2, (t - 0.55) / 0.45];
+        for (let q = 0; q < 3; q++) d[i + q] = Math.round(a[q] + (b[q] - a[q]) * f);
+      }
+      g.putImageData(im, 0, 0); doorCache[k] = { src, cv }; return cv;
+    }
+    let doorSel = 'auto';
+    function doorNow() {
+      if (doorSel !== 'auto' && DOORS[doorSel]) return doorSel;
+      const n = {}; for (const t of wallMap) n[t] = (n[t] || 0) + 1;
+      const top = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+      const d = WALLS[top] && WALLS[top].door; return DOORS[d] && doorPic(d) ? d : 'orig';
+    }
     const trimCache = {};
     function trimNow() {
       if (trimSel !== 'auto' && TRIMS[trimSel]) return trimSel;
@@ -6268,7 +6305,7 @@
         const L = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
         if (L < 16) {   // v0.166 (his note: a black line between a light wall and a light floor): outlines take the trim's own dark tone,
           const px = (i >> 2) % cv.width, py = (i >> 2) / cv.width | 0;   // and the lowest dark row of the baseboard is left out so the floor meets it softly
-          if (py === WB && px > 10 && px < RW - 11) { d[i + 3] = 0; continue; }
+          if (py === WB && px > 10 && px < cv.width - 11) { d[i + 3] = 0; continue; }
           for (let k = 0; k < 3; k++) d[i + k] = c0[k]; continue;
         }
         const t = Math.max(0, Math.min(1, (L - 16) / (134 - 16)));
@@ -6278,9 +6315,64 @@
       g.putImageData(im, 0, 0); trimCache[key] = { src, cv }; return cv;
     }
     let tab = 'furn', selF = 'orig', selW = 'orig', paintKind = null, paintHover = null;   // v0.158
-    const CELL = 16, WB = 74, FC = Math.ceil(RW / CELL), FR = Math.ceil((RH - WB) / CELL), WC = Math.ceil(RW / CELL);
+    const CELL = 16, WB = 74; let FC = Math.ceil(RW / CELL), FR = Math.ceil((RH - WB) / CELL), WC = Math.ceil(RW / CELL);
     let floorMap = new Array(FC * FR).fill('orig'), wallMap = new Array(WC).fill('orig'), roomCv = null, roomDirty = true;
     const DOOR_POS = { x: 129, y: 10 }, FIRE_POS = { x: 190, y: 0 };   // the back door and the fireplace (pieces of their own)
+    // ---- v0.170 (his wish: the house stays the same outside, it grows INSIDE): room levels ----
+    // A bigger room is the first room stretched: new wall and floor open on the LEFT (a copy of the plain strip x 20-110 of the first room,
+    // no door or fireplace in it) and at the FRONT (a copy of the plain rows 100-132). Everything that was already there - furniture,
+    // painted floor and wall, the back door, the fireplace, the entrance - moves with the old part, so nothing changes place against it.
+    const LEVELS = [null, { w: 299, h: 168 }, { w: 395, h: 184 }, { w: 491, h: 200 }];
+    let level = 1;
+    const SX0 = 20, SXL = 90, SY0 = 100, SYL = 32;   // the plain strips of the first room that are repeated
+    function segs(a, b, cut, len, d) {   // target range [a, b) of the bigger room -> runs of [target, source, length, mirrored] in the first room
+      // the repeated strip is laid forward, mirrored, forward... so boards, grain and planks run on across every joint (no visible seam)
+      const out = []; let x = a;
+      while (x < b) {
+        let sx, run, flip = false;
+        if (x < cut) { sx = x; run = Math.min(cut, b) - x; }
+        else if (x < cut + d) {
+          const q = x - cut, rep = Math.floor(q / len), k = q % len; run = Math.min(len - k, cut + d - x, b - x);
+          flip = rep % 2 === 1; sx = flip ? cut + len - k - run : cut + k;
+        }
+        else { sx = x - d; run = b - x; }
+        out.push([x, sx, run, flip]); x += run;
+      }
+      return out;
+    }
+    function blitMapped(g, src, x0, y0, w, h) {   // draw a part of a first-room picture (299 x 168) into the bigger room
+      const dx = RW - 299, dy = RH - 168;
+      for (const [ty, sy, rh, fy] of segs(y0, y0 + h, SY0, SYL, dy)) for (const [tx, sx, rw, fx] of segs(x0, x0 + w, SX0, SXL, dx)) {
+        if (!fx && !fy) { g.drawImage(src, sx, sy, rw, rh, tx, ty, rw, rh); continue; }
+        g.save(); g.translate(fx ? tx + rw : tx, fy ? ty + rh : ty); g.scale(fx ? -1 : 1, fy ? -1 : 1);
+        g.drawImage(src, sx, sy, rw, rh, 0, 0, rw, rh); g.restore();
+      }
+    }
+    function geom() {   // everything that depends on the size
+      const dx = RW - 299;
+      DOOR_X = 150 + dx; FRONT = RH - 11;
+      HEARTH.x = 190 + dx; DOORWAY.x = DOOR_X - 15; DOORWAY.y = RH - 30; BACKDOOR.x = 126 + dx; FIRE.x = 216 + dx;
+      DOOR_POS.x = 129 + dx; FIRE_POS.x = 190 + dx;
+      FC = Math.ceil(RW / CELL); FR = Math.ceil((RH - WB) / CELL); WC = Math.ceil(RW / CELL);
+      roomDirty = true; camInit = false;
+    }
+    function setLevel(L, move) {   // move = the room is being enlarged now: shift what is in it with the old part
+      L = Math.max(1, Math.min(LEVELS.length - 1, L | 0));
+      const o = { w: RW, FC, FR, WC };
+      RW = LEVELS[L].w; RH = LEVELS[L].h; level = L; geom();
+      if (!move) { floorMap = new Array(FC * FR).fill('orig'); wallMap = new Array(WC).fill('orig'); return; }
+      const dx = RW - o.w, sc = Math.round(dx / CELL);
+      const most = (m) => { const n = {}; for (const t of m) n[t] = (n[t] || 0) + 1; return Object.keys(n).sort((a, b) => n[b] - n[a])[0]; };
+      const f0 = most(floorMap), w0 = most(wallMap), nf = new Array(FC * FR), nw = new Array(WC);
+      for (let r = 0; r < FR; r++) for (let c = 0; c < FC; c++) {
+        const oc = c - sc, or = Math.min(r, o.FR - 1);
+        nf[r * FC + c] = oc >= 0 && oc < o.FC ? floorMap[or * o.FC + oc] : f0;   // new rows repeat the last row; new columns take the main floor
+      }
+      for (let c = 0; c < WC; c++) { const oc = c - sc; nw[c] = oc >= 0 && oc < o.WC ? wallMap[oc] : w0; }
+      floorMap = nf; wallMap = nw;
+      for (const p of placed) if (!isTop(p)) p.x += dx;
+      rx += dx; roomDirty = true;
+    }
     function compose() {
       const SP = S(), need = ['house_shell', 'house_door', 'house_fire'];
       for (const k of need) if (!SP[k]) return null;
@@ -6289,7 +6381,7 @@
       const cv = roomCv || document.createElement('canvas'); cv.width = RW; cv.height = RH;
       const g = cv.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, RW, RH);
       const fill = (spr, x0, y0, w, h, oy) => {   // the tile picture repeated, anchored to the room (so neighbouring cells of one type join)
-        if (spr === SP.house_room) { g.drawImage(spr, x0, y0, w, h, x0, y0, w, h); return; }   // v0.160: ORIGINAL = the same place of the first picture
+        if (spr === SP.house_room) { blitMapped(g, spr, x0, y0, w, h); return; }   // v0.160: ORIGINAL = the same place of the first picture (v0.170: stretched with the room)
         for (let y = y0; y < y0 + h; y++) { const ty = ((y - oy) % spr.height + spr.height) % spr.height;
           for (let x = x0; x < x0 + w;) { const tx = x % spr.width, run = Math.min(spr.width - tx, x0 + w - x); g.drawImage(spr, tx, ty, run, 1, x, y, run, 1); x += run; } }
       };
@@ -6308,7 +6400,7 @@
       // the same soft light on every floor and wall: a little shadow under the top beam and where the floor meets the wall
       for (const [y, a] of [[7, 0.16], [8, 0.13], [9, 0.10], [10, 0.06], [11, 0.03]]) for (let c = 0; c < WC; c++) if (!WALLS[wallMap[c]].orig) { g.fillStyle = `rgba(0,0,0,${a})`; g.fillRect(c * CELL, y, CELL, 1); }
       for (const [y, a] of [[WB, 0.10], [WB + 1, 0.06], [WB + 2, 0.03]]) for (let c = 0; c < FC; c++) if (!FLOORS[floorMap[c]].orig) { g.fillStyle = `rgba(0,0,0,${a})`; g.fillRect(c * CELL, y, CELL, 1); }   // (the original has its own light)
-      g.drawImage(trimShell(trimNow()), 0, 0); g.drawImage(SP.house_door, DOOR_POS.x, DOOR_POS.y); g.drawImage(SP.house_fire, FIRE_POS.x, FIRE_POS.y);
+      blitMapped(g, trimShell(trimNow()), 0, 0, RW, RH); g.drawImage(doorPic(doorNow()) || SP.house_door, DOOR_POS.x, DOOR_POS.y); g.drawImage(SP.house_fire, FIRE_POS.x, FIRE_POS.y);
       roomDirty = false; return cv;
     }
     const OWN0 = { bed: 1, tvstand: 1, tv: 1, sofa: 1 };   // what a new player has in the store (v0.154: + the TV table and the TV)
@@ -6808,12 +6900,43 @@
           row.appendChild(b);
         }
         document.getElementById('fp-stat').textContent += '  ·  TRIM: ' + (trimSel === 'auto' ? 'AUTO (' + TRIMS[trimNow()].name + ')' : TRIMS[trimSel].name);
+        // v0.168: the DOOR row
+        const drow = document.getElementById('fp-door-row'); drow.innerHTML = '';
+        for (const k of ['auto'].concat(Object.keys(DOORS))) {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'fp-dr' + (k === doorSel ? ' sel' : '');
+          if (k === 'auto') { b.textContent = 'AUTO'; b.title = 'FOLLOWS THE WALL'; }
+          else { const spr = doorPic(k); b.title = DOORS[k].name; if (spr) { const cv = document.createElement('canvas'); cv.width = spr.width; cv.height = spr.height; cv.getContext('2d').drawImage(spr, 0, 0); b.appendChild(cv); } }
+          b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); AUDIO.unlock(); doorSel = k; roomDirty = true; AUDIO.playFootstep('wood', false); GAME.save(); renderPanel(); });
+          drow.appendChild(b);
+        }
       }
+      document.getElementById('fp-door').classList.toggle('show', tab === 'wall');
+    }
+    function renderRoom() {   // v0.170: the ROOM tab - the size of the room (more rooms will come here later)
+      document.getElementById('fp-trim').classList.remove('show'); document.getElementById('fp-door').classList.remove('show');
+      const grid = document.getElementById('fp-grid'); grid.innerHTML = '';
+      for (let k = 0; k < PER; k++) {
+        const b = document.createElement('button'); b.type = 'button'; const L = k + 1;
+        b.className = 'fp-slot' + (L < LEVELS.length ? '' : ' empty') + (L === level ? ' sel' : '');
+        if (L < LEVELS.length) { b.textContent = L <= level ? 'SIZE ' + L : 'SIZE ' + L; b.style.fontFamily = 'var(--font-title)'; b.style.fontSize = '7px'; b.style.opacity = L <= level ? '1' : '0.5'; }
+        grid.appendChild(b);
+      }
+      const max = LEVELS.length - 1;
+      document.getElementById('fp-count').textContent = 'LIVING ROOM';
+      document.getElementById('fp-page').textContent = '1/1';
+      const big = document.getElementById('fp-big'); big.width = 1; big.height = 1;
+      document.getElementById('fp-name').textContent = 'LIVING ROOM · SIZE ' + level + '/' + max;
+      document.getElementById('fp-stat').textContent = 'FLOOR: ' + FC + ' X ' + FR + ' TILES';
+      document.getElementById('fp-desc').textContent = level < max ? 'MAKE THE ROOM BIGGER INSIDE. NEW SPACE OPENS ON THE LEFT AND AT THE FRONT; EVERYTHING YOU PLACED STAYS WHERE IT IS IN THE ROOM.' : 'THE ROOM HAS ITS BIGGEST SIZE. NEW ROOMS WILL COME LATER.';
+      const bp = document.getElementById('fp-place'); bp.textContent = level < max ? 'EXPAND' : 'MAX SIZE'; bp.disabled = level >= max;
+      document.getElementById('fp-store').style.display = 'none';
     }
     function renderPanel() {
       document.querySelectorAll('.fp-tab').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
+      document.getElementById('fp-store').style.display = '';
+      if (tab === 'room') { renderRoom(); return; }
       if (tab !== 'furn') { renderTiles(); return; }
-      document.getElementById('fp-trim').classList.remove('show');
+      document.getElementById('fp-trim').classList.remove('show'); document.getElementById('fp-door').classList.remove('show');
       document.getElementById('fp-store').textContent = 'STORE';
       const grid = document.getElementById('fp-grid'); grid.innerHTML = '';
       const list = IDS.filter((id) => (own[id] || 0) > 0);
@@ -6865,7 +6988,9 @@
       po.addEventListener('pointerdown', (e) => { e.preventDefault(); down = true; po.setPointerCapture(e.pointerId); const p = roomPt(e); paintAt(p.x, p.y); });
       po.addEventListener('pointermove', (e) => { const p = roomPt(e); if (down) paintAt(p.x, p.y); else paintHover = cellAt(p.x, p.y); });
       for (const ev of ['pointerup', 'pointercancel']) po.addEventListener(ev, () => { down = false; });
-      tap('fp-place', () => { if (tab !== 'furn') { startPaint(tab); return; } const n = inStore(sel); if (n > 0) startPlace(sel, -1); else { const i = placed.findIndex((p) => p.id === sel); if (i >= 0) startPlace(sel, i); } });
+      tap('fp-place', () => {
+        if (tab === 'room') { if (level < LEVELS.length - 1) { setLevel(level + 1, true); AUDIO.playFootstep('wood', true); GAME.save(); GAME.showToast('THE ROOM IS BIGGER NOW'); renderPanel(); } return; }   // v0.170
+        if (tab !== 'furn') { startPaint(tab); return; } const n = inStore(sel); if (n > 0) startPlace(sel, -1); else { const i = placed.findIndex((p) => p.id === sel); if (i >= 0) startPlace(sel, i); } });
       tap('fp-store', () => { if (tab !== 'furn') { fillAll(tab); renderPanel(); return; } store(sel); });
       tap('fp-prev', () => { page = Math.max(0, page - 1); renderPanel(); });
       tap('fp-next', () => { page++; renderPanel(); });
@@ -6894,10 +7019,12 @@
       ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', up);
     }
 
-    function serialize() { return { inside: on && phase !== 'out', tv: 2, tr: trimSel, fl: floorMap.slice(), wl: wallMap.slice(), own: Object.assign({}, own), placed: placed.map((p) => isTop(p) ? { id: p.id, on: p.on, ox: p.ox } : { id: p.id, r: p.r || 0, x: p.x, y: p.y, u: p.u }) }; }
+    function serialize() { return { inside: on && phase !== 'out', lv: level, tv: 2, tr: trimSel, dr: doorSel, fl: floorMap.slice(), wl: wallMap.slice(), own: Object.assign({}, own), placed: placed.map((p) => isTop(p) ? { id: p.id, on: p.on, ox: p.ox } : { id: p.id, r: p.r || 0, x: p.x, y: p.y, u: p.u }) }; }
     function restore(d) {
       if (!d) return;
+      if (d.lv !== level) setLevel(d.lv || 1, false);   // v0.170: the room size first (the maps and the furniture belong to it)
       trimSel = TRIMS[d.tr] ? d.tr : 'auto';   // v0.162
+      doorSel = DOORS[d.dr] ? d.dr : 'auto';   // v0.168
       const old = d.tv !== 2;   // v0.160: before ORIGINAL existed, 'wood' was the untouched default
       if (Array.isArray(d.fl) && d.fl.length === floorMap.length) floorMap = d.fl.map((t) => (old && t === 'wood') || !FLOORS[t] ? 'orig' : t);   // v0.157
       if (Array.isArray(d.wl) && d.wl.length === wallMap.length) wallMap = d.wl.map((t) => (old && t === 'wood') || !WALLS[t] ? 'orig' : t);
