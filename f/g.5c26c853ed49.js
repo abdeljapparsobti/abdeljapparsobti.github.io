@@ -7439,6 +7439,10 @@
         { id: 'navy', name: 'NAVY BLUE', desc: 'DEEP DARK BLUE PAINT ON OLD PLANKS.' },
         { id: 'oak', name: 'LIGHT OAK', desc: 'NATURAL HONEY OAK WITH ITS GRAIN SHOWING.' },
         { id: 'red', name: 'BARN RED', desc: 'WARM DARK RED, LIKE AN OLD BARN DOOR.' }] };
+    // v0.186: he removed the outside styling from the game ("I didn't understand anything; remove it until I think of something
+    // professional; keep the inside as it is"). OFF = no STYLE HOUSE button and the house always shows its original look; the code,
+    // the layers and the saves are kept for the day he decides (true = back as v0.185).
+    const EXT_ENABLED = false;
     const EXT_STYLES = [];   // whole looks (a material for every part), when more parts have materials
     const extParts = () => EXT_PARTS.filter((p) => (EXT_MATS[p.id] || []).length > 1);   // (in the panel: extMats, the loaded ones)
     let extCur = {}, extDraft = null, extSlots = [null, null, null, null], extSec = 'parts', extPart = 'roof', extSlot = 0;
@@ -7450,7 +7454,7 @@
         for (const t of HOUSE_PARTS_RLE.split('.')) { const v = +t[0], n = parseInt(t.slice(1), 36); lab.fill(v, p, p + n); p += n; }
         extLab = { w: HOUSE_PARTS_W, h: HOUSE_PARTS_H, lab, masks: {} };
       }
-      for (const k in EXT_LAYER_B64) if (!extImgs[k]) { const im = new Image(); extImgs[k] = im; im.onerror = () => { im._bad = true; }; im.src = 'data:image/png;base64,' + EXT_LAYER_B64[k]; }
+      for (const k in EXT_LAYER_B64) if (!extImgs[k]) { const im = new Image(); extImgs[k] = im; im.onerror = () => { im._bad = true; }; im.src = IMG(EXT_LAYER_B64[k]); }
     }
     // v0.183: a layer that cannot load no longer blocks everything (its material is just hidden)
     const extOk = (k) => !!(extImgs[k] && extImgs[k].complete && extImgs[k].naturalWidth);
@@ -7479,9 +7483,11 @@
       return cv;
     }
     function extApplyWorld() {   // the house in the world takes the saved design
-      const key = JSON.stringify(extCur); if (extApplied === key) return true;
+      const use = EXT_ENABLED ? extCur : {};   // v0.186
+      const key = JSON.stringify(use); if (extApplied === key) return true;
+      if (!EXT_ENABLED) { const src = extBase(); if (!src) return false; src._ext = key; S().farmhouse = src; extApplied = key; return true; }
       extLoad(); const src = extBase(); if (!src || !extReady()) return false;
-      const cv = Object.keys(extCur).length ? extRender(extCur) : src; if (!cv) return false;
+      const cv = Object.keys(use).length ? extRender(use) : src; if (!cv) return false;
       cv._ext = key; S().farmhouse = cv; extApplied = key; return true;   // (_ext: the maps redraw the house)
     }
     function extKick() { if (!extApplyWorld()) setTimeout(extKick, 300); }   // (tried again until the pictures are loaded)
@@ -7490,7 +7496,7 @@
     // the STYLE HOUSE panel: PARTS (the materials of each part), READY STYLES and MY DESIGNS (when more parts have materials).
     // Everything shows at once on the house in the preview; SAVE puts it on the house, CANCEL not.
     const extOpen = () => document.getElementById('ext-panel').classList.contains('show');
-    function canStyle(st0) { return !on && phase === 'off' && extParts().length > 0 && canEnter(st0); }
+    function canStyle(st0) { return EXT_ENABLED && !on && phase === 'off' && extParts().length > 0 && canEnter(st0); }
     // v0.183: on his phone the button did nothing (it returned silently while the pictures were not ready). Now it waits for them
     // (ONE MOMENT...), and any error shows its reason on screen instead of nothing.
     let extWait = 0;
@@ -9781,6 +9787,50 @@
     return { update, adjust, step, drawGround, drawSky, toggle: () => (force = force ? 0 : 1), forced: () => !!force, _test: (o) => { if ('wet' in o) wet = o.wet; if ('cloud' in o) cloud = o.cloud; if ('rain' in o) rain = o.rain; }, state: () => ({ rain: +rain.toFixed(2), cloud: +cloud.toFixed(2), wet: +wet.toFixed(2), drops: drops.length, rings: rings.length, puddles: PUD ? PUD.length : 0 }), episode };
   })();
 
+  // v0.187: THE DOG (his companion, a black and white collie; brown/white and tricolour later with the same prompts, assets/dog/PROMPTS.md).
+  // Stage 1 (his choice, 15% of the week left): side view only, facing right in the sheet (left = mirrored): 8 walk frames (video
+  // 1000150604, loop 202-224 of 25 frames) + 1 standing frame, 46x35, feet at (23, 33), tools/build_dog.py (scale 0.04777 = 30 px tall).
+  // He follows the farmer ON THE FARMER'S OWN PATH (a trail of his steps), so he never cuts through fences, water or the house.
+  const DOG_BLACK_SIDE_B64 = "@17:4";
+  const DOG = (() => {
+    const FW = 46, FH = 35, AX = 23, AY = 33, NW = 8, STRIDE = 30, GAP = 30;
+    let img = null, ok = false, trail = [], dc = 0, fx = 0;
+    const d = { x: 0, y: 0, face: 'right', v: 0, anim: 0, moving: false, pant: 0, placed: false };
+    function load() { if (img) return; img = new Image(); img.onload = () => { ok = true; }; img.src = IMG(DOG_BLACK_SIDE_B64);   // v0.188: IMG(), on the published site the picture is in a pack file ('@pack:n') }
+    function restart() { const p = PLAYER.state; trail = [{ x: d.x, y: d.y, c: 0 }, { x: p.x, y: p.y, c: Math.max(0.01, Math.hypot(p.x - d.x, p.y - d.y)) }]; dc = 0; }
+    function place() { const p = PLAYER.state; d.x = p.x - 26; d.y = p.y + 2; d.placed = true; restart(); }
+    function update(dt) {
+      load(); if (!d.placed) place();
+      if (HOUSE.active()) { d.v = 0; d.moving = false; d.pant = Math.max(0, d.pant - dt); return; }   // he waits outside
+      const p = PLAYER.state, last = trail[trail.length - 1], step = Math.hypot(p.x - last.x, p.y - last.y);
+      if (step > 90) restart();   // the farmer jumped (out of the house, a new game...): a fresh trail from where the dog is
+      else if (step >= 2) trail.push({ x: p.x, y: p.y, c: last.c + step });
+      const end = trail[trail.length - 1].c;
+      if (end - GAP - dc > 320) dc = end - GAP - 200;   // far behind (the farmer on horseback): he catches up
+      const lag = end - GAP - dc, vt = lag > 0 ? Math.min(lag * 3.2, 240) : 0;
+      d.v += (vt - d.v) * Math.min(1, dt * 7); if (vt === 0 && d.v < 2) d.v = 0;
+      dc = Math.min(dc + d.v * dt, Math.max(dc, end - GAP));
+      while (trail.length > 2 && trail[1].c <= dc) trail.shift();
+      const a = trail[0], b = trail[1] || a, t = b.c > a.c ? Math.max(0, Math.min(1, (dc - a.c) / (b.c - a.c))) : 1;
+      const nx = a.x + (b.x - a.x) * t, ny = a.y + (b.y - a.y) * t;
+      if (dt > 0) fx += ((nx - d.x) / dt - fx) * Math.min(1, dt * 8);
+      d.x = nx; d.y = ny; d.moving = d.v > 6;
+      if (d.moving) { d.anim += d.v * dt / (STRIDE / NW); if (fx > 12) d.face = 'right'; else if (fx < -12) d.face = 'left'; }
+      else if (Math.abs(p.x - d.x) > 10) d.face = p.x > d.x ? 'right' : 'left';   // standing: he looks at the farmer
+      d.pant = d.moving ? 3 : Math.max(0, d.pant - dt);
+    }
+    function pushDraw(dl, cx, cy, vw, vh) { if (ok && d.placed && d.x + 30 > cx && d.x - 30 < cx + vw && d.y + 6 > cy && d.y - 40 < cy + vh) dl.push({ type: 'dog', sortY: d.y }); }
+    function draw(g, cx, cy, lift) {
+      const k = d.moving ? Math.floor(d.anim) % NW : NW, x = Math.round(d.x - cx), y = Math.round(d.y - cy) - lift;
+      g.fillStyle = 'rgba(20, 30, 15, 0.22)'; g.fillRect(x - 12, y - 1, 24, 2); g.fillRect(x - 9, y - 2, 18, 4);
+      if (d.face === 'right') { g.drawImage(img, k * FW, 0, FW, FH, x - AX, y - AY, FW, FH); return; }
+      g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(img, k * FW, 0, FW, FH, -AX, -AY, FW, FH); g.restore();
+    }
+    function serialize() { return d.placed ? { x: Math.round(d.x * 10) / 10, y: Math.round(d.y * 10) / 10, face: d.face } : null; }
+    function restore(o) { if (!o || !isFinite(o.x) || !isFinite(o.y)) return; d.x = o.x; d.y = o.y; d.face = o.face === 'left' ? 'left' : 'right'; d.placed = true; restart(); }
+    return { update, pushDraw, draw, serialize, restore, state: d, soundAt: () => [d.x, d.y], panting: () => (HOUSE.active() ? 0 : Math.min(1, d.pant / 1.5)) };
+  })();
+
   const RENDERER = (() => {
     // v0.144 (his order 2026-12-15: «ارجعها»): the front view goes back to the old v0.15 horse + rider that worked; the
     // two-layer front (v0.142-v0.143b) stays in the file, switched off here
@@ -10259,6 +10309,7 @@
       }
       if (!SNAP) NESTS.pushDraw(drawList);   // v0.79: a hen on the coop's little ramp
       if (!SNAP) BASKET.pushDraw(drawList);   // v0.89
+      if (!SNAP) DOG.pushDraw(drawList, cx, cy, viewW, viewH);   // v0.187
       drawList.sort((a, b) => a.sortY - b.sortY);
 
       const pState = PLAYER.state;
@@ -10280,6 +10331,8 @@
             WADE.drawSunk(ctx, fs, py, -4000, 8000, (dy) => ctx.drawImage(farmerSpr, px - (farmerSpr._ax || 16), py - (farmerSpr._ay || 39) - lift + dy), px, 7, time, pState.moving);
             ctx.globalAlpha = 1;
           }
+        } else if (item.type === 'dog') {
+          DOG.draw(ctx, cx, cy, bridgeLift(DOG.state.x, DOG.state.y));   // v0.187
         } else if (item.type === 'basket') {
           BASKET.drawGround(ctx, Math.round(item.x - cx), Math.round(item.y - cy));
         } else if (item.type === 'nesthen') {
@@ -10735,7 +10788,7 @@
      water play until their files come). */
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
-  SND_LIB.night_crickets = "@17:4";
+  SND_LIB.night_crickets = "@17:5";
   // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
   SND_LIB.frog = "@18:0";
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
@@ -10750,6 +10803,8 @@
   SND_LIB.rain_on_coop_roof = "@23:0";
   // v0.119: lake_lap removed (the user: bad, not in harmony with the game - 20 single laps at random sounded broken)
   // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
+  // v0.187: the dog's panting and paws, from his walk video 1000150604 (1-9 s, 8 s loop, the end flows into the start)
+  SND_LIB.dog_pant = "@23:1";
   const AMBIENCE = (() => {
     const rnd = (a, b) => a + Math.random() * (b - a);
     const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -10764,7 +10819,8 @@
       { key: 'river',          vol: 0.8,  place: 'river', near: 30, far: 480, p: 0.5, w: () => 1 },   // v0.116: a long source: heard far, louder step by step
       { key: 'river_mouth',    vol: 0.75, pt: [1480, 1400], near: 30, far: 320, p: 0.7, w: () => 1 },   // v0.115: where the river pours into the lake
       { key: 'lake',           vol: 0.5,  place: 'still', near: 18, far: 240, p: 0.8, bright: 9000, w: () => (0.6 + 0.4 * gust) * (1 - 0.25 * nightW()) + 0.3 * RAIN },   // v0.121: a calm lake: softer, mostly heard close to the bank, the waves come with the wind and are calmer at night
-      { key: 'lake_frogs',     vol: 0.6,  place: 'still', near: 30, far: 380, p: 0.6, w: () => 0.1 + 0.9 * nightW() }
+      { key: 'lake_frogs',     vol: 0.6,  place: 'still', near: 30, far: 380, p: 0.6, w: () => 0.1 + 0.9 * nightW() },
+      { key: 'dog_pant',       vol: 0.5,  at: DOG.soundAt, near: 20, far: 220, p: 0.8, w: DOG.panting }   // v0.187: his panting + paws while he walks
     ];
     // single calls, now and then (every = seconds between two tries; w = how likely at this hour)
     const CALLS = [
@@ -10835,7 +10891,8 @@
     // v0.121: how much the still water moves where the ear is: the open lake 1, the pond 0.6, the swamp among the reeds 0.35
     function waterMood(L) { const p = nearestWater('still', L.x, L.y); if (!p) return 1; if (FOREST_LAKE.swamp(p.x, p.y) > 0.5) return 0.35; return Math.hypot((p.x - 1376) / 108, (p.y - 852) / 74) < 1.6 ? 0.6 : 1; }
     function loopTick(e, L, ac, now) {
-      const pl = e.pt ? spot(e.pt[0], e.pt[1], e.near, e.far, L, 0, e.p) : !e.place ? { k: 1, pan: 0, t: 0 } : (() => { const p = nearestWater(e.place, L.x, L.y); return p ? spot(p.x, p.y, e.near, e.far, L, 8, e.p) : { k: 0, pan: 0, t: 1 }; })();
+      const ept = e.at ? e.at() : e.pt;   // v0.187: a loop that moves (the dog)
+      const pl = ept ? spot(ept[0], ept[1], e.near, e.far, L, 0, e.p) : !e.place ? { k: 1, pan: 0, t: 0 } : (() => { const p = nearestWater(e.place, L.x, L.y); return p ? spot(p.x, p.y, e.near, e.far, L, 8, e.p) : { k: 0, pan: 0, t: 1 }; })();
       const want = e.vol * Math.max(0, e.w()) * pl.k * (e.key === 'lake' ? waterMood(L) : 1) * MIX, b = want > 0.002 ? buf(e.key) : null;   // v0.118: the file is only needed when heard
       if (e.bright && live[e.key]) live[e.key].bright = e.bright;
       drive(e.key, b, b ? want : 0, pl, ac, now, 1, 0.5);
@@ -11064,6 +11121,7 @@
           chickens: CHICKENS.serialize(),
           nests: NESTS.serialize(),   // v0.79: the eggs and the hens' laying hours
           basket: BASKET.serialize(),   // v0.89
+          dog: DOG.serialize(),   // v0.187
           ui: { zoom: zoomIndex, minimap: minimapOpen, skin: SKINS.id(), light: lightOn }
         };
         localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -11111,6 +11169,7 @@
       CHICKENS.restore(d.chickens, !!d.pen);
       NESTS.restore(d.nests);   // v0.79: after the clock and the birds
       BASKET.restore(d.basket);   // v0.89
+      DOG.restore(d.dog);   // v0.187
     }
 
     function cycleZoom() {
@@ -11248,6 +11307,7 @@
           WADE.track('horseB', HORSE.x - hd * 26, HORSE.y, 'horse', dt); }
         GATE.update(dt);  // v0.44
         CHICKENS.update(dt);
+        DOG.update(dt);   // v0.187
         NESTS.update(dt);   // v0.79
         hudTimer += dt;
         if (hudTimer >= 0.14) {
@@ -11274,6 +11334,7 @@
             bodies.push({ x: HORSE.x, y: HORSE.y, r: 18, s: 6 });
           }
           for (const ck of CHICKENS.list) bodies.push({ x: ck.x, y: ck.y, r: 6, s: 3 });
+          if (DOG.state.placed) bodies.push({ x: DOG.state.x, y: DOG.state.y, r: 8, s: 3 });   // v0.187: the wheat bends for the dog too
         }
         WHEAT.update(dt, time, bodies);
       }
