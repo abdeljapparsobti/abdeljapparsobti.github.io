@@ -7391,101 +7391,113 @@
     }
 
     // v0.180: which pixel of the house picture (outside) is which part: red channel = part x 30 (1 roof, 2 walls, 3 trim, 4 door,
-    // 5 chimney, 6 foundation, 7 never recoloured); tools/house_exterior_parts.py
+    // 5 chimney, 6 foundation, 7 never changed, 8 the air around the roof); tools/house_exterior_parts.py + tools/house_roof_layers.py
     const HOUSE_PARTS_B64 = "@16:6";
-    // ---- v0.180: the house OUTSIDE (his wish: "customise anything in it, professionally, so we change the house as we want, and beat
-    // Stardew by far" - Stardew only paints it). Every part of the house picture has its own colour: a part map (assets/house/exterior/
-    // house_parts.png, made by tools/house_exterior_parts.py from colours and boxes: red channel = part x 30) says which pixel is which;
-    // a part is recoloured keeping its light and shade (its own darkest..lightest mapped onto dark..base..light of the chosen colour).
-    // Glass, curtains, the lantern and the door handle never change. Materials and add-ons (vines, flower boxes...) come later.
+    // v0.181: the material layers (each = the house picture of a Gemini variant, only inside its part's zone)
+    const EXT_LAYER_B64 = {
+      roof_slate: "@17:0",
+      roof_shingles: "@17:1",
+      roof_thatch: "@17:2",
+      walls_walnut: "@17:3",
+      walls_white: "@17:4",
+      walls_fieldstone: "@17:5",
+      walls_brick: "@17:6",
+    };
+    // ---- v0.180/v0.181: the house OUTSIDE (his wish: "customise anything in it, professionally, so we change the house as we want, and beat
+    // Stardew by far"). v0.180 recoloured each part by code - he refused it: "no robotic random colours, a change that looks NATURAL".
+    // v0.181: each part has MATERIALS, each one DRAWN by Gemini (the same house_src.jpg with only that part changed, cut on the exact grid
+    // of the house by tools/house_material_cut.py, and its part kept by tools/house_roof_layers.py). The part map (house_parts.png, red
+    // = part x 30: 1 roof, 2 walls, 3 trim, 4 door, 5 chimney, 6 foundation, 7 never changed, 8 the air around the roof that a thick
+    // roof may fill) says where each part is; a material = a layer drawn over the house after its part's zone is cleared.
+    // A new material = its layer picture + one line in EXT_MATS. Parts with one material only do not show yet.
     const EXT_PARTS = [
-      { id: 'roof', k: 1, name: 'ROOF', desc: 'THE TILES OF THE ROOF, THE PORCH ROOF AND THE GABLE.' },
-      { id: 'walls', k: 2, name: 'WALLS', desc: 'THE WOODEN BOARDS OF THE WALLS AND OF THE GABLE.' },
-      { id: 'trim', k: 3, name: 'TRIM', desc: 'THE CORNER BEAMS, THE PORCH POSTS AND THE WINDOW FRAMES.' },
-      { id: 'door', k: 4, name: 'DOOR', desc: 'THE FRONT DOOR.' },
-      { id: 'chimney', k: 5, name: 'CHIMNEY', desc: 'THE CHIMNEY ON THE ROOF.' },
-      { id: 'base', k: 6, name: 'FOUNDATION', desc: 'THE STONE FOUNDATION AND THE STEPS.' }];
-    const EXT_COLORS = ['#b5462f', '#8c2f2a', '#c8743a', '#d9a441', '#e8d28a', '#7a9a4a', '#4f7a3e', '#6fa58c', '#3f6f6a', '#4a6fa5', '#2f4a78', '#8fb8d8',
-      '#7a6aa8', '#b07aa8', '#d98fa6', '#f0c0c8', '#f2efe6', '#e6d8b8', '#cfc6b4', '#a89f94', '#5f6670', '#3a3a40', '#8a5a34', '#5a3a22'];
-    const EXT_STYLES = [
-      { name: 'COUNTRY RED', d: {} },
-      { name: 'SEASIDE BLUE', d: { roof: '#4a6fa5', walls: '#e6d8b8', trim: '#f2efe6', door: '#4f7a3e', chimney: '#b5462f', base: '#a89f94' } },
-      { name: 'SWEET PASTEL', d: { roof: '#d98fa6', walls: '#f2efe6', trim: '#f2efe6', door: '#8fb8d8', chimney: '#f0c0c8', base: '#cfc6b4' } },
-      { name: 'STONE COTTAGE', d: { roof: '#5f6670', walls: '#cfc6b4', trim: '#5a3a22', door: '#8c2f2a', chimney: '#a89f94' } },
-      { name: 'FOREST CABIN', d: { roof: '#4f7a3e', walls: '#8a5a34', trim: '#5a3a22', door: '#d9a441' } },
-      { name: 'SUNNY MEADOW', d: { roof: '#3f6f6a', walls: '#e8d28a', trim: '#f2efe6', door: '#b5462f', base: '#cfc6b4' } },
-      { name: 'LAVENDER DREAM', d: { roof: '#7a6aa8', walls: '#f2efe6', trim: '#b07aa8', door: '#7a6aa8', chimney: '#cfc6b4', base: '#cfc6b4' } },
-      { name: 'MIDNIGHT', d: { roof: '#3a3a40', walls: '#2f4a78', trim: '#f2efe6', door: '#d9a441', chimney: '#5f6670', base: '#5f6670' } }];
-    let extCur = {}, extDraft = null, extSlots = [null, null, null, null], extSec = 'parts', extPart = 'roof', extStyle = 0, extSlot = 0;
-    let extLab = null, extStat = null, extLabLoading = false, extApplied = null;
-    function extLoadLabels() {   // the part map, read once
-      if (extLab || extLabLoading) return; extLabLoading = true;
-      const im = new Image();
-      im.onload = () => {
-        const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
-        const g = cv.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, im.width, im.height).data;
-        const lab = new Uint8Array(im.width * im.height); for (let i = 0; i < lab.length; i++) lab[i] = d[i * 4 + 3] ? Math.round(d[i * 4] / 30) : 0;
-        extLab = { w: im.width, h: im.height, lab };
-      };
-      im.src = 'data:image/png;base64,' + HOUSE_PARTS_B64;
+      { id: 'roof', zone: [1, 8], name: 'ROOF', y0: 0, y1: 126 },
+      { id: 'walls', zone: [2], name: 'WALLS', y0: 40, y1: 205 },
+      { id: 'trim', zone: [3], name: 'TRIM', y0: 110, y1: 215 },
+      { id: 'door', zone: [4], name: 'DOOR', y0: 125, y1: 205 },
+      { id: 'chimney', zone: [5], name: 'CHIMNEY', y0: 0, y1: 70 },
+      { id: 'base', zone: [6], name: 'FOUNDATION', y0: 185, y1: 244 }];
+    const EXT_MATS = {
+      roof: [{ id: 'orig', name: 'RED CLAY TILES', desc: 'THE ORIGINAL ROOF: WARM RED CLAY TILES.' },
+        { id: 'slate', name: 'GREY SLATE', desc: 'COOL BLUE-GREY SLATE. SOLID AND CLASSIC.' },
+        { id: 'shingles', name: 'CEDAR SHINGLES', desc: 'WOODEN SHINGLES, SILVERED BY THE SUN AND THE RAIN.' },
+        { id: 'thatch', name: 'STRAW THATCH', desc: 'THICK GOLDEN STRAW, LIKE AN OLD COUNTRY COTTAGE.' }],
+      walls: [{ id: 'orig', name: 'PINE BOARDS', desc: 'THE ORIGINAL WALLS: WARM BROWN WOODEN BOARDS.' },   // v0.182
+        { id: 'walnut', name: 'DARK WALNUT', desc: 'DEEP DARK WOODEN BOARDS WITH A RICH GRAIN.' },
+        { id: 'white', name: 'WHITE PAINTED BOARDS', desc: 'OLD WHITE PAINT, SOFTLY WORN BY THE YEARS.' },
+        { id: 'fieldstone', name: 'FIELDSTONE', desc: 'ROUNDED COUNTRY STONES SET IN MORTAR.' },
+        { id: 'brick', name: 'RED BRICK', desc: 'OLD RED BRICKS WITH LIGHT MORTAR LINES.' }] };
+    const EXT_STYLES = [];   // whole looks (a material for every part), when more parts have materials
+    const extParts = () => EXT_PARTS.filter((p) => (EXT_MATS[p.id] || []).length > 1);   // (in the panel: extMats, the loaded ones)
+    let extCur = {}, extDraft = null, extSlots = [null, null, null, null], extSec = 'parts', extPart = 'roof', extSlot = 0;
+    let extLab = null, extLabLoading = false, extApplied = null;
+    const extImgs = {};   // the material layers, loaded once
+    function extLoad() {
+      if (!extLab && !extLabLoading) {
+        extLabLoading = true; const im = new Image();
+        im.onload = () => {
+          const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
+          const g = cv.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, im.width, im.height).data;
+          const lab = new Uint8Array(im.width * im.height); for (let i = 0; i < lab.length; i++) lab[i] = d[i * 4 + 3] ? Math.round(d[i * 4] / 30) : 0;
+          extLab = { w: im.width, h: im.height, lab };
+        };
+        im.onerror = () => { extLabLoading = false; };   // v0.183: tried again next time
+        im.src = 'data:image/png;base64,' + HOUSE_PARTS_B64;
+      }
+      for (const k in EXT_LAYER_B64) if (!extImgs[k]) { const im = new Image(); extImgs[k] = im; im.onerror = () => { im._bad = true; }; im.src = 'data:image/png;base64,' + EXT_LAYER_B64[k]; }
     }
+    // v0.183: a layer that cannot load no longer blocks everything (its material is just hidden)
+    const extOk = (k) => !!(extImgs[k] && extImgs[k].complete && extImgs[k].naturalWidth);
+    const extReady = () => !!extLab && Object.keys(EXT_LAYER_B64).every((k) => extImgs[k] && (extImgs[k]._bad || (extImgs[k].complete && extImgs[k].naturalWidth)));
+    const extMats = (pid) => (EXT_MATS[pid] || []).filter((m) => m.id === 'orig' || extOk(pid + '_' + m.id));
     function extBase() { const SP = S(); if (!SP.farmhouse_base && SP.farmhouse) SP.farmhouse_base = SP.farmhouse; return SP.farmhouse_base || null; }
-    const hex2rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-    const rgb2hex = (r, g, b) => '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
-    function rgb2hsl(r, g, b) {
-      r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; let h = 0, s = 0;
-      if (mx !== mn) { const d = mx - mn; s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
-        h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; }
-      return [h, s * 100, l * 100];
-    }
-    function hsl2hex(h, s, l) {
-      s /= 100; l /= 100; const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
-      return rgb2hex(f(0) * 255, f(8) * 255, f(4) * 255);
-    }
-    function extRender(design) {   // the house picture in a design (null = not ready yet)
-      const src = extBase(); if (!src || !extLab) return null;
+    function extRender(design) {   // the house picture with the design's materials (null = not ready yet)
+      const src = extBase(); if (!src || !extReady()) return null;
       const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height;
       const g = cv.getContext('2d'); g.drawImage(src, 0, 0);
-      if (!design || !EXT_PARTS.some((p) => design[p.id])) return cv;
-      const im = g.getImageData(0, 0, cv.width, cv.height), d = im.data, lab = extLab.lab, W = Math.min(cv.width, extLab.w), H = Math.min(cv.height, extLab.h);
-      if (!extStat) {   // each part's own darkest and lightest (3rd and 97th percentile of its light), once
-        extStat = {};
-        for (const p of EXT_PARTS) {
-          const v = [];
-          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * extLab.w + x; if (lab[i] === p.k) { const o = (y * cv.width + x) * 4; v.push(d[o] * 0.3 + d[o + 1] * 0.59 + d[o + 2] * 0.11); } }
-          v.sort((a, b) => a - b); extStat[p.k] = v.length ? [v[Math.floor(v.length * 0.03)], v[Math.floor(v.length * 0.97)]] : [0, 255];
-        }
-      }
-      const ramp = {};
-      for (const p of EXT_PARTS) if (design[p.id]) { const b = hex2rgb(design[p.id]); ramp[p.k] = { b, dk: b.map((c) => c * 0.28), lt: b.map((c) => c + (255 - c) * 0.5), st: extStat[p.k] }; }
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const R = ramp[lab[y * extLab.w + x]]; if (!R) continue;
-        const o = (y * cv.width + x) * 4; if (!d[o + 3]) continue;
-        const L = d[o] * 0.3 + d[o + 1] * 0.59 + d[o + 2] * 0.11, t = Math.max(0, Math.min(1, (L - R.st[0]) / Math.max(1, R.st[1] - R.st[0])));
-        for (let q = 0; q < 3; q++) d[o + q] = t < 0.55 ? R.dk[q] + (R.b[q] - R.dk[q]) * (t / 0.55) : R.b[q] + (R.lt[q] - R.b[q]) * ((t - 0.55) / 0.45);
-      }
-      g.putImageData(im, 0, 0); return cv;
+      const use = EXT_PARTS.filter((p) => design && design[p.id] && design[p.id] !== 'orig' && extOk(p.id + '_' + design[p.id]));
+      if (!use.length) return cv;
+      const im = g.getImageData(0, 0, cv.width, cv.height), d = im.data, lab = extLab.lab;
+      for (const p of use) for (let y = 0; y < Math.min(cv.height, extLab.h); y++) for (let x = 0; x < Math.min(cv.width, extLab.w); x++)
+        if (p.zone.includes(lab[y * extLab.w + x])) d[(y * cv.width + x) * 4 + 3] = 0;   // the part's zone cleared...
+      g.putImageData(im, 0, 0);
+      for (const p of use) g.drawImage(extImgs[p.id + '_' + design[p.id]], 0, 0);      // ...and its material drawn
+      return cv;
     }
-    function extApplyWorld() {   // the house in the world takes the saved design (tried again until its pictures are loaded)
+    function extApplyWorld() {   // the house in the world takes the saved design
       const key = JSON.stringify(extCur); if (extApplied === key) return true;
-      extLoadLabels(); const src = extBase(); if (!src || !extLab) return false;
-      const cv = EXT_PARTS.some((p) => extCur[p.id]) ? extRender(extCur) : src; if (!cv) return false;
+      extLoad(); const src = extBase(); if (!src || !extReady()) return false;
+      const cv = Object.keys(extCur).length ? extRender(extCur) : src; if (!cv) return false;
       cv._ext = key; S().farmhouse = cv; extApplied = key; return true;   // (_ext: the maps redraw the house)
     }
-    function extKick() { if (!extApplyWorld()) setTimeout(extKick, 300); }   // (tried again until the house picture and the part map are loaded)
+    function extKick() { if (!extApplyWorld()) setTimeout(extKick, 300); }   // (tried again until the pictures are loaded)
     extKick();
-    const extColorOf = (dz, p) => dz[p] || null;
-    const extValid = (q) => { const o = {}; if (q && typeof q === 'object') for (const p of EXT_PARTS) if (typeof q[p.id] === 'string' && /^#[0-9a-f]{6}$/i.test(q[p.id])) o[p.id] = q[p.id].toLowerCase(); return o; };
-    // the STYLE HOUSE panel: PARTS (a colour for each part: 24 chosen colours + hue / colour / light sliders for any colour), READY STYLES,
-    // MY DESIGNS (4 places to keep your own). Everything shows at once on the house in the preview; SAVE puts it on the house, CANCEL not.
+    const extValid = (q) => { const o = {}; if (q && typeof q === 'object') for (const p of EXT_PARTS) { const m = q[p.id]; if (m && m !== 'orig' && (EXT_MATS[p.id] || []).some((x) => x.id === m)) o[p.id] = m; } return o; };
+    // the STYLE HOUSE panel: PARTS (the materials of each part), READY STYLES and MY DESIGNS (when more parts have materials).
+    // Everything shows at once on the house in the preview; SAVE puts it on the house, CANCEL not.
     const extOpen = () => document.getElementById('ext-panel').classList.contains('show');
-    function canStyle(st0) { return !on && phase === 'off' && canEnter(st0); }
-    function openExt() {
-      extLoadLabels(); if (!extBase()) return;
-      extDraft = Object.assign({}, extCur);
-      document.getElementById('ext-panel').classList.add('show'); document.body.classList.add('fp-open');
-      renderExt();
-      const s = st(); s.moving = false;
+    function canStyle(st0) { return !on && phase === 'off' && extParts().length > 0 && canEnter(st0); }
+    // v0.183: on his phone the button did nothing (it returned silently while the pictures were not ready). Now it waits for them
+    // (ONE MOMENT...), and any error shows its reason on screen instead of nothing.
+    let extWait = 0;
+    function openExt(retry) {
+      if (extOpen()) return;
+      extLoad();
+      if (!extBase() || !extReady()) {
+        if (!retry) { extWait = 0; GAME.showToast('ONE MOMENT...'); }
+        if (++extWait < 40) setTimeout(() => { if (canStyle(st())) openExt(true); }, 150);
+        else GAME.showToast('HOUSE STYLES COULD NOT LOAD (' + (!extBase() ? 'HOUSE' : !extLab ? 'MAP' : 'PICTURES') + ')');
+        return;
+      }
+      try {
+        extDraft = Object.assign({}, extCur); if (!extParts().some((p) => p.id === extPart)) extPart = extParts()[0].id;
+        document.getElementById('ext-panel').classList.add('show'); document.body.classList.add('fp-open');
+        renderExt();
+        const s = st(); s.moving = false;
+      } catch (e) {
+        document.getElementById('ext-panel').classList.remove('show'); document.body.classList.remove('fp-open'); extDraft = null;
+        GAME.showToast('STYLE ERROR: ' + String(e && e.message || e).slice(0, 70).toUpperCase());
+      }
     }
     function closeExt(save) {
       if (save && extDraft) { extCur = extValid(extDraft); extApplied = null; extApplyWorld(); GAME.save(); AUDIO.playFootstep('wood', true); GAME.showToast('YOUR HOUSE HAS ITS NEW LOOK'); }
@@ -7502,52 +7514,42 @@
       const $ = (id) => document.getElementById(id);
       const mk = (tag, cls, fn) => { const b = document.createElement(tag); if (tag === 'button') b.type = 'button'; b.className = cls;
         if (fn) b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); AUDIO.unlock(); fn(); }); return b; };
+      const many = extParts().length > 1, sections = [['parts', 'PARTS']].concat(EXT_STYLES.length ? [['styles', 'READY STYLES']] : []).concat(many ? [['mine', 'MY DESIGNS']] : []);
+      if (!sections.some(([id]) => id === extSec)) extSec = 'parts';
       const secs = $('ex-secs'); secs.innerHTML = '';
-      for (const [id, name] of [['parts', 'PARTS'], ['styles', 'READY STYLES'], ['mine', 'MY DESIGNS']]) {
+      for (const [id, name] of sections) {
         const b = mk('button', 'fp-sec' + (id === extSec ? ' on' : ''), () => { if (extSec !== id) { extSec = id; AUDIO.playFootstep('wood', false); renderExt(); } }); b.textContent = name; secs.appendChild(b);
       }
       const rail = $('ex-rail'), main = $('ex-main'); rail.innerHTML = ''; main.innerHTML = '';
       rail.style.display = extSec === 'parts' ? '' : 'none';
-      const P = EXT_PARTS.find((q) => q.id === extPart);
       if (extSec === 'parts') {
-        for (const q of EXT_PARTS) {
+        const P = EXT_PARTS.find((q) => q.id === extPart), mats = extMats(extPart), cur = mats.some((m) => m.id === extDraft[extPart]) ? extDraft[extPart] : 'orig';
+        for (const q of extParts()) {
           const b = mk('button', 'fp-cat' + (q.id === extPart ? ' on' : ''), () => { extPart = q.id; renderExt(); });
-          const sw = mk('i', 'ex-dot'); sw.style.background = extDraft[q.id] || 'transparent'; if (!extDraft[q.id]) sw.classList.add('orig'); b.appendChild(sw);
-          const t = document.createElement('span'); t.textContent = q.name; b.appendChild(t); rail.appendChild(b);
+          const t = document.createElement('span'); t.textContent = q.name; b.appendChild(t);
+          const n = document.createElement('b'); n.textContent = extMats(q.id).length; b.appendChild(n); rail.appendChild(b);
         }
-        const grid = mk('div', 'fp-grid ex-grid'); main.appendChild(grid);
-        const cur = extDraft[extPart] || null;
-        const o = mk('button', 'fp-slot ex-sw orig' + (!cur ? ' sel' : ''), () => { delete extDraft[extPart]; renderExt(); }); o.textContent = 'ORIGINAL'; grid.appendChild(o);
-        for (const c of EXT_COLORS) { const b = mk('button', 'fp-slot ex-sw' + (cur === c ? ' sel' : ''), () => { extDraft[extPart] = c; renderExt(); }); b.style.background = c; grid.appendChild(b); }
-        // any colour: hue, colour strength, light
-        const [h, s, l] = cur ? rgb2hsl(...hex2rgb(cur)) : [20, 55, 45];
-        const box = mk('div', 'ex-sliders'); main.appendChild(box);
-        for (const [key, name, max, val] of [['h', 'HUE', 359, h], ['s', 'COLOUR', 100, s], ['l', 'LIGHT', 92, l]]) {
-          const row = mk('label', 'ex-sl'); const t = document.createElement('span'); t.textContent = name; row.appendChild(t);
-          const r = document.createElement('input'); r.type = 'range'; r.min = key === 'l' ? 8 : 0; r.max = max; r.value = Math.round(val); r.dataset.k = key;
-          if (key === 'h') r.className = 'hue';
-          r.addEventListener('input', () => {
-            const v = {}; box.querySelectorAll('input').forEach((q) => { v[q.dataset.k] = +q.value; });
-            extDraft[extPart] = hsl2hex(v.h, v.s, v.l); extFit(extRender(extDraft));
-            const dot = rail.querySelector('.fp-cat.on .ex-dot'); if (dot) { dot.style.background = extDraft[extPart]; dot.classList.remove('orig'); }
-            grid.querySelectorAll('.ex-sw').forEach((q) => q.classList.remove('sel'));
-            $('ex-stat').innerHTML = '<span class="fp-chip on">YOUR OWN COLOUR</span>';
-          });
-          row.appendChild(r); box.appendChild(row);
+        const grid = mk('div', 'ex-cards'); main.appendChild(grid);
+        for (const m of mats) {
+          const b = mk('button', 'ex-card' + (m.id === cur ? ' sel' : ''), () => { if (m.id === 'orig') delete extDraft[extPart]; else extDraft[extPart] = m.id; renderExt(); });
+          const full = extRender(Object.assign({}, extDraft, { [extPart]: m.id }));
+          if (full) { const cv = document.createElement('canvas'); cv.width = full.width; cv.height = P.y1 - P.y0; cv.getContext('2d').drawImage(full, 0, -P.y0); b.appendChild(cv); }
+          const t = document.createElement('span'); t.textContent = m.name; b.appendChild(t); grid.appendChild(b);
         }
+        const M = mats.find((m) => m.id === cur);
         $('ex-title').textContent = 'STYLE YOUR HOUSE  ·  ' + P.name;
-        $('ex-name').textContent = P.name;
-        $('ex-stat').innerHTML = '<span class="fp-chip' + (cur ? ' on' : '') + '">' + (!cur ? 'ORIGINAL' : EXT_COLORS.includes(cur) ? 'CHOSEN COLOUR' : 'YOUR OWN COLOUR') + '</span>';
-        $('ex-desc').textContent = P.desc + ' PICK A COLOUR, OR SLIDE TO MAKE YOUR OWN.';
+        $('ex-name').textContent = M.name;
+        $('ex-stat').innerHTML = '<span class="fp-chip' + (cur === (extCur[extPart] || 'orig') ? ' on' : '') + '">' + (cur === (extCur[extPart] || 'orig') ? 'ON YOUR HOUSE' : 'NEW') + '</span>';
+        $('ex-desc').textContent = M.desc;
       } else if (extSec === 'styles') {
         const grid = mk('div', 'ex-cards'); main.appendChild(grid);
+        let same = -1;
         EXT_STYLES.forEach((q, i) => {
-          const same = JSON.stringify(extValid(q.d)) === JSON.stringify(extValid(extDraft));
-          const b = mk('button', 'ex-card' + (same ? ' sel' : ''), () => { extStyle = i; extDraft = Object.assign({}, q.d); renderExt(); });
+          const eq = JSON.stringify(extValid(q.d)) === JSON.stringify(extValid(extDraft)); if (eq) same = i;
+          const b = mk('button', 'ex-card' + (eq ? ' sel' : ''), () => { extDraft = Object.assign({}, q.d); renderExt(); });
           const cv = extRender(q.d); if (cv) b.appendChild(cv);
           const t = document.createElement('span'); t.textContent = q.name; b.appendChild(t); grid.appendChild(b);
         });
-        const same = EXT_STYLES.findIndex((q) => JSON.stringify(extValid(q.d)) === JSON.stringify(extValid(extDraft)));
         $('ex-title').textContent = 'STYLE YOUR HOUSE  ·  READY STYLES';
         $('ex-name').textContent = same >= 0 ? EXT_STYLES[same].name : 'YOUR OWN MIX';
         $('ex-stat').innerHTML = '<span class="fp-chip">' + EXT_STYLES.length + ' STYLES</span>';
@@ -8339,7 +8341,7 @@
   /* v0.82: CLOUDS - the shadows of the clouds on the land (they were plain ovals). One big seamless picture of the sky (1280 x 960,
      made by tools/build_clouds.py): irregular cumulus clouds with billowing edges and scraps that broke off. It drifts over the farm
      with the wind. The edge of a shadow is soft (the sun is not a point): 8 bands of whole pixels, so it stays pixel art. */
-  const CLOUDS_B64 = "@17:0";
+  const CLOUDS_B64 = "@17:7";
   const CLOUDS = (() => {
     const TW = 1280, TH = 960;
     const WIND = { x: 8.5, y: 2.2 };                       // px a second
@@ -8374,7 +8376,7 @@
   /* v0.85: BANKS - what lives along the water: clumps of reeds and cattails swaying in the wind (a gust walks through them), stones
      the current breaks on, stones along the shore, round lily leaves with their blossoms in the quiet water. Pictures: tools/build_banks.py;
      the stones are the forest's. Own RNG, so it is the same river every time. */
-  const BANKS_B64 = "@17:1";
+  const BANKS_B64 = "@18:0";
   const BANKS = (() => {
     const RW = 44, RH = 56, FR = 12, LEAF = [[0, 21, 14], [22, 17, 12], [40, 17, 12], [58, 13, 10], [72, 11, 9]], FLOWERS = [[84, 13, 9], [98, 13, 9]];
     let sheet = null;
@@ -8668,8 +8670,8 @@
     return { leafMask, drawTree, air, tick, gustAt: gust, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
   })();
 
-  const TROUT_B64 = "@17:2";   // v0.125: assets/lake/leap/trout_leap_sheet.png
-  const LAKE_B64 = "@17:3";
+  const TROUT_B64 = "@18:1";   // v0.125: assets/lake/leap/trout_leap_sheet.png
+  const LAKE_B64 = "@18:2";
   const LAKE_CELLS = {"dead1":[0,0,66,93,55,85],"dead2":[67,0,53,77,20,71],"dead3":[121,0,46,60,8,55],"post_lamp":[168,0,18,37,4,35],"boat":[77,94,63,22,31,20],"post":[210,94,9,18,4,16],"frog1":[103,119,11,8,5,6],"frog2":[115,119,11,8,5,6],"frog3":[127,119,15,7,7,5],"leaf00":[143,119,3,3,1,1],"leaf01":[147,119,4,3,1,1],"leaf02":[152,119,3,3,1,1],"leaf10":[156,119,3,3,1,1],"leaf11":[160,119,4,3,1,1],"leaf12":[165,119,3,3,1,1],"leaf20":[169,119,3,3,1,1],"leaf21":[173,119,4,3,1,1],"leaf22":[178,119,3,3,1,1],"leaf30":[182,119,3,3,1,1],"leaf31":[186,119,4,3,1,1],"leaf32":[191,119,3,3,1,1]};   // tools/build_lake.py: x, y, w, h, anchor
   /* v0.104: LAKELIFE - the forest lake's own things (dead trees, the jetty's posts and lantern, the boat) and all that moves there */
   const LAKELIFE = (() => {
@@ -10719,19 +10721,19 @@
      water play until their files come). */
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
-  SND_LIB.night_crickets = "@17:4";
+  SND_LIB.night_crickets = "@18:3";
   // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
-  SND_LIB.frog = "@18:0";
+  SND_LIB.frog = "@19:0";
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
-  SND_LIB.river = "@18:1";
-  SND_LIB.river_mouth = "@19:0";
+  SND_LIB.river = "@19:1";
+  SND_LIB.river_mouth = "@20:0";
   // v0.119: the lake - Pixabay (freesound_community #59256, gentle lapping close to the bank), one natural 45 s loop (v0.120: 69-114 s, the calm part without the low knocks)
-  SND_LIB.lake = "@20:0";
-  SND_LIB.trees = "@21:0";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
+  SND_LIB.lake = "@21:0";
+  SND_LIB.trees = "@22:0";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
   // v0.136: rain - Pixabay boons_freak #188158 (steady heavy rain outdoors, 4-44 s; the few sharp ticks lowered) / freesound_community #29298
   // (rain on a window, heard from inside: the rain on the coop roof, 5-27 s; its 60 Hz hum and low rumble filtered out)
-  SND_LIB.rain = "@22:0";
-  SND_LIB.rain_on_coop_roof = "@23:0";
+  SND_LIB.rain = "@23:0";
+  SND_LIB.rain_on_coop_roof = "@24:0";
   // v0.119: lake_lap removed (the user: bad, not in harmony with the game - 20 single laps at random sounded broken)
   // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
   const AMBIENCE = (() => {
