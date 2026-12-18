@@ -1715,34 +1715,40 @@
     // the HOUSE recolours them (POT_COLORS) like the doors
     const POT_BIG_B64 = "@11:24";
     const POT_SMALL_B64 = "@11:25";
+    // v0.179: plush toys (Gemini assets/house/plush/plush_try1_green_1000150452.jpg; his choice: only the two bears and the bunny for now;
+    // rebuilt on the 8.6 px grid, reduced with the eyes, nose and mouth kept dark: tools/house_plush_cut.py) - 32, 20 and 24 px tall
+    const PLUSH_BEAR_BIG_B64 = "@11:26";
+    const PLUSH_BEAR_B64 = "@11:27";
+    const PLUSH_BUNNY_B64 = "@11:28";
     // v0.176: the six plants, four growth pictures each (Gemini: the pot four times with the plant growing, assets/house/plants/plant_*_green_*.jpg;
-    // cut on the pot grid - the pot found by its white rows, 1 game pixel = pot height / 26 (big) or / 16 (small) - and over the pot only plant colours kept)
-    const PLANT_MONSTERA_1_B64 = "@11:26";
-    const PLANT_MONSTERA_2_B64 = "@11:27";
-    const PLANT_MONSTERA_3_B64 = "@11:28";
-    const PLANT_MONSTERA_4_B64 = "@11:29";
-    const PLANT_ROSES_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAIElEQVR4XmOon5v2P60l7D8DAwNDVmcMmAaD9M5QMAcAxWsJU2/cmxEAAAAASUVORK5CYII=";
-    const PLANT_ROSES_2_B64 = "@11:30";
-    const PLANT_ROSES_3_B64 = "@11:31";
-    const PLANT_ROSES_4_B64 = "@11:32";
-    const PLANT_LEMON_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAHCAYAAAA1WQxeAAAAdklEQVR4XmO0qtX8z/TtH8N33h8MZxseMjJgA0uOJfxPajL7D5OzaJL6P/9Y+H/bEpX/TCDBK3e+MmgZKzIE11uBFWlzaDDcuPqS4XDPHVQTNVIV/wc1WsJNwgr6t0egKABbgQwEOfiw6wSBFZu6/ptGqKKYAACM9CilfMEOcwAAAABJRU5ErkJggg==";
-    const PLANT_LEMON_2_B64 = "@11:33";
-    const PLANT_LEMON_3_B64 = "@11:34";
-    const PLANT_LEMON_4_B64 = "@11:35";
-    const PLANT_CACTUS_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAG0lEQVR4XmNcsKf5/5VbjxmY7j9/wfD5+1cGAGZGCwCkT2GlAAAAAElFTkSuQmCC";
-    const PLANT_CACTUS_2_B64 = "@11:36";
-    const PLANT_CACTUS_3_B64 = "@11:37";
-    const PLANT_CACTUS_4_B64 = "@11:38";
-    const PLANT_TULIP_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAMUlEQVR4XmPI7Q38zwAFhX0hEPakjRn/G+fHgjksIOLOgxcMTx58hSlkYAjJcIRrAwCKqxEgubygrAAAAABJRU5ErkJggg==";
-    const PLANT_TULIP_2_B64 = "@11:39";
-    const PLANT_TULIP_3_B64 = "@11:40";
-    const PLANT_TULIP_4_B64 = "@12:0";
-    const PLANT_LAVENDER_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAIUlEQVR4XmNwz3X+z4AEWKI8PRkUJZX+v3n7nsHH3YwBAG3hB9MK1WsCAAAAAElFTkSuQmCC";
-    const PLANT_LAVENDER_2_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAkAAAAECAYAAABcDxXOAAAAd0lEQVR4XmNgYGBgcM8O+Q+i52zu+j99Ww+YbZdtB6ZBgLF0dvn/ixeuMTxj/cDgr2XF8PbtFwZ2NkaGbz8YGW6+usjAzMzOwAhSWdhX+p+RhYXh++dvDP///2G4/ugRg7ejKUNZZB1YHgw6VtTDja6aWQVnwwAA5L4qzw0vt94AAAAASUVORK5CYII=";
-    const PLANT_LAVENDER_3_B64 = "@12:1";
-    const PLANT_LAVENDER_4_B64 = "@12:2";
+    // cut on the pot grid - the pot found by its white rows, 1 game pixel = pot height / 26 (big) or / 16 (small) - and over the pot only plant colours kept;
+    // v0.178 (his note: the trunk looked outside the pot, behind it): trunks and stems are kept down into the soil (tools/house_plants_cut.py)
+    const PLANT_MONSTERA_1_B64 = "@11:29";
+    const PLANT_MONSTERA_2_B64 = "@11:30";
+    const PLANT_MONSTERA_3_B64 = "@11:31";
+    const PLANT_MONSTERA_4_B64 = "@11:32";
+    const PLANT_ROSES_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAYAAABxeg0vAAAATklEQVR4XmNgwALq56b9T2sJ+w+SyuqMAdNEgfTOUEzFMdY6/yNtdP6HWmiiSKY46mMo9jdVw22bi6HifxdDJRQF8dZaEH6MpTZunWgAAEqrGLNxy3CAAAAAAElFTkSuQmCC";
+    const PLANT_ROSES_2_B64 = "@11:33";
+    const PLANT_ROSES_3_B64 = "@11:34";
+    const PLANT_ROSES_4_B64 = "@11:35";
+    const PLANT_LEMON_1_B64 = "@11:36";
+    const PLANT_LEMON_2_B64 = "@11:37";
+    const PLANT_LEMON_3_B64 = "@11:38";
+    const PLANT_LEMON_4_B64 = "@11:39";
+    const PLANT_CACTUS_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAoAAAACCAYAAABhYU3QAAAAPklEQVR4XmNgQAML9jT/L5mW9h9dnCXaWuc/IwMTg4w4L8MtZgaG+89fMHz+/hWsrjLA6v+9Nx8ZGP8yMAAASD8Te+MDEQMAAAAASUVORK5CYII=";
+    const PLANT_CACTUS_2_B64 = "@11:40";
+    const PLANT_CACTUS_3_B64 = "@11:41";
+    const PLANT_CACTUS_4_B64 = "@11:42";
+    const PLANT_TULIP_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAECAYAAAC3OK7NAAAAW0lEQVR4XmNgQAK5vYH/YdzCvhA4GyuYtDHjf+P8WAxFLMiq04N8/t958ILhyYOvGIYwxlkb/P/H8IdBQoSHgYHhH8MDSW6GNTP2M4JUFvla/X/z4QvD7z//GACQ9SDmoFigJgAAAABJRU5ErkJggg==";
+    const PLANT_TULIP_2_B64 = "@12:0";
+    const PLANT_TULIP_3_B64 = "@12:1";
+    const PLANT_TULIP_4_B64 = "@12:2";
+    const PLANT_LAVENDER_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAGCAYAAAD68A/GAAAAXElEQVR4XmNgQALuuc7/kfnIgAWZE+XpyaAoqfT/zdv3DD7uZgwJbmWMuDRSDhijbXX+MzIwMYgK8jAwMPxj6N90Amxdgb/NfyaG/wyv3n5i+PkXzQWl/pY4PQMA0cgXqM2BRcsAAAAASUVORK5CYII=";
+    const PLANT_LAVENDER_2_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAHCAYAAAA8sqwkAAAAoklEQVR4XmNgQALu2SH/Qdw5m7v+T9/WA2bbZduBaRhghDFKZ5f/v3jhGsMz1g8M/lpWDG/ffmFgZ2Nk+PaDkeHmq4sMzMzsDPv7djPCNYBAYV/pf0YWFobvn78x/P//h+H6o0cM3o6mDGWRdSjq4KBjRT3c+qqZVShOIRswRtvq////l4FBUoSLoXfTcaxWJ9rq/f/xn5GBGZ81FQEWWJ0EAKATOJ73szVvAAAAAElFTkSuQmCC";
+    const PLANT_LAVENDER_3_B64 = "@12:3";
+    const PLANT_LAVENDER_4_B64 = "@12:4";
     function loadCoopDoor() {
-      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['house_shell', HOUSE_SHELL_B64], ['house_door', HOUSE_DOOR_B64], ['door_white', DOOR_WHITE_B64], ['house_fire', HOUSE_FIRE_B64], ['tile_floor_wood', TILE_FLOOR_WOOD_B64], ['tile_wall_wood', TILE_WALL_WOOD_B64], ['tile_floor_white', TILE_FLOOR_WHITE_B64], ['tile_wall_blue', TILE_WALL_BLUE_B64], ['tile_floor_cobble', TILE_FLOOR_COBBLE_B64], ['tile_wall_flowers', TILE_WALL_FLOWERS_B64], ['tile_floor_pink', TILE_FLOOR_PINK_B64], ['tile_wall_pink', TILE_WALL_PINK_B64], ['tile_floor_herring', TILE_FLOOR_HERRING_B64], ['tile_wall_garden', TILE_WALL_GARDEN_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64], ['furn_tvstand', FURN_TVSTAND_B64], ['furn_tv', FURN_TV_B64], ['furn_sofa_front', FURN_SOFA_FRONT_B64], ['furn_sofa_side', FURN_SOFA_SIDE_B64], ['furn_sofa_back', FURN_SOFA_BACK_B64], ['rug_braided', RUG_BRAIDED_B64], ['rug_red', RUG_RED_B64], ['rug_pink', RUG_PINK_B64], ['rug_roses', RUG_ROSES_B64], ['rug_runner', RUG_RUNNER_B64], ['pot_big', POT_BIG_B64], ['pot_small', POT_SMALL_B64], ['plant_monstera_1', PLANT_MONSTERA_1_B64], ['plant_monstera_2', PLANT_MONSTERA_2_B64], ['plant_monstera_3', PLANT_MONSTERA_3_B64], ['plant_monstera_4', PLANT_MONSTERA_4_B64], ['plant_roses_1', PLANT_ROSES_1_B64], ['plant_roses_2', PLANT_ROSES_2_B64], ['plant_roses_3', PLANT_ROSES_3_B64], ['plant_roses_4', PLANT_ROSES_4_B64], ['plant_lemon_1', PLANT_LEMON_1_B64], ['plant_lemon_2', PLANT_LEMON_2_B64], ['plant_lemon_3', PLANT_LEMON_3_B64], ['plant_lemon_4', PLANT_LEMON_4_B64], ['plant_cactus_1', PLANT_CACTUS_1_B64], ['plant_cactus_2', PLANT_CACTUS_2_B64], ['plant_cactus_3', PLANT_CACTUS_3_B64], ['plant_cactus_4', PLANT_CACTUS_4_B64], ['plant_tulip_1', PLANT_TULIP_1_B64], ['plant_tulip_2', PLANT_TULIP_2_B64], ['plant_tulip_3', PLANT_TULIP_3_B64], ['plant_tulip_4', PLANT_TULIP_4_B64], ['plant_lavender_1', PLANT_LAVENDER_1_B64], ['plant_lavender_2', PLANT_LAVENDER_2_B64], ['plant_lavender_3', PLANT_LAVENDER_3_B64], ['plant_lavender_4', PLANT_LAVENDER_4_B64]]) {   // v0.146 (+ v0.151, v0.154, v0.156)
+      for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['house_shell', HOUSE_SHELL_B64], ['house_door', HOUSE_DOOR_B64], ['door_white', DOOR_WHITE_B64], ['house_fire', HOUSE_FIRE_B64], ['tile_floor_wood', TILE_FLOOR_WOOD_B64], ['tile_wall_wood', TILE_WALL_WOOD_B64], ['tile_floor_white', TILE_FLOOR_WHITE_B64], ['tile_wall_blue', TILE_WALL_BLUE_B64], ['tile_floor_cobble', TILE_FLOOR_COBBLE_B64], ['tile_wall_flowers', TILE_WALL_FLOWERS_B64], ['tile_floor_pink', TILE_FLOOR_PINK_B64], ['tile_wall_pink', TILE_WALL_PINK_B64], ['tile_floor_herring', TILE_FLOOR_HERRING_B64], ['tile_wall_garden', TILE_WALL_GARDEN_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64], ['furn_tvstand', FURN_TVSTAND_B64], ['furn_tv', FURN_TV_B64], ['furn_sofa_front', FURN_SOFA_FRONT_B64], ['furn_sofa_side', FURN_SOFA_SIDE_B64], ['furn_sofa_back', FURN_SOFA_BACK_B64], ['rug_braided', RUG_BRAIDED_B64], ['rug_red', RUG_RED_B64], ['rug_pink', RUG_PINK_B64], ['rug_roses', RUG_ROSES_B64], ['rug_runner', RUG_RUNNER_B64], ['pot_big', POT_BIG_B64], ['pot_small', POT_SMALL_B64], ['plush_bear_big', PLUSH_BEAR_BIG_B64], ['plush_bear', PLUSH_BEAR_B64], ['plush_bunny', PLUSH_BUNNY_B64], ['plant_monstera_1', PLANT_MONSTERA_1_B64], ['plant_monstera_2', PLANT_MONSTERA_2_B64], ['plant_monstera_3', PLANT_MONSTERA_3_B64], ['plant_monstera_4', PLANT_MONSTERA_4_B64], ['plant_roses_1', PLANT_ROSES_1_B64], ['plant_roses_2', PLANT_ROSES_2_B64], ['plant_roses_3', PLANT_ROSES_3_B64], ['plant_roses_4', PLANT_ROSES_4_B64], ['plant_lemon_1', PLANT_LEMON_1_B64], ['plant_lemon_2', PLANT_LEMON_2_B64], ['plant_lemon_3', PLANT_LEMON_3_B64], ['plant_lemon_4', PLANT_LEMON_4_B64], ['plant_cactus_1', PLANT_CACTUS_1_B64], ['plant_cactus_2', PLANT_CACTUS_2_B64], ['plant_cactus_3', PLANT_CACTUS_3_B64], ['plant_cactus_4', PLANT_CACTUS_4_B64], ['plant_tulip_1', PLANT_TULIP_1_B64], ['plant_tulip_2', PLANT_TULIP_2_B64], ['plant_tulip_3', PLANT_TULIP_3_B64], ['plant_tulip_4', PLANT_TULIP_4_B64], ['plant_lavender_1', PLANT_LAVENDER_1_B64], ['plant_lavender_2', PLANT_LAVENDER_2_B64], ['plant_lavender_3', PLANT_LAVENDER_3_B64], ['plant_lavender_4', PLANT_LAVENDER_4_B64]]) {   // v0.146 (+ v0.151, v0.154, v0.156)
         const im = new Image(); im.onload = () => {
           sprites[key] = make(im.width, im.height, (g) => g.drawImage(im, 0, 0));
           if (key.startsWith('rug_')) sprites[key + '_r'] = make(im.height, im.width, (g) => { g.translate(im.height, 0); g.rotate(Math.PI / 2); g.drawImage(im, 0, 0); });   // v0.173: a rug turned 90 degrees
@@ -1757,12 +1763,12 @@
       }
     }
     // v0.89: the farmer with his egg basket, always in his LEFT hand (tools/build_carry.py, build_egg_take.py, build_basket_atlas.py)
-    const CARRY_B64 = "@12:3";
-    const CARRY_EGGS_B64 = "@12:4";
-    const TAKE_B64 = "@12:5";
-    const TAKE_EGGS_B64 = "@12:6";
-    const DOOR_B64 = "@12:7";        // v0.91: the basket over the coop door clips
-    const DOOR_EGGS_B64 = "@12:8";
+    const CARRY_B64 = "@12:5";
+    const CARRY_EGGS_B64 = "@12:6";
+    const TAKE_B64 = "@12:7";
+    const TAKE_EGGS_B64 = "@12:8";
+    const DOOR_B64 = "@12:9";        // v0.91: the basket over the coop door clips
+    const DOOR_EGGS_B64 = "@12:10";
     function loadBasket() {
       const ways = ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'];
       const cells = (img, x, y, w, h, n, ax, ay) => Array.from({ length: n }, (_, k) => { const c = make(w, h, (g) => { g.drawImage(img, x + k * w, y, w, h, 0, 0, w, h); }); c._ax = ax; c._ay = ay; return c; });
@@ -1821,9 +1827,9 @@
     }
 
     // ---- v0.15: farmer RIDING the horse, FRONT view - 12 frames, 56x74, seamless 1.46s breathing loop ----
-    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@12:9";
+    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@12:11";
     // v0.16: farmer RIDING the horse WALKING, FRONT view (facing the camera) - 28 frames, 56x74, seamless gait loop (28 video frames = 1.17s at source speed)
-    const CUSTOM_RIDER_FRONT_WALK_B64 = "@12:10";
+    const CUSTOM_RIDER_FRONT_WALK_B64 = "@12:12";
     function loadRiderFrontWalk() {
       const img = new Image();
       img.onload = () => {
@@ -6255,9 +6261,9 @@
     // the catalogue: picture (sprite key), its floor footprint inside the picture, what it does
     const CATALOG = {
       bed: { name: 'BED', cat: 'beds', desc: 'WOODEN BED, PATCHWORK QUILT. SLEEP UNTIL THE MORNING.', use: 'sleep', rots: [   // v0.151: ROTATE turns it
-        { spr: 'furn_bed', sleep: 'furn_bed_sleep', foot: { x: 1, y: 21, w: 44, h: 46 } },               // lengthwise, headboard against the wall (46x67)
-        { spr: 'furn_bed_side', sleep: 'furn_bed_side_sleep', foot: { x: 1, y: 14, w: 65, h: 36 } },     // crosswise, headboard left (67x52)
-        { spr: 'furn_bed_side_m', sleep: 'furn_bed_side_sleep_m', foot: { x: 1, y: 14, w: 65, h: 36 } }  // crosswise, headboard right (mirror)
+        { spr: 'furn_bed', sleep: 'furn_bed_sleep', foot: { x: 1, y: 21, w: 44, h: 46 }, surf: { x: 5, y: 23, w: 36, soft: true } },               // lengthwise, headboard against the wall (46x67)
+        { spr: 'furn_bed_side', sleep: 'furn_bed_side_sleep', foot: { x: 1, y: 14, w: 65, h: 36 }, surf: { x: 4, y: 30, w: 58, soft: true } },     // crosswise, headboard left (67x52)
+        { spr: 'furn_bed_side_m', sleep: 'furn_bed_side_sleep_m', foot: { x: 1, y: 14, w: 65, h: 36 }, surf: { x: 5, y: 30, w: 58, soft: true } }  // crosswise, headboard right (mirror)
       ] },
       // v0.154: a table has a SURFACE (surf: the line where things stand on it, x range inside the picture); a TOP piece (top: true)
       // stands only on a surface, moves with its table, goes back to the store with it, and never blocks the farmer
@@ -6265,7 +6271,7 @@
       tv: { name: 'OLD TV', cat: 'electronics', desc: 'AN OLD BLACK TELEVISION WITH AN ANTENNA. PUT IT ON A TABLE.', spr: 'furn_tv', top: true, foot: { x: 0, y: 48, w: 42, h: 3 } },
       // v0.156: the sofa turns four ways with ROTATE (clockwise seen from above): facing the camera, facing left, back to the camera, facing right
       sofa: { name: 'SOFA', cat: 'seating', desc: 'GREEN TWO-SEAT SOFA. ROTATE TURNS IT FOUR WAYS.', rots: [
-        { spr: 'furn_sofa_front', foot: { x: 0, y: 26, w: 69, h: 15 } },    // backrest against the wall (69x41)
+        { spr: 'furn_sofa_front', foot: { x: 0, y: 26, w: 69, h: 15 }, surf: { x: 10, y: 28, w: 49, soft: true } },   // v0.179: plush toys sit on the seat    // backrest against the wall (69x41)
         { spr: 'furn_sofa_side_m', foot: { x: 0, y: 14, w: 30, h: 51 } },   // seat facing left, backrest on the right (31x65, mirror)
         { spr: 'furn_sofa_back', foot: { x: 0, y: 17, w: 69, h: 18 } },     // back to the camera (69x35)
         { spr: 'furn_sofa_side', foot: { x: 1, y: 14, w: 30, h: 51 } }      // seat facing right, backrest on the left (31x65)
@@ -6278,6 +6284,11 @@
       rug_roses: { name: 'ROSE GARDEN RUG', cat: 'rugs', flat: true, desc: 'A CREAM RUG WITH A BORDER OF CLIMBING PINK ROSES. MADE FOR THE GARDEN SET.', rots: [{ spr: 'rug_roses', foot: { x: 0, y: 0, w: 83, h: 52 } }, { spr: 'rug_roses_r', foot: { x: 0, y: 0, w: 52, h: 83 } }] },
       rug_runner: { name: 'STRIPED RUNNER', cat: 'rugs', flat: true, desc: 'A LONG CREAM RUNNER WITH BLUE STRIPES. GREAT IN FRONT OF A DOOR OR A BED.', rots: [{ spr: 'rug_runner', foot: { x: 0, y: 0, w: 77, h: 24 } }, { spr: 'rug_runner_r', foot: { x: 0, y: 0, w: 24, h: 77 } }] }
     };
+    // v0.179 (his wish: plush toys, of different sizes, and clear): the big bear sits on the floor; the small ones go anywhere - floor,
+    // table, and (soft surfaces, plush only) on a bed or on the sofa. A new plush = one line + its picture.
+    CATALOG.plush_bear_big = { name: 'BIG TEDDY BEAR', cat: 'plush', desc: 'A BIG SOFT TEDDY BEAR THAT SITS ON THE FLOOR. ALMOST AS BIG AS A CHAIR.', spr: 'plush_bear_big', foot: { x: 3, y: 20, w: 26, h: 4 } };
+    CATALOG.plush_bear = { name: 'TEDDY BEAR', cat: 'plush', both: true, desc: 'A LITTLE TEDDY BEAR WITH A RED BOW. ON THE FLOOR, A TABLE, THE BED OR THE SOFA.', spr: 'plush_bear', foot: { x: 2, y: 17, w: 12, h: 3 } };
+    CATALOG.plush_bunny = { name: 'PINK BUNNY', cat: 'plush', both: true, desc: 'A SOFT PINK BUNNY WITH LONG EARS. ON THE FLOOR, A TABLE, THE BED OR THE SOFA.', spr: 'plush_bunny', foot: { x: 1, y: 21, w: 11, h: 3 } };
     // v0.175 (his wish: plants are put in pots, planted, and grow into plants; later many flowers and plants, and pots of many shapes):
     // a POT is a piece (BIG on the floor, SMALL on a table); one white picture per shape, recoloured by the code into POT_COLORS.
     // A new shape = one line in POT_SIZES (+ its picture); a new colour = one line in POT_COLORS. soil = where a plant grows from.
@@ -6295,12 +6306,12 @@
     // v0.175: PLANTS grow in a pot of their size: st = the four growth pictures (sprout, young, growing, grown); v0.176: at = where each
     // picture sits, from the pot picture's top-left. A plant without its pictures is not offered. A new plant = one line + its pictures.
     const PLANTS = {
-      monstera: { name: 'MONSTERA', pot: 'b', desc: 'BIG LEAVES WITH HOLES, LUSH AND TROPICAL.', st: ['plant_monstera_1', 'plant_monstera_2', 'plant_monstera_3', 'plant_monstera_4'], at: [[8, -5], [3, -13], [-2, -26], [-8, -38]] },
-      roses: { name: 'ROSE BUSH', pot: 'b', desc: 'A BUSH COVERED WITH PINK ROSES.', st: ['plant_roses_1', 'plant_roses_2', 'plant_roses_3', 'plant_roses_4'], at: [[11, 1], [4, -12], [0, -22], [-3, -39]] },
-      lemon: { name: 'DWARF LEMON TREE', pot: 'b', desc: 'A LITTLE TREE WITH LEMONS AND WHITE BLOSSOMS.', st: ['plant_lemon_1', 'plant_lemon_2', 'plant_lemon_3', 'plant_lemon_4'], at: [[9, -4], [6, -14], [0, -27], [-5, -39]] },
-      cactus: { name: 'CACTUS', pot: 's', desc: 'TOUGH AND CUTE, WITH A PINK FLOWER ON TOP.', st: ['plant_cactus_1', 'plant_cactus_2', 'plant_cactus_3', 'plant_cactus_4'], at: [[7, 1], [1, -5], [5, -11], [1, -19]] },
-      tulip: { name: 'PINK TULIPS', pot: 's', desc: 'THREE SOFT PINK TULIPS.', st: ['plant_tulip_1', 'plant_tulip_2', 'plant_tulip_3', 'plant_tulip_4'], at: [[6, -1], [0, -11], [1, -16], [-1, -21]] },
-      lavender: { name: 'LAVENDER', pot: 's', desc: 'PURPLE SPIKES THAT SMELL LIKE SUMMER.', st: ['plant_lavender_1', 'plant_lavender_2', 'plant_lavender_3', 'plant_lavender_4'], at: [[6, -2], [4, -3], [1, -15], [-3, -23]] }
+      monstera: { name: 'MONSTERA', pot: 'b', desc: 'BIG LEAVES WITH HOLES, LUSH AND TROPICAL.', st: ['plant_monstera_1', 'plant_monstera_2', 'plant_monstera_3', 'plant_monstera_4'], at: [[6, -5], [3, -13], [-2, -26], [-8, -38]] },
+      roses: { name: 'ROSE BUSH', pot: 'b', desc: 'A BUSH COVERED WITH PINK ROSES.', st: ['plant_roses_1', 'plant_roses_2', 'plant_roses_3', 'plant_roses_4'], at: [[6, 1], [4, -12], [0, -22], [-3, -39]] },
+      lemon: { name: 'DWARF LEMON TREE', pot: 'b', desc: 'A LITTLE TREE WITH LEMONS AND WHITE BLOSSOMS.', st: ['plant_lemon_1', 'plant_lemon_2', 'plant_lemon_3', 'plant_lemon_4'], at: [[6, -4], [6, -14], [0, -27], [-5, -39]] },
+      cactus: { name: 'CACTUS', pot: 's', desc: 'TOUGH AND CUTE, WITH A PINK FLOWER ON TOP.', st: ['plant_cactus_1', 'plant_cactus_2', 'plant_cactus_3', 'plant_cactus_4'], at: [[3, 1], [1, -5], [2, -11], [1, -19]] },
+      tulip: { name: 'PINK TULIPS', pot: 's', desc: 'THREE SOFT PINK TULIPS.', st: ['plant_tulip_1', 'plant_tulip_2', 'plant_tulip_3', 'plant_tulip_4'], at: [[3, -1], [0, -11], [1, -16], [-1, -21]] },
+      lavender: { name: 'LAVENDER', pot: 's', desc: 'PURPLE SPIKES THAT SMELL LIKE SUMMER.', st: ['plant_lavender_1', 'plant_lavender_2', 'plant_lavender_3', 'plant_lavender_4'], at: [[3, -2], [2, -3], [1, -15], [-3, -23]] }
     };
     const IDS = Object.keys(CATALOG);
     // v0.172: cat = the panel category of a piece: beds, seating, tables, electronics, rugs, plants, decor (vases, ornaments...),
@@ -6494,7 +6505,7 @@
       if (!over) roomDirty = false; return cv;
     }
     const OWN0 = { bed: 1, tvstand: 1, tv: 1, sofa: 1, rug_braided: 1, rug_red: 1, rug_pink: 1, rug_roses: 1, rug_runner: 1 };   // v0.173: + the five rugs
-    for (const id in CATALOG) if (CATALOG[id].pot) OWN0[id] = 1;   // v0.175: + one pot of each shape and colour   // what a new player has in the store (v0.154: + the TV table and the TV)
+    for (const id in CATALOG) if (CATALOG[id].pot || CATALOG[id].cat === 'plush') OWN0[id] = 1;   // (v0.179: + the plush toys)   // v0.175: + one pot of each shape and colour   // what a new player has in the store (v0.154: + the TV table and the TV)
     let own = Object.assign({}, OWN0), placed = [], U = 1;   // placed = [{ id, x, y, u }] floor pieces (top-left of the picture) + [{ id, on, ox }] top pieces
     // v0.177 (his wish: the small pots go anywhere, floor or table): a 'both' piece is a top piece while it stands on a table (on), a floor piece otherwise
     const isTop = (p) => !!(CATALOG[p.id] && (CATALOG[p.id].top || (CATALOG[p.id].both && p.on != null)));
@@ -6532,7 +6543,7 @@
       const W = spr.width, H = spr.height, rx0 = Math.round(ghost.rx), ry0 = Math.round(ghost.ry), base = ry0 + H, cx = rx0 + W / 2;
       let best = null;
       placed.forEach((tb, i) => {
-        if (isTop(tb)) return; const sf = view(tb).surf; if (!sf || sf.w < W) return;
+        if (isTop(tb)) return; const sf = view(tb).surf; if (!sf || sf.w < W || (sf.soft && CATALOG[ghost.id].cat !== 'plush')) return;   // v0.179: beds and sofas: plush only
         const tx = tb;
         const sy = tx.y + sf.y, x0 = tx.x + sf.x, dy = Math.abs(base - sy);
         const dx = cx < x0 ? x0 - cx : cx > x0 + sf.w ? cx - x0 - sf.w : 0;
@@ -6632,7 +6643,7 @@
       if (!p && (C.top || C.both)) {   // v0.154: a new top piece starts on the first table with room for it (v0.177: a small pot too, if there is room)
         const W = spr.width;
         for (const tb of placed) {
-          if (isTop(tb) || ghost.on) continue; const sf = view(tb).surf; if (!sf || sf.w < W) continue;
+          if (isTop(tb) || ghost.on) continue; const sf = view(tb).surf; if (!sf || sf.w < W || sf.soft) continue;   // (a new piece starts on a real table)
           for (let k = 0; k <= sf.w; k++) {
             const o = Math.round((sf.w - W) / 2) + (k % 2 ? -1 : 1) * Math.ceil(k / 2); if (o < 0 || o > sf.w - W) continue;
             const g = { id, from, on: tb.u, ox: o };
@@ -6665,6 +6676,11 @@
           : { id: ghost.id, r: ghost.r || 0, x: Math.round(ghost.x), y: Math.round(ghost.y), u: (ghost.from >= 0 && placed[ghost.from].u) || U++ };   // (v0.177: a pot from a table gets its own u)
         if (ghost.from >= 0) { if (placed[ghost.from].pl) q.pl = placed[ghost.from].pl; placed[ghost.from] = q; }   // v0.175: a pot keeps its plant
         else { const sp = storedPl[q.id]; if (sp && sp.length) q.pl = sp.pop(); placed.push(q); }
+        if (!isTop(q)) {   // v0.179: turned so that nothing can sit on it any more (the sofa's back or side): its toys go back to the store
+          const sf = view(q).surf, before = placed.length;
+          placed = placed.filter((t) => { if (!isTop(t) || t.on !== q.u) return true; const w = (S()[CATALOG[t.id].spr] || {}).width || 0; const ok = sf && t.ox + w <= sf.w; if (!ok && t.pl) (storedPl[t.id] = storedPl[t.id] || []).push(t.pl); return ok; });
+          if (placed.length < before) GAME.showToast('WHAT SAT ON IT WENT BACK TO THE STORE');
+        }
         AUDIO.playFootstep('wood', true);
         GAME.save();
       }
@@ -7070,7 +7086,7 @@
     // LIGHTING, STORAGE, ROOMS and EXTERIOR are ready and appear with their first piece (a piece's category = CATALOG[id].cat).
     const SECTIONS = [
       { id: 'furnish', name: 'FURNISH', cats: [['all', 'ALL'], ['beds', 'BEDS'], ['seating', 'SEATING'], ['tables', 'TABLES'], ['electronics', 'ELECTRONICS'],
-        ['rugs', 'RUGS'], ['plants', 'PLANTS'], ['decor', 'DECOR'], ['walldecor', 'WALL DECOR'], ['lighting', 'LIGHTING'], ['storage', 'STORAGE']] },
+        ['rugs', 'RUGS'], ['plants', 'PLANTS'], ['plush', 'PLUSH TOYS'], ['decor', 'DECOR'], ['walldecor', 'WALL DECOR'], ['lighting', 'LIGHTING'], ['storage', 'STORAGE']] },
       { id: 'style', name: 'STYLE', cats: [['floor', 'FLOOR'], ['walls', 'WALLS'], ['trim', 'TRIM'], ['doors', 'DOORS']] },
       { id: 'house', name: 'HOUSE', cats: [['size', 'ROOM SIZE'], ['rooms', 'ROOMS'], ['exterior', 'EXTERIOR']] }];
     let sec = 'furnish', selT = null, selD = null;   // selT / selD: the trim and door picked in the panel (APPLY puts them on the room)
@@ -7081,9 +7097,9 @@
     // (Floors, walls, trims and doors are free for everyone for now, so they count as had; when the shop comes they will be bought.)
     const SETS = [
       { id: 'rustic', name: 'RUSTIC FARMHOUSE', desc: 'THE FARMHOUSE AS IT WAS BUILT: OLD BOARDS, DARK WOOD AND A WARM BRAIDED RUG.',
-        items: [['floor', 'orig'], ['wall', 'orig'], ['trim', 'dark'], ['door', 'orig'], ['furn', 'rug_braided'], ['furn', 'bed'], ['furn', 'pot_b_oak'], ['furn', 'pot_s_oak']] },
+        items: [['floor', 'orig'], ['wall', 'orig'], ['trim', 'dark'], ['door', 'orig'], ['furn', 'rug_braided'], ['furn', 'bed'], ['furn', 'plush_bear'], ['furn', 'pot_b_oak'], ['furn', 'pot_s_oak']] },
       { id: 'pastel', name: 'SWEET PASTEL', desc: 'SOFT PINKS AND CREAM, LITTLE HEARTS AND A FLUFFY RUG. SWEET AND CUTE.',
-        items: [['floor', 'pink'], ['wall', 'pink'], ['trim', 'white'], ['door', 'pink'], ['furn', 'rug_pink'], ['furn', 'pot_b_pink'], ['furn', 'pot_s_pink']] },
+        items: [['floor', 'pink'], ['wall', 'pink'], ['trim', 'white'], ['door', 'pink'], ['furn', 'rug_pink'], ['furn', 'plush_bunny'], ['furn', 'pot_b_pink'], ['furn', 'pot_s_pink']] },
       { id: 'garden', name: 'ROSE GARDEN', desc: 'CLIMBING ROSES, LIGHT OAK AND HERRINGBONE. THE GARDEN COMES INSIDE.',
         items: [['floor', 'herring'], ['wall', 'garden'], ['trim', 'light'], ['door', 'oak'], ['furn', 'rug_roses'], ['furn', 'pot_b_sage'], ['furn', 'pot_s_sage']] },
       { id: 'cottage', name: 'COUNTRY COTTAGE', desc: 'STONE FLOORS, ROSE WALLPAPER AND A RICH RED RUG. OLD COUNTRY CHARM.',
@@ -7298,7 +7314,7 @@
       const c = CATALOG[sel], have = c ? own[sel] || 0 : 0, n = c ? inStore(sel) : 0;
       if (c) { const tc = document.createElement('canvas'); icon(tc, sel); fitCanvas(tc); } else fitBig(null, 0, 0, 1, 1);
       $('fp-name').textContent = c ? c.name : 'NOTHING HERE YET';
-      chips(c ? [['PLACED ' + (have - n), have - n > 0], ['STORED ' + n, false]].concat(setChip('furn', sel)).concat(c.flat ? [['WALKABLE', false]] : []).concat(c.pot ? [['GROWS PLANTS', false]] : []).concat(c.pot && !c.top && !c.both ? [['ON THE FLOOR', false]] : []).concat(c.both ? [['FLOOR OR TABLE', false]] : []).concat(c.rots ? [['ROTATES', false]] : c.top ? [['GOES ON A TABLE', false]] : c.surf ? [['HOLDS THINGS', false]] : []) : []);
+      chips(c ? [['PLACED ' + (have - n), have - n > 0], ['STORED ' + n, false]].concat(setChip('furn', sel)).concat(c.flat ? [['WALKABLE', false]] : []).concat(c.pot ? [['GROWS PLANTS', false]] : []).concat(c.pot && !c.top && !c.both ? [['ON THE FLOOR', false]] : []).concat(c.both ? [[c.cat === 'plush' ? 'FLOOR, TABLE, BED, SOFA' : 'FLOOR OR TABLE', false]] : []).concat(c.rots ? [['ROTATES', false]] : c.top ? [['GOES ON A TABLE', false]] : c.surf ? [['HOLDS THINGS', false]] : []) : []);
       $('fp-desc').textContent = c ? c.desc : '';
       buttons(n > 0 ? 'PLACE' : 'MOVE', !c || have === 0, 'PUT AWAY', !c || n >= have);
     }
@@ -7319,6 +7335,8 @@
       $('furn-panel').addEventListener('pointerdown', (e) => { if (e.target.id === 'furn-panel') closePanel(); });
       tap('paint-done', endPaint);
       tap('seed-cancel', closeSeeds);   // v0.175
+      tap('ex-save', () => closeExt(true)); tap('ex-cancel', () => closeExt(false)); tap('ex-close', () => closeExt(false));   // v0.180
+      document.getElementById('ext-panel').addEventListener('pointerdown', (e) => { if (e.target.id === 'ext-panel') { e.preventDefault(); closeExt(false); } });
       tap('paint-fill', () => fillAll(paintKind));
       const po = $('paint-overlay'); let down = false;
       const roomPt = (e) => { const r = document.getElementById('game-canvas').getBoundingClientRect(), k = lastVW / Math.max(1, r.width);
@@ -7372,9 +7390,191 @@
       ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', up);
     }
 
-    function serialize() { return { inside: on && phase !== 'out', lw, ld, tv: 2, tr: trimSel, dr: doorSel, fl: floorMap.slice(), wl: wallMap.slice(), own: Object.assign({}, own), placed: placed.map((p) => Object.assign(isTop(p) ? { id: p.id, on: p.on, ox: p.ox } : { id: p.id, r: p.r || 0, x: p.x, y: p.y, u: p.u }, p.pl ? { pl: p.pl } : {})), spl: storedPl }; }   // v0.175: pl = the plant of a pot, spl = the plants of pots put away
+    // v0.180: which pixel of the house picture (outside) is which part: red channel = part x 30 (1 roof, 2 walls, 3 trim, 4 door,
+    // 5 chimney, 6 foundation, 7 never recoloured); tools/house_exterior_parts.py
+    const HOUSE_PARTS_B64 = "@16:6";
+    // ---- v0.180: the house OUTSIDE (his wish: "customise anything in it, professionally, so we change the house as we want, and beat
+    // Stardew by far" - Stardew only paints it). Every part of the house picture has its own colour: a part map (assets/house/exterior/
+    // house_parts.png, made by tools/house_exterior_parts.py from colours and boxes: red channel = part x 30) says which pixel is which;
+    // a part is recoloured keeping its light and shade (its own darkest..lightest mapped onto dark..base..light of the chosen colour).
+    // Glass, curtains, the lantern and the door handle never change. Materials and add-ons (vines, flower boxes...) come later.
+    const EXT_PARTS = [
+      { id: 'roof', k: 1, name: 'ROOF', desc: 'THE TILES OF THE ROOF, THE PORCH ROOF AND THE GABLE.' },
+      { id: 'walls', k: 2, name: 'WALLS', desc: 'THE WOODEN BOARDS OF THE WALLS AND OF THE GABLE.' },
+      { id: 'trim', k: 3, name: 'TRIM', desc: 'THE CORNER BEAMS, THE PORCH POSTS AND THE WINDOW FRAMES.' },
+      { id: 'door', k: 4, name: 'DOOR', desc: 'THE FRONT DOOR.' },
+      { id: 'chimney', k: 5, name: 'CHIMNEY', desc: 'THE CHIMNEY ON THE ROOF.' },
+      { id: 'base', k: 6, name: 'FOUNDATION', desc: 'THE STONE FOUNDATION AND THE STEPS.' }];
+    const EXT_COLORS = ['#b5462f', '#8c2f2a', '#c8743a', '#d9a441', '#e8d28a', '#7a9a4a', '#4f7a3e', '#6fa58c', '#3f6f6a', '#4a6fa5', '#2f4a78', '#8fb8d8',
+      '#7a6aa8', '#b07aa8', '#d98fa6', '#f0c0c8', '#f2efe6', '#e6d8b8', '#cfc6b4', '#a89f94', '#5f6670', '#3a3a40', '#8a5a34', '#5a3a22'];
+    const EXT_STYLES = [
+      { name: 'COUNTRY RED', d: {} },
+      { name: 'SEASIDE BLUE', d: { roof: '#4a6fa5', walls: '#e6d8b8', trim: '#f2efe6', door: '#4f7a3e', chimney: '#b5462f', base: '#a89f94' } },
+      { name: 'SWEET PASTEL', d: { roof: '#d98fa6', walls: '#f2efe6', trim: '#f2efe6', door: '#8fb8d8', chimney: '#f0c0c8', base: '#cfc6b4' } },
+      { name: 'STONE COTTAGE', d: { roof: '#5f6670', walls: '#cfc6b4', trim: '#5a3a22', door: '#8c2f2a', chimney: '#a89f94' } },
+      { name: 'FOREST CABIN', d: { roof: '#4f7a3e', walls: '#8a5a34', trim: '#5a3a22', door: '#d9a441' } },
+      { name: 'SUNNY MEADOW', d: { roof: '#3f6f6a', walls: '#e8d28a', trim: '#f2efe6', door: '#b5462f', base: '#cfc6b4' } },
+      { name: 'LAVENDER DREAM', d: { roof: '#7a6aa8', walls: '#f2efe6', trim: '#b07aa8', door: '#7a6aa8', chimney: '#cfc6b4', base: '#cfc6b4' } },
+      { name: 'MIDNIGHT', d: { roof: '#3a3a40', walls: '#2f4a78', trim: '#f2efe6', door: '#d9a441', chimney: '#5f6670', base: '#5f6670' } }];
+    let extCur = {}, extDraft = null, extSlots = [null, null, null, null], extSec = 'parts', extPart = 'roof', extStyle = 0, extSlot = 0;
+    let extLab = null, extStat = null, extLabLoading = false, extApplied = null;
+    function extLoadLabels() {   // the part map, read once
+      if (extLab || extLabLoading) return; extLabLoading = true;
+      const im = new Image();
+      im.onload = () => {
+        const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
+        const g = cv.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, im.width, im.height).data;
+        const lab = new Uint8Array(im.width * im.height); for (let i = 0; i < lab.length; i++) lab[i] = d[i * 4 + 3] ? Math.round(d[i * 4] / 30) : 0;
+        extLab = { w: im.width, h: im.height, lab };
+      };
+      im.src = 'data:image/png;base64,' + HOUSE_PARTS_B64;
+    }
+    function extBase() { const SP = S(); if (!SP.farmhouse_base && SP.farmhouse) SP.farmhouse_base = SP.farmhouse; return SP.farmhouse_base || null; }
+    const hex2rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    const rgb2hex = (r, g, b) => '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+    function rgb2hsl(r, g, b) {
+      r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; let h = 0, s = 0;
+      if (mx !== mn) { const d = mx - mn; s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+        h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; }
+      return [h, s * 100, l * 100];
+    }
+    function hsl2hex(h, s, l) {
+      s /= 100; l /= 100; const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+      return rgb2hex(f(0) * 255, f(8) * 255, f(4) * 255);
+    }
+    function extRender(design) {   // the house picture in a design (null = not ready yet)
+      const src = extBase(); if (!src || !extLab) return null;
+      const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height;
+      const g = cv.getContext('2d'); g.drawImage(src, 0, 0);
+      if (!design || !EXT_PARTS.some((p) => design[p.id])) return cv;
+      const im = g.getImageData(0, 0, cv.width, cv.height), d = im.data, lab = extLab.lab, W = Math.min(cv.width, extLab.w), H = Math.min(cv.height, extLab.h);
+      if (!extStat) {   // each part's own darkest and lightest (3rd and 97th percentile of its light), once
+        extStat = {};
+        for (const p of EXT_PARTS) {
+          const v = [];
+          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * extLab.w + x; if (lab[i] === p.k) { const o = (y * cv.width + x) * 4; v.push(d[o] * 0.3 + d[o + 1] * 0.59 + d[o + 2] * 0.11); } }
+          v.sort((a, b) => a - b); extStat[p.k] = v.length ? [v[Math.floor(v.length * 0.03)], v[Math.floor(v.length * 0.97)]] : [0, 255];
+        }
+      }
+      const ramp = {};
+      for (const p of EXT_PARTS) if (design[p.id]) { const b = hex2rgb(design[p.id]); ramp[p.k] = { b, dk: b.map((c) => c * 0.28), lt: b.map((c) => c + (255 - c) * 0.5), st: extStat[p.k] }; }
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const R = ramp[lab[y * extLab.w + x]]; if (!R) continue;
+        const o = (y * cv.width + x) * 4; if (!d[o + 3]) continue;
+        const L = d[o] * 0.3 + d[o + 1] * 0.59 + d[o + 2] * 0.11, t = Math.max(0, Math.min(1, (L - R.st[0]) / Math.max(1, R.st[1] - R.st[0])));
+        for (let q = 0; q < 3; q++) d[o + q] = t < 0.55 ? R.dk[q] + (R.b[q] - R.dk[q]) * (t / 0.55) : R.b[q] + (R.lt[q] - R.b[q]) * ((t - 0.55) / 0.45);
+      }
+      g.putImageData(im, 0, 0); return cv;
+    }
+    function extApplyWorld() {   // the house in the world takes the saved design (tried again until its pictures are loaded)
+      const key = JSON.stringify(extCur); if (extApplied === key) return true;
+      extLoadLabels(); const src = extBase(); if (!src || !extLab) return false;
+      const cv = EXT_PARTS.some((p) => extCur[p.id]) ? extRender(extCur) : src; if (!cv) return false;
+      cv._ext = key; S().farmhouse = cv; extApplied = key; return true;   // (_ext: the maps redraw the house)
+    }
+    function extKick() { if (!extApplyWorld()) setTimeout(extKick, 300); }   // (tried again until the house picture and the part map are loaded)
+    extKick();
+    const extColorOf = (dz, p) => dz[p] || null;
+    const extValid = (q) => { const o = {}; if (q && typeof q === 'object') for (const p of EXT_PARTS) if (typeof q[p.id] === 'string' && /^#[0-9a-f]{6}$/i.test(q[p.id])) o[p.id] = q[p.id].toLowerCase(); return o; };
+    // the STYLE HOUSE panel: PARTS (a colour for each part: 24 chosen colours + hue / colour / light sliders for any colour), READY STYLES,
+    // MY DESIGNS (4 places to keep your own). Everything shows at once on the house in the preview; SAVE puts it on the house, CANCEL not.
+    const extOpen = () => document.getElementById('ext-panel').classList.contains('show');
+    function canStyle(st0) { return !on && phase === 'off' && canEnter(st0); }
+    function openExt() {
+      extLoadLabels(); if (!extBase()) return;
+      extDraft = Object.assign({}, extCur);
+      document.getElementById('ext-panel').classList.add('show'); document.body.classList.add('fp-open');
+      renderExt();
+      const s = st(); s.moving = false;
+    }
+    function closeExt(save) {
+      if (save && extDraft) { extCur = extValid(extDraft); extApplied = null; extApplyWorld(); GAME.save(); AUDIO.playFootstep('wood', true); GAME.showToast('YOUR HOUSE HAS ITS NEW LOOK'); }
+      extDraft = null; document.getElementById('ext-panel').classList.remove('show'); document.body.classList.remove('fp-open');
+    }
+    function extFit(src) {   // the preview: the house in the draft, as big as it fits
+      const cv = document.getElementById('ex-big'), box = document.getElementById('ex-pv').getBoundingClientRect();
+      if (!src) { cv.width = 1; cv.height = 1; return; }
+      cv.width = src.width; cv.height = src.height; const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height); c.drawImage(src, 0, 0);
+      let k = Math.min((box.width - 14) / src.width, (box.height - 14) / src.height); if (k >= 1) k = Math.floor(k);
+      cv.style.width = Math.max(1, Math.round(src.width * k)) + 'px'; cv.style.height = Math.max(1, Math.round(src.height * k)) + 'px';
+    }
+    function renderExt() {
+      const $ = (id) => document.getElementById(id);
+      const mk = (tag, cls, fn) => { const b = document.createElement(tag); if (tag === 'button') b.type = 'button'; b.className = cls;
+        if (fn) b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); AUDIO.unlock(); fn(); }); return b; };
+      const secs = $('ex-secs'); secs.innerHTML = '';
+      for (const [id, name] of [['parts', 'PARTS'], ['styles', 'READY STYLES'], ['mine', 'MY DESIGNS']]) {
+        const b = mk('button', 'fp-sec' + (id === extSec ? ' on' : ''), () => { if (extSec !== id) { extSec = id; AUDIO.playFootstep('wood', false); renderExt(); } }); b.textContent = name; secs.appendChild(b);
+      }
+      const rail = $('ex-rail'), main = $('ex-main'); rail.innerHTML = ''; main.innerHTML = '';
+      rail.style.display = extSec === 'parts' ? '' : 'none';
+      const P = EXT_PARTS.find((q) => q.id === extPart);
+      if (extSec === 'parts') {
+        for (const q of EXT_PARTS) {
+          const b = mk('button', 'fp-cat' + (q.id === extPart ? ' on' : ''), () => { extPart = q.id; renderExt(); });
+          const sw = mk('i', 'ex-dot'); sw.style.background = extDraft[q.id] || 'transparent'; if (!extDraft[q.id]) sw.classList.add('orig'); b.appendChild(sw);
+          const t = document.createElement('span'); t.textContent = q.name; b.appendChild(t); rail.appendChild(b);
+        }
+        const grid = mk('div', 'fp-grid ex-grid'); main.appendChild(grid);
+        const cur = extDraft[extPart] || null;
+        const o = mk('button', 'fp-slot ex-sw orig' + (!cur ? ' sel' : ''), () => { delete extDraft[extPart]; renderExt(); }); o.textContent = 'ORIGINAL'; grid.appendChild(o);
+        for (const c of EXT_COLORS) { const b = mk('button', 'fp-slot ex-sw' + (cur === c ? ' sel' : ''), () => { extDraft[extPart] = c; renderExt(); }); b.style.background = c; grid.appendChild(b); }
+        // any colour: hue, colour strength, light
+        const [h, s, l] = cur ? rgb2hsl(...hex2rgb(cur)) : [20, 55, 45];
+        const box = mk('div', 'ex-sliders'); main.appendChild(box);
+        for (const [key, name, max, val] of [['h', 'HUE', 359, h], ['s', 'COLOUR', 100, s], ['l', 'LIGHT', 92, l]]) {
+          const row = mk('label', 'ex-sl'); const t = document.createElement('span'); t.textContent = name; row.appendChild(t);
+          const r = document.createElement('input'); r.type = 'range'; r.min = key === 'l' ? 8 : 0; r.max = max; r.value = Math.round(val); r.dataset.k = key;
+          if (key === 'h') r.className = 'hue';
+          r.addEventListener('input', () => {
+            const v = {}; box.querySelectorAll('input').forEach((q) => { v[q.dataset.k] = +q.value; });
+            extDraft[extPart] = hsl2hex(v.h, v.s, v.l); extFit(extRender(extDraft));
+            const dot = rail.querySelector('.fp-cat.on .ex-dot'); if (dot) { dot.style.background = extDraft[extPart]; dot.classList.remove('orig'); }
+            grid.querySelectorAll('.ex-sw').forEach((q) => q.classList.remove('sel'));
+            $('ex-stat').innerHTML = '<span class="fp-chip on">YOUR OWN COLOUR</span>';
+          });
+          row.appendChild(r); box.appendChild(row);
+        }
+        $('ex-title').textContent = 'STYLE YOUR HOUSE  ·  ' + P.name;
+        $('ex-name').textContent = P.name;
+        $('ex-stat').innerHTML = '<span class="fp-chip' + (cur ? ' on' : '') + '">' + (!cur ? 'ORIGINAL' : EXT_COLORS.includes(cur) ? 'CHOSEN COLOUR' : 'YOUR OWN COLOUR') + '</span>';
+        $('ex-desc').textContent = P.desc + ' PICK A COLOUR, OR SLIDE TO MAKE YOUR OWN.';
+      } else if (extSec === 'styles') {
+        const grid = mk('div', 'ex-cards'); main.appendChild(grid);
+        EXT_STYLES.forEach((q, i) => {
+          const same = JSON.stringify(extValid(q.d)) === JSON.stringify(extValid(extDraft));
+          const b = mk('button', 'ex-card' + (same ? ' sel' : ''), () => { extStyle = i; extDraft = Object.assign({}, q.d); renderExt(); });
+          const cv = extRender(q.d); if (cv) b.appendChild(cv);
+          const t = document.createElement('span'); t.textContent = q.name; b.appendChild(t); grid.appendChild(b);
+        });
+        const same = EXT_STYLES.findIndex((q) => JSON.stringify(extValid(q.d)) === JSON.stringify(extValid(extDraft)));
+        $('ex-title').textContent = 'STYLE YOUR HOUSE  ·  READY STYLES';
+        $('ex-name').textContent = same >= 0 ? EXT_STYLES[same].name : 'YOUR OWN MIX';
+        $('ex-stat').innerHTML = '<span class="fp-chip">' + EXT_STYLES.length + ' STYLES</span>';
+        $('ex-desc').textContent = 'A WHOLE LOOK IN ONE TAP. YOU CAN STILL CHANGE ANY PART AFTER, IN PARTS.';
+      } else {
+        const grid = mk('div', 'ex-cards'); main.appendChild(grid);
+        extSlots.forEach((q, i) => {
+          const b = mk('div', 'ex-card slot' + (i === extSlot ? ' sel' : ''));
+          b.addEventListener('click', () => { extSlot = i; renderExt(); });
+          if (q) { const cv = extRender(q); if (cv) b.appendChild(cv); } else { const e = mk('div', 'ex-empty'); e.textContent = 'EMPTY'; b.appendChild(e); }
+          const t = document.createElement('span'); t.textContent = 'DESIGN ' + (i + 1); b.appendChild(t);
+          const row = mk('div', 'ex-mini');
+          const keep = mk('button', 'fp-btn', () => { extSlots[i] = extValid(extDraft); extSlot = i; GAME.save(); GAME.showToast('DESIGN ' + (i + 1) + ' KEPT'); renderExt(); }); keep.textContent = 'KEEP';
+          const load = mk('button', 'fp-btn', () => { if (extSlots[i]) { extDraft = Object.assign({}, extSlots[i]); extSlot = i; renderExt(); } }); load.textContent = 'USE'; load.disabled = !q;
+          row.appendChild(keep); row.appendChild(load); b.appendChild(row); grid.appendChild(b);
+        });
+        $('ex-title').textContent = 'STYLE YOUR HOUSE  ·  MY DESIGNS';
+        $('ex-name').textContent = 'DESIGN ' + (extSlot + 1);
+        $('ex-stat').innerHTML = '<span class="fp-chip' + (extSlots[extSlot] ? ' on' : '') + '">' + (extSlots[extSlot] ? 'KEPT' : 'EMPTY') + '</span>';
+        $('ex-desc').textContent = 'KEEP = SAVE THE LOOK YOU SEE IN THIS PLACE. USE = PUT A KEPT DESIGN BACK ON THE HOUSE.';
+      }
+      extFit(extRender(extDraft));
+    }
+    function serialize() { return { ext: extCur, exs: extSlots, inside: on && phase !== 'out', lw, ld, tv: 2, tr: trimSel, dr: doorSel, fl: floorMap.slice(), wl: wallMap.slice(), own: Object.assign({}, own), placed: placed.map((p) => Object.assign(isTop(p) ? { id: p.id, on: p.on, ox: p.ox } : { id: p.id, r: p.r || 0, x: p.x, y: p.y, u: p.u }, p.pl ? { pl: p.pl } : {})), spl: storedPl }; }   // v0.175: pl = the plant of a pot, spl = the plants of pots put away
     function restore(d) {
       if (!d) return;
+      extCur = extValid(d.ext); extSlots = [0, 1, 2, 3].map((i) => Array.isArray(d.exs) && d.exs[i] ? extValid(d.exs[i]) : null); extApplied = null; extKick();   // v0.180
       // v0.170: the room size first (the maps and the furniture belong to it). v0.171: a v0.170 room (lv) grew to the LEFT only; it is
       // turned into the same width and depth with its old part moved back to the middle (conv = how many steps)
       const conv = !d.lw && d.lv > 1 ? Math.min(WMAX, d.lv) - 1 : 0, W = d.lw || d.lv || 1, D = d.ld || d.lv || 1;
@@ -7407,7 +7607,7 @@
       if (on && !free(rx, ry)) { rx = DOOR_X; ry = 146; }   // v0.147
     }
     return { init, toggle, canEnter, enter, update, draw, openPanel, panelOpen, sleep, canSleep, serialize, restore, rotate,
-      tendKind, tend, visible: () => on, active: () => phase !== 'off', phase: () => phase, worldFade: () => wfade, worldPos: () => doorOut() };
+      tendKind, tend, canStyle, openExt, extOpen, visible: () => on, active: () => phase !== 'off', phase: () => phase, worldFade: () => wfade, worldPos: () => doorOut() };
   })();
 
   /* v0.40: HAYSTACKS - loose traditional straw piles the player places anywhere on free grass. A pile grows through 6
@@ -8092,6 +8292,11 @@
         now: () => HOUSE.visible() && HOUSE.phase() === 'free' && !HOUSE.panelOpen() ? 'furn' : null,
         run: () => HOUSE.openPanel()
       },
+      style: {   // v0.180: in front of the house, outside: STYLE HOUSE
+        id: 'style-btn', labels: { style: ['STYLE', 'HOUSE'] }, calm: 'style',
+        now: () => !busy() && !st.mounted && !HOUSE.extOpen() && HOUSE.canStyle(st) ? 'style' : null,
+        run: () => HOUSE.openExt()
+      },
       plant: {   // v0.175: next to a pot: PLANT (empty) / WATER (not watered today, not grown yet)
         id: 'plant-btn', labels: { plant: ['PLANT'], water: ['WATER'] }, calm: 'water',
         now: () => HOUSE.visible() && !HOUSE.panelOpen() ? HOUSE.tendKind() : null,
@@ -8134,7 +8339,7 @@
   /* v0.82: CLOUDS - the shadows of the clouds on the land (they were plain ovals). One big seamless picture of the sky (1280 x 960,
      made by tools/build_clouds.py): irregular cumulus clouds with billowing edges and scraps that broke off. It drifts over the farm
      with the wind. The edge of a shadow is soft (the sun is not a point): 8 bands of whole pixels, so it stays pixel art. */
-  const CLOUDS_B64 = "@16:6";
+  const CLOUDS_B64 = "@17:0";
   const CLOUDS = (() => {
     const TW = 1280, TH = 960;
     const WIND = { x: 8.5, y: 2.2 };                       // px a second
@@ -8169,7 +8374,7 @@
   /* v0.85: BANKS - what lives along the water: clumps of reeds and cattails swaying in the wind (a gust walks through them), stones
      the current breaks on, stones along the shore, round lily leaves with their blossoms in the quiet water. Pictures: tools/build_banks.py;
      the stones are the forest's. Own RNG, so it is the same river every time. */
-  const BANKS_B64 = "@17:0";
+  const BANKS_B64 = "@17:1";
   const BANKS = (() => {
     const RW = 44, RH = 56, FR = 12, LEAF = [[0, 21, 14], [22, 17, 12], [40, 17, 12], [58, 13, 10], [72, 11, 9]], FLOWERS = [[84, 13, 9], [98, 13, 9]];
     let sheet = null;
@@ -8463,8 +8668,8 @@
     return { leafMask, drawTree, air, tick, gustAt: gust, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
   })();
 
-  const TROUT_B64 = "@17:1";   // v0.125: assets/lake/leap/trout_leap_sheet.png
-  const LAKE_B64 = "@17:2";
+  const TROUT_B64 = "@17:2";   // v0.125: assets/lake/leap/trout_leap_sheet.png
+  const LAKE_B64 = "@17:3";
   const LAKE_CELLS = {"dead1":[0,0,66,93,55,85],"dead2":[67,0,53,77,20,71],"dead3":[121,0,46,60,8,55],"post_lamp":[168,0,18,37,4,35],"boat":[77,94,63,22,31,20],"post":[210,94,9,18,4,16],"frog1":[103,119,11,8,5,6],"frog2":[115,119,11,8,5,6],"frog3":[127,119,15,7,7,5],"leaf00":[143,119,3,3,1,1],"leaf01":[147,119,4,3,1,1],"leaf02":[152,119,3,3,1,1],"leaf10":[156,119,3,3,1,1],"leaf11":[160,119,4,3,1,1],"leaf12":[165,119,3,3,1,1],"leaf20":[169,119,3,3,1,1],"leaf21":[173,119,4,3,1,1],"leaf22":[178,119,3,3,1,1],"leaf30":[182,119,3,3,1,1],"leaf31":[186,119,4,3,1,1],"leaf32":[191,119,3,3,1,1]};   // tools/build_lake.py: x, y, w, h, anchor
   /* v0.104: LAKELIFE - the forest lake's own things (dead trees, the jetty's posts and lantern, the boat) and all that moves there */
   const LAKELIFE = (() => {
@@ -9840,7 +10045,7 @@
       const big = document.getElementById('bigmap'), bigC = document.getElementById('bigmap-canvas');
       const bg = bigC.getContext('2d');
       const signature = () => FARMLAND.count() + '|' + WHEAT.plots.map(p => p.stage).join('') + '|' +
-        HAY.stacks.map(h => Math.round(h.x) + ':' + h.amt).join(',') + '|' + PEN.gateOpen;
+        HAY.stacks.map(h => Math.round(h.x) + ':' + h.amt).join(',') + '|' + PEN.gateOpen + '|' + ((PIXEL_ATLAS.sprites.farmhouse || {})._ext || '');   // v0.180: + the house's look
       function snapshot(tod) {
         const W = CONFIG.WORLD_W, H = CONFIG.WORLD_H;
         const off = document.createElement('canvas'); off.width = W; off.height = H;
@@ -10514,7 +10719,7 @@
      water play until their files come). */
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
-  SND_LIB.night_crickets = "@17:3";
+  SND_LIB.night_crickets = "@17:4";
   // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
   SND_LIB.frog = "@18:0";
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
