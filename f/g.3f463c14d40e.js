@@ -7392,20 +7392,23 @@
 
     // v0.180: which pixel of the house picture (outside) is which part: red channel = part x 30 (1 roof, 2 walls, 3 trim, 4 door,
     // 5 chimney, 6 foundation, 7 never changed, 8 the air around the roof); tools/house_exterior_parts.py + tools/house_roof_layers.py
-    const HOUSE_PARTS_B64 = "@16:6";
+    // v0.185: on his phone the map PICTURE never loaded ("HOUSE STYLES COULD NOT LOAD (MAP)"), so it is now plain text read directly:
+    // runs over the 287x244 pixels, row by row: <part digit><run length in base 36>, separated by dots (tools/house_parts_rle.py)
+    const HOUSE_PARTS_W = 287, HOUSE_PARTS_H = 244;
+    const HOUSE_PARTS_RLE = "03s.8e.07k.8g.07i.85.18.85.07g.86.18.86.07e.85.1c.85.07c.86.1c.86.07a.85.1g.85.079.85.1g.86.077.85.1j.85.075.85.1k.86.072.86.1n.85.01n.5u.04j.86.1o.86.01l.5w.04h.86.1r.85.01j.5y.04f.86.1s.86.01i.5y.04e.86.1u.86.01h.5y.04d.85.1x.86.01g.5y.04c.86.1y.86.01f.5y.04b.85.112.85.01e.5y.04a.86.112.86.01d.5y.049.85.116.85.01c.5y.048.86.116.86.01b.5y.047.85.11a.85.01a.5y.046.86.11a.86.019.5y.045.85.11e.85.018.5y.044.86.11e.86.017.5y.043.85.11i.85.016.5y.042.86.11i.86.015.5y.041.85.11m.85.014.5y.81.01b.82u.11m.816.03.5y.8o.0n.82t.11q.817.5y.8p.0l.82u.11q.817.5y.8q.0j.82t.11u.815.5y.8r.0h.82u.11u.814.5z.11.8r.0f.85.15m.511.1o.85.0d.86.15s.5q.1t.85.0c.85.15u.5r.1t.85.0b.85.15u.5r.1t.85.0b.85.15u.5r.1u.85.0a.85.15u.5s.1t.85.0a.85.15u.5s.1s.85.0b.85.15u.5s.1s.85.0b.85.15u.5o.11.52.1u.85.0b.85.15t.5s.1r.86.0d.85.15s.5s.1r.85.0e.85.15s.5s.1r.85.0e.85.15s.5s.1r.85.0e.85.13n.21.124.5s.1r.85.0e.85.13m.23.123.5s.1r.85.0d.85.13m.25.122.5s.1r.86.0b.85.13m.27.121.5s.1t.85.0a.85.13l.29.11z.5t.1s.85.0b.85.13k.2b.11z.5r.1t.85.0b.85.13k.2c.11x.5t.1s.85.0b.85.13j.2d.11y.5s.1s.85.0b.85.13i.2f.11x.5s.1s.85.0b.85.13h.2h.11w.5s.1s.85.0b.85.13g.2j.11v.5s.1s.85.0b.85.13f.2l.11u.5s.1s.85.0b.85.139.3w.11p.5s.1s.85.0b.85.139.34.71.31.71.31.71.3j.71.33.11p.5s.1s.85.0b.85.139.3w.11p.5r.1t.85.0b.85.139.31.72.31.71.3p.71.31.11p.5r.1u.85.0a.85.139.32.71.3t.11p.52.13.55.11.56.12.51.13.53.1u.85.0a.85.13a.71.3u.71.21.11s.52.12.51.11c.85.08.85.13b.3w.22.139.85.07.85.13a.21.3w.23.138.85.07.85.139.22.38.76.34.76.38.23.138.85.07.85.138.23.36.78.34.78.36.24.137.85.07.85.137.24.36.78.34.78.36.25.136.85.07.85.136.25.36.78.34.78.36.26.135.85.07.85.135.26.31.71.34.78.34.78.36.27.134.85.06.85.135.27.36.78.34.78.36.28.134.85.04.85.136.27.37.77.34.78.36.29.134.85.03.85.135.28.36.78.34.78.36.2a.133.85.03.85.134.29.36.78.34.78.36.2b.132.85.03.85.133.2a.3w.2c.131.85.03.85.132.2b.3u.71.31.2d.130.85.03.85.131.2c.3w.2e.12z.85.03.85.130.2d.3w.2f.12y.85.03.85.12z.2e.36.78.34.78.36.2f.12y.85.03.85.12y.2f.37.77.34.77.37.2g.12x.85.03.85.12x.2g.36.78.34.78.36.2h.12w.85.02.86.12w.2h.36.78.34.78.36.2i.12v.86.01.84.12y.2h.36.78.34.78.36.2j.12w.89.12x.2i.36.78.34.78.36.2k.12v.89.12w.2j.36.78.34.78.36.2l.12u.89.12v.2k.37.77.34.78.36.2m.12t.89.12u.2l.3o.71.37.2n.12s.89.12t.2m.3w.2o.12r.89.12s.2n.3w.2p.12q.89.12r.2o.3w.2q.12p.89.12q.2p.32.71.3r.71.31.2r.12o.89.12p.2q.3w.2r.12o.89.12p.22e.12n.89.12o.22g.12m.89.12n.22i.12l.89.12m.22k.12k.89.12l.22m.12j.89.12k.22o.12j.86.17u.85.17u.85.17u.85.17u.85.17u.85.17u.85.17u.85.17u.85.17u.85.17u.85.17u.87.17r.88.17q.89.226.13g.224.84.02.83.226.13g.224.83.04.84.224.13g.222.84.06.83.25.3c.21n.13g.21l.3d.24.83.08.88.3b.21n.13g.21l.3c.87.0h.3b.21n.13g.21l.3c.0o.3b.21n.13g.21l.3c.0o.3b.21n.13g.21l.3c.0o.3b.21n.13g.21l.3c.0o.3b.21n.13g.21l.3c.0o.3b.21n.12.33b.13.21l.3c.0o.3b.21p.33b.21o.3c.0o.3b.21p.33b.21o.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.29.3e.2h.31j.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.31j.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.31j.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.31j.2g.3e.2a.317.29.3c.0o.3b.2a.3e.71.32.72.38.72.3e.29.3e.2h.31j.2g.3e.2a.3d.72.38.72.32.72.3e.29.3c.0o.3b.2a.38.7b.37.78.39.29.3e.2h.36.416.37.22.7d.21.3e.2a.38.78.37.7b.39.29.3c.0o.3b.2a.38.7c.36.78.39.29.3e.2h.36.416.37.27.74.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.36.78.39.29.3e.2h.36.416.37.27.74.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.73.21.79.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.7d.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.25.76.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.25.76.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.25.76.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.25.76.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.23.7c.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.23.7a.23.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.7c.22.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.7a.21.71.22.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.3a.79.36.78.3a.29.3e.2h.36.416.37.23.7a.23.3e.2a.3a.77.36.79.3b.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.23.7a.23.3e.2a.3o.71.3i.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.23.7a.23.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.23.7a.23.3e.2a.317.29.3c.0o.3b.2a.3a.7a.35.78.3a.29.3e.2h.36.416.37.22.76.21.73.21.72.21.3e.2a.39.78.36.79.3b.29.3c.0o.3b.2a.39.7b.35.78.3a.29.3e.2h.36.416.37.22.76.21.73.21.72.21.3e.2a.39.78.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.76.21.76.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.23.77.21.72.23.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.31.71.33.79.39.29.3e.2h.36.416.37.22.7c.22.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.31.71.33.79.39.29.3e.2h.36.416.37.23.79.24.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.71.21.77.22.72.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.71.2a.72.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.24.72.21.78.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.411.72.43.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.410.73.43.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.4v.76.45.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7b.36.79.39.29.3e.2h.36.4v.76.45.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.4z.71.46.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.4z.73.44.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.4z.74.43.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0m.61.3c.21q.3e.2h.36.416.37.2g.3e.21q.3d.0l.61.3c.21q.3e.2h.36.416.37.2g.3e.21q.3d.0l.61.3c.21q.3e.2h.36.416.37.2g.3e.21q.3d.0l.61.3c.21q.3e.2h.36.416.37.2g.3e.21q.3d.0j.63.3c.61q.3e.6h.37.615.37.6g.3e.61q.3c.63.0h.64.3b.61q.3e.6h.37.615.37.6g.3e.61q.3b.64.0h.65.38.61s.3e.6j.32.61e.31.6g.3e.61s.38.65.0h.65.38.61s.3e.62g.3e.61s.38.65.0h.625.3e.62g.3e.625.0h.625.3e.62g.3e.625.0h.627.3b.62h.3c.627.0h.627.3b.62h.3c.627.0h.627.3c.62g.3c.627.0h.627.3c.62h.3b.627.0h.627.3c.62h.3b.627.0h.627.3c.62h.3b.627.0h.627.3a.62k.3a.627.0h.627.3a.62k.3a.627.0h.629.38.62l.37.629.0h.67i.0h.67i.0h.67i.0h.67i.0h.67i.0h.67i.0i.67g.0k.67e.02k.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04l.63c.04n.63c.05c.61y.061.61y.061.61y.061.61y.061.61y.062.61x.063.61u.066.61t.0j1";
     // v0.181: the material layers (each = the house picture of a Gemini variant, only inside its part's zone)
     const EXT_LAYER_B64 = {
-      roof_slate: "@17:0",
-      roof_shingles: "@17:1",
-      roof_thatch: "@17:2",
-      walls_walnut: "@17:3",
-      walls_white: "@17:4",
-      walls_fieldstone: "@17:5",
-      walls_brick: "@17:6",
-      door_sage: "@17:7",
-      door_navy: "@17:8",
-      door_oak: "@17:9",
-      door_red: "@17:10",
+      roof_slate: "@16:6",
+      roof_shingles: "@16:7",
+      roof_thatch: "@16:8",
+      walls_walnut: "@16:9",
+      walls_white: "@16:10",
+      walls_fieldstone: "@16:11",
+      walls_brick: "@16:12",
+      door_sage: "@16:13",
+      door_navy: "@16:14",
+      door_oak: "@16:15",
+      door_red: "@16:16",
     };
     // ---- v0.180/v0.181: the house OUTSIDE (his wish: "customise anything in it, professionally, so we change the house as we want, and beat
     // Stardew by far"). v0.180 recoloured each part by code - he refused it: "no robotic random colours, a change that looks NATURAL".
@@ -7436,22 +7439,20 @@
         { id: 'navy', name: 'NAVY BLUE', desc: 'DEEP DARK BLUE PAINT ON OLD PLANKS.' },
         { id: 'oak', name: 'LIGHT OAK', desc: 'NATURAL HONEY OAK WITH ITS GRAIN SHOWING.' },
         { id: 'red', name: 'BARN RED', desc: 'WARM DARK RED, LIKE AN OLD BARN DOOR.' }] };
+    // v0.186: he removed the outside styling from the game ("I didn't understand anything; remove it until I think of something
+    // professional; keep the inside as it is"). OFF = no STYLE HOUSE button and the house always shows its original look; the code,
+    // the layers and the saves are kept for the day he decides (true = back as v0.185).
+    const EXT_ENABLED = false;
     const EXT_STYLES = [];   // whole looks (a material for every part), when more parts have materials
     const extParts = () => EXT_PARTS.filter((p) => (EXT_MATS[p.id] || []).length > 1);   // (in the panel: extMats, the loaded ones)
     let extCur = {}, extDraft = null, extSlots = [null, null, null, null], extSec = 'parts', extPart = 'roof', extSlot = 0;
-    let extLab = null, extLabLoading = false, extApplied = null;
+    let extLab = null, extApplied = null;
     const extImgs = {};   // the material layers, loaded once
     function extLoad() {
-      if (!extLab && !extLabLoading) {
-        extLabLoading = true; const im = new Image();
-        im.onload = () => {
-          const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
-          const g = cv.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, im.width, im.height).data;
-          const lab = new Uint8Array(im.width * im.height); for (let i = 0; i < lab.length; i++) lab[i] = d[i * 4 + 3] ? Math.round(d[i * 4] / 30) : 0;
-          extLab = { w: im.width, h: im.height, lab };
-        };
-        im.onerror = () => { extLabLoading = false; };   // v0.183: tried again next time
-        im.src = 'data:image/png;base64,' + HOUSE_PARTS_B64;
+      if (!extLab) {   // v0.185: no picture, no canvas reading: the map is decoded from its text at once
+        const lab = new Uint8Array(HOUSE_PARTS_W * HOUSE_PARTS_H); let p = 0;
+        for (const t of HOUSE_PARTS_RLE.split('.')) { const v = +t[0], n = parseInt(t.slice(1), 36); lab.fill(v, p, p + n); p += n; }
+        extLab = { w: HOUSE_PARTS_W, h: HOUSE_PARTS_H, lab, masks: {} };
       }
       for (const k in EXT_LAYER_B64) if (!extImgs[k]) { const im = new Image(); extImgs[k] = im; im.onerror = () => { im._bad = true; }; im.src = 'data:image/png;base64,' + EXT_LAYER_B64[k]; }
     }
@@ -7460,23 +7461,33 @@
     const extReady = () => !!extLab && Object.keys(EXT_LAYER_B64).every((k) => extImgs[k] && (extImgs[k]._bad || (extImgs[k].complete && extImgs[k].naturalWidth)));
     const extMats = (pid) => (EXT_MATS[pid] || []).filter((m) => m.id === 'orig' || extOk(pid + '_' + m.id));
     function extBase() { const SP = S(); if (!SP.farmhouse_base && SP.farmhouse) SP.farmhouse_base = SP.farmhouse; return SP.farmhouse_base || null; }
+    function extMask(p) {   // a canvas, opaque where the part's zone is
+      if (extLab.masks[p.id]) return extLab.masks[p.id];
+      const cv = document.createElement('canvas'); cv.width = extLab.w; cv.height = extLab.h;
+      const g = cv.getContext('2d'), im = g.createImageData(extLab.w, extLab.h), d = im.data;
+      for (let i = 0; i < extLab.lab.length; i++) if (p.zone.includes(extLab.lab[i])) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 0; d[i * 4 + 3] = 255; }
+      g.putImageData(im, 0, 0); return (extLab.masks[p.id] = cv);
+    }
     function extRender(design) {   // the house picture with the design's materials (null = not ready yet)
       const src = extBase(); if (!src || !extReady()) return null;
       const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height;
       const g = cv.getContext('2d'); g.drawImage(src, 0, 0);
       const use = EXT_PARTS.filter((p) => design && design[p.id] && design[p.id] !== 'orig' && extOk(p.id + '_' + design[p.id]));
       if (!use.length) return cv;
-      const im = g.getImageData(0, 0, cv.width, cv.height), d = im.data, lab = extLab.lab;
-      for (const p of use) for (let y = 0; y < Math.min(cv.height, extLab.h); y++) for (let x = 0; x < Math.min(cv.width, extLab.w); x++)
-        if (p.zone.includes(lab[y * extLab.w + x])) d[(y * cv.width + x) * 4 + 3] = 0;   // the part's zone cleared...
-      g.putImageData(im, 0, 0);
+      // v0.185: the part's zone is cut out with a MASK (drawn once from the map) instead of reading the house's pixels back,
+      // because some phones block or disturb reading a canvas (getImageData)
+      g.globalCompositeOperation = 'destination-out';
+      for (const p of use) g.drawImage(extMask(p), 0, 0);   // the part's zone cleared...
+      g.globalCompositeOperation = 'source-over';
       for (const p of use) g.drawImage(extImgs[p.id + '_' + design[p.id]], 0, 0);      // ...and its material drawn
       return cv;
     }
     function extApplyWorld() {   // the house in the world takes the saved design
-      const key = JSON.stringify(extCur); if (extApplied === key) return true;
+      const use = EXT_ENABLED ? extCur : {};   // v0.186
+      const key = JSON.stringify(use); if (extApplied === key) return true;
+      if (!EXT_ENABLED) { const src = extBase(); if (!src) return false; src._ext = key; S().farmhouse = src; extApplied = key; return true; }
       extLoad(); const src = extBase(); if (!src || !extReady()) return false;
-      const cv = Object.keys(extCur).length ? extRender(extCur) : src; if (!cv) return false;
+      const cv = Object.keys(use).length ? extRender(use) : src; if (!cv) return false;
       cv._ext = key; S().farmhouse = cv; extApplied = key; return true;   // (_ext: the maps redraw the house)
     }
     function extKick() { if (!extApplyWorld()) setTimeout(extKick, 300); }   // (tried again until the pictures are loaded)
@@ -7485,7 +7496,7 @@
     // the STYLE HOUSE panel: PARTS (the materials of each part), READY STYLES and MY DESIGNS (when more parts have materials).
     // Everything shows at once on the house in the preview; SAVE puts it on the house, CANCEL not.
     const extOpen = () => document.getElementById('ext-panel').classList.contains('show');
-    function canStyle(st0) { return !on && phase === 'off' && extParts().length > 0 && canEnter(st0); }
+    function canStyle(st0) { return EXT_ENABLED && !on && phase === 'off' && extParts().length > 0 && canEnter(st0); }
     // v0.183: on his phone the button did nothing (it returned silently while the pictures were not ready). Now it waits for them
     // (ONE MOMENT...), and any error shows its reason on screen instead of nothing.
     let extWait = 0;
@@ -8350,7 +8361,7 @@
   /* v0.82: CLOUDS - the shadows of the clouds on the land (they were plain ovals). One big seamless picture of the sky (1280 x 960,
      made by tools/build_clouds.py): irregular cumulus clouds with billowing edges and scraps that broke off. It drifts over the farm
      with the wind. The edge of a shadow is soft (the sun is not a point): 8 bands of whole pixels, so it stays pixel art. */
-  const CLOUDS_B64 = "@18:0";
+  const CLOUDS_B64 = "@17:0";
   const CLOUDS = (() => {
     const TW = 1280, TH = 960;
     const WIND = { x: 8.5, y: 2.2 };                       // px a second
@@ -8385,7 +8396,7 @@
   /* v0.85: BANKS - what lives along the water: clumps of reeds and cattails swaying in the wind (a gust walks through them), stones
      the current breaks on, stones along the shore, round lily leaves with their blossoms in the quiet water. Pictures: tools/build_banks.py;
      the stones are the forest's. Own RNG, so it is the same river every time. */
-  const BANKS_B64 = "@18:1";
+  const BANKS_B64 = "@17:1";
   const BANKS = (() => {
     const RW = 44, RH = 56, FR = 12, LEAF = [[0, 21, 14], [22, 17, 12], [40, 17, 12], [58, 13, 10], [72, 11, 9]], FLOWERS = [[84, 13, 9], [98, 13, 9]];
     let sheet = null;
@@ -8679,8 +8690,8 @@
     return { leafMask, drawTree, air, tick, gustAt: gust, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
   })();
 
-  const TROUT_B64 = "@18:2";   // v0.125: assets/lake/leap/trout_leap_sheet.png
-  const LAKE_B64 = "@18:3";
+  const TROUT_B64 = "@17:2";   // v0.125: assets/lake/leap/trout_leap_sheet.png
+  const LAKE_B64 = "@17:3";
   const LAKE_CELLS = {"dead1":[0,0,66,93,55,85],"dead2":[67,0,53,77,20,71],"dead3":[121,0,46,60,8,55],"post_lamp":[168,0,18,37,4,35],"boat":[77,94,63,22,31,20],"post":[210,94,9,18,4,16],"frog1":[103,119,11,8,5,6],"frog2":[115,119,11,8,5,6],"frog3":[127,119,15,7,7,5],"leaf00":[143,119,3,3,1,1],"leaf01":[147,119,4,3,1,1],"leaf02":[152,119,3,3,1,1],"leaf10":[156,119,3,3,1,1],"leaf11":[160,119,4,3,1,1],"leaf12":[165,119,3,3,1,1],"leaf20":[169,119,3,3,1,1],"leaf21":[173,119,4,3,1,1],"leaf22":[178,119,3,3,1,1],"leaf30":[182,119,3,3,1,1],"leaf31":[186,119,4,3,1,1],"leaf32":[191,119,3,3,1,1]};   // tools/build_lake.py: x, y, w, h, anchor
   /* v0.104: LAKELIFE - the forest lake's own things (dead trees, the jetty's posts and lantern, the boat) and all that moves there */
   const LAKELIFE = (() => {
@@ -9776,6 +9787,50 @@
     return { update, adjust, step, drawGround, drawSky, toggle: () => (force = force ? 0 : 1), forced: () => !!force, _test: (o) => { if ('wet' in o) wet = o.wet; if ('cloud' in o) cloud = o.cloud; if ('rain' in o) rain = o.rain; }, state: () => ({ rain: +rain.toFixed(2), cloud: +cloud.toFixed(2), wet: +wet.toFixed(2), drops: drops.length, rings: rings.length, puddles: PUD ? PUD.length : 0 }), episode };
   })();
 
+  // v0.187: THE DOG (his companion, a black and white collie; brown/white and tricolour later with the same prompts, assets/dog/PROMPTS.md).
+  // Stage 1 (his choice, 15% of the week left): side view only, facing right in the sheet (left = mirrored): 8 walk frames (video
+  // 1000150604, loop 202-224 of 25 frames) + 1 standing frame, 46x35, feet at (23, 33), tools/build_dog.py (scale 0.04777 = 30 px tall).
+  // He follows the farmer ON THE FARMER'S OWN PATH (a trail of his steps), so he never cuts through fences, water or the house.
+  const DOG_BLACK_SIDE_B64 = "@17:4";
+  const DOG = (() => {
+    const FW = 46, FH = 35, AX = 23, AY = 33, NW = 8, STRIDE = 30, GAP = 30;
+    let img = null, ok = false, trail = [], dc = 0, fx = 0;
+    const d = { x: 0, y: 0, face: 'right', v: 0, anim: 0, moving: false, pant: 0, placed: false };
+    function load() { if (img) return; img = new Image(); img.onload = () => { ok = true; }; img.src = 'data:image/png;base64,' + DOG_BLACK_SIDE_B64; }
+    function restart() { const p = PLAYER.state; trail = [{ x: d.x, y: d.y, c: 0 }, { x: p.x, y: p.y, c: Math.max(0.01, Math.hypot(p.x - d.x, p.y - d.y)) }]; dc = 0; }
+    function place() { const p = PLAYER.state; d.x = p.x - 26; d.y = p.y + 2; d.placed = true; restart(); }
+    function update(dt) {
+      load(); if (!d.placed) place();
+      if (HOUSE.active()) { d.v = 0; d.moving = false; d.pant = Math.max(0, d.pant - dt); return; }   // he waits outside
+      const p = PLAYER.state, last = trail[trail.length - 1], step = Math.hypot(p.x - last.x, p.y - last.y);
+      if (step > 90) restart();   // the farmer jumped (out of the house, a new game...): a fresh trail from where the dog is
+      else if (step >= 2) trail.push({ x: p.x, y: p.y, c: last.c + step });
+      const end = trail[trail.length - 1].c;
+      if (end - GAP - dc > 320) dc = end - GAP - 200;   // far behind (the farmer on horseback): he catches up
+      const lag = end - GAP - dc, vt = lag > 0 ? Math.min(lag * 3.2, 240) : 0;
+      d.v += (vt - d.v) * Math.min(1, dt * 7); if (vt === 0 && d.v < 2) d.v = 0;
+      dc = Math.min(dc + d.v * dt, Math.max(dc, end - GAP));
+      while (trail.length > 2 && trail[1].c <= dc) trail.shift();
+      const a = trail[0], b = trail[1] || a, t = b.c > a.c ? Math.max(0, Math.min(1, (dc - a.c) / (b.c - a.c))) : 1;
+      const nx = a.x + (b.x - a.x) * t, ny = a.y + (b.y - a.y) * t;
+      if (dt > 0) fx += ((nx - d.x) / dt - fx) * Math.min(1, dt * 8);
+      d.x = nx; d.y = ny; d.moving = d.v > 6;
+      if (d.moving) { d.anim += d.v * dt / (STRIDE / NW); if (fx > 12) d.face = 'right'; else if (fx < -12) d.face = 'left'; }
+      else if (Math.abs(p.x - d.x) > 10) d.face = p.x > d.x ? 'right' : 'left';   // standing: he looks at the farmer
+      d.pant = d.moving ? 3 : Math.max(0, d.pant - dt);
+    }
+    function pushDraw(dl, cx, cy, vw, vh) { if (ok && d.placed && d.x + 30 > cx && d.x - 30 < cx + vw && d.y + 6 > cy && d.y - 40 < cy + vh) dl.push({ type: 'dog', sortY: d.y }); }
+    function draw(g, cx, cy, lift) {
+      const k = d.moving ? Math.floor(d.anim) % NW : NW, x = Math.round(d.x - cx), y = Math.round(d.y - cy) - lift;
+      g.fillStyle = 'rgba(20, 30, 15, 0.22)'; g.fillRect(x - 12, y - 1, 24, 2); g.fillRect(x - 9, y - 2, 18, 4);
+      if (d.face === 'right') { g.drawImage(img, k * FW, 0, FW, FH, x - AX, y - AY, FW, FH); return; }
+      g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(img, k * FW, 0, FW, FH, -AX, -AY, FW, FH); g.restore();
+    }
+    function serialize() { return d.placed ? { x: Math.round(d.x * 10) / 10, y: Math.round(d.y * 10) / 10, face: d.face } : null; }
+    function restore(o) { if (!o || !isFinite(o.x) || !isFinite(o.y)) return; d.x = o.x; d.y = o.y; d.face = o.face === 'left' ? 'left' : 'right'; d.placed = true; restart(); }
+    return { update, pushDraw, draw, serialize, restore, state: d, soundAt: () => [d.x, d.y], panting: () => (HOUSE.active() ? 0 : Math.min(1, d.pant / 1.5)) };
+  })();
+
   const RENDERER = (() => {
     // v0.144 (his order 2026-12-15: «ارجعها»): the front view goes back to the old v0.15 horse + rider that worked; the
     // two-layer front (v0.142-v0.143b) stays in the file, switched off here
@@ -10254,6 +10309,7 @@
       }
       if (!SNAP) NESTS.pushDraw(drawList);   // v0.79: a hen on the coop's little ramp
       if (!SNAP) BASKET.pushDraw(drawList);   // v0.89
+      if (!SNAP) DOG.pushDraw(drawList, cx, cy, viewW, viewH);   // v0.187
       drawList.sort((a, b) => a.sortY - b.sortY);
 
       const pState = PLAYER.state;
@@ -10275,6 +10331,8 @@
             WADE.drawSunk(ctx, fs, py, -4000, 8000, (dy) => ctx.drawImage(farmerSpr, px - (farmerSpr._ax || 16), py - (farmerSpr._ay || 39) - lift + dy), px, 7, time, pState.moving);
             ctx.globalAlpha = 1;
           }
+        } else if (item.type === 'dog') {
+          DOG.draw(ctx, cx, cy, bridgeLift(DOG.state.x, DOG.state.y));   // v0.187
         } else if (item.type === 'basket') {
           BASKET.drawGround(ctx, Math.round(item.x - cx), Math.round(item.y - cy));
         } else if (item.type === 'nesthen') {
@@ -10730,21 +10788,23 @@
      water play until their files come). */
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
-  SND_LIB.night_crickets = "@18:4";
+  SND_LIB.night_crickets = "@17:5";
   // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
-  SND_LIB.frog = "@19:0";
+  SND_LIB.frog = "@18:0";
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
-  SND_LIB.river = "@19:1";
-  SND_LIB.river_mouth = "@20:0";
+  SND_LIB.river = "@18:1";
+  SND_LIB.river_mouth = "@19:0";
   // v0.119: the lake - Pixabay (freesound_community #59256, gentle lapping close to the bank), one natural 45 s loop (v0.120: 69-114 s, the calm part without the low knocks)
-  SND_LIB.lake = "@21:0";
-  SND_LIB.trees = "@22:0";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
+  SND_LIB.lake = "@20:0";
+  SND_LIB.trees = "@21:0";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
   // v0.136: rain - Pixabay boons_freak #188158 (steady heavy rain outdoors, 4-44 s; the few sharp ticks lowered) / freesound_community #29298
   // (rain on a window, heard from inside: the rain on the coop roof, 5-27 s; its 60 Hz hum and low rumble filtered out)
-  SND_LIB.rain = "@23:0";
-  SND_LIB.rain_on_coop_roof = "@24:0";
+  SND_LIB.rain = "@22:0";
+  SND_LIB.rain_on_coop_roof = "@23:0";
   // v0.119: lake_lap removed (the user: bad, not in harmony with the game - 20 single laps at random sounded broken)
   // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
+  // v0.187: the dog's panting and paws, from his walk video 1000150604 (1-9 s, 8 s loop, the end flows into the start)
+  SND_LIB.dog_pant = "@23:1";
   const AMBIENCE = (() => {
     const rnd = (a, b) => a + Math.random() * (b - a);
     const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -10759,7 +10819,8 @@
       { key: 'river',          vol: 0.8,  place: 'river', near: 30, far: 480, p: 0.5, w: () => 1 },   // v0.116: a long source: heard far, louder step by step
       { key: 'river_mouth',    vol: 0.75, pt: [1480, 1400], near: 30, far: 320, p: 0.7, w: () => 1 },   // v0.115: where the river pours into the lake
       { key: 'lake',           vol: 0.5,  place: 'still', near: 18, far: 240, p: 0.8, bright: 9000, w: () => (0.6 + 0.4 * gust) * (1 - 0.25 * nightW()) + 0.3 * RAIN },   // v0.121: a calm lake: softer, mostly heard close to the bank, the waves come with the wind and are calmer at night
-      { key: 'lake_frogs',     vol: 0.6,  place: 'still', near: 30, far: 380, p: 0.6, w: () => 0.1 + 0.9 * nightW() }
+      { key: 'lake_frogs',     vol: 0.6,  place: 'still', near: 30, far: 380, p: 0.6, w: () => 0.1 + 0.9 * nightW() },
+      { key: 'dog_pant',       vol: 0.5,  at: DOG.soundAt, near: 20, far: 220, p: 0.8, w: DOG.panting }   // v0.187: his panting + paws while he walks
     ];
     // single calls, now and then (every = seconds between two tries; w = how likely at this hour)
     const CALLS = [
@@ -10830,7 +10891,8 @@
     // v0.121: how much the still water moves where the ear is: the open lake 1, the pond 0.6, the swamp among the reeds 0.35
     function waterMood(L) { const p = nearestWater('still', L.x, L.y); if (!p) return 1; if (FOREST_LAKE.swamp(p.x, p.y) > 0.5) return 0.35; return Math.hypot((p.x - 1376) / 108, (p.y - 852) / 74) < 1.6 ? 0.6 : 1; }
     function loopTick(e, L, ac, now) {
-      const pl = e.pt ? spot(e.pt[0], e.pt[1], e.near, e.far, L, 0, e.p) : !e.place ? { k: 1, pan: 0, t: 0 } : (() => { const p = nearestWater(e.place, L.x, L.y); return p ? spot(p.x, p.y, e.near, e.far, L, 8, e.p) : { k: 0, pan: 0, t: 1 }; })();
+      const ept = e.at ? e.at() : e.pt;   // v0.187: a loop that moves (the dog)
+      const pl = ept ? spot(ept[0], ept[1], e.near, e.far, L, 0, e.p) : !e.place ? { k: 1, pan: 0, t: 0 } : (() => { const p = nearestWater(e.place, L.x, L.y); return p ? spot(p.x, p.y, e.near, e.far, L, 8, e.p) : { k: 0, pan: 0, t: 1 }; })();
       const want = e.vol * Math.max(0, e.w()) * pl.k * (e.key === 'lake' ? waterMood(L) : 1) * MIX, b = want > 0.002 ? buf(e.key) : null;   // v0.118: the file is only needed when heard
       if (e.bright && live[e.key]) live[e.key].bright = e.bright;
       drive(e.key, b, b ? want : 0, pl, ac, now, 1, 0.5);
@@ -11059,6 +11121,7 @@
           chickens: CHICKENS.serialize(),
           nests: NESTS.serialize(),   // v0.79: the eggs and the hens' laying hours
           basket: BASKET.serialize(),   // v0.89
+          dog: DOG.serialize(),   // v0.187
           ui: { zoom: zoomIndex, minimap: minimapOpen, skin: SKINS.id(), light: lightOn }
         };
         localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -11106,6 +11169,7 @@
       CHICKENS.restore(d.chickens, !!d.pen);
       NESTS.restore(d.nests);   // v0.79: after the clock and the birds
       BASKET.restore(d.basket);   // v0.89
+      DOG.restore(d.dog);   // v0.187
     }
 
     function cycleZoom() {
@@ -11243,6 +11307,7 @@
           WADE.track('horseB', HORSE.x - hd * 26, HORSE.y, 'horse', dt); }
         GATE.update(dt);  // v0.44
         CHICKENS.update(dt);
+        DOG.update(dt);   // v0.187
         NESTS.update(dt);   // v0.79
         hudTimer += dt;
         if (hudTimer >= 0.14) {
@@ -11269,6 +11334,7 @@
             bodies.push({ x: HORSE.x, y: HORSE.y, r: 18, s: 6 });
           }
           for (const ck of CHICKENS.list) bodies.push({ x: ck.x, y: ck.y, r: 6, s: 3 });
+          if (DOG.state.placed) bodies.push({ x: DOG.state.x, y: DOG.state.y, r: 8, s: 3 });   // v0.187: the wheat bends for the dog too
         }
         WHEAT.update(dt, time, bodies);
       }
