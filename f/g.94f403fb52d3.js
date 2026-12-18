@@ -7398,6 +7398,14 @@
       roof_slate: "@17:0",
       roof_shingles: "@17:1",
       roof_thatch: "@17:2",
+      walls_walnut: "@17:3",
+      walls_white: "@17:4",
+      walls_fieldstone: "@17:5",
+      walls_brick: "@17:6",
+      door_sage: "@17:7",
+      door_navy: "@17:8",
+      door_oak: "@17:9",
+      door_red: "@17:10",
     };
     // ---- v0.180/v0.181: the house OUTSIDE (his wish: "customise anything in it, professionally, so we change the house as we want, and beat
     // Stardew by far"). v0.180 recoloured each part by code - he refused it: "no robotic random colours, a change that looks NATURAL".
@@ -7417,9 +7425,19 @@
       roof: [{ id: 'orig', name: 'RED CLAY TILES', desc: 'THE ORIGINAL ROOF: WARM RED CLAY TILES.' },
         { id: 'slate', name: 'GREY SLATE', desc: 'COOL BLUE-GREY SLATE. SOLID AND CLASSIC.' },
         { id: 'shingles', name: 'CEDAR SHINGLES', desc: 'WOODEN SHINGLES, SILVERED BY THE SUN AND THE RAIN.' },
-        { id: 'thatch', name: 'STRAW THATCH', desc: 'THICK GOLDEN STRAW, LIKE AN OLD COUNTRY COTTAGE.' }] };
+        { id: 'thatch', name: 'STRAW THATCH', desc: 'THICK GOLDEN STRAW, LIKE AN OLD COUNTRY COTTAGE.' }],
+      walls: [{ id: 'orig', name: 'PINE BOARDS', desc: 'THE ORIGINAL WALLS: WARM BROWN WOODEN BOARDS.' },   // v0.182
+        { id: 'walnut', name: 'DARK WALNUT', desc: 'DEEP DARK WOODEN BOARDS WITH A RICH GRAIN.' },
+        { id: 'white', name: 'WHITE PAINTED BOARDS', desc: 'OLD WHITE PAINT, SOFTLY WORN BY THE YEARS.' },
+        { id: 'fieldstone', name: 'FIELDSTONE', desc: 'ROUNDED COUNTRY STONES SET IN MORTAR.' },
+        { id: 'brick', name: 'RED BRICK', desc: 'OLD RED BRICKS WITH LIGHT MORTAR LINES.' }],
+      door: [{ id: 'orig', name: 'RUSTIC BROWN', desc: 'THE ORIGINAL DOOR: DARK BROWN WOODEN PLANKS.' },   // v0.184
+        { id: 'sage', name: 'SAGE GREEN', desc: 'SOFT GREEN PAINT, A LITTLE WORN AT THE EDGES.' },
+        { id: 'navy', name: 'NAVY BLUE', desc: 'DEEP DARK BLUE PAINT ON OLD PLANKS.' },
+        { id: 'oak', name: 'LIGHT OAK', desc: 'NATURAL HONEY OAK WITH ITS GRAIN SHOWING.' },
+        { id: 'red', name: 'BARN RED', desc: 'WARM DARK RED, LIKE AN OLD BARN DOOR.' }] };
     const EXT_STYLES = [];   // whole looks (a material for every part), when more parts have materials
-    const extParts = () => EXT_PARTS.filter((p) => (EXT_MATS[p.id] || []).length > 1);
+    const extParts = () => EXT_PARTS.filter((p) => (EXT_MATS[p.id] || []).length > 1);   // (in the panel: extMats, the loaded ones)
     let extCur = {}, extDraft = null, extSlots = [null, null, null, null], extSec = 'parts', extPart = 'roof', extSlot = 0;
     let extLab = null, extLabLoading = false, extApplied = null;
     const extImgs = {};   // the material layers, loaded once
@@ -7432,17 +7450,21 @@
           const lab = new Uint8Array(im.width * im.height); for (let i = 0; i < lab.length; i++) lab[i] = d[i * 4 + 3] ? Math.round(d[i * 4] / 30) : 0;
           extLab = { w: im.width, h: im.height, lab };
         };
+        im.onerror = () => { extLabLoading = false; };   // v0.183: tried again next time
         im.src = 'data:image/png;base64,' + HOUSE_PARTS_B64;
       }
-      for (const k in EXT_LAYER_B64) if (!extImgs[k]) { const im = new Image(); extImgs[k] = im; im.src = 'data:image/png;base64,' + EXT_LAYER_B64[k]; }
+      for (const k in EXT_LAYER_B64) if (!extImgs[k]) { const im = new Image(); extImgs[k] = im; im.onerror = () => { im._bad = true; }; im.src = 'data:image/png;base64,' + EXT_LAYER_B64[k]; }
     }
-    const extReady = () => !!extLab && Object.keys(EXT_LAYER_B64).every((k) => extImgs[k] && extImgs[k].complete && extImgs[k].naturalWidth);
+    // v0.183: a layer that cannot load no longer blocks everything (its material is just hidden)
+    const extOk = (k) => !!(extImgs[k] && extImgs[k].complete && extImgs[k].naturalWidth);
+    const extReady = () => !!extLab && Object.keys(EXT_LAYER_B64).every((k) => extImgs[k] && (extImgs[k]._bad || (extImgs[k].complete && extImgs[k].naturalWidth)));
+    const extMats = (pid) => (EXT_MATS[pid] || []).filter((m) => m.id === 'orig' || extOk(pid + '_' + m.id));
     function extBase() { const SP = S(); if (!SP.farmhouse_base && SP.farmhouse) SP.farmhouse_base = SP.farmhouse; return SP.farmhouse_base || null; }
     function extRender(design) {   // the house picture with the design's materials (null = not ready yet)
       const src = extBase(); if (!src || !extReady()) return null;
       const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height;
       const g = cv.getContext('2d'); g.drawImage(src, 0, 0);
-      const use = EXT_PARTS.filter((p) => design && design[p.id] && design[p.id] !== 'orig' && extImgs[p.id + '_' + design[p.id]]);
+      const use = EXT_PARTS.filter((p) => design && design[p.id] && design[p.id] !== 'orig' && extOk(p.id + '_' + design[p.id]));
       if (!use.length) return cv;
       const im = g.getImageData(0, 0, cv.width, cv.height), d = im.data, lab = extLab.lab;
       for (const p of use) for (let y = 0; y < Math.min(cv.height, extLab.h); y++) for (let x = 0; x < Math.min(cv.width, extLab.w); x++)
@@ -7464,12 +7486,27 @@
     // Everything shows at once on the house in the preview; SAVE puts it on the house, CANCEL not.
     const extOpen = () => document.getElementById('ext-panel').classList.contains('show');
     function canStyle(st0) { return !on && phase === 'off' && extParts().length > 0 && canEnter(st0); }
-    function openExt() {
-      extLoad(); if (!extBase() || !extReady()) return;
-      extDraft = Object.assign({}, extCur); if (!extParts().some((p) => p.id === extPart)) extPart = extParts()[0].id;
-      document.getElementById('ext-panel').classList.add('show'); document.body.classList.add('fp-open');
-      renderExt();
-      const s = st(); s.moving = false;
+    // v0.183: on his phone the button did nothing (it returned silently while the pictures were not ready). Now it waits for them
+    // (ONE MOMENT...), and any error shows its reason on screen instead of nothing.
+    let extWait = 0;
+    function openExt(retry) {
+      if (extOpen()) return;
+      extLoad();
+      if (!extBase() || !extReady()) {
+        if (!retry) { extWait = 0; GAME.showToast('ONE MOMENT...'); }
+        if (++extWait < 40) setTimeout(() => { if (canStyle(st())) openExt(true); }, 150);
+        else GAME.showToast('HOUSE STYLES COULD NOT LOAD (' + (!extBase() ? 'HOUSE' : !extLab ? 'MAP' : 'PICTURES') + ')');
+        return;
+      }
+      try {
+        extDraft = Object.assign({}, extCur); if (!extParts().some((p) => p.id === extPart)) extPart = extParts()[0].id;
+        document.getElementById('ext-panel').classList.add('show'); document.body.classList.add('fp-open');
+        renderExt();
+        const s = st(); s.moving = false;
+      } catch (e) {
+        document.getElementById('ext-panel').classList.remove('show'); document.body.classList.remove('fp-open'); extDraft = null;
+        GAME.showToast('STYLE ERROR: ' + String(e && e.message || e).slice(0, 70).toUpperCase());
+      }
     }
     function closeExt(save) {
       if (save && extDraft) { extCur = extValid(extDraft); extApplied = null; extApplyWorld(); GAME.save(); AUDIO.playFootstep('wood', true); GAME.showToast('YOUR HOUSE HAS ITS NEW LOOK'); }
@@ -7495,11 +7532,11 @@
       const rail = $('ex-rail'), main = $('ex-main'); rail.innerHTML = ''; main.innerHTML = '';
       rail.style.display = extSec === 'parts' ? '' : 'none';
       if (extSec === 'parts') {
-        const P = EXT_PARTS.find((q) => q.id === extPart), mats = EXT_MATS[extPart], cur = extDraft[extPart] || 'orig';
+        const P = EXT_PARTS.find((q) => q.id === extPart), mats = extMats(extPart), cur = mats.some((m) => m.id === extDraft[extPart]) ? extDraft[extPart] : 'orig';
         for (const q of extParts()) {
           const b = mk('button', 'fp-cat' + (q.id === extPart ? ' on' : ''), () => { extPart = q.id; renderExt(); });
           const t = document.createElement('span'); t.textContent = q.name; b.appendChild(t);
-          const n = document.createElement('b'); n.textContent = EXT_MATS[q.id].length; b.appendChild(n); rail.appendChild(b);
+          const n = document.createElement('b'); n.textContent = extMats(q.id).length; b.appendChild(n); rail.appendChild(b);
         }
         const grid = mk('div', 'ex-cards'); main.appendChild(grid);
         for (const m of mats) {
@@ -8313,7 +8350,7 @@
   /* v0.82: CLOUDS - the shadows of the clouds on the land (they were plain ovals). One big seamless picture of the sky (1280 x 960,
      made by tools/build_clouds.py): irregular cumulus clouds with billowing edges and scraps that broke off. It drifts over the farm
      with the wind. The edge of a shadow is soft (the sun is not a point): 8 bands of whole pixels, so it stays pixel art. */
-  const CLOUDS_B64 = "@17:3";
+  const CLOUDS_B64 = "@18:0";
   const CLOUDS = (() => {
     const TW = 1280, TH = 960;
     const WIND = { x: 8.5, y: 2.2 };                       // px a second
@@ -8348,7 +8385,7 @@
   /* v0.85: BANKS - what lives along the water: clumps of reeds and cattails swaying in the wind (a gust walks through them), stones
      the current breaks on, stones along the shore, round lily leaves with their blossoms in the quiet water. Pictures: tools/build_banks.py;
      the stones are the forest's. Own RNG, so it is the same river every time. */
-  const BANKS_B64 = "@18:0";
+  const BANKS_B64 = "@18:1";
   const BANKS = (() => {
     const RW = 44, RH = 56, FR = 12, LEAF = [[0, 21, 14], [22, 17, 12], [40, 17, 12], [58, 13, 10], [72, 11, 9]], FLOWERS = [[84, 13, 9], [98, 13, 9]];
     let sheet = null;
@@ -8642,8 +8679,8 @@
     return { leafMask, drawTree, air, tick, gustAt: gust, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
   })();
 
-  const TROUT_B64 = "@18:1";   // v0.125: assets/lake/leap/trout_leap_sheet.png
-  const LAKE_B64 = "@18:2";
+  const TROUT_B64 = "@18:2";   // v0.125: assets/lake/leap/trout_leap_sheet.png
+  const LAKE_B64 = "@18:3";
   const LAKE_CELLS = {"dead1":[0,0,66,93,55,85],"dead2":[67,0,53,77,20,71],"dead3":[121,0,46,60,8,55],"post_lamp":[168,0,18,37,4,35],"boat":[77,94,63,22,31,20],"post":[210,94,9,18,4,16],"frog1":[103,119,11,8,5,6],"frog2":[115,119,11,8,5,6],"frog3":[127,119,15,7,7,5],"leaf00":[143,119,3,3,1,1],"leaf01":[147,119,4,3,1,1],"leaf02":[152,119,3,3,1,1],"leaf10":[156,119,3,3,1,1],"leaf11":[160,119,4,3,1,1],"leaf12":[165,119,3,3,1,1],"leaf20":[169,119,3,3,1,1],"leaf21":[173,119,4,3,1,1],"leaf22":[178,119,3,3,1,1],"leaf30":[182,119,3,3,1,1],"leaf31":[186,119,4,3,1,1],"leaf32":[191,119,3,3,1,1]};   // tools/build_lake.py: x, y, w, h, anchor
   /* v0.104: LAKELIFE - the forest lake's own things (dead trees, the jetty's posts and lantern, the boat) and all that moves there */
   const LAKELIFE = (() => {
@@ -10693,7 +10730,7 @@
      water play until their files come). */
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
-  SND_LIB.night_crickets = "@18:3";
+  SND_LIB.night_crickets = "@18:4";
   // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
   SND_LIB.frog = "@19:0";
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
