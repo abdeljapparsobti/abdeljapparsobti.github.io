@@ -7392,16 +7392,23 @@
 
     // v0.180: which pixel of the house picture (outside) is which part: red channel = part x 30 (1 roof, 2 walls, 3 trim, 4 door,
     // 5 chimney, 6 foundation, 7 never changed, 8 the air around the roof); tools/house_exterior_parts.py + tools/house_roof_layers.py
-    const HOUSE_PARTS_B64 = "@16:6";
+    // v0.185: on his phone the map PICTURE never loaded ("HOUSE STYLES COULD NOT LOAD (MAP)"), so it is now plain text read directly:
+    // runs over the 287x244 pixels, row by row: <part digit><run length in base 36>, separated by dots (tools/house_parts_rle.py)
+    const HOUSE_PARTS_W = 287, HOUSE_PARTS_H = 244;
+    const HOUSE_PARTS_RLE = "03s.8e.07k.8g.07i.85.18.85.07g.86.18.86.07e.85.1c.85.07c.86.1c.86.07a.85.1g.85.079.85.1g.86.077.85.1j.85.075.85.1k.86.072.86.1n.85.01n.5u.04j.86.1o.86.01l.5w.04h.86.1r.85.01j.5y.04f.86.1s.86.01i.5y.04e.86.1u.86.01h.5y.04d.85.1x.86.01g.5y.04c.86.1y.86.01f.5y.04b.85.112.85.01e.5y.04a.86.112.86.01d.5y.049.85.116.85.01c.5y.048.86.116.86.01b.5y.047.85.11a.85.01a.5y.046.86.11a.86.019.5y.045.85.11e.85.018.5y.044.86.11e.86.017.5y.043.85.11i.85.016.5y.042.86.11i.86.015.5y.041.85.11m.85.014.5y.81.01b.82u.11m.816.03.5y.8o.0n.82t.11q.817.5y.8p.0l.82u.11q.817.5y.8q.0j.82t.11u.815.5y.8r.0h.82u.11u.814.5z.11.8r.0f.85.15m.511.1o.85.0d.86.15s.5q.1t.85.0c.85.15u.5r.1t.85.0b.85.15u.5r.1t.85.0b.85.15u.5r.1u.85.0a.85.15u.5s.1t.85.0a.85.15u.5s.1s.85.0b.85.15u.5s.1s.85.0b.85.15u.5o.11.52.1u.85.0b.85.15t.5s.1r.86.0d.85.15s.5s.1r.85.0e.85.15s.5s.1r.85.0e.85.15s.5s.1r.85.0e.85.13n.21.124.5s.1r.85.0e.85.13m.23.123.5s.1r.85.0d.85.13m.25.122.5s.1r.86.0b.85.13m.27.121.5s.1t.85.0a.85.13l.29.11z.5t.1s.85.0b.85.13k.2b.11z.5r.1t.85.0b.85.13k.2c.11x.5t.1s.85.0b.85.13j.2d.11y.5s.1s.85.0b.85.13i.2f.11x.5s.1s.85.0b.85.13h.2h.11w.5s.1s.85.0b.85.13g.2j.11v.5s.1s.85.0b.85.13f.2l.11u.5s.1s.85.0b.85.139.3w.11p.5s.1s.85.0b.85.139.34.71.31.71.31.71.3j.71.33.11p.5s.1s.85.0b.85.139.3w.11p.5r.1t.85.0b.85.139.31.72.31.71.3p.71.31.11p.5r.1u.85.0a.85.139.32.71.3t.11p.52.13.55.11.56.12.51.13.53.1u.85.0a.85.13a.71.3u.71.21.11s.52.12.51.11c.85.08.85.13b.3w.22.139.85.07.85.13a.21.3w.23.138.85.07.85.139.22.38.76.34.76.38.23.138.85.07.85.138.23.36.78.34.78.36.24.137.85.07.85.137.24.36.78.34.78.36.25.136.85.07.85.136.25.36.78.34.78.36.26.135.85.07.85.135.26.31.71.34.78.34.78.36.27.134.85.06.85.135.27.36.78.34.78.36.28.134.85.04.85.136.27.37.77.34.78.36.29.134.85.03.85.135.28.36.78.34.78.36.2a.133.85.03.85.134.29.36.78.34.78.36.2b.132.85.03.85.133.2a.3w.2c.131.85.03.85.132.2b.3u.71.31.2d.130.85.03.85.131.2c.3w.2e.12z.85.03.85.130.2d.3w.2f.12y.85.03.85.12z.2e.36.78.34.78.36.2f.12y.85.03.85.12y.2f.37.77.34.77.37.2g.12x.85.03.85.12x.2g.36.78.34.78.36.2h.12w.85.02.86.12w.2h.36.78.34.78.36.2i.12v.86.01.84.12y.2h.36.78.34.78.36.2j.12w.89.12x.2i.36.78.34.78.36.2k.12v.89.12w.2j.36.78.34.78.36.2l.12u.89.12v.2k.37.77.34.78.36.2m.12t.89.12u.2l.3o.71.37.2n.12s.89.12t.2m.3w.2o.12r.89.12s.2n.3w.2p.12q.89.12r.2o.3w.2q.12p.89.12q.2p.32.71.3r.71.31.2r.12o.89.12p.2q.3w.2r.12o.89.12p.22e.12n.89.12o.22g.12m.89.12n.22i.12l.89.12m.22k.12k.89.12l.22m.12j.89.12k.22o.12j.86.17u.85.17u.85.17u.85.17u.85.17u.85.17u.85.17u.85.17u.85.17u.85.17u.85.17u.87.17r.88.17q.89.226.13g.224.84.02.83.226.13g.224.83.04.84.224.13g.222.84.06.83.25.3c.21n.13g.21l.3d.24.83.08.88.3b.21n.13g.21l.3c.87.0h.3b.21n.13g.21l.3c.0o.3b.21n.13g.21l.3c.0o.3b.21n.13g.21l.3c.0o.3b.21n.13g.21l.3c.0o.3b.21n.13g.21l.3c.0o.3b.21n.12.33b.13.21l.3c.0o.3b.21p.33b.21o.3c.0o.3b.21p.33b.21o.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.29.3e.2h.31j.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.31j.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.31j.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.31j.2g.3e.2a.317.29.3c.0o.3b.2a.3e.71.32.72.38.72.3e.29.3e.2h.31j.2g.3e.2a.3d.72.38.72.32.72.3e.29.3c.0o.3b.2a.38.7b.37.78.39.29.3e.2h.36.416.37.22.7d.21.3e.2a.38.78.37.7b.39.29.3c.0o.3b.2a.38.7c.36.78.39.29.3e.2h.36.416.37.27.74.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.36.78.39.29.3e.2h.36.416.37.27.74.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.73.21.79.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.7d.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.25.76.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.25.76.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.25.76.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.25.76.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.23.7c.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.23.7a.23.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.7c.22.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.7a.21.71.22.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.3a.79.36.78.3a.29.3e.2h.36.416.37.23.7a.23.3e.2a.3a.77.36.79.3b.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.23.7a.23.3e.2a.3o.71.3i.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.23.7a.23.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.23.7a.23.3e.2a.317.29.3c.0o.3b.2a.3a.7a.35.78.3a.29.3e.2h.36.416.37.22.76.21.73.21.72.21.3e.2a.39.78.36.79.3b.29.3c.0o.3b.2a.39.7b.35.78.3a.29.3e.2h.36.416.37.22.76.21.73.21.72.21.3e.2a.39.78.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.76.21.76.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.23.77.21.72.23.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.31.71.33.79.39.29.3e.2h.36.416.37.22.7c.22.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.31.71.33.79.39.29.3e.2h.36.416.37.23.79.24.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.71.21.77.22.72.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.71.2a.72.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.24.72.21.78.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.411.72.43.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.410.73.43.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.4v.76.45.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7b.36.79.39.29.3e.2h.36.4v.76.45.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.4z.71.46.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.4z.73.44.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.4z.74.43.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0m.61.3c.21q.3e.2h.36.416.37.2g.3e.21q.3d.0l.61.3c.21q.3e.2h.36.416.37.2g.3e.21q.3d.0l.61.3c.21q.3e.2h.36.416.37.2g.3e.21q.3d.0l.61.3c.21q.3e.2h.36.416.37.2g.3e.21q.3d.0j.63.3c.61q.3e.6h.37.615.37.6g.3e.61q.3c.63.0h.64.3b.61q.3e.6h.37.615.37.6g.3e.61q.3b.64.0h.65.38.61s.3e.6j.32.61e.31.6g.3e.61s.38.65.0h.65.38.61s.3e.62g.3e.61s.38.65.0h.625.3e.62g.3e.625.0h.625.3e.62g.3e.625.0h.627.3b.62h.3c.627.0h.627.3b.62h.3c.627.0h.627.3c.62g.3c.627.0h.627.3c.62h.3b.627.0h.627.3c.62h.3b.627.0h.627.3c.62h.3b.627.0h.627.3a.62k.3a.627.0h.627.3a.62k.3a.627.0h.629.38.62l.37.629.0h.67i.0h.67i.0h.67i.0h.67i.0h.67i.0h.67i.0i.67g.0k.67e.02k.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04l.63c.04n.63c.05c.61y.061.61y.061.61y.061.61y.061.61y.062.61x.063.61u.066.61t.0j1";
     // v0.181: the material layers (each = the house picture of a Gemini variant, only inside its part's zone)
     const EXT_LAYER_B64 = {
-      roof_slate: "@17:0",
-      roof_shingles: "@17:1",
-      roof_thatch: "@17:2",
-      walls_walnut: "@17:3",
-      walls_white: "@17:4",
-      walls_fieldstone: "@17:5",
-      walls_brick: "@17:6",
+      roof_slate: "@16:6",
+      roof_shingles: "@16:7",
+      roof_thatch: "@16:8",
+      walls_walnut: "@16:9",
+      walls_white: "@16:10",
+      walls_fieldstone: "@16:11",
+      walls_brick: "@16:12",
+      door_sage: "@16:13",
+      door_navy: "@16:14",
+      door_oak: "@16:15",
+      door_red: "@16:16",
     };
     // ---- v0.180/v0.181: the house OUTSIDE (his wish: "customise anything in it, professionally, so we change the house as we want, and beat
     // Stardew by far"). v0.180 recoloured each part by code - he refused it: "no robotic random colours, a change that looks NATURAL".
@@ -7426,23 +7433,26 @@
         { id: 'walnut', name: 'DARK WALNUT', desc: 'DEEP DARK WOODEN BOARDS WITH A RICH GRAIN.' },
         { id: 'white', name: 'WHITE PAINTED BOARDS', desc: 'OLD WHITE PAINT, SOFTLY WORN BY THE YEARS.' },
         { id: 'fieldstone', name: 'FIELDSTONE', desc: 'ROUNDED COUNTRY STONES SET IN MORTAR.' },
-        { id: 'brick', name: 'RED BRICK', desc: 'OLD RED BRICKS WITH LIGHT MORTAR LINES.' }] };
+        { id: 'brick', name: 'RED BRICK', desc: 'OLD RED BRICKS WITH LIGHT MORTAR LINES.' }],
+      door: [{ id: 'orig', name: 'RUSTIC BROWN', desc: 'THE ORIGINAL DOOR: DARK BROWN WOODEN PLANKS.' },   // v0.184
+        { id: 'sage', name: 'SAGE GREEN', desc: 'SOFT GREEN PAINT, A LITTLE WORN AT THE EDGES.' },
+        { id: 'navy', name: 'NAVY BLUE', desc: 'DEEP DARK BLUE PAINT ON OLD PLANKS.' },
+        { id: 'oak', name: 'LIGHT OAK', desc: 'NATURAL HONEY OAK WITH ITS GRAIN SHOWING.' },
+        { id: 'red', name: 'BARN RED', desc: 'WARM DARK RED, LIKE AN OLD BARN DOOR.' }] };
+    // v0.186: he removed the outside styling from the game ("I didn't understand anything; remove it until I think of something
+    // professional; keep the inside as it is"). OFF = no STYLE HOUSE button and the house always shows its original look; the code,
+    // the layers and the saves are kept for the day he decides (true = back as v0.185).
+    const EXT_ENABLED = false;
     const EXT_STYLES = [];   // whole looks (a material for every part), when more parts have materials
     const extParts = () => EXT_PARTS.filter((p) => (EXT_MATS[p.id] || []).length > 1);   // (in the panel: extMats, the loaded ones)
     let extCur = {}, extDraft = null, extSlots = [null, null, null, null], extSec = 'parts', extPart = 'roof', extSlot = 0;
-    let extLab = null, extLabLoading = false, extApplied = null;
+    let extLab = null, extApplied = null;
     const extImgs = {};   // the material layers, loaded once
     function extLoad() {
-      if (!extLab && !extLabLoading) {
-        extLabLoading = true; const im = new Image();
-        im.onload = () => {
-          const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
-          const g = cv.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, im.width, im.height).data;
-          const lab = new Uint8Array(im.width * im.height); for (let i = 0; i < lab.length; i++) lab[i] = d[i * 4 + 3] ? Math.round(d[i * 4] / 30) : 0;
-          extLab = { w: im.width, h: im.height, lab };
-        };
-        im.onerror = () => { extLabLoading = false; };   // v0.183: tried again next time
-        im.src = 'data:image/png;base64,' + HOUSE_PARTS_B64;
+      if (!extLab) {   // v0.185: no picture, no canvas reading: the map is decoded from its text at once
+        const lab = new Uint8Array(HOUSE_PARTS_W * HOUSE_PARTS_H); let p = 0;
+        for (const t of HOUSE_PARTS_RLE.split('.')) { const v = +t[0], n = parseInt(t.slice(1), 36); lab.fill(v, p, p + n); p += n; }
+        extLab = { w: HOUSE_PARTS_W, h: HOUSE_PARTS_H, lab, masks: {} };
       }
       for (const k in EXT_LAYER_B64) if (!extImgs[k]) { const im = new Image(); extImgs[k] = im; im.onerror = () => { im._bad = true; }; im.src = 'data:image/png;base64,' + EXT_LAYER_B64[k]; }
     }
@@ -7451,23 +7461,33 @@
     const extReady = () => !!extLab && Object.keys(EXT_LAYER_B64).every((k) => extImgs[k] && (extImgs[k]._bad || (extImgs[k].complete && extImgs[k].naturalWidth)));
     const extMats = (pid) => (EXT_MATS[pid] || []).filter((m) => m.id === 'orig' || extOk(pid + '_' + m.id));
     function extBase() { const SP = S(); if (!SP.farmhouse_base && SP.farmhouse) SP.farmhouse_base = SP.farmhouse; return SP.farmhouse_base || null; }
+    function extMask(p) {   // a canvas, opaque where the part's zone is
+      if (extLab.masks[p.id]) return extLab.masks[p.id];
+      const cv = document.createElement('canvas'); cv.width = extLab.w; cv.height = extLab.h;
+      const g = cv.getContext('2d'), im = g.createImageData(extLab.w, extLab.h), d = im.data;
+      for (let i = 0; i < extLab.lab.length; i++) if (p.zone.includes(extLab.lab[i])) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 0; d[i * 4 + 3] = 255; }
+      g.putImageData(im, 0, 0); return (extLab.masks[p.id] = cv);
+    }
     function extRender(design) {   // the house picture with the design's materials (null = not ready yet)
       const src = extBase(); if (!src || !extReady()) return null;
       const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height;
       const g = cv.getContext('2d'); g.drawImage(src, 0, 0);
       const use = EXT_PARTS.filter((p) => design && design[p.id] && design[p.id] !== 'orig' && extOk(p.id + '_' + design[p.id]));
       if (!use.length) return cv;
-      const im = g.getImageData(0, 0, cv.width, cv.height), d = im.data, lab = extLab.lab;
-      for (const p of use) for (let y = 0; y < Math.min(cv.height, extLab.h); y++) for (let x = 0; x < Math.min(cv.width, extLab.w); x++)
-        if (p.zone.includes(lab[y * extLab.w + x])) d[(y * cv.width + x) * 4 + 3] = 0;   // the part's zone cleared...
-      g.putImageData(im, 0, 0);
+      // v0.185: the part's zone is cut out with a MASK (drawn once from the map) instead of reading the house's pixels back,
+      // because some phones block or disturb reading a canvas (getImageData)
+      g.globalCompositeOperation = 'destination-out';
+      for (const p of use) g.drawImage(extMask(p), 0, 0);   // the part's zone cleared...
+      g.globalCompositeOperation = 'source-over';
       for (const p of use) g.drawImage(extImgs[p.id + '_' + design[p.id]], 0, 0);      // ...and its material drawn
       return cv;
     }
     function extApplyWorld() {   // the house in the world takes the saved design
-      const key = JSON.stringify(extCur); if (extApplied === key) return true;
+      const use = EXT_ENABLED ? extCur : {};   // v0.186
+      const key = JSON.stringify(use); if (extApplied === key) return true;
+      if (!EXT_ENABLED) { const src = extBase(); if (!src) return false; src._ext = key; S().farmhouse = src; extApplied = key; return true; }
       extLoad(); const src = extBase(); if (!src || !extReady()) return false;
-      const cv = Object.keys(extCur).length ? extRender(extCur) : src; if (!cv) return false;
+      const cv = Object.keys(use).length ? extRender(use) : src; if (!cv) return false;
       cv._ext = key; S().farmhouse = cv; extApplied = key; return true;   // (_ext: the maps redraw the house)
     }
     function extKick() { if (!extApplyWorld()) setTimeout(extKick, 300); }   // (tried again until the pictures are loaded)
@@ -7476,7 +7496,7 @@
     // the STYLE HOUSE panel: PARTS (the materials of each part), READY STYLES and MY DESIGNS (when more parts have materials).
     // Everything shows at once on the house in the preview; SAVE puts it on the house, CANCEL not.
     const extOpen = () => document.getElementById('ext-panel').classList.contains('show');
-    function canStyle(st0) { return !on && phase === 'off' && extParts().length > 0 && canEnter(st0); }
+    function canStyle(st0) { return EXT_ENABLED && !on && phase === 'off' && extParts().length > 0 && canEnter(st0); }
     // v0.183: on his phone the button did nothing (it returned silently while the pictures were not ready). Now it waits for them
     // (ONE MOMENT...), and any error shows its reason on screen instead of nothing.
     let extWait = 0;
@@ -8341,7 +8361,7 @@
   /* v0.82: CLOUDS - the shadows of the clouds on the land (they were plain ovals). One big seamless picture of the sky (1280 x 960,
      made by tools/build_clouds.py): irregular cumulus clouds with billowing edges and scraps that broke off. It drifts over the farm
      with the wind. The edge of a shadow is soft (the sun is not a point): 8 bands of whole pixels, so it stays pixel art. */
-  const CLOUDS_B64 = "@17:7";
+  const CLOUDS_B64 = "@17:0";
   const CLOUDS = (() => {
     const TW = 1280, TH = 960;
     const WIND = { x: 8.5, y: 2.2 };                       // px a second
@@ -8376,7 +8396,7 @@
   /* v0.85: BANKS - what lives along the water: clumps of reeds and cattails swaying in the wind (a gust walks through them), stones
      the current breaks on, stones along the shore, round lily leaves with their blossoms in the quiet water. Pictures: tools/build_banks.py;
      the stones are the forest's. Own RNG, so it is the same river every time. */
-  const BANKS_B64 = "@18:0";
+  const BANKS_B64 = "@17:1";
   const BANKS = (() => {
     const RW = 44, RH = 56, FR = 12, LEAF = [[0, 21, 14], [22, 17, 12], [40, 17, 12], [58, 13, 10], [72, 11, 9]], FLOWERS = [[84, 13, 9], [98, 13, 9]];
     let sheet = null;
@@ -8670,8 +8690,8 @@
     return { leafMask, drawTree, air, tick, gustAt: gust, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
   })();
 
-  const TROUT_B64 = "@18:1";   // v0.125: assets/lake/leap/trout_leap_sheet.png
-  const LAKE_B64 = "@18:2";
+  const TROUT_B64 = "@17:2";   // v0.125: assets/lake/leap/trout_leap_sheet.png
+  const LAKE_B64 = "@17:3";
   const LAKE_CELLS = {"dead1":[0,0,66,93,55,85],"dead2":[67,0,53,77,20,71],"dead3":[121,0,46,60,8,55],"post_lamp":[168,0,18,37,4,35],"boat":[77,94,63,22,31,20],"post":[210,94,9,18,4,16],"frog1":[103,119,11,8,5,6],"frog2":[115,119,11,8,5,6],"frog3":[127,119,15,7,7,5],"leaf00":[143,119,3,3,1,1],"leaf01":[147,119,4,3,1,1],"leaf02":[152,119,3,3,1,1],"leaf10":[156,119,3,3,1,1],"leaf11":[160,119,4,3,1,1],"leaf12":[165,119,3,3,1,1],"leaf20":[169,119,3,3,1,1],"leaf21":[173,119,4,3,1,1],"leaf22":[178,119,3,3,1,1],"leaf30":[182,119,3,3,1,1],"leaf31":[186,119,4,3,1,1],"leaf32":[191,119,3,3,1,1]};   // tools/build_lake.py: x, y, w, h, anchor
   /* v0.104: LAKELIFE - the forest lake's own things (dead trees, the jetty's posts and lantern, the boat) and all that moves there */
   const LAKELIFE = (() => {
@@ -10721,19 +10741,19 @@
      water play until their files come). */
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
-  SND_LIB.night_crickets = "@18:3";
+  SND_LIB.night_crickets = "@17:4";
   // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
-  SND_LIB.frog = "@19:0";
+  SND_LIB.frog = "@18:0";
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
-  SND_LIB.river = "@19:1";
-  SND_LIB.river_mouth = "@20:0";
+  SND_LIB.river = "@18:1";
+  SND_LIB.river_mouth = "@19:0";
   // v0.119: the lake - Pixabay (freesound_community #59256, gentle lapping close to the bank), one natural 45 s loop (v0.120: 69-114 s, the calm part without the low knocks)
-  SND_LIB.lake = "@21:0";
-  SND_LIB.trees = "@22:0";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
+  SND_LIB.lake = "@20:0";
+  SND_LIB.trees = "@21:0";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
   // v0.136: rain - Pixabay boons_freak #188158 (steady heavy rain outdoors, 4-44 s; the few sharp ticks lowered) / freesound_community #29298
   // (rain on a window, heard from inside: the rain on the coop roof, 5-27 s; its 60 Hz hum and low rumble filtered out)
-  SND_LIB.rain = "@23:0";
-  SND_LIB.rain_on_coop_roof = "@24:0";
+  SND_LIB.rain = "@22:0";
+  SND_LIB.rain_on_coop_roof = "@23:0";
   // v0.119: lake_lap removed (the user: bad, not in harmony with the game - 20 single laps at random sounded broken)
   // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
   const AMBIENCE = (() => {
