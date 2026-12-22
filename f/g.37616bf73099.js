@@ -2127,6 +2127,8 @@
      what lies under shows: dark turf in thick grass, dry thatch, then the earth. Broad slow noise bends the colour (deep green ->
      olive -> straw) and the light. A small fixed palette, whole pixels: it stays pixel art.
      density() = how thick the grass is: thin where people and animals walk (roads, doors, the pen), patchy on the farm, thick outside. */
+  /* v0.208: he wants the grass of v0.194 back (single blades, v0.207's tufts are gone: commit of v0.207), with the improvements of v0.207: earth only
+     where there is a reason for it (roads, doors, gates, the pen, the feet of the buildings: trodden()), a narrower border, calmer earth. */
   const TURF = (() => {
     const N = 384, LAYERS = 4, rank = [], lum = [];
     const G = [   // four grasses, dark -> light
@@ -2157,11 +2159,11 @@
     function density(x, y, dw, dr, farm, worn, deep) {
       const big = vnoise(x + 811, y + 377, 74), mid = vnoise(x + 23, y + 641, 27), sm = vnoise(x + 407, y + 59, 9);
       const n = big * 0.46 + mid * 0.36 + sm * 0.18;
-      const wild = 0.80 + (n - 0.42) * 0.9, yard = 0.60 + (n - 0.5) * 2.0;
-      let d = clamp(wild, 0.5, 1) * (1 - farm) + clamp(yard, 0.12, 0.95) * farm;
-      d *= 1 - worn * (0.86 - sm * 0.12);
+      const wild = 0.80 + (n - 0.42) * 0.9, yard = 0.76 + (n - 0.5) * 0.9;       // v0.208: the farm's grass thins out here and there, but never to bare earth
+      let d = clamp(wild, 0.5, 1) * (1 - farm) + clamp(yard, 0.64, 0.97) * farm;
+      if (worn > 0) { d *= 1 - worn * 0.95; d = clamp(d + (vnoise(x + 811, y + 377, 14) - 0.5) * 2.2 * d * (1 - d), 0, 1); }      // trodden ground: islands of grass
       d *= 1 - deep * 0.3;
-      if (dr < 16) d *= st(-3.5, 13, dr + (mid - 0.5) * 9 + (sm - 0.5) * 7);      // the road's side is trodden too; a few blades stand on its edge
+      if (dr < 16) d *= st(-2, 9, dr + (mid - 0.5) * 11 + (sm - 0.5) * 6);        // the road's side is trodden too, more here, less there
       if (dw < 12) d = Math.max(d, 0.94 * st(12, 3, dw) * st(-2, 5, dr));       // it stays green along the water
       return d;
     }
@@ -2185,14 +2187,14 @@
       return earth(x, y, d, dr, h);
     }
     function earth(x, y, d, dr, h) {
-      const v = vnoise(x + 13, (y + 41) * 1.7, 26) * 0.5 + vnoise(x + 5, (y + 77) * 1.8, 9) * 0.32 + vnoise(x + 301, (y + 9) * 1.5, 3) * 0.18;
-      let k = 1.5 + v * 3.4 + (h / 255 - 0.5) * 0.7 - d * 1.1;
+      const v = vnoise(x + 13, (y + 41) * 1.7, 26) * 0.55 + vnoise(x + 5, (y + 77) * 1.8, 9) * 0.33 + vnoise(x + 301, (y + 9) * 1.5, 4) * 0.12;
+      let k = 1.55 + v * 3.3 - d * 1.2;
       if (dr < 0) k += st(0, 9, -dr) * 0.95 - 0.1;                                // the road: worn smooth and light in the middle
       if (dr > -3.2 && dr < 1.2) k -= 0.8 * (1 - Math.abs(dr + 1) / 2.2);         // its sunken edge
       const s = hash2D(x >> 1, y);                                               // small stones: 2 px and their shadow
       if (s === 77 && d < 0.4) return STONE[(x & 1) ? 0 : 1];
       if (hash2D(x >> 1, y - 1) === 77 && d < 0.4) return E[1];
-      if (h === 9) return E[1];
+      if (h === 9 || (h === 10 && v > 0.5)) return E[clamp(Math.floor(k) - 1, 0, 6)];
       return E[clamp(Math.floor(k), 0, 6)];
     }
     function recolor(g, w, h) {   // an old picture of ground (the bridge's ends): its earth and grass, shade by shade, in these colours; the grey stones stay
@@ -9695,22 +9697,25 @@
   /* v0.205: FENCES - every player fences in what he likes, piece by piece (his order 2026-12-22: "a system to install it as I want, the area I want,
      the gate anywhere, and the other fences are built on it"). SETTINGS > FENCES opens the building mode (the same handling as PATHS).
      DATA (also for the MonoGame version): a net of nodes MX x MY px apart (node i, j = OX + i * MX, OY + j * MY, the ground line of a post);
-     a piece joins two nodes: level (kind 0, from i, j to the right) or upright (kind 1, from i, j downwards). Saved: [type, kind, i, j, state],
-     state 0 fence, 1 gate shut, 2 gate open. Posts, corners, joints, walls and shadows are all made from that list.
+     a piece joins two nodes: level (kind 0, from i, j, n steps to the right) or upright (kind 1, from i, j downwards, n = 1). Saved: [type, kind, i, j, state, n],
+     state 0 fence, 1 gate shut, 2 gate open. v0.206: SHORT = 4 steps (48 px), LONG = 6 steps (72 px, the bays of the chicken pen); a gate = 4 steps.
+     Between two posts that are already there the pieces share the way evenly, so a fence always closes. (Saves of v0.205 had 5 numbers and 48 px steps.) Posts, corners, joints, walls and shadows are all made from that list.
      A NEW FENCE = one more line in TYPES with its own pictures (see wire()): nothing else changes. A gate stands only in a level piece (there is no side view of it yet). */
   const FENCES = (() => {
-    const W = CONFIG.WORLD_W, H = CONFIG.WORLD_H, MX = 48, MY = 32, OX = 25, OY = 8, FH = 53, MAX = 1500;     // the net passes through the pen's front left corner post
+    const W = CONFIG.WORLD_W, H = CONFIG.WORLD_H, MX = 12, MY = 32, OX = 25, OY = 8, FH = 53, MAX = 1500, SHORT = 4, LONG = 6, GW = 4, TOP = 9;     // the net passes through the pen's front left corner post
     const NX = Math.floor((W - 8 - OX) / MX), NY = Math.floor((H - 8 - OY) / MY), SP = PIXEL_ATLAS.sprites;
-    const TYPES = { 1: { name: 'FENCE', id: 'wire', make: wire } }, SHOW = [1];
-    let E = new Map(), ver = 0;                                    // key -> { t, k, i, j, g, o }
+    const TYPES = { 1: { name: 'FENCE', id: 'wire', make: wire } }, SHOW = [1], SIZES = { 4: 'SHORT', 6: 'LONG' };
+    let E = new Map(), ver = 0, rows = new Map();                  // key -> { t, k, i, j, n, g, o }; rows: j -> its pieces
     const key = (k, i, j) => (k * 1000 + j) * 1000 + i, nx = (i) => OX + i * MX, ny = (j) => OY + j * MY, get = (k, i, j) => E.get(key(k, i, j));
+    const level = (j) => (rows.get(j) || []).filter((e) => e.k === 0), from = (i, j) => get(0, i, j), upto = (i, j) => level(j).find((e) => e.i + e.n === i), stands = (i, j) => !!(get(1, i, j) || get(1, i, j - 1));
 
     // ---- the pictures: cut out of the chicken pen's own fence
     function cut(src, parts, w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); for (const [sx, sy, sw, sh, dx, dy] of parts) g.drawImage(src, sx, sy, sw, sh, dx, dy, sw, sh); return c; }
     function wire(put) {
       const B = SP.fence_back, F = SP.fence_front; if (!(B && F && SP.fence_sideLt && SP.fence_sideRt && SP.fence_sideLb && SP.fence_sideRb)) return false;
       put('post', cut(B, [[49, 0, 8, FH, 0, 0]], 8, FH));
-      [57, 114, 170, 226].forEach((x, n) => put('rail' + n, cut(B, [[x, 0, 20, FH, 0, 0], [x + 28, 0, 20, FH, 20, 0]], 40, FH)));
+      [57, 114, 170, 226].forEach((x, n) => put('src' + n, cut(B, [[x, 0, 48, FH, 0, 0]], 48, FH)));             // the plain bays of the pen: 48 px behind, 64 px in front
+      [0, 72, 192].forEach((x, n) => put('big' + n, cut(F, [[x, 0, 64, FH, 0, 0]], 64, FH)));
       for (const s of ['L', 'R']) {
         const T = SP['fence_side' + s + 't'];
         put('top' + s, cut(T, [[0, 1, 15, 19, 0, 0], [0, 24, 15, 13, 0, 19]], 15, MY)); put('run' + s, cut(T, [[0, 69, 15, 19, 0, 0], [0, 89, 15, 13, 0, 19]], 15, MY));
@@ -9720,6 +9725,11 @@
     }
     const done = {};
     function ready(t) { return done[t] || (done[t] = TYPES[t].make((n, c) => { SP['fw_' + TYPES[t].id + '_' + n] = c; })); }
+    function rail(t, n, v) {                                       // a bay n steps wide: both its ends as they were drawn, joined in the middle (in steps of 4: the wire runs on)
+      const id = 'fw_' + TYPES[t].id + '_', k = id + 'rail' + n + '_' + v; if (SP[k]) return k;
+      const w = n * MX - 8, S = n > SHORT ? SP[id + 'big' + v % 3] : SP[id + 'src' + v], W0 = S.width; if (w === W0) return (SP[k] = S, k);
+      const a = Math.ceil(w / 8) * 4, c = w - a; SP[k] = cut(S, [[0, 0, a, FH, 0, 0], [W0 - c, 0, c, FH, a, 0]], w, FH); return k;
+    }
     const reds = new Map();
     function red(k) { const s = SP[k]; if (!reds.has(s)) { const c = cut(s, [[0, 0, s.width, s.height, 0, 0]], s.width, s.height), g = c.getContext('2d'); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(226,52,34,0.62)'; g.fillRect(0, 0, c.width, c.height); reds.set(s, c); } return reds.get(s); }
 
@@ -9728,20 +9738,22 @@
       const out = [], at = (k, i, j) => M.get(key(k, i, j)), nodes = new Map();
       const push = (e, n, x, y, w, h, sortY, foot) => out.push({ type: 'fpiece', spriteKey: 'fw_' + TYPES[e.t].id + '_' + n, x, y, w, h, sortY, foot: foot && !e.ghost, ghost: e.ghost, bad: e.bad });
       const node = (e, i, j) => { const q = j * 1000 + i, o = nodes.get(q); if (!o) nodes.set(q, { i, j, e }); else if (o.e.ghost && !e.ghost) o.e = e; };
+      const lv = new Map(); for (const e of M.values()) if (e.k === 0) { lv.set('r' + (e.j * 1000 + e.i), e); lv.set('l' + (e.j * 1000 + e.i + e.n), e); }
+      const L = (i, j) => lv.get('l' + (j * 1000 + i)), R = (i, j) => lv.get('r' + (j * 1000 + i));
       const side = (i, j) => {                                     // the shaded side of an upright run looks into the enclosure: where its level pieces lead
         let a = j, b = j, l = 0, r = 0; while (at(1, i, a - 1)) a--; while (at(1, i, b + 1)) b++;
-        for (let y = a; y <= b + 1; y++) { if (at(0, i - 1, y)) l++; if (at(0, i, y)) r++; } return l > r ? 'R' : 'L';
+        for (let y = a; y <= b + 1; y++) { if (L(i, y)) l++; if (R(i, y)) r++; } return l > r ? 'R' : 'L';
       };
       for (const e of M.values()) {
         const x = nx(e.i), y = ny(e.j);
         if (e.k === 0) {
-          node(e, e.i, e.j); node(e, e.i + 1, e.j);
+          node(e, e.i, e.j); node(e, e.i + e.n, e.j);
           if (e.g) out.push({ type: 'fpiece', gate: e, spriteKey: 'fw_' + TYPES[e.t].id + '_gate', x: x - 4, y: y - FH, w: 57, h: FH, sortY: y + 0.2, foot: !e.ghost && !e.o, ghost: e.ghost, bad: e.bad });
-          else push(e, 'rail' + ((e.i * 7 + e.j * 3) & 3), x + 4, y - FH, 40, FH, y, true);
+          else out.push({ type: 'fpiece', spriteKey: rail(e.t, e.n, ((e.i >> 2) * 7 + e.j * 3) & 3), x: x + 4, y: y - FH, w: e.n * MX - 8, h: FH, sortY: y, foot: !e.ghost, ghost: e.ghost, bad: e.bad });
         } else { node(e, e.i, e.j); node(e, e.i, e.j + 1); push(e, (at(1, e.i, e.j - 1) ? 'run' : 'top') + side(e.i, e.j), x - 7, y - FH, 15, MY, y + 0.3, false); }
       }
       for (const n of nodes.values()) {
-        const up = at(1, n.i, n.j - 1), dn = at(1, n.i, n.j), l = at(0, n.i - 1, n.j), r = at(0, n.i, n.j), x = nx(n.i), y = ny(n.j), gate = (l && l.g) || (r && r.g); if (dn && up) continue;
+        const up = at(1, n.i, n.j - 1), dn = at(1, n.i, n.j), l = L(n.i, n.j), r = R(n.i, n.j), x = nx(n.i), y = ny(n.j), gate = (l && l.g) || (r && r.g); if (dn && up) continue;
         if (gate && !up) continue;                                 // the gate brings its own posts
         if (up && !gate) push(n.e, 'end' + side(n.i, n.j - 1), x - 7, y - FH, 15, FH, y + 0.5, true); else push(n.e, 'post', x - 4, y - FH, 8, FH, y + 0.1, true);
       }
@@ -9764,17 +9776,16 @@
     const cross = (x, y, w, h, a, b, c, d) => x < a + c && x + w > a && y < b + d && y + h > b;
     function hits(x, y, w, h) {
       if (!E.size) return false;
-      for (let j = Math.floor((y - OY - 4) / MY); j <= Math.floor((y + h - OY + 4) / MY); j++) for (let i = Math.floor((x - OX - 8) / MX); i <= Math.floor((x + w - OX + 8) / MX); i++) {
-        const X = nx(i), Y = ny(j), a = get(0, i, j), b = get(1, i, j);
-        if (a && (a.g && a.o ? cross(x, y, w, h, X - 4, Y - 3, 8, 4) || cross(x, y, w, h, X + 44, Y - 3, 8, 4) : cross(x, y, w, h, X - 4, Y - 3, MX + 8, 4))) return true;
-        if (b && cross(x, y, w, h, X - 4, Y - 3, 9, MY + 4)) return true;
-      }
+      for (let j = Math.floor((y - OY - 4) / MY); j <= Math.floor((y + h - OY + 4) / MY); j++) { const Q = rows.get(j); if (Q) for (const e of Q) {
+        const X = nx(e.i), Y = ny(j), w0 = e.n * MX;
+        if (e.k ? cross(x, y, w, h, X - 4, Y - 3, 9, MY + 4) : (e.g && e.o ? cross(x, y, w, h, X - 4, Y - 3, 8, 4) || cross(x, y, w, h, X + w0 - 4, Y - 3, 8, 4) : cross(x, y, w, h, X - 4, Y - 3, w0 + 8, 4))) return true;
+      } }
       return false;
     }
-    function free(k, i, j) {                                       // may a piece stand here?
-      if (i < 0 || j < 2 || i + (k ? 0 : 1) > NX || j + (k ? 1 : 0) > NY) return false;
-      const S = CONFIG.SURF, X = nx(i), Y = ny(j), n = 6, A = WHEAT.AREA, L = k ? MY : MX;
-      const x0 = k ? X - 4 : X + 5, y0 = k ? Y + 4 : Y - 3, w = k ? 9 : MX - 10, h = k ? MY - 8 : 4;
+    function free(k, i, j, len) {                                  // may a piece stand here?
+      if (i < 0 || j < 2 || i + (k ? 0 : len) > NX || j + (k ? 1 : 0) > NY) return false;
+      const S = CONFIG.SURF, X = nx(i), Y = ny(j), n = k ? 6 : len * 2, A = WHEAT.AREA, L = k ? MY : MX * len;
+      const x0 = k ? X - 4 : X + 5, y0 = k ? Y + 4 : Y - 3, w = k ? 9 : L - 10, h = k ? MY - 8 : 4;
       if (WORLD_GEN.hitsStatic(x0, y0, w, h, true)) return false;                                                      // trees, rocks, walls, the pen
       for (const s of HAY.stacks) if (cross(x0, y0, w, h, s.x - 24, s.y - 8, 48, 12)) return false;
       const inside = (a, b, c, d) => cross(x0, y0, w, h, a, b, c - a, d - b);
@@ -9787,7 +9798,7 @@
       }
       return true;
     }
-    function changed() { ver++; CHICKENS.reroute(); }
+    function changed() { rows = new Map(); for (const e of E.values()) { if (!rows.has(e.j)) rows.set(e.j, []); rows.get(e.j).push(e); } ver++; CHICKENS.reroute(); }
 
     // ---- the gates: the farmer opens and shuts them himself with the pen gate's own clips (GATECLIP)
     function gateAt(st) { let b = null, d = 1e9; for (const e of E.values()) if (e.g) { const q = Math.hypot(st.x - nx(e.i) - 24, st.y - ny(e.j)); if (Math.abs(st.x - nx(e.i) - 24) < 34 && Math.abs(st.y - ny(e.j)) < 26 && q < d) { d = q; b = e; } } return b; }
@@ -9806,56 +9817,103 @@
     }
 
     // ---- the building mode
-    let on = false, tool = 1, view = null, zoom0 = 1, first = null, hist = [], draft = null, fingers = new Map(), pan = null, last = null; const ui = {};      // tool: a type number, 'gate', 'erase', 'move'
-    const pack = () => [...E.values()].map((e) => [e.t, e.k, e.i, e.j, e.g ? (e.o ? 2 : 1) : 0]);
+    let on = false, tool = SHORT, type = SHOW[0], view = null, zoom0 = 1, first = null, hist = [], draft = null, fingers = new Map(), pan = null, last = null; const ui = {};      // tool: SHORT, LONG, 'gate', 'erase', 'move'
+    const pack = () => [...E.values()].map((e) => [e.t, e.k, e.i, e.j, e.g ? (e.o ? 2 : 1) : 0, e.n]);
     function unpack(l) {
       const M = new Map(); if (!Array.isArray(l)) return M;
-      for (const a of l.slice(0, MAX)) { if (!Array.isArray(a) || !a.every(Number.isInteger) || !TYPES[a[0]]) continue; const [t, k, i, j, s] = a; if ((k !== 0 && k !== 1) || i < 0 || j < 0 || i > NX || j > NY) continue; M.set(key(k, i, j), { t, k, i, j, g: k === 0 && s > 0, o: k === 0 && s === 2 }); }
+      for (const a of l.slice(0, MAX)) { if (!Array.isArray(a) || !a.every(Number.isInteger) || !TYPES[a[0]]) continue; const [t, k, i0, j, s] = a, i = a.length < 6 ? i0 * 4 : i0, n = k ? 1 : (a.length < 6 ? SHORT : a[5]);
+        if ((k !== 0 && k !== 1) || i < 0 || j < 0 || i + (k ? 0 : n) > NX || j > NY || n < 1 || n > 12 || (k === 0 && s > 0 && n !== GW)) continue; M.set(key(k, i, j), { t, k, i, j, n, g: k === 0 && s > 0, o: k === 0 && s === 2 }); }
       return M;
+    }
+    /* v0.206: one place decides what happens to the fence: put(M, d) lays piece d into M. A plain level piece takes the place of the plain pieces it covers;
+       what is left over of them goes to the next bay (never past a corner or a gate). A gate set into a longer bay gives the rest to the bays beside it. */
+    function put(M, d) {
+      const K = (e) => key(e.k, e.i, e.j), set = (e) => M.set(K(e), e); if (d.k) { const e = M.get(K(d)); if (e) return e.t === d.t ? 'same' : (set(d), 'ok'); if (!free(1, d.i, d.j, 1)) return 'no'; set(d); return 'ok'; }
+      const row = [...M.values()].filter((e) => e.k === 0 && e.j === d.j), a = d.i, b = d.i + d.n, up = (i) => M.has(key(1, i, d.j)) || M.has(key(1, i, d.j - 1));
+      const same = M.get(K(d)); if (same && same.n === d.n && same.g === d.g && same.t === d.t) return 'same';
+      const over = row.filter((e) => e.i < b && e.i + e.n > a); if (over.some((e) => e.g && !(d.plain && e.i === a && e.n === d.n))) return 'gate'; if (!over.length && !free(0, a, d.j, d.n)) return 'no';
+      const lo = Math.min(a, ...over.map((e) => e.i)), hi = Math.max(b, ...over.map((e) => e.i + e.n)); if (over.length && !free(0, lo, d.j, hi - lo)) return 'no';
+      const lf = row.find((e) => e.i + e.n === lo && !e.g && !up(lo)), rt = row.find((e) => e.i === hi && !e.g && !up(hi)), P = [Object.assign({}, d, { over: over.length > 0 })]; let l = a - lo, r = hi - b;
+      for (const e of over) M.delete(K(e));
+      const rest = (len, e, i, dir) => {                            // the left-over of len steps beside the new piece: to the bay e, or a bay of its own, or (a plain piece) to the new piece
+        if (!len) return; if (len < SHORT && e && e.n + len <= TOP) { M.delete(K(e)); P.push(Object.assign({}, e, dir < 0 ? { n: e.n + len } : { i: e.i - len, n: e.n + len }, d.ghost ? { ghost: true } : {})); return; }
+        if (len >= 2 || d.g) P.push(Object.assign({}, d, { g: false, i, n: len })); else { P[0].n += len; if (dir < 0) P[0].i -= len; }
+      };
+      if (d.g && l + r > 0) {                                       // a gate: shared between both sides where that goes, else all to one side
+        const q = l + r, h = q >> 1; if (q < SHORT && lf && rt && lf.n + h <= TOP && rt.n + q - h <= TOP) { l = h; r = q - h; } else if (q < SHORT && lf && lf.n + q <= TOP) { l = q; r = 0; } else if (q < SHORT && rt && rt.n + q <= TOP) { l = 0; r = q; } else if (r && l) { if (l === 1 || r === 1) { l = 0; r = q; } }
+        P[0].i = lo + l; if (l + r === 1 && !(l ? lf : rt)) { for (const e of over) set(e); return 'no'; }
+      }
+      rest(l, lf, lo, -1); rest(r, rt, hi - r, 1); for (const e of P) set(e); return 'ok';
     }
     function shown() {                                             // what stands + what the finger is about to do
       if (!draft) return E; const M = new Map(E);
-      for (const d of draft.list) { const q = key(d.k, d.i, d.j), e = E.get(q); if (draft.erase) { if (e) M.set(q, Object.assign({}, e, { bad: true })); } else if (!e || d.over) M.set(q, { t: d.t, k: d.k, i: d.i, j: d.j, g: d.g, o: false, ghost: true, bad: !e && !free(d.k, d.i, d.j) }); }
-      return M;
+      if (draft.erase) { for (const e of draft.list) M.set(key(e.k, e.i, e.j), Object.assign({}, e, { bad: true })); return M; }
+      const no = []; for (const d of draft.list) { const c = Object.assign({ o: false }, d, { ghost: true }); if (put(M, c) === 'no') no.push(Object.assign(c, { bad: true })); }
+      for (const d of no) { const q = key(d.k, d.i, d.j); M.set(M.has(q) ? 'x' + q : q, d); } return M;
     }
     function pick(x, y) {                                          // the standing piece under the finger: the one in front
       let b = null, f = -1e9;
-      for (const e of E.values()) { const X = nx(e.i), Y = ny(e.j), z = e.k ? Y + 16 : Y; if (z > f && (e.k ? Math.abs(x - X) < 9 && y > Y - FH && y < Y + MY + 4 : x > X && x < X + MX && y > Y - FH && y < Y + 6)) { b = e; f = z; } }
+      for (const e of E.values()) { const X = nx(e.i), Y = ny(e.j), z = e.k ? Y + 16 : Y; if (z > f && (e.k ? Math.abs(x - X) < 9 && y > Y - FH && y < Y + MY + 4 : x > X && x < X + e.n * MX && y > Y - FH && y < Y + 6)) { b = e; f = z; } }
       return b;
     }
-    function nearest(x, y, level) {                                // the place of the net nearest to the finger
-      const u = (x - OX) / MX, v = (y - OY) / MY; if (level || Math.abs(v - Math.round(v)) * MY <= Math.abs(u - Math.round(u)) * MX) return { k: 0, i: Math.floor(u), j: Math.round(v) };
-      return { k: 1, i: Math.round(u), j: Math.floor(v) };
+    const mids = () => { const o = []; for (const e of E.values()) { o.push([e.i, e.j]); o.push(e.k ? [e.i, e.j + 1] : [e.i + e.n, e.j]); } return o; };
+    function post(p, R) {                                          // the node for a finger: a post that stands there already, else the next peg
+      let b = null, d = R; for (const q of mids()) { const l = Math.hypot(p[0] - nx(q[0]), p[1] - ny(q[1])); if (l < d) { d = l; b = q; } }
+      return b || [clamp(Math.round((p[0] - OX) / MX / 4) * 4, 0, NX), clamp(Math.round((p[1] - OY) / MY), 0, NY)];
+    }
+    function nearest(x, y, n, flat) {                              // the place for one single piece at the finger: against a post near by, if there is one
+      const v = (y - OY) / MY, j = Math.round(v), dv = Math.abs(v - j) * MY; let c = null, d = 1e9;
+      const pegs = mids(); if (!flat) { for (const q of pegs) if (Math.abs(q[1] - v - 0.0) < 1.01 && Math.abs(x - nx(q[0])) < 13 && Math.abs(x - nx(q[0])) < d) { d = Math.abs(x - nx(q[0])); c = q[0]; }
+        const u = c === null ? Math.round((x - OX) / MX / 4) * 4 : c; if (dv > (c === null ? Math.max(5, Math.abs(x - nx(u))) : 5) && Math.abs(x - nx(u)) < 13) return { k: 1, i: u, j: Math.floor(v), n: 1 }; }
+      const w = n * MX; let b = null; d = w + 1; for (const q of pegs) if (q[1] === j) { const g = x - nx(q[0]); if (Math.abs(g) < d) { d = Math.abs(g); b = g > 0 ? q[0] : q[0] - n; } }
+      return { k: 0, i: clamp(b === null ? Math.round((x - w / 2 - OX) / MX / 4) * 4 : b, 0, NX - n), j, n };
+    }
+    // the next post on the way along a row: over what stands (a gate, a bay of this size) from post to post; towards a corner, a gate or an end near by the bays share the way
+    function stride(i, j, dir, n, start) {
+      const e = dir > 0 ? from(i, j) : upto(i, j); if (e && (e.g || (n === LONG ? e.n > SHORT : e.n <= SHORT && e.n > 2))) return e.n;
+      let D = 1e9; const see = (q) => { const g = (q - i) * dir; if (g >= 2 && g < D) D = g; };
+      for (const q of level(j)) { for (const [z, other] of [[q.i, upto(q.i, j)], [q.i + q.n, from(q.i + q.n, j)]]) if (q.g || !other || stands(z, j)) see(z); }
+      for (const q of E.values()) if (q.k && (q.j === j || q.j === j - 1)) see(q.i);
+      if (start && start[1] !== j) see(start[0]); if (D > n * 3) return n; return Math.round(D / Math.max(1, Math.round(D / n)));
     }
     function begin(p) {
-      const t = typeof tool === 'number' ? tool : SHOW[0];
       if (tool === 'erase') { draft = { erase: true, list: [], at: p }; sweep(p); }
-      else if (tool === 'gate') { draft = { gate: true, t, list: [] }; aim(p); }
-      else draft = { t, start: p, nodes: [[Math.round((p[0] - OX) / MX), Math.round((p[1] - OY) / MY)]], list: [] };
-      if (draft.nodes) one(p); ver++;
+      else if (tool === 'gate') { draft = { gate: true, t: type, list: [] }; aim(p); }
+      else { draft = { t: type, n: tool, start: p, nodes: [post(p, 20)], list: [] }; one(p); }
+      ver++;
     }
-    function one(p) { const e = pick(p[0], p[1]), n = e && e.g ? e : nearest(p[0], p[1]); draft.list = [{ t: draft.t, k: n.k, i: n.i, j: n.j, g: false, over: !!(e && e.g) }]; }      // only a tap: one piece (on a gate: a plain piece again)
-    function aim(p) { const e = pick(p[0], p[1]), n = e && e.k === 0 ? e : nearest(p[0], p[1], true); draft.list = [{ t: e && e.k === 0 ? e.t : draft.t, k: 0, i: n.i, j: n.j, g: true, over: !(E.get(key(0, n.i, n.j)) || {}).g }]; }
+    const piece = (n, g) => ({ t: draft.t, k: n.k, i: n.i, j: n.j, n: n.n, g: !!g });
+    function one(p) {                                              // only a tap: one piece (on a gate: a plain piece again)
+      const e = pick(p[0], p[1]); if (e && e.g) { draft.list = [Object.assign(piece(e), { plain: true })]; return; }
+      if (e && e.k === 0) { const n = draft.n, side = p[0] < nx(e.i) + e.n * MX / 2 && !from(e.i + e.n, e.j); draft.list = (n === LONG) === (e.n > SHORT) ? [piece(e)] : [piece({ k: 0, i: side ? Math.max(0, e.i + e.n - n) : e.i, j: e.j, n })]; return; }
+      draft.list = [piece(e || nearest(p[0], p[1], draft.n))];
+    }
+    function aim(p) {
+      const e = pick(p[0], p[1]); if (!e || e.k) { draft.list = [piece(nearest(p[0], p[1], GW, true), true)]; return; } if (e.g) { draft.list = []; return; }
+      const i = clamp(Math.round((p[0] - OX) / MX - GW / 2), e.i, Math.max(e.i, e.i + e.n - GW)); draft.list = [piece({ k: 0, i, j: e.j, n: GW }, true)];
+    }
     function sweep(p) { const a = draft.at, n = Math.max(1, Math.ceil(Math.hypot(p[0] - a[0], p[1] - a[1]) / 6)); for (let q = 1; q <= n; q++) { const e = pick(a[0] + (p[0] - a[0]) * q / n, a[1] + (p[1] - a[1]) * q / n); if (e && !draft.list.includes(e)) draft.list.push(e); } draft.at = p; }
     function move(p) {
       if (!draft) return; if (draft.erase) { sweep(p); ver++; return; } if (draft.gate) { aim(p); ver++; return; }
       const N = draft.nodes, u = clamp((p[0] - OX) / MX, 0, NX), v = clamp((p[1] - OY) / MY, 0, NY); let was = N.length, go = true;
       if (N.length === 1 && Math.hypot(p[0] - draft.start[0], p[1] - draft.start[1]) < 14) { one(p); ver++; return; }
       while (go) {                                                 // from post to post after the finger; back over the last piece takes it away again
-        const [i, j] = N[N.length - 1], du = u - i, dv = v - j; go = false; let q = null;
-        if (Math.abs(du) > 0.62 && Math.abs(du) >= Math.abs(dv)) q = [i + Math.sign(du), j]; else if (Math.abs(dv) > 0.62) q = [i, j + Math.sign(dv)]; else if (Math.abs(du) > 0.62) q = [i + Math.sign(du), j];
+        const [i, j] = N[N.length - 1], b0 = N[N.length - 2], sg = u < i ? -1 : 1, dv = v - j; go = false; let q = null;
+        const n = b0 && b0[1] === j && (b0[0] - i) * sg > 0 ? Math.abs(b0[0] - i) : stride(i, j, sg, draft.n, N[0]), du = (u - i) / n;
+        if (Math.abs(du) > 0.62 && Math.abs(du) * n * MX >= Math.abs(dv) * MY) q = [i + sg * n, j]; else if (Math.abs(dv) > 0.62) q = [i, j + Math.sign(dv)]; else if (Math.abs(du) > 0.62) q = [i + sg * n, j];
+        if (q && (q[0] < 0 || q[0] > NX)) q = null;
         if (!q) break; go = true; const b = N[N.length - 2]; if (b && b[0] === q[0] && b[1] === q[1]) N.pop(); else N.push(q); was = -1; if (N.length > 400) break;
       }
-      if (N.length > 1) draft.list = N.slice(1).map((b, n) => { const a = N[n]; return a[1] === b[1] ? { t: draft.t, k: 0, i: Math.min(a[0], b[0]), j: a[1], g: false } : { t: draft.t, k: 1, i: a[0], j: Math.min(a[1], b[1]), g: false }; });
+      if (N.length > 1) draft.list = N.slice(1).map((b, n) => { const a = N[n]; return a[1] === b[1] ? { t: draft.t, k: 0, i: Math.min(a[0], b[0]), j: a[1], n: Math.abs(a[0] - b[0]), g: false } : { t: draft.t, k: 1, i: a[0], j: Math.min(a[1], b[1]), n: 1, g: false }; });
       else if (was < 0) draft.list = []; ver++;
     }
     function finish() {
       const d = draft; draft = null; ver++; if (!d) return; const old = pack(); let n = 0, no = 0;
       if (d.erase) for (const e of d.list) { if (E.delete(key(e.k, e.i, e.j))) n++; }
       else for (const q of d.list) {
-        const at = key(q.k, q.i, q.j), e = E.get(at); if (e && !q.over) { if (e.t !== q.t) { e.t = q.t; n++; } continue; }
-        if (!e && (!free(q.k, q.i, q.j) || E.size >= MAX)) { no++; continue; } E.set(at, { t: q.t, k: q.k, i: q.i, j: q.j, g: !!q.g, o: false }); n++;
+        if (E.size >= MAX) { no++; break; } const c = Object.assign({ o: false }, q), z = put(E, c); if (z === 'ok') n++; else if (z === 'no') no++;
       }
+      for (const e of E.values()) { delete e.plain; delete e.over; }
       if (n) { hist.push(old); changed(); if (d.erase) AUDIO.playGrassRustle(); else for (let i = 0; i < Math.min(3, n); i++) setTimeout(() => AUDIO.playFootstep('wood', false), i * 90); }
       else if (no) GAME.showToast(E.size >= MAX ? 'NO MORE FENCES' : 'NO FENCE CAN STAND HERE'); refresh();
     }
@@ -9868,7 +9926,7 @@
     function open() {
       if (on) return; const st = PLAYER.state;
       if (st.mountPhase !== 'none' || PATHS.active() || PLOW.active() || ERASE.active() || GATECLIP.active() || COOPDOOR.active() || COOPDOOR.inside() || HOUSE.active() || HOUSE.visible() || !SHOW.every(ready)) { GAME.showToast('NOT NOW'); return; }
-      on = true; first = pack(); hist = []; view = { x: st.x, y: st.y }; if (tool === 'move') tool = SHOW[0]; zoom0 = RENDERER.zoom(); RENDERER.setZoomIndex(0); swatches(); refresh(); ver++;
+      on = true; first = pack(); hist = []; view = { x: st.x, y: st.y }; if (tool === 'move') tool = SHORT; zoom0 = RENDERER.zoom(); RENDERER.setZoomIndex(0); swatches(); refresh(); ver++;
     }
     function close(keep) {
       if (!on) return; on = false; draft = null; pan = null; fingers.clear(); hist = []; if (!keep) E = unpack(first); changed(); if (keep) settle();
@@ -9880,15 +9938,15 @@
     }
     function swatches() {
       for (const b of ui.mats) {
-        const g = b.el.querySelector('canvas').getContext('2d'), T = 'fw_' + TYPES[typeof b.tool === 'number' ? b.tool : SHOW[0]].id + '_'; g.fillStyle = '#5f7d31'; g.fillRect(0, 0, 60, 44);
+        const g = b.el.querySelector('canvas').getContext('2d'), T = 'fw_' + TYPES[type].id + '_'; g.fillStyle = '#5f7d31'; g.fillRect(0, 0, 60, 44);
         if (b.tool === 'erase') { g.strokeStyle = '#ffd9c9'; g.lineWidth = 5; g.beginPath(); g.moveTo(20, 12); g.lineTo(40, 32); g.moveTo(40, 12); g.lineTo(20, 32); g.stroke(); }
         else if (b.tool === 'gate') g.drawImage(SP[T + 'gate'], 0, 2, 57, 51, 2, -3, 57, 51);
-        else { g.drawImage(SP[T + 'rail0'], -30, -5); g.drawImage(SP[T + 'rail1'], 18, -5); g.drawImage(SP[T + 'post'], 10, -5); g.drawImage(SP[T + 'rail2'], 66, -5); }
+        else { const w = b.tool * MX, x = 30 - w * 0.31; g.imageSmoothingEnabled = false; g.save(); g.translate(x, 5); g.scale(0.62, 0.62); g.drawImage(SP[rail(type, b.tool, 0)], 4 - w, 0); g.drawImage(SP[rail(type, b.tool, 0)], 4, 0); g.drawImage(SP[rail(type, b.tool, 1)], 4 + w, 0); g.drawImage(SP[T + 'post'], -4, 0); g.drawImage(SP[T + 'post'], w - 4, 0); g.restore(); }
       }
     }
     function init() {
       const $ = (i) => document.getElementById(i); ui.ov = $('fence-overlay'); ui.panel = $('fence-panel'); ui.hint = $('fence-hint'); ui.undo = $('fence-undo'); ui.move = $('fence-move');
-      ui.mats = [...SHOW, 'gate', 'erase'].map((t) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'path-mat'; b.innerHTML = `<canvas width="60" height="44"></canvas><span>${typeof t === 'number' ? TYPES[t].name : t.toUpperCase()}</span>`; $('fence-mats').appendChild(b); return { el: b, tool: t }; });
+      ui.mats = [SHORT, LONG, 'gate', 'erase'].map((t) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'path-mat'; b.innerHTML = `<canvas width="60" height="44"></canvas><span>${SIZES[t] || t.toUpperCase()}</span>`; $('fence-mats').appendChild(b); return { el: b, tool: t }; });
       const tap = (el, f) => el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); AUDIO.unlock(); f(); refresh(); });
       ui.mats.forEach((b) => tap(b.el, () => { tool = b.tool; })); tap(ui.move, () => { tool = 'move'; }); tap(ui.undo, undo); tap($('fence-done'), () => close(true)); tap($('fence-cancel'), () => close(false));
       $('btn-fences').addEventListener('click', () => { AUDIO.unlock(); open(); });
@@ -9914,7 +9972,7 @@
     }
     function drawMark(g, cx, cy, vw, vh) {                         // the net: a small peg where a post may stand
       if (!on) return; g.fillStyle = 'rgba(255,244,200,0.85)';
-      for (let j = Math.ceil((cy - OY) / MY); ny(j) < cy + vh; j++) for (let i = Math.ceil((cx - OX) / MX); nx(i) < cx + vw; i++) { if (i < 0 || j < 0 || i > NX || j > NY || WORLD_GEN.getWaterDist(nx(i), ny(j)) < 6) continue; g.fillRect(nx(i) - cx - 1, ny(j) - cy - 1, 2, 2); }
+      for (let j = Math.ceil((cy - OY) / MY); ny(j) < cy + vh; j++) for (let i = Math.ceil((cx - OX) / MX / 4) * 4; nx(i) < cx + vw; i += 4) { if (i < 0 || j < 0 || i > NX || j > NY || WORLD_GEN.getWaterDist(nx(i), ny(j)) < 6) continue; g.fillRect(nx(i) - cx - 1, ny(j) - cy - 1, 2, 2); }
     }
     return {
       init, open, close, undo, update, withProps, draw, drawMark, hits, free, nearGate, toggleGate, settle, active: () => on, view: () => on ? view : null, version: () => ver + (on ? 0.5 : 0), count: () => E.size, serialize: pack,
