@@ -1628,14 +1628,14 @@
     }
     // v0.41: FOREST - Gemini trees / plants / rocks, 1 game px per Gemini block (tools/build_flora_js.py): name -> [png, ax, ay, tw, w, h]
     // (ax, ay) = the point standing on the ground, tw = trunk / base width. Loaded into sprites['fl_' + name].
-    const FLORA_B64 = {"oak_try1":["@7:6",86,128,42,163,129],"oak_young_try1":["@7:7",38,128,25,91,129],"oak_small1":["@7:8",43,87,10,86,88],"oak_small2":["@7:9",22,94,5,46,95],"oak_small3":["@7:10",17,95,6,60,96],"pine1":["@7:11",42,129,41,83,130],"pine2":["@7:12",34,109,20,68,110],"pine3":["@7:13",24,75,25,50,76],"birch1":["@7:14",38,128,10,79,129],"birch2":["@7:15",26,99,7,64,100],"birch3":["@7:16",16,60,4,35,61],"maple1":["@7:17",41,126,9,84,127],"maple2":["@7:18",48,97,14,97,98],"maple3":["@8:0",20,63,4,42,64],"willow1":["@8:1",53,125,53,106,126],"willow2":["@8:2",25,95,15,71,96],"willow3":["@8:3",20,61,6,45,62],"sapling_oak":["@8:4",8,39,18,18,40],"sapling_spruce":["@8:5",8,32,18,18,33],"sapling_birch":["@8:6",8,41,17,17,42],"sapling_maple":["@8:7",8,38,18,18,39],"sapling_willow":["@8:8",8,33,17,17,34],"berry_bush":["@8:9",20,35,42,42,36],"flower_bush":["@8:10",20,35,42,42,36],"fern":["@8:11",20,35,41,41,36],"stump":["@8:12",21,26,43,43,27],"mush_brown":["@8:13",4,7,10,10,8],"mush_red":["@8:14",5,9,11,11,10],"rock_moss":["@8:15",6,8,13,13,9],"pebbles":["@8:16",4,7,10,10,8],"flowers_yellow":["@8:17",6,8,12,12,9],"flowers_purple":["@8:18",6,8,12,12,9],"grass_tuft":["@8:19",6,10,12,12,11],"branch":["@8:20",6,10,12,12,11],"log_mossy":["@8:21",14,18,28,28,19],"log_hollow":["@8:22",12,18,25,25,19],"stump_broken":["@8:23",12,27,25,25,28],"root_upturned":["@8:24",16,31,32,32,32],"rock_big1":["@8:25",16,27,33,33,28],"rock_big2":["@8:26",14,29,30,30,30],"rock_big3":["@8:27",20,15,42,42,16],"rock_big4":["@8:28",18,26,36,36,27],"rock_big5":["@8:29",16,24,33,33,25],"rock_big6":["@8:30",18,28,37,37,29],"rock_round":["@8:31",4,6,8,8,7],"rock_flat":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAFCAYAAAB4ka1VAAAAkklEQVR4Xi2NQQqCQABF34wJRYusuUUrbxHerkVBumkXdJVaFBijIigRgdE2EGNyQust/ubB+4I/QbCwSEHT1FTVE33RolP9hNHKmrcB0SKtBUeisytRvEGEy7UdTYfoJMObjJHOgCQtcF2XvCyR2/2Ow/GEUgpvprjdH6R5wYeWV938Ljrmvm9NbcChr6TxuXdfYYM4Bo8+AOUAAAAASUVORK5CYII=",4,4,8,8,5],"rock_cracked":["@8:32",6,10,13,13,11],"rock_mossy":["@8:33",4,5,9,9,6],"rock_mossy_fern":["@8:34",6,9,13,13,10],"rock_sandy":["@8:35",4,6,9,9,7],"rock_pebbles4":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAYAAAD+Bd/7AAAAoUlEQVR4XmNgYGBgYOXk/C8eJvsfxEYHLIxsTP8z8ksYXrx7x7CaYSqDQYH2/4nMZgyXLjxk6Pt2mYERpIOZgen/X6Z/DAz/GBjVOTn+Z9hYMHz9zcIw/fNRBkbNdPX/tVJeDHvPv2DY/HUfw6vdLxkZRBkg1r1mYGR6dPsWw53nnxkevn/DwP2LEyy+qzGbodbbEZuTICDESeu/o5E62BQACPs14QD7giYAAAAASUVORK5CYII=",4,5,8,8,6],"rock_wet_dark":["@8:36",5,7,11,11,8],"rock_pointed":["@8:37",4,6,8,8,7],"rock_pair_grass":["@8:38",4,7,10,10,8]};
+    const FLORA_B64 = {"birch_big1":["@7:6",38,125,17,79,131],"birch_big2":["@7:7",48,125,22,98,131],"birch_big3":["@7:8",29,122,12,60,127],"birch_mid1":["@7:9",26,96,12,64,101],"birch_mid2":["@7:10",32,95,17,63,100],"birch_mid3":["@7:11",39,97,25,79,102],"birch_small1":["@7:12",19,77,8,38,81],"birch_small2":["@7:13",26,67,15,52,70],"birch_small3":["@7:14",21,64,12,48,67],"maple_big1":["@7:15",42,123,17,84,128],"maple_big2":["@7:16",46,122,23,95,127],"maple_big3":["@7:17",42,123,20,98,128],"maple_mid1":["@7:18",48,95,27,97,99],"maple_mid2":["@7:19",34,103,20,85,108],"maple_mid3":["@7:20",32,108,13,65,113],"maple_small1":["@7:21",20,61,7,41,64],"maple_small2":["@7:22",29,61,12,59,64],"maple_small3":["@7:23",20,61,10,40,64],"oak_big1":["@7:24",48,121,33,100,126],"oak_big2":["@7:25",48,123,40,97,128],"oak_big3":["@7:26",39,121,18,78,126],"oak_mid1":["@7:27",34,99,27,79,104],"oak_mid2":["@7:28",46,99,27,94,104],"oak_mid3":["@7:29",34,99,20,68,104],"oak_small1":["@7:30",22,71,12,45,75],"oak_small2":["@7:31",22,71,10,45,75],"oak_small3":["@7:32",29,68,12,59,71],"pine_big1":["@7:33",34,125,23,70,131],"pine_big2":["@7:34",42,125,30,83,131],"pine_big3":["@7:35",32,126,20,71,132],"pine_mid1":["@7:36",34,105,18,68,110],"pine_mid2":["@7:37",34,105,20,68,110],"pine_mid3":["@7:38",36,106,23,69,111],"pine_small1":["@7:39",24,72,17,50,76],"pine_small2":["@7:40",15,81,12,31,85],"pine_small3":["@7:41",24,72,17,50,76],"oak_try1":["@7:42",82,123,68,163,129],"birch3":["@7:43",16,60,4,35,61],"willow1":["@7:44",53,125,53,106,126],"willow2":["@7:45",25,95,15,71,96],"willow3":["@8:0",20,61,6,45,62],"sapling_oak":["@8:1",8,39,18,18,40],"sapling_spruce":["@8:2",8,32,18,18,33],"sapling_birch":["@8:3",8,41,17,17,42],"sapling_maple":["@8:4",8,38,18,18,39],"sapling_willow":["@8:5",8,33,17,17,34],"berry_bush":["@8:6",20,35,42,42,36],"flower_bush":["@8:7",20,35,42,42,36],"fern":["@8:8",20,35,41,41,36],"stump":["@8:9",21,26,43,43,27],"mush_brown":["@8:10",4,7,10,10,8],"mush_red":["@8:11",5,9,11,11,10],"rock_moss":["@8:12",6,8,13,13,9],"pebbles":["@8:13",4,7,10,10,8],"flowers_yellow":["@8:14",6,8,12,12,9],"flowers_purple":["@8:15",6,8,12,12,9],"grass_tuft":["@8:16",6,10,12,12,11],"branch":["@8:17",6,10,12,12,11],"log_mossy":["@8:18",14,18,28,28,19],"log_hollow":["@8:19",12,18,25,25,19],"stump_broken":["@8:20",12,27,25,25,28],"root_upturned":["@8:21",16,31,32,32,32],"rock_big1":["@8:22",16,27,33,33,28],"rock_big2":["@8:23",14,29,30,30,30],"rock_big3":["@8:24",20,15,42,42,16],"rock_big4":["@8:25",18,26,36,36,27],"rock_big5":["@8:26",16,24,33,33,25],"rock_big6":["@8:27",18,28,37,37,29],"rock_round":["@8:28",4,6,8,8,7],"rock_flat":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAFCAYAAAB4ka1VAAAAkklEQVR4Xi2NQQqCQABF34wJRYusuUUrbxHerkVBumkXdJVaFBijIigRgdE2EGNyQust/ubB+4I/QbCwSEHT1FTVE33RolP9hNHKmrcB0SKtBUeisytRvEGEy7UdTYfoJMObjJHOgCQtcF2XvCyR2/2Ow/GEUgpvprjdH6R5wYeWV938Ljrmvm9NbcChr6TxuXdfYYM4Bo8+AOUAAAAASUVORK5CYII=",4,4,8,8,5],"rock_cracked":["@8:29",6,10,13,13,11],"rock_mossy":["@8:30",4,5,9,9,6],"rock_mossy_fern":["@8:31",6,9,13,13,10],"rock_sandy":["@8:32",4,6,9,9,7],"rock_pebbles4":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAYAAAD+Bd/7AAAAoUlEQVR4XmNgYGBgYOXk/C8eJvsfxEYHLIxsTP8z8ksYXrx7x7CaYSqDQYH2/4nMZgyXLjxk6Pt2mYERpIOZgen/X6Z/DAz/GBjVOTn+Z9hYMHz9zcIw/fNRBkbNdPX/tVJeDHvPv2DY/HUfw6vdLxkZRBkg1r1mYGR6dPsWw53nnxkevn/DwP2LEyy+qzGbodbbEZuTICDESeu/o5E62BQACPs14QD7giYAAAAASUVORK5CYII=",4,5,8,8,6],"rock_wet_dark":["@8:33",5,7,11,11,8],"rock_pointed":["@8:34",4,6,8,8,7],"rock_pair_grass":["@8:35",4,7,10,10,8]};
     function loadFlora() {
       for (const name in FLORA_B64) {
         const f = FLORA_B64[name], img = new Image();
         img.onload = () => {
           const c = make(img.width, img.height, (g) => {
             g.drawImage(img, 0, 0);
-            if (name.startsWith('birch')) {   // Gemini's birch leaves are very bright lime: tone the leaves (not the white bark) down a little
+            if (/^birch\d/.test(name)) {   // (the old birches only; the new ones, v0.219, come in their summer colours)   Gemini's birch leaves are very bright lime: tone the leaves (not the white bark) down a little
               const id = g.getImageData(0, 0, img.width, img.height), d = id.data;
               for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i + 1] > d[i + 2] + 25) { d[i] *= 0.82; d[i + 1] *= 0.86; d[i + 2] *= 0.8; }
               g.putImageData(id, 0, 0);
@@ -1804,13 +1804,13 @@
     }
     // v0.34: pen fence pieces (from the Gemini fence picture, 1:1 pixel grid, shortened to 38px by removing rows - tools/build_fence.py)
     const FENCE_B64 = {
-      back: "@8:39",
-      front: "@8:40",
-      frontOpen: "@8:41",
-      sideLt: "@8:42",
-      sideLb: "@8:43",
-      sideRt: "@8:44",
-      sideRb: "@8:45"
+      back: "@8:36",
+      front: "@8:37",
+      frontOpen: "@8:38",
+      sideLt: "@8:39",
+      sideLb: "@8:40",
+      sideRt: "@8:41",
+      sideRb: "@8:42"
     };
     function loadFence() {
       for (const k in FENCE_B64) {
@@ -1878,40 +1878,40 @@
 
     // ---- v0.25: chickens (hen and rooster) - side view facing LEFT (right = mirrored), from Gemini in-place videos ----
     // each sheet = 8 walk frames + 6 run frames in one row; frame 0 = standing pose until the peck videos arrive
-    const CUSTOM_HEN_SIDE_RUN_B64 = "@8:46";   // v0.94
-    const CUSTOM_HEN_FRONTDIAG_RUN_B64 = "@8:47";   // v0.95
-    const CUSTOM_ROOSTER_FRONTDIAG_WALK_B64 = "@8:48";   // v0.96
-    const CUSTOM_ROOSTER_FRONTDIAG_PECK_B64 = "@8:49";   // v0.97
-    const CUSTOM_ROOSTER_FRONTDIAG_RUN_B64 = "@13:0";   // v0.100
-    const CUSTOM_HEN_BACKDIAG_PECK_B64 = "@13:1";
-    const CUSTOM_HEN_BACKDIAG_RUN_B64 = "@13:2";
-    const CUSTOM_HEN_BACKDIAG_WALK_B64 = "@13:3";   // v0.101
-    const CUSTOM_ROOSTER_BACKDIAG_WALK_B64 = "@13:4";   // v0.106
-    const CUSTOM_ROOSTER_BACKDIAG_PECK_B64 = "@13:5";   // v0.107
-    const CUSTOM_ROOSTER_BACKDIAG_RUN_B64 = "@13:6";   // v0.108
-    const CUSTOM_HEN_B64 = "@13:7";
+    const CUSTOM_HEN_SIDE_RUN_B64 = "@8:43";   // v0.94
+    const CUSTOM_HEN_FRONTDIAG_RUN_B64 = "@8:44";   // v0.95
+    const CUSTOM_ROOSTER_FRONTDIAG_WALK_B64 = "@8:45";   // v0.96
+    const CUSTOM_ROOSTER_FRONTDIAG_PECK_B64 = "@8:46";   // v0.97
+    const CUSTOM_ROOSTER_FRONTDIAG_RUN_B64 = "@8:47";   // v0.100
+    const CUSTOM_HEN_BACKDIAG_PECK_B64 = "@8:48";
+    const CUSTOM_HEN_BACKDIAG_RUN_B64 = "@8:49";
+    const CUSTOM_HEN_BACKDIAG_WALK_B64 = "@13:0";   // v0.101
+    const CUSTOM_ROOSTER_BACKDIAG_WALK_B64 = "@13:1";   // v0.106
+    const CUSTOM_ROOSTER_BACKDIAG_PECK_B64 = "@13:2";   // v0.107
+    const CUSTOM_ROOSTER_BACKDIAG_RUN_B64 = "@13:3";   // v0.108
+    const CUSTOM_HEN_B64 = "@13:4";
     // v0.26: rooster stand (1) + peck (16) + look around (10) frames, 32x27, from the rooster peck video (12 fps: every 2nd video frame)
-    const CUSTOM_ROOSTER_PECK_B64 = "@13:8";
+    const CUSTOM_ROOSTER_PECK_B64 = "@13:5";
     // v0.27: hen stand (1) + peck (11) + look around (8) frames, 24x23, from the hen peck video (12 fps)
-    const CUSTOM_HEN_PECK_B64 = "@13:9";
-    const CUSTOM_ROOSTER_B64 = "@13:10";
+    const CUSTOM_HEN_PECK_B64 = "@13:6";
+    const CUSTOM_ROOSTER_B64 = "@13:7";
     // v0.30: back-view chicken sheets (Gemini back stills -> in-place videos 1000144504/06 walk, 1000144509/10 peck)
-    const CUSTOM_HEN_BACK_WALK_B64 = "@13:11";
-    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@13:12";
-    const CUSTOM_HEN_BACK_PECK_B64 = "@14:0";
+    const CUSTOM_HEN_BACK_WALK_B64 = "@13:8";
+    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@13:9";
+    const CUSTOM_HEN_BACK_PECK_B64 = "@13:10";
     // v0.31: back-view RUN sheets (6 frames, videos 1000144609 hen / 1000144610 rooster)
-    const CUSTOM_HEN_BACK_RUN_B64 = "@14:1";
-    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@14:2";
+    const CUSTOM_HEN_BACK_RUN_B64 = "@13:11";
+    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@13:12";
     // v0.32: FRONT view (walking toward the camera) - hen only so far (videos 1000144620 walk, 1000144621/22 peck+look)
-    const CUSTOM_HEN_FRONT_WALK_B64 = "@14:3";
-    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@14:4";   // v0.74 (video 1000146458)
-    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@14:5";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
-    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@14:6";   // v0.76 (video 1000146460)
-    const CUSTOM_HEN_FRONT_RUN_B64 = "@14:7";   // v0.77 (video 1000146462)
-    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@14:8";   // v0.78: 8 walk + 1 standing (video 1000146464)
-    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@14:9";   // v0.93
-    const CUSTOM_HEN_FRONT_PECK_B64 = "@14:10";
-    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@14:11";
+    const CUSTOM_HEN_FRONT_WALK_B64 = "@13:13";
+    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@13:14";   // v0.74 (video 1000146458)
+    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@13:15";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
+    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@13:16";   // v0.76 (video 1000146460)
+    const CUSTOM_HEN_FRONT_RUN_B64 = "@13:17";   // v0.77 (video 1000146462)
+    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@14:0";   // v0.78: 8 walk + 1 standing (video 1000146464)
+    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@14:1";   // v0.93
+    const CUSTOM_HEN_FRONT_PECK_B64 = "@14:2";
+    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@14:3";
     function loadChickens() {
       const one = (b64, FW, FH, AX, AY, key) => {
         const img = new Image();
@@ -2025,12 +2025,12 @@
      =========================================================================== */
   const SKINS = (() => {
     const FW = 48, FH = 60;
-    const FARMER_PARTS_B64 = "@14:12";
-    const FARMER_PARTS_B64_GATE = "@14:13";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
-    const FARMER_PARTS_B64_COOP = "@14:14";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
-    const FARMER_PARTS_B64_RIDER = "@14:15";   // v0.71: riding (side, back, front: standing then walking)
-    const FARMER_PARTS_B64_PLOW = "@14:16";   // v0.73: plowing (the U-turn; below it side, front, back)
-    const FARMER_PARTS_B64_BASKET = "@14:17";   // v0.89
+    const FARMER_PARTS_B64 = "@14:4";
+    const FARMER_PARTS_B64_GATE = "@14:5";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
+    const FARMER_PARTS_B64_COOP = "@14:6";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
+    const FARMER_PARTS_B64_RIDER = "@14:7";   // v0.71: riding (side, back, front: standing then walking)
+    const FARMER_PARTS_B64_PLOW = "@14:8";   // v0.73: plowing (the U-turn; below it side, front, back)
+    const FARMER_PARTS_B64_BASKET = "@14:9";   // v0.89
     const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER, FARMER_PARTS_B64_PLOW, FARMER_PARTS_B64_BASKET];
     // sprites (second name = its mirror), frame size, part map, place of the first frame in it (the others follow to the right)
     const SHEETS = ['right_walk8|left_walk8', 'right_idle6|left_idle6', 'down_walk8', 'down_idle6', 'up_walk8', 'up_idle6',
@@ -2395,7 +2395,7 @@
 
       // v0.217 (his order 2026-12-22): THE RIVER'S COURSE as one sees it: from under the stone bridge in two calm bends down to the lake, widening on its way,
       // and no tributary any more. The course above and the stream below are only what the map was once PLACED with (so that nothing else moves).
-      const RIVER = SPLINE.sampleSpline([[1714, -40, 36], [1664, 90, 36], [1574, 210, 38], [1542, 325, 37], [1619, 445, 38], [1658, 520, 36], [1658, 596, 36],
+      const RIVER = SPLINE.sampleSpline([[1712, -40, 36], [1690, 50, 36], [1650, 145, 37], [1617, 245, 38], [1616, 345, 38], [1643, 440, 37], [1658, 520, 36], [1658, 596, 36],
         [1645, 676, 37], [1611, 760, 38], [1573, 846, 39], [1551, 938, 40], [1555, 1034, 40], [1571, 1128, 41], [1567, 1220, 42], [1534, 1304, 45], [1474, 1374, 51], [1398, 1432, 57], [1310, 1478, 60], [1216, 1516, 60]], 14);
       streamSpline = SPLINE.sampleSpline([
         [2084, 200, 17],
@@ -3146,8 +3146,8 @@
       // nothing else on the map moves: new water distances in a box, the ground there painted again by the same ground(), what stood in and round
       // the pond taken away, and new banks (stones, reeds) and a few plants for the land it left.
       {
-        const X0 = 1200, X1 = W, Y0 = 160, Y1 = 1580, BW = X1 - X0, BH = Y1 - Y0, old = new Int8Array(BW * BH), was = (x, y) => { x = Math.round(x) - X0; y = Math.round(y) - Y0; return x < 0 || y < 0 || x >= BW || y >= BH ? 120 : old[y * BW + x]; };
-        const net = SPLINE.buildSpatialGrid(RIVER.segments, W, H, CELL, 40), atBridge = (x, y) => y > 505 && y < 580 && Math.abs(x - 1655) < 110;      // (at the bridge all stays as it is)
+        const X0 = 1200, X1 = W, Y0 = 0, Y1 = 1580, BW = X1 - X0, BH = Y1 - Y0, old = new Int8Array(BW * BH), was = (x, y) => { x = Math.round(x) - X0; y = Math.round(y) - Y0; return x < 0 || y < 0 || x >= BW || y >= BH ? 120 : old[y * BW + x]; };
+        const net = SPLINE.buildSpatialGrid(RIVER.segments, W, H, CELL, 40), atBridge = (x, y) => y > 540 && y < 580 && Math.abs(x - 1655) < 110;      // (at the bridge all stays as it is)
         const spur = SPLINE.sampleSpline([[1262, 660, 12], [1276, 730, 12], [1300, 788, 13], [1354, 830, 13], [1426, 850, 12], [1490, 852, 12], [1534, 848, 11]], 12).segments;      // the little road goes on to the water
         for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) old[(y - Y0) * BW + x - X0] = waterDistHalf[y * W + x];
         const again = new Uint8Array(BW * BH);
@@ -3155,7 +3155,7 @@
           const i = y * W + x, k = (y - Y0) * BW + x - X0; let d = 999; if (atBridge(x, y)) continue;
           const bk = net.cells[((y / CELL) | 0) * net.gw + ((x / CELL) | 0)]; if (bk) for (const q of bk) { const e = SPLINE.segSignedDist(x, y, q); if (e < d) d = e; }
           if (y > 1240) d = smin(d, FOREST_LAKE.dist(x, y), 30);
-          const edge = Math.min(x - X0, y - Y0, Y1 - 1 - y), deep = y >= 580 && y < 625 && Math.abs(x - 1655) < 110 ? (y - 580) / 45 : 1, now = clamp(Math.round(((d + bankWobble(x, y) * (1 - 0.5 * clamp((y - 1230) / 40, 0, 1))) * 2) * deep + old[k] * (1 - deep)), -120, 120);      // (the two meet softly under the arch)
+          const edge = Math.min(x - X0, Y1 - 1 - y), deep = y > 500 && y < 625 && Math.abs(x - 1655) < 110 ? (y >= 580 ? (y - 580) / 45 : (540 - y) / 40) : 1, now = clamp(Math.round(((d + bankWobble(x, y) * (1 - 0.5 * clamp((y - 1230) / 40, 0, 1))) * 2) * deep + old[k] * (1 - deep)), -120, 120);      // (the two meet softly under the arch)
           if (edge > 1 && now !== old[k] && !(now > 44 && old[k] > 44)) waterDistHalf[i] = now;
           let r = 999; if (x < 1570 && y > 760 && y < 890) for (const q of spur) { const e = SPLINE.segSignedDist(x, y, q); if (e < r) r = e; }
           const rn = r < 60 ? clamp(Math.round((r + roadWobble(x, y)) * 2), -120, 120) : 120; let road = false; if (rn < roadDistHalf[i]) { roadDistHalf[i] = rn; road = rn < 34; }
@@ -6985,12 +6985,13 @@
      meadow only gets flowers, grass tufts and a few pebbles. Own RNG = the same world every time. */
   const FARM_BOUNDS = { x0: 250, y0: 205, x1: 1509, y1: 915 };   // v0.53: x1 +384 (was 1125)
   const FOREST = (() => {
+    // v0.219: nine shapes a kind (assets/trees/summer), three a size; the number = how often. The unusual ones (leaning, twin, sparse) are rare.
     const TREES = {
-      oak:    { big: ['oak_young_try1'], mid: ['oak_small1', 'oak_small3'], small: ['oak_small2'] },
-      pine:   { big: ['pine1'], mid: ['pine2'], small: ['pine3'] },
-      birch:  { big: ['birch1'], mid: ['birch2'], small: ['birch2'] },   // v0.105g: the small birch and the birch sapling were taken out at the user's request
-      maple:  { big: ['maple1'], mid: ['maple2'], small: ['maple3'] },
-      willow: { big: ['willow1'], mid: ['willow2'], small: ['willow3'] }
+      oak:    { big: [['oak_big2', 3], ['oak_big3', 3], ['oak_big1', 1]], mid: [['oak_mid1', 3], ['oak_mid2', 3], ['oak_mid3', 3]], small: [['oak_small1', 3], ['oak_small3', 3], ['oak_small2', 1]] },
+      pine:   { big: [['pine_big1', 3], ['pine_big2', 3], ['pine_big3', 0.6]], mid: [['pine_mid1', 3], ['pine_mid2', 3], ['pine_mid3', 3]], small: [['pine_small1', 3], ['pine_small3', 3], ['pine_small2', 1.5]] },
+      birch:  { big: [['birch_big2', 3], ['birch_big1', 2.5], ['birch_big3', 1.5]], mid: [['birch_mid2', 3], ['birch_mid1', 2], ['birch_mid3', 1.5]], small: [['birch_small1', 3], ['birch_small2', 2], ['birch_small3', 1.5]] },
+      maple:  { big: [['maple_big1', 3], ['maple_big3', 3], ['maple_big2', 1.5]], mid: [['maple_mid3', 3], ['maple_mid1', 3], ['maple_mid2', 1]], small: [['maple_small1', 3], ['maple_small2', 2], ['maple_small3', 2]] },
+      willow: { big: [['willow1', 1]], mid: [['willow2', 1]], small: [['willow3', 1]] }
     };
     const SAPLING = { oak: 'sapling_oak', pine: 'sapling_spruce', birch: 'sapling_maple', maple: 'sapling_maple', willow: 'sapling_willow' };
     const SECOND = { pine: [['oak', 5], ['birch', 4], ['maple', 2]], oak: [['maple', 5], ['pine', 3], ['birch', 2]],
@@ -7009,6 +7010,39 @@
       let r = rng() * t; for (const e of table) { r -= e[1]; if (r <= 0) return e[0]; }
       return table[table.length - 1][0];
     }
+    // a shape for this place: by its share, but never the same picture as a tree standing near
+    function shape(trees, sp, size, x, y, roll) {
+      const L = TREES[sp][size].map(([n, k]) => { let d = 1e9; for (const t of trees) if (t.name === n) d = Math.min(d, Math.hypot(t.x - x, t.y - y)); return [n, k, d]; });
+      const far = L.filter((e) => e[2] > 210); if (far.length) return pick(() => roll, far);
+      const b = L.reduce((a, b) => (b[2] > a[2] ? b : a)); return b[2] > 120 || sp === 'willow' ? b[0] : null;
+    }
+    /* v0.219: THE WOODS ARE GROVES (his order: fewer trees, paths and clearings between them). A grove = 3 to 7 trees of mostly one kind: a big one, middle ones
+       round it, small ones in front and at the edge, where they are seen. The ground between the groves stays open to walk; a few trees stand alone; at the
+       edge of the world the groves stand close. o: rng, trees, x0 y0 x1 y1, gap(x, y) = distance to the next grove (0 = none here), kind(x, y),
+       cap(x, y) = the largest size allowed here (0 none, 1 small, 2 middle, 3 big), free(x, y, r), add(name, sp, x, y), alone = trees on their own */
+    function groves(o) {
+      const { rng, trees } = o, C = [], SZ = ['', 'small', 'mid', 'big'];
+      const put = (sp, want, x, y) => {
+        x = Math.round(x); y = Math.round(y); const cap = Math.min(want, o.cap(x, y, sp)); if (cap < 1) return false;
+        const name = shape(trees, sp, SZ[cap], x, y, rng()); if (!name) return false; const r = PIXEL_ATLAS.FLORA[name][4] * 0.36; if (!o.free(x, y, r)) return false;
+        o.add(name, sp, x, y); return true;
+      };
+      for (let i = 0; i < 9000; i++) {
+        const x = o.x0 + rng() * (o.x1 - o.x0), y = o.y0 + rng() * (o.y1 - o.y0), k = rng(), g = o.gap(x, y); if (!g || C.some((c) => Math.hypot(c[0] - x, (c[1] - y) * 1.15) < Math.min(g, c[2]))) continue;
+        const sp = o.kind(x, y); if (i < 5000 && o.cap(x, y, sp) < 3) continue; if (!put(sp, k < 0.85 ? 3 : 2, x, y)) continue;
+        C.push([x, y, g]); const n = 2 + Math.floor(rng() * 5), a0 = rng() * 6.283;
+        for (let j = 0, q = 0; j < n && q < 40; q++) {
+          const want = j < 1 ? (rng() < 0.45 ? 3 : 2) : (j < n * 0.6 ? 2 : 1), a = want === 1 ? 0.25 + rng() * 2.6 : a0 + j * 2.4 + (rng() - 0.5) * 1.5, d = (want === 1 ? 38 : 36) + q * 0.9 + rng() * 16;
+          const s2 = rng() < 0.86 ? sp : pick(rng, SECOND[sp]); if (put(s2, want, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.66)) j++;
+        }
+      }
+      for (let i = 0, n = 0; i < 6000 && n < o.alone; i++) {
+        const x = o.x0 + rng() * (o.x1 - o.x0), y = o.y0 + rng() * (o.y1 - o.y0), k = rng(); if (!o.gap(x, y) || trees.some((t) => Math.hypot(t.x - x, t.y - y) < 88)) continue;
+        if (put(o.kind(x, y), k < 0.25 ? 3 : k < 0.75 ? 2 : 1, x, y)) n++;
+      }
+    }
+    // how tall a tree may be here so that its crown does not lie over a road or water behind it
+    const clearOf = (isOpen, x, y) => { for (let k = 14; k <= 126; k += 8) if (isOpen(x, y - k)) return k < 54 ? 0 : k < 84 ? 1 : k < 108 ? 2 : 3; return 3; };
     const UNDER = [['fern', 30], ['mush_brown', 12], ['mush_red', 6], ['berry_bush', 10], ['rock_moss', 8], ['branch', 10],
                    ['grass_tuft', 8], ['rock_mossy', 6], ['rock_mossy_fern', 5], ['flower_bush', 5]];
     const FARM_MEADOW = [['flowers_yellow', 26], ['flowers_purple', 22], ['grass_tuft', 30], ['pebbles', 8], ['rock_round', 5], ['rock_flat', 4], ['rock_pebbles4', 5]];
@@ -7045,10 +7079,10 @@
         if (water < 40) return 'willow';
         const px = x + (nZx(x, y) - 0.5) * 170, py = y + (nZy(x, y) - 0.5) * 170;
         if (py < 215) return 'pine';
-        if (px > 1534) return 'birch';
-        if (py > 905) return 'maple';
+        if (px > 1534 || water < 58) return 'birch';      // (the distance is counted up to 60) v0.219: birches by the water, oaks and maples round the farm
+        if (py > 905) return nMix(x, y) < 0.5 ? 'maple' : 'oak';
         if (px < 255) return 'oak';
-        return py < 560 ? 'pine' : 'maple';
+        return py < 420 ? 'pine' : (nMix(x, y) < 0.5 ? 'maple' : 'oak');
       };
 
       function addTree(name, sp, x, y) {
@@ -7057,7 +7091,7 @@
                      canopyW: w, canopyH: Math.round(h * 0.72), sortY: y });
         const cw = Math.max(8, Math.min(22, Math.round(tw * 0.55)));
         colliders.push({ x: x - cw / 2, y: y - 6, w: cw, h: 7 });
-        trees.push({ x, y, r: w * 0.36, w, h, sp }); count++;
+        trees.push({ x, y, r: w * 0.36, w, h, sp, name }); count++;
       }
       function addItem(name, x, y, solid) {
         const f = F[name]; if (!f) return false;
@@ -7075,37 +7109,28 @@
             !E.blockedArea(x, y) && !hits(x - 12, y - 8, 24, 9)) addTree('oak_try1', 'oak', x, y);
       }
       // 2. the forest, by zones, fading out towards the farm
-      for (let gy = 34; gy < E.H - 12; gy += 17) {
-        for (let gx = 20; gx < E.W - 18; gx += 17) {
-          const x = gx + Math.round((rng() - 0.5) * 13), y = gy + Math.round((rng() - 0.5) * 13);
-          const a = rng(), b = rng(), c = rng(), d = rng(), e = rng(), f2 = rng();
-          if (!okGround(x, y, 24, 18)) continue;
-          if (y > 160 && y < 228 && x > 262 && x < 960) continue;          // the northern fence line
-          if (x > 1589 && x < 1829 && y > 375 && y < 615) continue;        // the glade east of the river
-          const od = outDist(x, y), water = E.getWaterDist(x, y);
-          if (od < 50) continue;                                            // open ring around the farm
-          const border = Math.min(x, E.W - x, y, E.H - y);
-          let dens = od < 115 ? 0.16 : (border < 110 ? 0.66 : (border < 210 ? 0.46 : 0.3));
-          dens *= 0.28 + 1.2 * nDen(x, y);
-          if (a >= dens) continue;
-          const zone = zoneOf(x, y, water);
-          const sp = (b < 0.78 || zone === 'willow' && water < 30) ? zone : pick(() => nMix(x, y) * 0.999, SECOND[zone]);
-          if (sp === 'willow' && water >= 40) continue;
-          if (sp !== 'willow' && water < 26) continue;
-          let size = border < 100 ? (c < 0.55 ? 'big' : c < 0.88 ? 'mid' : 'small') : (c < 0.3 ? 'big' : c < 0.66 ? 'mid' : 'small');
-          if (od < 115) size = c < 0.55 ? 'small' : 'mid';                // the edge band: young trees only
-          const list = TREES[sp][size], name = list[Math.floor(d * list.length)];
-          const r = F[name][4] * 0.36;
-          if (od < 50 + r * 0.5) continue;                                  // crowns stay off the open ring
-          if (!spaceOk(x, y, r) || hits(x - 11, y - 8, 22, 9)) continue;
-          addTree(name, sp, x, y);
-          if (e < 0.5) {   // undergrowth in FRONT of the trunk (where it is seen)
-            const ux = Math.round(x + (rng() - 0.5) * 36), uy = Math.round(y + 6 + rng() * 18), un = pick(rng, UNDER);
-            if (okGround(ux, uy, 10, 12) && smallOk(ux, uy) && !hits(ux - 5, uy - 3, 10, 5)) addItem(un, ux, uy);
-          }
-          if (f2 < 0.05) rng();
-        }
+      const under = (x, y) => {   // undergrowth in FRONT of the trunk (where it is seen)
+        if (rng() > 0.62) return;
+        const ux = Math.round(x + (rng() - 0.5) * 40), uy = Math.round(y + 7 + rng() * 18), un = pick(rng, UNDER);
+        if (okGround(ux, uy, 10, 12) && smallOk(ux, uy) && !hits(ux - 5, uy - 3, 10, 5)) addItem(un, ux, uy);
+      };
+      const border = (x, y) => Math.min(x, E.W - x, y, E.H - y), openAt = (x, y) => y > 0 && (E.getRoadDist(x, y) < 4 || E.getWaterDist(x, y) < 0);
+      const cap = (x, y, sp) => {
+        const od = outDist(x, y), water = E.getWaterDist(x, y);
+        if (!okGround(x, y, 24, 18) || od < 56 || (sp === 'willow' ? water > 44 : water < 26)) return 0;
+        if ((y > 160 && y < 228 && x > 262 && x < 960) || (x > 1589 && x < 1829 && y > 375 && y < 615)) return 0;      // the northern fence line; the glade east of the river
+        return Math.min(od < 100 ? 1 : od < 130 ? 2 : 3, clearOf(openAt, x, y));
+      };
+      const free = (x, y, r) => spaceOk(x, y, r) && !hits(x - 11, y - 8, 22, 9), add = (name, sp, x, y) => { addTree(name, sp, x, y); under(x, y); };
+      for (let i = 0, n = 0; i < 4000 && n < 16; i++) {                      // willows along the water, one by one
+        const x = Math.round(30 + rng() * (E.W - 60)), y = Math.round(40 + rng() * (E.H - 60)), k = rng(), w = E.getWaterDist(x, y);
+        if (w < 18 || w > 32 || trees.some((t) => Math.hypot(t.x - x, t.y - y) < (t.sp === 'willow' ? 150 : 60))) continue;
+        const c = Math.min(k < 0.4 ? 3 : k < 0.75 ? 2 : 1, cap(x, y, 'willow')); if (!c) continue;
+        const name = 'willow' + (4 - c); if (free(x, y, F[name][4] * 0.36)) { add(name, 'willow', x, y); n++; }
       }
+      groves({ rng, trees, x0: 20, y0: 34, x1: E.W - 18, y1: E.H - 12, cap, free, add, alone: 14,
+        gap: (x, y) => (outDist(x, y) < 56 ? 0 : (border(x, y) < 90 ? 128 : 178 + 70 * nDen(x, y))),
+        kind: (x, y) => { const z = zoneOf(x, y, 60), w = E.getWaterDist(x, y); return z !== 'pine' && w < 58 ? 'birch' : z; } });
       // 3. the open ring around the farm: bushes, ferns and saplings of the nearest species (the forest "spreading")
       for (let i = 0; i < 900; i++) {
         const x = 30 + Math.round(rng() * (E.W - 60)), y = 40 + Math.round(rng() * (E.H - 60)), od = outDist(x, y);
@@ -7172,7 +7197,7 @@
     function south(props, colliders, E) {
       const F = PIXEL_ATLAS.FLORA, rng = createRNG(104104), L = FOREST_LAKE, Y0 = 1120, S = E.SURF, surf = (x, y) => E.surfaceMap[(y | 0) * E.W + (x | 0)];
       const nDen = makeNoise(71, 150), nZx = makeNoise(73, 190), nZy = makeNoise(79, 190), nMix = makeNoise(83, 90);
-      const trees = props.filter((p) => p.type === 'tree' && p.cy > 960).map((p) => ({ x: p.cx, y: p.cy, r: p.w * 0.36, w: p.w, h: p.h, sp: 'maple' }));
+      const trees = props.filter((p) => p.type === 'tree' && p.cy > 960).map((p) => ({ x: p.cx, y: p.cy, r: p.w * 0.36, w: p.w, h: p.h, sp: 'maple', name: p.spriteKey.slice(3) }));
       const smalls = props.filter((p) => p.type === 'flora' && p.by > 1040).map((p) => [p.bx, p.by]);
       const near = (x, y, w, h) => colliders.some((c) => c.y > 1000 && x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y);
       const ok = (x, y, road, water) => x > 18 && y > Y0 - 10 && x < E.W - 18 && y < E.H - 12 && surf(x, y) === S.GRASS && E.getRoadDist(x, y) >= road && E.getWaterDist(x, y) >= water;
@@ -7184,13 +7209,13 @@
         if (water < 46) return 'willow';
         const px = x + (nZx(x, y) - 0.5) * 220, py = y + (nZy(x, y) - 0.5) * 180;
         if (py > 1780) return 'pine'; if (px > 1600) return py > 1500 ? 'pine' : 'birch'; if (px < 380) return py < 1400 ? 'oak' : 'pine';
-        return py < 1290 ? 'maple' : (px > 1480 ? 'birch' : 'oak');
+        return py < 1290 ? 'maple' : (px > 1480 || water < 58 ? 'birch' : 'oak');
       };
       function tree(name, sp, x, y, key, wet) {
         const f = F[name], ax = f[1], ay = f[2], tw = f[3], w = f[4], h = f[5];
         props.push({ type: 'tree', spriteKey: key || 'fl_' + name, x: x - ax, y: y - ay, w, h, cx: x, cy: y, canopyW: w, canopyH: Math.round(h * 0.72), sortY: y });
         const cw = Math.max(8, Math.min(22, Math.round(tw * 0.55))); colliders.push({ x: x - cw / 2, y: y - 6, w: cw, h: 7 });
-        trees.push({ x, y, r: w * 0.36, w, h, sp }); count++;
+        trees.push({ x, y, r: w * 0.36, w, h, sp, name }); count++;
       }
       function item(name, x, y, solid) {
         const f = F[name]; if (!f || hidden(x, y)) return false;
@@ -7199,28 +7224,23 @@
       }
       // 1. landmarks: the island's old willow, the willow of the southern spit, the two that frame the jetty
       const I = L.ISLE;
-      for (const [n, sp, x, y] of [['willow1', 'willow', I.x - 6, I.y + 12], ['birch2', 'birch', I.x + 40, I.y + 6], ['willow3', 'willow', I.x - 44, I.y + 2], ['willow1', 'willow', 1104, 1716], ['willow2', 'willow', 908, 1352], ['willow1', 'willow', 1120, 1318]])
+      for (const [n, sp, x, y] of [['willow1', 'willow', I.x - 6, I.y + 12], ['birch_mid1', 'birch', I.x + 40, I.y + 6], ['willow3', 'willow', I.x - 44, I.y + 2], ['willow1', 'willow', 1104, 1716], ['willow2', 'willow', 908, 1352], ['willow1', 'willow', 1120, 1318]])
         if (surf(x, y) === S.GRASS) tree(n, sp, x, y);
       item('flower_bush', I.x + 20, I.y + 24); item('rock_mossy_fern', I.x - 28, I.y + 24); item('fern', I.x + 8, I.y + 28);
       // 2. the woods
-      for (let gy = Y0; gy < E.H - 10; gy += 17) for (let gx = 20; gx < E.W - 18; gx += 17) {
-        const x = gx + Math.round((rng() - 0.5) * 13), y = gy + Math.round((rng() - 0.5) * 13), a = rng(), b = rng(), c = rng(), d = rng(), e = rng();
-        if (!ok(x, y, 24, 16)) continue;
-        const gl = L.glade(x, y); if (gl > 0.08) continue;
-        const water = E.getWaterDist(x, y), border = Math.min(x, E.W - x, E.H - y), isle = Math.hypot((x - I.x) / 1.5, y - I.y) < 70; if (isle) continue;
-        let above = 0; for (let k = 8; k <= 168 && !above; k += 8) if (y - k > 0 && surf(x, y - k) === S.WATER) above = k;      // water just north of here: its crown would cover it
-        let dens = (border < 110 ? 0.78 : 0.5) * (0.4 + 1.1 * nDen(x, y)); if (gl > -0.25) dens *= 0.5; if (above && above < 100) dens *= 0.28; else if (above && above < 150) dens *= 0.7;
-        if (a >= dens) continue;
-        const z = zone(x, y, water), sp = (b < 0.74 || (z === 'willow' && water < 30)) ? z : pick(() => nMix(x, y) * 0.999, SECOND[z]), mire = L.swamp(x, y) > 0.4 && water < 110;
-        if (sp === 'willow' && water >= 46) continue;
-        if (sp !== 'willow' && water < 26) continue;
-        let size = c < 0.46 ? 'big' : (c < 0.82 ? 'mid' : 'small'); if (above && above < 110) size = c < 0.75 ? 'small' : 'mid'; else if (above) size = c < 0.4 ? 'small' : 'mid'; if (gl > -0.25 && size === 'big') size = 'mid';
-        const name = TREES[sp][size][Math.floor(d * TREES[sp][size].length)];
-        if (!space(x, y, F[name][4] * 0.36) || near(x - 11, y - 8, 22, 9)) continue;
-        if (mire && b < 0.24 && water < 80) { LAKELIFE.dead(props, colliders, x, y, Math.floor(d * 3)); trees.push({ x, y, r: 18, w: 46, h: 70, sp: 'oak' }); continue; }
-        tree(name, sp, x, y, mire && sp === 'willow' ? 'lk_' + name : null);
-        if (e < 0.6) { const ux = Math.round(x + (rng() - 0.5) * 36), uy = Math.round(y + 6 + rng() * 18), un = pick(rng, UNDER); if (ok(ux, uy, 10, 12) && free(ux, uy) && !near(ux - 5, uy - 3, 10, 5)) item(un, ux, uy); }
+      const under = (x, y) => { if (rng() > 0.66) return; const ux = Math.round(x + (rng() - 0.5) * 40), uy = Math.round(y + 7 + rng() * 18), un = pick(rng, UNDER); if (ok(ux, uy, 10, 12) && free(ux, uy) && !near(ux - 5, uy - 3, 10, 5)) item(un, ux, uy); };
+      const isle = (x, y) => Math.hypot((x - I.x) / 1.5, y - I.y) < 70, openAt = (x, y) => y > 0 && (surf(x, y) === S.WATER || E.getRoadDist(x, y) < 4);
+      const cap = (x, y, sp) => { const w = E.getWaterDist(x, y), gl = L.glade(x, y); if (!ok(x, y, 24, 16) || gl > 0.08 || isle(x, y) || (sp === 'willow' ? w > 46 : w < 26)) return 0; return Math.min(gl > -0.25 ? 2 : 3, clearOf(openAt, x, y)); };
+      const fits = (x, y, r) => space(x, y, r) && !near(x - 11, y - 8, 22, 9), mire = (x, y) => L.swamp(x, y) > 0.4 && E.getWaterDist(x, y) < 110;
+      const add = (name, sp, x, y) => { if (mire(x, y) && E.getWaterDist(x, y) < 80 && rng() < 0.3) { LAKELIFE.dead(props, colliders, x, y, Math.floor(rng() * 3)); trees.push({ x, y, r: 18, w: 46, h: 70, sp: 'oak' }); return; } tree(name, sp, x, y, sp === 'willow' && mire(x, y) ? 'lk_' + name : null); under(x, y); };
+      for (let i = 0, n = 0; i < 9000 && n < 34; i++) {                      // willows on the shores
+        const x = Math.round(24 + rng() * (E.W - 48)), y = Math.round(Y0 + rng() * (E.H - Y0 - 20)), k = rng(), w = E.getWaterDist(x, y);
+        if (w < 16 || w > 34 || trees.some((t) => Math.hypot(t.x - x, t.y - y) < (t.sp === 'willow' ? (L.swamp(x, y) > 0.4 ? 84 : 128) : 60))) continue;
+        const c = Math.min(k < 0.4 ? 3 : k < 0.75 ? 2 : 1, cap(x, y, 'willow')); if (!c) continue;
+        const name = 'willow' + (4 - c); if (fits(x, y, F[name][4] * 0.36)) { add(name, 'willow', x, y); n++; }
       }
+      groves({ rng, trees, x0: 20, y0: Y0, x1: E.W - 18, y1: E.H - 12, cap, free: fits, add, alone: 12, kind: (x, y) => zone(x, y, Math.max(47, E.getWaterDist(x, y))),
+        gap: (x, y) => (L.glade(x, y) > 0.08 ? 0 : Math.min(x, E.W - x, E.H - y) < 90 ? 122 : 168 + 66 * nDen(x, y)) });
       // 3. undergrowth where the light falls in: ferns, bushes, saplings, mushrooms
       for (let i = 0; i < 620; i++) {
         const x = 24 + Math.round(rng() * (E.W - 48)), y = Y0 + Math.round(rng() * (E.H - Y0 - 24)), r = rng();
@@ -7254,7 +7274,7 @@
         if (!ok(x, y, 12, 14) || !free(x, y, 11) || L.busy(x, y) || near(x - 5, y - 3, 10, 5)) continue; item(nm, x, y);
       }
     }
-    return { build, south, count: () => count };
+    return { build, south, shape, clearOf, count: () => count };
   })();
 
   /* v0.44: PEN GATE ANIMATION. Opening: latch up, the leaf swings OUT toward the camera (its strap hinges are on the
@@ -10272,32 +10292,33 @@
       const stone = (name, x, y, cut, solid) => { x = Math.round(x); y = Math.round(y); const f = F[name], w = f[4], h = f[5]; stones.push([x, y]); if (w > 20) bigs.push([x, y]);
         props.push({ type: 'wrock', spriteKey: 'fl_' + name, x: x - (w >> 1), y: y - (h - cut), w, h: h - cut, bx: x, by: y, hw: w / 2, arc: Math.max(1.5, w * 0.13), sortY: y }); if (solid) colliders.push({ x: x - Math.round(w * 0.38), y: y - 6, w: Math.round(w * 0.76), h: 7 }); };
       const item = (name, x, y, solid) => { const f = F[name]; props.push({ type: 'flora', spriteKey: 'fl_' + name, x: x - f[1], y: y - f[2], w: f[4], h: f[5], bx: x, by: y, sortY: y }); if (solid) { const cw = Math.round(f[3] * solid); colliders.push({ x: x - cw / 2, y: y - 5, w: cw, h: 6 }); } };
-      for (let i = 0, n = 0; i < 40000 && n < 8; i++) {               // rocks the current breaks on
+      for (let i = 0, n = 0; i < 60000 && n < 11; i++) {               // rocks the current breaks on
         const [x, y] = spot(), d = wd(x, y); if (d > -13 || d < -21 || (y > 490 && y < 670) || !here(x, y) || surf(x - 20, y) !== S.WATER || surf(x + 20, y) !== S.WATER || !far(stones, x, y, 66)) continue;
         const [nm, cut] = [['rock_big1', 5], ['rock_big4', 4], ['rock_big6', 3], ['rock_big2', 4]][n++ % 4]; stone(nm, x, y, cut, true);
         for (let k = 0; k < 2; k++) { const a = rnd() * 6.28, r = F[nm][4] / 2 + 6 + rnd() * 8, sx = x + Math.cos(a) * r, sy = y + Math.sin(a) * r * 0.6 + 3; if (surf(sx, sy) === S.WATER && wd(sx, sy) < -3 && far(stones, sx, sy, 9)) stone(pickS(), sx, sy, 1, false); }
       }
-      for (let i = 0, n = 0; i < 60000 && n < 26; i++) {               // small stones along the shore
+      for (let i = 0, n = 0; i < 80000 && n < 34; i++) {               // small stones along the shore
         const [x, y] = spot(), d = wd(x, y); if (d < -4 || d > 2 || underBank(x, y) || !here(x, y) || E.getRoadDist(x, y) < 18 || !far(stones, x, y, 30)) continue; n++;
         for (let k = 0, m = 1 + Math.floor(rnd() * 3); k < m; k++) { const sx = Math.round(x + (k ? (rnd() - 0.5) * 22 : 0)), sy = Math.round(y + (k ? (rnd() - 0.5) * 14 : 0)); if (k && !far(stones, sx, sy, 7)) continue;
           if (surf(sx, sy) === S.WATER && wd(sx, sy) > -8) stone(pickS(), sx, sy, 1, false); else if (surf(sx, sy) === S.GRASS && wd(sx, sy) < 6) { item(pickS(), sx, sy); stones.push([sx, sy]); } }
       }
       const edge = (x, y) => { const d = wd(x, y), q = surf(x, y); return (q === S.WATER && (d > -6.5 || underBank(x, y))) || (q === S.GRASS && d >= 0 && d < 1.6); }, beds = [];
-      for (let i = 0; i < 90000 && beds.length < 15; i++) {
+      for (let i = 0; i < 120000 && beds.length < 20; i++) {
         const [x, y] = spot(); if (!edge(x, y) || !here(x, y) || E.getRoadDist(x, y) < 22 || !far(beds, x, y, 74) || !far(reeds, x, y, 40)) continue; beds.push([x, y]);
         for (let k = 0, t = 0, n = 2 + Math.floor(rnd() * 3.4); k < n && t < 60; t++) { const rx = Math.round(x + (rnd() + rnd() - 1) * 28), ry = Math.round(y + (rnd() + rnd() - 1) * 24); if (!edge(rx, ry) || !far(reeds, rx, ry, 8) || !far(stones, rx, ry, 8) || !far(bigs, rx, ry, 36)) continue; k++; reeds.push([rx, ry]);
           props.push({ type: 'reed', x: rx - RW / 2, y: ry - RH + 3, w: RW, h: RH, v: Math.floor(rnd() * 4), wet: (surf(rx - 9, ry) === S.WATER ? 1 : 0) + (surf(rx, ry) === S.WATER ? 2 : 0) + (surf(rx + 9, ry) === S.WATER ? 4 : 0), sortY: ry }); }
       }
       // the land it left: a few trees where the woods come down to the river (east and south), low plants everywhere, thin
-      const trees = props.filter((p) => p.type === 'tree' && p.cx > E.X0 - 80 && p.cx < E.X1 + 80 && p.cy > E.Y0 - 80 && p.cy < E.Y1 + 160).map((p) => ({ x: p.cx, y: p.cy, w: p.w, h: p.h })), low = props.filter((p) => p.type === 'flora').map((p) => [p.bx, p.by]);
-      for (let i = 0, n = 0; i < 60000 && n < 30; i++) {
-        const [x0, y0] = spot(), x = Math.round(x0), y = Math.round(y0), d = wd(x, y); if (E.was(x, y) > 20 || !E.moved(x, y) || d < 20 || E.getRoadDist(x, y) < 24 || (y > 500 && y < 640 && x > 1500) || surf(x, y) !== S.GRASS || (x < 1450 && y < 900) || (x < 1570 && y < 935) || (x > 1530 && x < 1780 && y < 672)) continue;
-        const nm = d < 32 ? 'willow2' : ['birch2', 'maple2', 'birch1', 'maple3'][Math.floor(rnd() * 4)], f = F[nm], r = f[4] * 0.36; if (!trees.every((t) => Math.hypot(t.x - x, (t.y - y) * 1.2) > (t.w * 0.36 + r) * 0.8)) continue; n++;
-        props.push({ type: 'tree', spriteKey: 'fl_' + nm, x: x - f[1], y: y - f[2], w: f[4], h: f[5], cx: x, cy: y, canopyW: f[4], canopyH: Math.round(f[5] * 0.72), sortY: y }); const cw = Math.max(8, Math.min(22, Math.round(f[3] * 0.55))); colliders.push({ x: x - cw / 2, y: y - 6, w: cw, h: 7 }); trees.push({ x, y, w: f[4], h: f[5] });
+      const trees = props.filter((p) => p.type === 'tree' && p.cx > E.X0 - 80 && p.cx < E.X1 + 80 && p.cy > E.Y0 - 80 && p.cy < E.Y1 + 160).map((p) => ({ x: p.cx, y: p.cy, w: p.w, h: p.h, name: p.spriteKey.slice(3) })), low = props.filter((p) => p.type === 'flora').map((p) => [p.bx, p.by]);
+      for (let i = 0, n = 0; i < 90000 && n < 22; i++) {      // (v0.219: fewer, and the new shapes)
+        const [x0, y0] = spot(), x = Math.round(x0), y = Math.round(y0), d = wd(x, y); if (E.was(x, y) > 20 || !E.moved(x, y) || d < 20 || E.getRoadDist(x, y) < 24 || (y > 500 && y < 640 && x > 1500) || surf(x, y) !== S.GRASS || (x < 1450 && y < 900) || (x < 1600 && y > 170 && y < 500) || (x < 1570 && y > 500 && y < 990) || (x > 1510 && x < 1780 && y > 500 && y < 712)) continue;
+        const c = FOREST.clearOf((X, Y) => Y > 0 && (surf(X, Y) === S.WATER || E.getRoadDist(X, Y) < 4), x, y); if (!c) continue;
+        const nm = d < 32 ? 'willow' + (4 - Math.min(2, c)) : FOREST.shape(trees, ['birch', 'birch', 'maple'][Math.floor(rnd() * 3)], ['small', 'mid', 'big'][Math.min(c - 1, Math.floor(rnd() * 3))], x, y, rnd()); if (!nm) continue; const f = F[nm], r = f[4] * 0.36; if (!trees.every((t) => Math.hypot(t.x - x, (t.y - y) * 1.2) > (t.w * 0.36 + r) * 0.8 + (n % 3 ? 0 : 40))) continue; n++;
+        props.push({ type: 'tree', spriteKey: 'fl_' + nm, x: x - f[1], y: y - f[2], w: f[4], h: f[5], cx: x, cy: y, canopyW: f[4], canopyH: Math.round(f[5] * 0.72), sortY: y }); const cw = Math.max(8, Math.min(22, Math.round(f[3] * 0.55))); colliders.push({ x: x - cw / 2, y: y - 6, w: cw, h: 7 }); trees.push({ x, y, w: f[4], h: f[5], name: nm });
       }
       const bush = props.filter((p) => /bush/.test(p.spriteKey || '')).map((p) => [p.bx, p.by]), ferns = props.filter((p) => /fern/.test(p.spriteKey || '')).map((p) => [p.bx, p.by]);
       const hidden = (x, y) => trees.some((t) => y <= t.y + 1 && y > t.y - t.h * 0.9 && Math.abs(x - t.x) < t.w * 0.44);
-      for (let i = 0, n = 0; i < 60000 && n < 90; i++) {
+      for (let i = 0, n = 0; i < 90000 && n < 116; i++) {
         const [x0, y0] = spot(), x = Math.round(x0), y = Math.round(y0); if (E.was(x, y) > 14 || !E.moved(x, y) || wd(x, y) < 11 || surf(x, y) !== S.GRASS || E.getRoadDist(x, y) < 10 || hidden(x, y) || !far(low, x, y, 17)) continue; n++; low.push([x, y]);
         const wood = x > 1450 || y > 900, L = wood && !(far(bush, x, y, 46) && rnd() < 0.3) ? ['fern', 'grass_tuft', 'fern', 'mush_brown', 'grass_tuft', 'rock_mossy', 'pebbles'] : wood ? ['berry_bush', 'flower_bush'] : ['grass_tuft', 'flowers_yellow', 'grass_tuft', 'flowers_purple', 'pebbles', 'grass_tuft', 'rock_flat']; const nm = L[Math.floor(rnd() * L.length)]; if (nm.endsWith('bush')) { if (E.getRoadDist(x, y) < 34) continue; bush.push([x, y]); } if (nm === 'fern' && !far(ferns, x, y, 40)) continue; if (nm === 'fern') ferns.push([x, y]); item(nm, x, y);
       }
@@ -10443,8 +10464,28 @@
     }
     // a picture's 18 frames are made a few at a time (never a stall when one walks into the woods); until then it is drawn still
     const cache = new Map();
-    function start(it, s) {
-      const k = K[kind(it)], M = leafMask(s), w = M.w, h = M.h, W = w + PAD * 2, H = h + PAD * 2, wil = kind(it) === 'willow', mid = w / 2, n = W * H;
+    /* v0.220: THE EVENING SUN ON THE TREES (his order: the orange light only at sunset, on the big oak and on all the trees, never all day). The sun is low in
+       the west (left): where the picture is lit - its bright pixels, more on the left side, and the left rim of the trunk - the bark turns glowing orange and
+       the leaves gold; what lies in shade turns a little violet. A second set of the same swaying frames is made from that picture, and drawn over the
+       first as strongly as the hour says (0 all day, full about 20:10-20:50, gone at 22:00). */
+    let sun = 0, dtS = 0;
+    const ease = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    const sunAt = () => { const h = CLOCK.minuteOfDay() / 60; return ease(18.6, 20.1, h) * (1 - ease(20.85, 22, h)); };
+    function sunlit(M) {
+      const { w, h, L } = M, d = new Uint8ClampedArray(M.d), lum = new Float32Array(w * h), cls = new Uint8Array(w * h), V = [[], [], []];      // cls: 1 bark, 2 leaves
+      for (let i = 0; i < w * h; i++) { const o = i * 4; if (d[o + 3] < 128 || Math.max(d[o], d[o + 1], d[o + 2]) < 34) continue; cls[i] = L[i] ? 2 : 1; lum[i] = 0.3 * d[o] + 0.59 * d[o + 1] + 0.11 * d[o + 2]; V[cls[i]].push(lum[i]); }
+      const R = V.map((v) => { v.sort((a, b) => a - b); const lo = v[Math.floor(v.length * 0.04)] || 0; return [lo, Math.max(12, (v[Math.floor(v.length * 0.96)] || 255) - lo)]; });
+      const DARK = [0, [150, 54, 22], [186, 104, 22]], LIT = [0, [255, 150, 62], [255, 214, 92]];
+      for (let y = 0; y < h; y++) for (let x = 0, run = 0; x < w; x++) {
+        const i = y * w + x, o = i * 4, c = cls[i]; run = c === 1 ? run + 1 : 0; if (!c) continue;
+        const t = clamp((lum[i] - R[c][0]) / R[c][1], 0, 1), side = clamp(1.3 - 1.05 * x / w - 0.15 * y / h, 0.12, 1);
+        let k = (c === 2 ? ease(0.46, 0.86, t) : ease(0.3, 0.8, t)) * side; if (run > 0 && run < 4 && (x < 5 || !cls[i - run])) k = Math.max(k, 0.85 * side); k *= 0.95;
+        for (let q = 0; q < 3; q++) d[o + q] = d[o + q] * [0.9, 0.84, 1.02][q] * (1 - k) + (DARK[c][q] + (LIT[c][q] - DARK[c][q]) * t) * k;
+      }
+      return d;
+    }
+    function start(it, s, sunny) {
+      const k = K[kind(it)], M = leafMask(s), w = M.w, h = M.h, W = w + PAD * 2, H = h + PAD * 2, wil = kind(it) === 'willow', mid = w / 2, n = W * H; if (sunny) M.d = sunlit(M);
       const base = new Uint8ClampedArray(n * 4), wg = new Float32Array(n), s1 = new Float32Array(n), c1 = new Float32Array(n), s2 = new Float32Array(n), c2 = new Float32Array(n), s3 = new Float32Array(n), c3 = new Float32Array(n);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (M.d[i * 4 + 3] >= 128 && !M.L[i]) base.set(M.d.subarray(i * 4, i * 4 + 4), ((y + PAD) * W + x + PAD) * 4); }
       for (let y = 0, q = 0; y < H; y++) for (let x = 0; x < W; x++, q++) {
@@ -10478,15 +10519,22 @@
       const k = e.k, ph = it._ph !== undefined ? it._ph : (it._ph = hash2D(it.cx | 0, it.cy | 0) / 255 * NF), gs = gust(it.cx, it.cy);
       const lv = gs > 0.55 ? 2 : (gs > 0.2 ? 1 : 0), f = Math.floor(time * k[0] * (1 + lv * 0.35) + ph) % NF;
       g.drawImage(e.set[lv * NF + f], x - PAD, y - PAD);
+      if (sun < 0.02) return;
+      const key = it.spriteKey + '|sun'; let u = cache.get(key);      // v0.220: the evening sun, the same frame over the first
+      if (!u) { if (budget < 3) return; budget -= 3; u = start(it, s, true); u.on = 0; cache.set(key, u); }
+      u.used = time; while (u.set.length < NF * 3 && budget > 0) { budget--; frame(u); }
+      if (u.set.length < NF * 3) return;
+      if (u.at !== time) { u.on = Math.min(1, u.on + dtS / 1.5); u.at = time; }
+      const a = g.globalAlpha; g.globalAlpha = a * sun * u.on; g.drawImage(u.set[lv * NF + f], x - PAD, y - PAD); g.globalAlpha = a;
     }
     // once a frame: one new picture may be prepared; pictures unused for 40 s are freed
     function tick(time) {
-      budget = 3;
-      if (time - sweepT > 10) { sweepT = time; for (const [key, e] of cache) if (time - e.used > 40) cache.delete(key); }
+      budget = 3; sun = sunAt();
+      if (time - sweepT > 10) { sweepT = time; for (const [key, e] of cache) if (time - e.used > (e.on !== undefined ? 12 : 40)) cache.delete(key); }
     }
     // leaves torn off by a gust, falling and drifting east, then lying a moment on the ground
     function air(g, cx, cy, vw, vh, time) {
-      const dt = update(time); tick(time); if (SNAP_OK()) return;
+      const dt = dtS = update(time); tick(time); if (SNAP_OK()) return;
       if (!trees) trees = WORLD_GEN.getProps().filter((p) => p.type === 'tree' && kind(p) !== 'pine');
       if (power > 0.05 && speed && (spawnT -= dt) < 0 && leaves.length < 14) {
         spawnT = 0.12;
@@ -10510,7 +10558,7 @@
       leaves = leaves.filter((l) => l.age < 40 && (!l.land || l.age - l.land < 5));
     }
     let SNAP_OK = () => false;
-    return { leafMask, drawTree, air, tick, gustAt: gust, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
+    return { leafMask, sunAt, drawTree, air, tick, gustAt: gust, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
   })();
 
   const TROUT_B64 = "@17:2";   // v0.125: assets/lake/leap/trout_leap_sheet.png
