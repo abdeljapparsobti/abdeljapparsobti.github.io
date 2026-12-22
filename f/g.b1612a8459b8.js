@@ -1114,7 +1114,7 @@
         g.putImageData(d, x0, 0);
       }); }; im.src = IMG(JETTY_B64); });
       LATER.add(() => { const im = new Image(); im.onload = () => { sprites.boat_img = make(im.width, im.height, (g) => { g.translate(im.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0); }); }; im.src = IMG(BOAT_B64); });   // v0.135
-      LATER.add(() => { for (const k in STONE_BRIDGE_B64) { const img = new Image(); img.onload = () => { sprites['sbridge_' + k] = make(img.width, img.height, (g) => { g.drawImage(img, 0, 0); }); }; img.src = IMG(STONE_BRIDGE_B64[k]); } });   // v0.127
+      LATER.add(() => { for (const k in STONE_BRIDGE_B64) { const img = new Image(); img.onload = () => { sprites['sbridge_' + k] = make(img.width, img.height, (g) => { g.drawImage(img, 0, 0); if (k === 'ground') TURF.recolor(g, img.width, img.height); }); }; img.src = IMG(STONE_BRIDGE_B64[k]); } });   // v0.127, v0.194: its earth and grass in the new ground's colours
       const bw = CONFIG.BRIDGE.w;
       const bh = CONFIG.BRIDGE.h;
       sprites.bridge_deck = make(bw, bh + 14, (g) => {
@@ -2120,6 +2120,94 @@
   /* ===========================================================================
      SECTION 5: WORLD_GEN — SMOOTH 1-PIXEL SPLINE DISTANCE FIELDS & 2.5D VALLEY
      =========================================================================== */
+  /* v0.194: TURF - the painted ground (his reference 2026-12-21: soft grass that thins out into the earth). Only the COLOUR of the
+     ground: the surfaces (WORLD_GEN.surfaceMap) are decided as before, so nothing on the map moves.
+     HOW: a seamless 384 px field of small blades (3-6 px, dark root, light tip, leaning a little), in 4 layers. Every blade has a rank;
+     where the grass is thin (density) the blades of high rank are not there - it thins out blade by blade, never with a border - and
+     what lies under shows: dark turf in thick grass, dry thatch, then the earth. Broad slow noise bends the colour (deep green ->
+     olive -> straw) and the light. A small fixed palette, whole pixels: it stays pixel art.
+     density() = how thick the grass is: thin where people and animals walk (roads, doors, the pen), patchy on the farm, thick outside. */
+  const TURF = (() => {
+    const N = 384, LAYERS = 4, rank = [], lum = [];
+    const G = [   // four grasses, dark -> light
+      [[52, 82, 38], [66, 99, 42], [79, 115, 46], [93, 130, 51], [110, 146, 57], [132, 163, 68]],
+      [[66, 91, 40], [81, 107, 44], [96, 122, 48], [111, 136, 53], [129, 151, 61], [152, 169, 75]],
+      [[84, 100, 43], [101, 116, 48], [117, 130, 53], [133, 143, 60], [152, 157, 70], [174, 176, 88]],
+      [[112, 108, 52], [128, 123, 58], [144, 136, 64], [158, 148, 72], [174, 162, 84], [192, 180, 103]]];
+    const E = [[118, 88, 50], [137, 105, 58], [153, 120, 66], [167, 133, 75], [180, 146, 86], [193, 160, 99], [207, 176, 117]];   // earth, dark -> light
+    const STONE = [[122, 114, 98], [156, 148, 130], [90, 80, 64]];
+    let made = false;
+    function make() {
+      made = true; const rnd = createRNG(19494);
+      for (let l = 0; l < LAYERS; l++) {
+        const R = new Uint8Array(N * N), L = new Uint8Array(N * N);
+        for (let k = 0, n = N * N / 6.2; k < n; k++) {
+          const x0 = Math.floor(rnd() * N), y0 = Math.floor(k / n * N), h = 3 + Math.floor(rnd() * rnd() * 4.2), lean = (rnd() - 0.5) * 2.4;   // the nearer blade over the farther one
+          const r = 1 + Math.floor(rnd() * 254), b = rnd() < 0.12 ? 1 : 0;
+          for (let j = 0; j < h; j++) {
+            const x = (x0 + Math.round(lean * (j / h) * (j / h) * 1.6) + N) % N, y = (y0 - j + N) % N, i = y * N + x, t = j / (h - 1);
+            R[i] = r; L[i] = Math.min(5, (t < 0.2 ? 1 : (t < 0.8 ? 2 : 3)) + b + (j === h - 1 && rnd() < 0.08 ? 1 : 0));
+          }
+        }
+        rank.push(R); lum.push(L);
+      }
+    }
+    const st = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    // dw, dr = distance to the water and the road (px, < 0 inside); farm 0..1; worn 0..1 = trodden by people and animals; deep = the dark southern woods
+    function density(x, y, dw, dr, farm, worn, deep) {
+      const big = vnoise(x + 811, y + 377, 74), mid = vnoise(x + 23, y + 641, 27), sm = vnoise(x + 407, y + 59, 9);
+      const n = big * 0.46 + mid * 0.36 + sm * 0.18;
+      const wild = 0.80 + (n - 0.42) * 0.9, yard = 0.60 + (n - 0.5) * 2.0;
+      let d = clamp(wild, 0.5, 1) * (1 - farm) + clamp(yard, 0.12, 0.95) * farm;
+      d *= 1 - worn * (0.86 - sm * 0.12);
+      d *= 1 - deep * 0.3;
+      if (dr < 16) d *= st(-3.5, 13, dr + (mid - 0.5) * 9 + (sm - 0.5) * 7);      // the road's side is trodden too; a few blades stand on its edge
+      if (dw < 12) d = Math.max(d, 0.94 * st(12, 3, dw) * st(-2, 5, dr));       // it stays green along the water
+      return d;
+    }
+    function color(x, y, d, dr, deep) {
+      if (!made) make();
+      const i = (y % N) * N + x % N, h = hash2D(x, y), c = hash2D(x >> 1, y >> 1);
+      const tone = vnoise(x + 131, y + 977, 58) * 0.6 + vnoise(x + 619, y + 211, 19) * 0.4, light = vnoise(x + 53, y + 87, 34) * 0.6 + vnoise(x + 5, y + 311, 11) * 0.4;
+      const lift = light > 0.63 ? 1 : (light < 0.36 ? -1 : 0);
+      const dry = (1 - d) * 2.5 + (tone - 0.5) * 2.9 - deep * 1.2 + 0.3;
+      const g = G[clamp(Math.floor(dry + (c / 255 - 0.5) * 0.9 + 0.5), 0, 3)];
+      const cut = (d < 0.5 ? d * d * 1.6 + d * 0.2 : d) * 255;                              // on nearly bare ground hardly a blade
+      for (let l = 0; l < LAYERS; l++) {
+        const r = rank[l][i]; if (!r || r > cut * (1 - l * 0.09)) continue;
+        return g[clamp(Math.max(lum[l][i], d < 0.42 ? 2 : 0) + lift - (l > 1 ? 1 : 0) + (deep * 255 > c + 40 ? -1 : 0), 0, 5)];   // single blades on bare earth: no dark specks
+      }
+      // between the blades
+      const under = d + (vnoise(x + 71, y + 13, 5) - 0.5) * 0.34 + (h / 255 - 0.5) * 0.12;
+      if (under > 0.64) return g[clamp(1 + lift, 0, 2)];
+      if (under > 0.50) return G[2][clamp(2 + lift, 1, 3)];
+      if (under > 0.30) return G[3][clamp(2 + lift + (h > 200 ? 1 : 0), 1, 4)];        // dry thatch
+      return earth(x, y, d, dr, h);
+    }
+    function earth(x, y, d, dr, h) {
+      const v = vnoise(x + 13, (y + 41) * 1.7, 26) * 0.5 + vnoise(x + 5, (y + 77) * 1.8, 9) * 0.32 + vnoise(x + 301, (y + 9) * 1.5, 3) * 0.18;
+      let k = 1.5 + v * 3.4 + (h / 255 - 0.5) * 0.7 - d * 1.1;
+      if (dr < 0) k += st(0, 9, -dr) * 0.95 - 0.1;                                // the road: worn smooth and light in the middle
+      if (dr > -3.2 && dr < 1.2) k -= 0.8 * (1 - Math.abs(dr + 1) / 2.2);         // its sunken edge
+      const s = hash2D(x >> 1, y);                                               // small stones: 2 px and their shadow
+      if (s === 77 && d < 0.4) return STONE[(x & 1) ? 0 : 1];
+      if (hash2D(x >> 1, y - 1) === 77 && d < 0.4) return E[1];
+      if (h === 9) return E[1];
+      return E[clamp(Math.floor(k), 0, 6)];
+    }
+    function recolor(g, w, h) {   // an old picture of ground (the bridge's ends): its earth and grass, shade by shade, in these colours; the grey stones stay
+      const im = g.getImageData(0, 0, w, h), a = im.data;
+      for (let i = 0; i < a.length; i += 4) {
+        const R = a[i], Q = a[i + 1], B = a[i + 2]; if (a[i + 3] < 8 || Math.max(R, Q, B) - Math.min(R, Q, B) < 34) continue;
+        const l = R * 0.3 + Q * 0.59 + B * 0.11, P = Q > R ? G[1] : E;
+        let best = P[0], bd = 999; for (const c of P) { const e = Math.abs(c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 - l + (Q > R ? 14 : 12)); if (e < bd) { bd = e; best = c; } }
+        a[i] = best[0]; a[i + 1] = best[1]; a[i + 2] = best[2];
+      }
+      g.putImageData(im, 0, 0);
+    }
+    return { density, color, recolor, G, E };
+  })();
+
   const WORLD_GEN = (() => {
     const W = CONFIG.WORLD_W; // 1536
     const H = CONFIG.WORLD_H; // 1920
@@ -2217,6 +2305,16 @@
       return w * (1 - 0.82 * g);
     }
     const inFarm = (x, y) => farmArea(x, y) > 0.5;
+    // v0.194: how trodden the ground is (0..1), for TURF: the pen (scratched bare), the doors, the buildings' feet, the yard where the roads meet, the field's edge
+    function trodden(x, y) {
+      if (x < 220 || x > 1574 || y < 190 || y > 930) return 0;
+      const n = (vnoise(x + 61, y + 17, 21) - 0.5) * 26 + (vnoise(x + 7, y + 3, 8) - 0.5) * 9, near = (d, a, b) => 1 - sstep(a, b, d + n), HX0 = FARMHOUSE.x - FARMHOUSE.ax;
+      let w = near(sdBox(x, y, HX0 + 4, FARMHOUSE.y - 60, HX0 + FARMHOUSE.w - 4, FARMHOUSE.y + 14), 2, 40) * 0.85;
+      if (PEN.inside(x, y)) { const fo = Math.min(x - PEN.x0, PEN.x1 - x, PEN.yFront - y, y - PEN.yBack); w = Math.max(w, 0.9 * sstep(0, 11, fo + n * 0.25)); }
+      else w = Math.max(w, near(sdBox(x, y, PEN.x0, PEN.yBack, PEN.x1, PEN.yFront), 2, 26) * 0.4);
+      w = Math.max(w, near(Math.hypot(x - PEN.gateX, (y - PEN.yFront) * 1.2), 14, 52) * 0.9, near(evalYardDist(x, y), -4, 34) * 0.75, near(sdBox(x, y, 452, 714, 768, 836), 0, 24) * 0.4);
+      return w;
+    }
 
     /* v0.104: the jetty of the forest lake: a walkway of planks from the shore, a wide deck at its end. Painted on the ground; BRIDGE = one walks on it */
     function jetty(g) {
@@ -2440,13 +2538,13 @@
       const px = imgData.data, sandPx = [];
 
       const C = {
-        litterDk: [104, 92, 50], litterMid: [132, 108, 58], litterHi: [166, 126, 62], mudDk: [70, 64, 42], mudMid: [88, 80, 50], mudHi: [106, 96, 60], marsh: [84, 120, 58],   // v0.104
-        grassSun:   [108, 179, 82],
-        grassMid:   [92,  163, 73],
-        grassRich:  [82,  150, 66],
-        grassShade: [71,  135, 58],
-        grassLip:   [62,  123, 59], // #3E7B3B
-        grassRim:   [52,  104, 48],
+        litterDk: [104, 92, 50], litterMid: [132, 108, 58], litterHi: [166, 126, 62], mudDk: [70, 64, 42], mudMid: [88, 80, 50], mudHi: [106, 96, 60], marsh: [85, 112, 45],   // v0.104
+        grassSun:   [118, 141, 56],
+        grassMid:   [100, 126, 49],
+        grassRich:  [85, 112, 45],
+        grassShade: [71, 98, 41],
+        grassLip:   [58, 90, 40], // #3E7B3B
+        grassRim:   [46, 74, 36],
 
         bankTop:    [152, 108, 72],
         bankMid:    [124, 88,  59], // #7C583B
@@ -2460,7 +2558,7 @@
         sandWet:    [164, 136, 92],
         sandEdge:   [134, 108, 72],
 
-        roadRim:    [68,  120, 56],
+        roadRim:    [71, 98, 41],
         roadEdge:   [142, 98,  59],  // #8E623B
         roadMid:    [178, 130, 82],  // #B28252
         roadWarm:   [194, 148, 96],
@@ -2485,9 +2583,10 @@
           const dw = waterDistHalf[i] * 0.5;
           const h = hash2D(x, y);
           const b2 = bayer2(x, y);
-          let col;
+          let col, keep = false, dk = 0;   // v0.194: keep = its own colours (water, banks, sand, mud, fallen leaves); the rest is painted by TURF
 
           if (dw < 0) {
+            keep = true;
             let bankDepth = 0;
             for (let dy = 1; dy <= 12; dy++) {
               if (y - dy >= 0 && waterDistHalf[(y - dy) * W + x] >= 0) {
@@ -2531,14 +2630,14 @@
               sand = beachWidth(x, y) * sstep(4, 20, dr) * sstep(-0.62, -0.12, (waterDistHalf[(y + 5) * W + x] - waterDistHalf[(y - 5) * W + x]) * 0.05);
             }
             if (sand > 0.8 && dw < sand) {
-              surfaceMap[i] = SURF.GRASS; sandPx.push(i);           // (becomes SURF.DIRT below, once the forest is planted)
+              keep = true; surfaceMap[i] = SURF.GRASS; sandPx.push(i);           // (becomes SURF.DIRT below, once the forest is planted)
               col = dw < 1.1 + (b2 - 1.5) * 0.4 ? C.sandEdge : (dw < 2.6 + dither ? C.sandWet : ((vnoise(x, y, 5) + dither * 0.3 > 0.5) ? C.sandDry : C.sandMid));
               if (dw > 2.4 && h < 9) col = C.pebbleDk; else if (dw > 2.4 && h > 250) col = C.stoneMid;
             } else if (sand > 0.8 && dw < sand + 1.3 + (h & 1)) {
-              surfaceMap[i] = SURF.GRASS;
+              surfaceMap[i] = SURF.GRASS; keep = true;
               col = (h & 4) ? C.grassLip : C.grassShade;
             } else if (dw < 1.9) {
-              surfaceMap[i] = SURF.GRASS;
+              surfaceMap[i] = SURF.GRASS; keep = true;
               col = (dw < 1.0) ? C.grassRim : C.grassLip;
             } else if (dr < 0 && inFarm(x, y)) {
               // v0.52: inside the farm the road runs over the yard earth, without its grass rim
@@ -2578,6 +2677,7 @@
               const mire = y > 1380 && x < 900 && dw < 46 ? FOREST_LAKE.swamp(x, y) * (1 - sstep(10, 40, dw + (vnoise(x + 3, y + 9, 13) - 0.5) * 26)) : 0;
               const pVal = patch + (b2 - 1.5) * 0.14 - deep * (0.55 + (vnoise(x + 2, y + 8, 38) - 0.5) * 0.9);
 
+              dk = deep;
               if (pVal > 0.42) col = C.grassSun;
               else if (pVal > -0.10) col = C.grassMid;
               else if (pVal > -0.52) col = C.grassRich;
@@ -2589,10 +2689,11 @@
               if (deep > 0.15) {
                 const lf = vnoise(x + 17, y + 23, 26) * 0.7 + vnoise(x + 1, y + 2, 7) * 0.3, q = hash2D(x + 5, y * 3 + 1);
                 if (h < 18) col = C.grassMid;
-                if (q < deep * (lf - 0.36) * 120) col = q % 3 === 0 ? C.litterHi : (q % 3 === 1 ? C.litterMid : C.litterDk);
+                if (q < deep * (lf - 0.36) * 120 && (keep = true)) col = q % 3 === 0 ? C.litterHi : (q % 3 === 1 ? C.litterMid : C.litterDk);
               }
               if (mire > 0.04) {
                 const v = mire + (vnoise(x + 41, y + 5, 9) - 0.5) * 0.5 + (b2 - 1.5) * 0.08;
+                keep = keep || v > 0.12 || h > 250;
                 if (v > 0.34) col = v > 0.7 ? (h < 60 ? C.mudMid : C.mudDk) : (h < 70 ? C.mudHi : C.mudMid); else if (v > 0.12) col = (h & 3) ? C.marsh : C.grassShade;
                 if (h > 250) col = C.marsh;
               }
@@ -2625,7 +2726,9 @@
             }
           }
 
-          return col;
+          if (keep) return col;
+          const dr = roadDistHalf[i] * 0.5, dens = TURF.density(x, y, dw, dr, farmArea(x, y), trodden(x, y), dk);
+          return TURF.color(x, y, dens, dr, dk);
         }
       };
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -2643,11 +2746,11 @@
         if (waterDistHalf[ty * W + tx] < 10 || roadDistHalf[ty * W + tx] < 8) continue;
 
         if (i % 3 === 0) {
-          g.fillStyle = '#3c7333'; g.fillRect(tx, ty + 1, 3, 1);
-          g.fillStyle = '#7ac756'; g.fillRect(tx, ty, 1, 1); g.fillRect(tx + 1, ty - 1, 1, 1); g.fillRect(tx + 2, ty, 1, 1);
+          g.fillStyle = '#3a5a28'; g.fillRect(tx, ty + 1, 3, 1);
+          g.fillStyle = '#8da045'; g.fillRect(tx, ty, 1, 1); g.fillRect(tx + 1, ty - 1, 1, 1); g.fillRect(tx + 2, ty, 1, 1);
         } else {
-          g.fillStyle = '#407a35'; g.fillRect(tx, ty + 1, 3, 1);
-          g.fillStyle = '#7ec95b'; g.fillRect(tx, ty, 1, 1); g.fillRect(tx + 2, ty - 1, 1, 2);
+          g.fillStyle = '#3a5a28'; g.fillRect(tx, ty + 1, 3, 1);
+          g.fillStyle = '#8da045'; g.fillRect(tx, ty, 1, 1); g.fillRect(tx + 2, ty - 1, 1, 2);
         }
       }
 
@@ -3067,6 +3170,11 @@
           { x: X(JP.deck[0]), y: Y(JP.deck[3] - 1), w: JP.deck[1] - JP.deck[0], h: 12 },
           { x: X(4), y: Y(141), w: 13, h: 18 }, { x: X(132), y: Y(141), w: 14, h: 18 }, { x: X(110), y: Y(144), w: 21, h: 15 });
       }
+      // v0.194: the steps sound like what one sees: farm ground that is still thick with grass counts as grass (everything is placed by now)
+      for (let y = 190; y < 930; y++) for (let x = 220; x < 1575; x++) {
+        const i = y * W + x; if (surfaceMap[i] !== SURF.YARD) continue;
+        if (TURF.density(x, y, waterDistHalf[i] * 0.5, roadDistHalf[i] * 0.5, farmArea(x, y), trodden(x, y), 0) > 0.52) surfaceMap[i] = SURF.GRASS;
+      }
       if (window.PF_BAKE) window.PF_BAKE({ W, H, ground: terrainCanvas, surfaceMap, waterDistHalf, roadDistHalf, things: JSON.stringify({ foam: foamPoints, flowers, ripples: pondRipples,
         props, colliders, streams: currentStreams.map((q) => Object.assign({}, q, { spline: q.spline === mainRiverSpline ? 0 : 1 })), prox: Array.from(waterProxGrid) }) });
       }
@@ -3098,7 +3206,7 @@
           else if (surf === SURF.BRIDGE) col = wy > 1200 ? [171, 118, 68] : [176, 164, 140];   // v0.127: stone
           else if (surf === SURF.DIRT) col = [196, 150, 98];
           else if (surf === SURF.YARD) col = [176, 146, 104];
-          else col = [94, 166, 75];
+          else col = [104, 126, 52];
 
           const idx4 = (my * mw + mx) << 2;
           d[idx4] = col[0]; d[idx4 + 1] = col[1]; d[idx4 + 2] = col[2]; d[idx4 + 3] = 255;
@@ -3255,6 +3363,7 @@
       getWaterProximity,
       getZoneName,
       getTerrainCanvas: () => terrainCanvas,
+      grassAt: (x, y) => TURF.density(x, y, waterDistHalf[y * W + x] * 0.5, roadDistHalf[y * W + x] * 0.5, farmArea(x, y), trodden(x, y), 0),   // v0.195: how thick the grass is
       getMinimapBase: () => minimapBase,
       getProps: () => props,
       getFlowers: () => flowers,
@@ -9798,70 +9907,258 @@
   const DOG_BLACK_TROT_B64 = "@17:5";
   // v0.191: the RUN (gallop), video 1000150611 (loop 217-233 of 18 frames), 54x35, feet (27, 33), same scale 0.04777
   const DOG_BLACK_RUN_B64 = "@17:6";
+  // v0.193 SITTING: 6 frames sitting down + 8 frames sitting (loop). Panting: video 1000150616 (down 26-51, loop 96-118 of 25 frames),
+  // 48x36 feet (24, 34); mouth closed (rested): video 1000150605 (down 28-53, loop 81-99 of 21; that video's dog is 5% smaller, so scale
+  // 0.05016), 48x35 feet (24, 33). Both placed on the trot's anchor (tools/dog_clip.py), so standing -> sitting never jumps.
+  const DOG_BLACK_SITPANT_B64 = "@17:7";
+  const DOG_BLACK_SIT_B64 = "@17:8";
+  // v0.193 THE DOG'S BRAIN (his order: "behaviour must be realistic, no boring repetition; he is not a machine following at the same
+  // distance"). Three moods: FOLLOW (on the farmer's trail, never through fences or water), REST (stands, looks at him, sits down, pants,
+  // closes his mouth once rested) and WANDER (when the farmer stays still a long time: calm walks to spots near him, pauses, comes back).
+  // Nothing is fixed: the distance he keeps changes every few seconds, his pace wobbles, on long walks he stops now and then (to sniff)
+  // and runs to catch up, every wait is a random length.
   const DOG = (() => {
-    // each way of moving: its sheet, its size and the distance one leg cycle covers (the legs never slide over the ground)
     const G = { walk: { b64: DOG_BLACK_SIDE_B64, FW: 46, FH: 35, AX: 23, AY: 33, stride: 26 },
                 trot: { b64: DOG_BLACK_TROT_B64, FW: 48, FH: 35, AX: 24, AY: 33, stride: 40 },
-                run: { b64: DOG_BLACK_RUN_B64, FW: 54, FH: 35, AX: 27, AY: 33, stride: 66 } };
-    const NW = 8, GAP = 42, NEAR = 32, CLOSE = 28, PANT_S = 20;
-    let trail = [], dc = 0, fx = 0, fv = 0, px0 = 0, py0 = 0;
-    const d = { x: 0, y: 0, face: 'right', v: 0, anim: 0, gait: 'stand', moving: false, pant: 0, placed: false };
-    // the pictures, loaded after their pack (v0.189), the address made before the counted Image
+                run: { b64: DOG_BLACK_RUN_B64, FW: 54, FH: 35, AX: 27, AY: 33, stride: 66 },
+                sitp: { b64: DOG_BLACK_SITPANT_B64, FW: 48, FH: 36, AX: 24, AY: 34, ms: 130 },
+                sit: { b64: DOG_BLACK_SIT_B64, FW: 48, FH: 35, AX: 24, AY: 33, ms: 110 } };
+    const NW = 8, NT = 6, CLOSE = 24, PANT_S = 20, DOWN_S = 0.6;
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    let trail = [], dc = 0, fx = 0, fv = 0, px0 = 0, py0 = 0, clock = 0, wob = Math.random() * 9;
+    const d = { x: 0, y: 0, face: 'right', v: 0, anim: 0, gait: 'stand', moving: false, pant: 0, placed: false,
+                mood: 'follow', pose: 'stand', poseT: 0, gap: 44, gapT: 0, stopT: 0, nextSniff: rnd(10, 22), walkT: 0,
+                restT: 0, sitAt: 2, wanderAt: 15, wt: null, pauseT: 0, sitT: 0 };
     for (const k in G) LATER.add(() => { let u = null; try { u = IMG(G[k].b64); } catch (e) { console.error(e); return; }
       const im = new Image(); im.onload = () => { G[k].img = im; }; im.src = u; });
     function restart() { const p = PLAYER.state; trail = [{ x: d.x, y: d.y, c: 0 }, { x: p.x, y: p.y, c: Math.max(0.01, Math.hypot(p.x - d.x, p.y - d.y)) }]; dc = 0; }
-    function place() { const p = PLAYER.state; d.x = p.x - 30; d.y = p.y + 2; d.placed = true; restart(); }
+    function place() { const p = PLAYER.state; d.x = p.x - 36; d.y = p.y + 2; d.placed = true; px0 = p.x; py0 = p.y; restart(); }
+    const free = (x, y) => !WORLD_GEN.isBlocked(x - 10, y - 4, 20, 6);
+    function lineFree(x0, y0, x1, y1) { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 6); for (let k = 1; k <= n; k++) if (!free(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n)) return false; return true; }
+    function pickSpot() {   // a calm spot near the farmer he can walk to in a straight line
+      const p = PLAYER.state;
+      for (let k = 0; k < 12; k++) { const a = rnd(0, Math.PI * 2), r = rnd(30, 95), x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r * 0.7;
+        if (Math.hypot(x - d.x, y - d.y) > 18 && free(x, y) && lineFree(d.x, d.y, x, y)) return { x, y }; }
+      return null;
+    }
+    // sitting down / getting up take DOWN_S; he must be standing before he moves
+    function stand() { if (d.pose === 'sitting' || d.pose === 'down') { d.poseT = d.pose === 'down' ? DOWN_S - d.poseT : 0; d.pose = 'up'; } return d.pose === 'stand'; }
+    function rest() { d.mood = 'rest'; d.restT = 0; d.sitAt = rnd(0.8, 4.5); d.wanderAt = rnd(12, 26); }
+    function look(px) { if (Math.abs(px - d.x) > 14 && d.pose === 'stand') d.face = px > d.x ? 'right' : 'left'; }
     function update(dt) {
       if (!d.placed) place();
+      clock += dt;
+      if (d.pose === 'down' || d.pose === 'up') { d.poseT += dt; if (d.poseT >= DOWN_S) { d.pose = d.pose === 'down' ? 'sitting' : 'stand'; d.poseT = 0; } }
+      if (d.pose === 'sitting') d.sitT += dt;
       if (HOUSE.active()) { d.v = 0; d.moving = false; d.gait = 'stand'; d.pant = Math.max(0, d.pant - dt); return; }   // he waits outside
       const p = PLAYER.state, last = trail[trail.length - 1], step = Math.hypot(p.x - last.x, p.y - last.y);
-      if (step > 90) restart();   // the farmer jumped (out of the house, a new game...)
-      else if (step >= 2) trail.push({ x: p.x, y: p.y, c: last.c + step });
       const mv = Math.hypot(p.x - px0, p.y - py0); px0 = p.x; py0 = p.y;
       if (dt > 0) fv += ((mv < 90 ? mv : 0) / dt - fv) * Math.min(1, dt * 3);   // how fast the farmer goes (smoothed)
-      // he never walks a loop of the trail: if the farmer came back past him, he takes the newest point next to him
+      if (step > 90) restart();   // the farmer jumped (out of the house, a new game...)
+      else if (step >= 2) trail.push({ x: p.x, y: p.y, c: last.c + step });
+      const going = fv > 10, straight = Math.hypot(p.x - d.x, p.y - d.y);
+      if ((d.gapT -= dt) <= 0) { d.gap = rnd(32, 74); d.gapT = rnd(4, 11); }   // the distance he likes changes all the time
+      // ---- WANDER: calm walks near the farmer while he stays still
+      if (d.mood === 'wander') {
+        if (going || straight > 150) { d.mood = 'follow'; restart(); }
+        else {
+          let vt = 0;
+          if (d.pauseT > 0) { d.pauseT -= dt; if (d.pauseT <= 0) { d.wt = Math.random() < 0.65 ? pickSpot() : null; if (!d.wt) rest(); } }
+          else if (d.wt && stand()) {
+            const dx = d.wt.x - d.x, dy = d.wt.y - d.y, L = Math.hypot(dx, dy);
+            if (L < 3) { d.wt = null; d.pauseT = rnd(2, 6); if (Math.random() < 0.3) { d.pose = 'down'; d.poseT = 0; } }
+            else vt = Math.min(rnd(26, 30), L * 3);
+          }
+          d.v += (vt - d.v) * Math.min(1, dt * 5); if (vt === 0 && d.v < 3) d.v = 0;
+          if (d.v > 0 && d.wt) { const dx = d.wt.x - d.x, dy = d.wt.y - d.y, L = Math.hypot(dx, dy) || 1, st = Math.min(L, d.v * dt);
+            if (free(d.x + dx / L * st, d.y + dy / L * st)) { d.x += dx / L * st; d.y += dy / L * st; if (Math.abs(dx) > 2) d.face = dx > 0 ? 'right' : 'left'; }
+            else { d.wt = null; d.pauseT = rnd(1, 3); } }
+          if (!d.wt && d.pauseT <= 0) d.mood = 'rest';
+          if (!d.moving && d.pose === 'stand' && d.pauseT > 0) look(p.x);
+          return finish(dt, false);
+        }
+      }
+      // ---- REST: he stays near, looks at the farmer, sits down, pants until rested; after a long wait he goes wandering
+      if (d.mood === 'rest') {
+        const end = trail[trail.length - 1].c;
+        if (going && (end - dc > d.gap + 8 || straight > d.gap + 14)) { d.mood = 'follow'; d.walkT = 0; }
+        else {
+          d.restT += dt; d.v = 0;
+          if (d.pose === 'stand' && d.restT > d.sitAt && d.restT < d.wanderAt) { d.pose = 'down'; d.poseT = 0; d.sitT = 0; }
+          if (d.restT > d.wanderAt && d.pant <= 0 && stand()) { d.mood = 'wander'; d.wt = pickSpot(); d.pauseT = d.wt ? 0 : rnd(3, 8); }
+          look(p.x);
+          return finish(dt, false);
+        }
+      }
+      // ---- FOLLOW: on his trail, at the distance he likes now, at the farmer's pace (with a little wobble)
+      if (!stand()) { d.v = 0; return finish(dt, false); }
       for (let k = trail.length - 1, n = 0; k > 0 && n < 240; k--, n++) if (trail[k].c > dc + 20 && Math.hypot(trail[k].x - d.x, trail[k].y - d.y) < 14) { dc = trail[k].c; break; }
-      const end = trail[trail.length - 1].c, lag = end - dc, straight = Math.hypot(p.x - d.x, p.y - d.y);
+      const end = trail[trail.length - 1].c, lag = end - dc;
       if (lag > 340) dc = end - 220;   // left far behind (the farmer on horseback)
-      // how fast he wants to go: the farmer's own speed plus a little to close the gap; nothing when he is near enough
-      // (he settles ~GAP behind: the speed falls as the gap closes, and he brakes quicker than he starts, so he never bumps into him)
-      let vt = straight > CLOSE ? Math.max(0, Math.min(230, (fv > 8 ? fv : 0) + (lag - GAP) * 2.5)) : 0;
-      if (vt > 0 && vt < 18 && fv <= 8) vt = lag - GAP > 3 ? 18 : 0;   // the last steps: a slow walk, not a crawl
+      if (going) { d.walkT += dt; if ((d.nextSniff -= dt) <= 0 && d.walkT > 5 && lag < 110) { d.stopT = rnd(1.2, 3.2); d.nextSniff = rnd(12, 30); } }
+      let vt = 0;
+      if (d.stopT > 0) d.stopT -= dt;   // he stopped to sniff something: the farmer goes on, then he runs to catch up
+      else if (straight > CLOSE) vt = Math.max(0, Math.min(230, (going ? fv : 0) + (lag - d.gap) * 2.4)) * (1 + 0.07 * Math.sin(clock * 0.9 + wob));
+      if (vt > 0 && vt < 18 && !going) vt = lag - d.gap > 3 ? 18 : 0;
       d.v += (vt - d.v) * Math.min(1, dt * (vt < d.v ? 8 : 4)); if (vt === 0 && d.v < 4) d.v = 0;
-      dc = Math.max(dc, Math.min(dc + d.v * dt, end - NEAR));
+      dc = Math.max(dc, Math.min(dc + d.v * dt, end - CLOSE));
       while (trail.length > 2 && trail[1].c <= dc) trail.shift();
       const a = trail[0], b = trail[1] || a, t = b.c > a.c ? Math.max(0, Math.min(1, (dc - a.c) / (b.c - a.c))) : 1;
       const nx = a.x + (b.x - a.x) * t, ny = a.y + (b.y - a.y) * t;
       if (dt > 0) fx += ((nx - d.x) / dt - fx) * Math.min(1, dt * 8);
-      d.x = nx; d.y = ny; d.moving = d.v > 3;
-      // his way of moving: rested and slow = the calm walk (mouth closed); keeping up = the trot (panting)
+      d.x = nx; d.y = ny;
+      if (d.v === 0 && !going && d.stopT <= 0) rest();
+      return finish(dt, true);
+    }
+    function finish(dt, onTrail) {
+      d.moving = d.v > 3;
       if (!d.moving) d.gait = 'stand';
-      else if (G.run.img && (d.gait === 'run' ? d.v > 92 : d.v > 112)) d.gait = 'run';   // v0.191: the farmer runs, or rides: he gallops
+      else if (G.run.img && (d.gait === 'run' ? d.v > 92 : d.v > 112)) d.gait = 'run';
       else if (d.gait === 'trot' ? (d.v < 38 && d.pant <= 0) : (d.v < 50 && d.pant <= 0)) d.gait = 'walk';
       else d.gait = 'trot';
-      if (d.gait === 'trot' || d.gait === 'run') d.pant = PANT_S; else d.pant = Math.max(0, d.pant - dt);   // after the effort he keeps panting ~20 s
-      if (d.moving) { d.anim += d.v * dt / (G[d.gait].stride / NW); if (fx > 12) d.face = 'right'; else if (fx < -12) d.face = 'left'; }
-      else if (Math.abs(p.x - d.x) > 10) d.face = p.x > d.x ? 'right' : 'left';   // standing: he looks at the farmer
+      if (d.gait === 'trot' || d.gait === 'run') d.pant = PANT_S; else d.pant = Math.max(0, d.pant - dt);   // he pants ~20 s after the effort
+      if (d.moving) { d.anim += d.v * dt / (G[d.gait].stride / NW); if (onTrail) { if (fx > 12) d.face = 'right'; else if (fx < -12) d.face = 'left'; } }
     }
-    // the picture now: a moving frame of his gait, or standing (mouth open while he pants, closed once rested)
+    // the picture now
     function frame() {
+      const S2 = d.pant > 0 && G.sitp.img ? G.sitp : G.sit;
       if (d.moving) return [G[d.gait], Math.floor(d.anim) % NW];
+      if ((d.pose === 'down' || d.pose === 'up') && S2.img) { const k = Math.min(NT - 1, Math.floor(d.poseT / DOWN_S * NT)); return [S2, d.pose === 'down' ? k : NT - 1 - k]; }
+      if (d.pose === 'sitting' && S2.img) return [S2, NT + Math.floor(d.sitT * 1000 / S2.ms) % NW];
       return [d.pant > 0 && G.trot.img ? G.trot : G.walk, NW];
     }
     function pushDraw(dl, cx, cy, vw, vh) { if (G.walk.img && d.placed && d.x + 30 > cx && d.x - 30 < cx + vw && d.y + 6 > cy && d.y - 40 < cy + vh) dl.push({ type: 'dog', sortY: d.y }); }
     function draw(g, cx, cy, lift) {
-      let [S, k] = frame(); if (!S.img) { S = G.walk; k = d.moving ? k : NW; }
+      let [S, k] = frame(); if (!S.img) { S = G.walk; k = NW; }
       const x = Math.round(d.x - cx), y = Math.round(d.y - cy) - lift;
       g.fillStyle = 'rgba(20, 30, 15, 0.22)'; g.fillRect(x - 12, y - 1, 24, 2); g.fillRect(x - 9, y - 2, 18, 4);
       if (d.face === 'right') { g.drawImage(S.img, k * S.FW, 0, S.FW, S.FH, x - S.AX, y - S.AY, S.FW, S.FH); return; }
       g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(S.img, k * S.FW, 0, S.FW, S.FH, -S.AX, -S.AY, S.FW, S.FH); g.restore();
     }
     function serialize() { return d.placed ? { x: Math.round(d.x * 10) / 10, y: Math.round(d.y * 10) / 10, face: d.face } : null; }
-    function restore(o) { if (!o || !isFinite(o.x) || !isFinite(o.y)) return; d.x = o.x; d.y = o.y; d.face = o.face === 'left' ? 'left' : 'right'; d.placed = true; restart(); }
-    // the panting sound only while his mouth is open
-    return { update, pushDraw, draw, serialize, restore, state: d, soundAt: () => [d.x, d.y],
-      panting: () => (HOUSE.active() || d.pant <= 0 || d.gait === 'run' ? 0 : (d.gait === 'trot' ? 1 : 0.75) * Math.min(1, d.pant / 2)),
-      pantingFast: () => (HOUSE.active() || d.gait !== 'run' ? 0 : 1) };   // v0.191: the quick panting of the run
+    function restore(o) { if (!o || !isFinite(o.x) || !isFinite(o.y)) return; d.x = o.x; d.y = o.y; d.face = o.face === 'left' ? 'left' : 'right'; d.placed = true; px0 = PLAYER.state.x; py0 = PLAYER.state.y; restart(); }
+    return { update, pushDraw, draw, serialize, restore, state: d };
+  })();
+
+  /* v0.195: MEADOW - what stands on the painted ground (his order 2026-12-22): 1. clumps of grass in the ground's own colours, thick where
+     the grass is thick (WORLD_GEN.grassAt), none where it is trodden; they sway, lean over when a gust (WIND) passes and are pushed aside by
+     the farmer, the horse, the dog and the chickens, then stand up again. 2. shadows where things touch the ground: under the crowns
+     of the trees and along the foot of houses, fences, bushes and stones. All shadows go on ONE layer, laid on the ground once, so they never add
+     up to black in the woods. Nothing here is saved or baked: the places come from the map itself, the same every time. */
+  const MEADOW = (() => {
+    const LEAF = [   // the clumps: darker at the root and lighter at the tip than the ground, so that one sees them stand
+      [[42, 68, 33], [48, 78, 35], [84, 126, 46], [118, 162, 58], [156, 194, 80]],
+      [[50, 74, 34], [58, 86, 36], [100, 136, 46], [138, 170, 60], [176, 200, 86]],
+      [[62, 80, 35], [74, 92, 38], [124, 144, 50], [162, 176, 70], [196, 204, 102]],
+      [[84, 82, 40], [102, 98, 46], [146, 136, 62], [178, 164, 82], [206, 192, 112]]];
+    const CELL = 64, KINDS = 7, TONES = 4, BENDS = 7, cells = new Map(); let ready = false, pics = null, last = -1;
+    function make() {
+      const rnd = createRNG(19577); pics = [];
+      for (let k = 0; k < KINDS; k++) {
+        const tall = [8, 9, 11, 12, 13, 15, 17][k], wide = [5, 7, 8, 9, 11, 13, 15][k], blades = [];
+        for (let i = 0, n = 7 + Math.round(k * 2); i < n; i++) {
+          const u = n > 1 ? i / (n - 1) * 2 - 1 : 0, back = i % 2 === 0;
+          blades.push({ x: u * wide * 0.5 + (rnd() - 0.5), h: Math.max(3, tall * (1 - Math.abs(u) * 0.36) * (0.72 + rnd() * 0.34)), l: u * (1.6 + tall * 0.2) + (rnd() - 0.5) * 1.2, c: back ? 0 : 1, hi: rnd() < 0.3 });
+        }
+        blades.sort((a, b) => a.c - b.c);
+        const tones = [];
+        for (let t = 0; t < TONES; t++) {
+          const G = LEAF[t], fr = [];
+          for (let b = 0; b < BENDS; b++) {
+            const W = 33, H = 20, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), push = (b - 3) * 1.5 * (0.6 + tall / 14);
+            for (const q of blades) {
+              const h = q.h * (1 - Math.abs(b - 3) * 0.06);
+              for (let j = 0; j < h; j++) {
+                const v = j / h, x = Math.round(16 + q.x + q.l * v * v + push * v * v), c = G[clamp((v < 0.1 ? 0 : (v < 0.36 ? 1 : (v < 0.74 ? 2 : 3))) + (v > 0.3 ? q.c : 0) + (q.hi && v > 0.82 ? 1 : 0), 0, 4)];
+                g.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; g.fillRect(x, H - 2 - j, 1, 1);
+              }
+            }
+            fr.push(cv);
+          }
+          tones.push(fr);
+        }
+        pics.push(tones);
+      }
+    }
+    function place() {
+      ready = true; make(); const rnd = createRNG(19578), W = CONFIG.WORLD_W, H = CONFIG.WORLD_H, S = CONFIG.SURF, A = WHEAT.AREA, step = 17;
+      for (let gy = 1; gy < H / step - 1; gy++) for (let gx = 1; gx < W / step - 1; gx++) {
+        const x = Math.floor((gx + rnd()) * step), y = Math.floor((gy + rnd()) * step), r = rnd(), size = rnd(), ph = rnd() * 6.283;
+        const sf = WORLD_GEN.getSurfaceType(x, y); if (sf !== S.GRASS && sf !== S.YARD) continue;
+        if (WORLD_GEN.getWaterDist(x, y) < 5 || WORLD_GEN.getRoadDist(x, y) < 4) continue;
+        if (x > A.x0 - 8 && x < A.x1 + 8 && y > A.y0 - 6 && y < A.y1 + 12) continue;
+        const d = WORLD_GEN.grassAt(x, y), clump = vnoise(x + 907, y + 119, 44) * 0.65 + vnoise(x + 31, y + 401, 15) * 0.35;      // they grow in company
+        if (r > clamp((d - 0.42) * 1.5, 0, 0.75) * clamp((clump - 0.42) * 4.2, 0.05, 1)) continue;
+        if (WORLD_GEN.hitsStatic(x - 5, y - 4, 10, 6)) continue;
+        const k = clamp(Math.floor(size * size * 6 + (clump - 0.45) * 5 + (d - 0.6) * 2), 0, KINDS - 1), tone = clamp(Math.floor((1 - d) * 3.4 + (vnoise(x + 131, y + 977, 58) - 0.5) * 3.2 + 0.7), 0, TONES - 1);
+        const key = (y / CELL | 0) * 1000 + (x / CELL | 0); if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push({ type: 'tuft', x, y, k, tone, ph, b: 0, sortY: y });
+      }
+    }
+    function pushDraw(list, cx, cy, vw, vh, time, still) {
+      if (!ready) place();
+      const dt = last < 0 ? 0 : clamp(time - last, 0, 0.1); if (!still) last = time;
+      seen = [];
+      const who = [];                                             // whoever walks through: x, y, reach
+      if (!still) {
+        if (HORSE.x > cx - 60 && HORSE.x < cx + vw + 60) { who.push([HORSE.x - 14, HORSE.y, 15], [HORSE.x + 14, HORSE.y, 15]); }
+        if (!PLAYER.state.mounted) who.push([PLAYER.state.x, PLAYER.state.y, 12]);
+        who.push([DOG.state.x, DOG.state.y, 11]);
+        for (const c of CHICKENS.list) if (c.x > cx - 20 && c.x < cx + vw + 20 && c.y > cy - 20 && c.y < cy + vh + 20) who.push([c.x, c.y, 8]);
+      }
+      for (let j = Math.floor((cy - 2) / CELL); j <= Math.floor((cy + vh + 14) / CELL); j++) for (let i = Math.floor((cx - 13) / CELL); i <= Math.floor((cx + vw + 13) / CELL); i++) {
+        const c = cells.get(j * 1000 + i); if (!c) continue;
+        for (const q of c) {
+          if (q.x < cx - 13 || q.x > cx + vw + 13 || q.y < cy - 2 || q.y > cy + vh + 14 || FARMLAND.isOn(Math.floor(q.x / FARMLAND.CW), Math.floor(q.y / FARMLAND.CH))) continue;
+          if (!still) {
+            const gs = WIND.gustAt(q.x, q.y); let to = Math.sin(time * 1.5 + q.ph + q.x * 0.03) * (0.62 + gs * 0.5) + gs * 1.9;
+            for (const w of who) { const dx = q.x - w[0], dy = (q.y - w[1]) * 1.6, e = Math.hypot(dx, dy); if (e < w[2]) to += (dx >= 0 ? 3.4 : -3.4) * (1 - e / w[2] * 0.6); }
+            q.b += (clamp(to, -3, 3) - q.b) * Math.min(1, dt * (Math.abs(to) > Math.abs(q.b) ? 11 : 4.5));      // pushed fast, up again slowly
+          }
+          list.push(q); seen.push(q);
+        }
+      }
+    }
+    function draw(g, q, cx, cy) { g.drawImage(pics[q.k][q.tone][clamp(Math.round(q.b) + 3, 0, BENDS - 1)], q.x - cx - 16, q.y - cy - 18); }
+
+    // ---- the shadows
+    const layer = document.createElement('canvas'), L = layer.getContext('2d'), foot = new Map(), crown = new Map();
+    function footOf(key) {                                         // the picture's own foot line, a few pixels lower
+      const s = PIXEL_ATLAS.sprites[key]; if (!s || !s.width || !s.getContext) return null;
+      const old = foot.get(key); if (old && old.src === s) return old.cv;
+      const w = s.width, h = s.height, d = s.getContext('2d').getImageData(0, 0, w, h).data, cv = document.createElement('canvas'), low = new Int16Array(w).fill(-1); let base = 0;
+      for (let x = 0; x < w; x++) for (let y = h - 1; y >= 0; y--) if (d[(y * w + x) * 4 + 3] > 120) { low[x] = y; if (y > base) base = y; break; }
+      cv.width = w + 6; cv.height = h + 8; const g = cv.getContext('2d'); g.fillStyle = '#000'; const deep = w > 90 ? 5 : (w > 24 ? 3 : 2);
+      for (let x = 0; x < w; x++) {
+        if (low[x] < 0 || low[x] < base - Math.max(6, h * 0.24)) continue;                  // eaves, hanging twigs: not on the ground
+        g.fillRect(x, low[x] - 1, 3, deep + 1); if ((x & 1) === 0) g.fillRect(x + 1, low[x] + deep, 2, 1);
+      }
+      foot.set(key, { src: s, cv }); return cv;
+    }
+    function crownOf(w) {                                          // the shade under a tree: an uneven, leafy pool
+      w = Math.max(14, Math.round(w / 6) * 6); if (crown.has(w)) return crown.get(w);
+      const h = Math.max(7, Math.round(w * 0.36)), cv = document.createElement('canvas'); cv.width = w + 8; cv.height = h + 8; const g = cv.getContext('2d'); g.fillStyle = '#000';
+      for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
+        const e = Math.hypot((x - cv.width / 2) / (w / 2), (y - cv.height / 2) / (h / 2)) + (vnoise(x + w * 7, y * 1.6 + 50, 5) - 0.5) * 0.42;
+        if (e < 0.84 || (e < 1 && ((x + y) & 1) === 0)) g.fillRect(x, y, 1, 1);
+      }
+      crown.set(w, cv); return cv;
+    }
+    let seen = [];
+    function shadows(g, props, cx, cy, vw, vh, tod) {
+      if (layer.width !== vw || layer.height !== vh) { layer.width = vw; layer.height = vh; } else L.clearRect(0, 0, vw, vh);
+      for (const p of props) {
+        if (p.x + (p.w || 40) < cx - 8 || p.x > cx + vw + 8 || p.y + (p.h || 40) < cy - 30 || p.y > cy + vh + 30) continue;
+        if (p.type === 'tree') { const c = crownOf((p.canopyW || p.w) * 0.74); L.drawImage(c, Math.round(p.cx - cx + 2 - c.width / 2), Math.round(p.cy - cy - c.height / 2)); }
+        else if (p.type === 'house' || p.type === 'coop' || p.type === 'fence' || p.type === 'penpiece' || (p.type === 'flora' && p.w >= 12) || p.type === 'stone' || p.type === 'boulder') {
+          if (p.type === 'flora' && FARMLAND.isOn(Math.floor(p.bx / FARMLAND.CW), Math.floor(p.by / FARMLAND.CH))) continue;
+          const f = footOf(p.spriteKey); if (f) L.drawImage(f, Math.round(p.x - cx), Math.round(p.y - cy));
+        }
+      }
+      L.fillStyle = '#000'; for (const q of seen) { const w = 4 + q.k, x = q.x - cx - (w >> 1) + 1, y = q.y - cy; L.fillRect(x, y, w, 1); for (let u = 1; u < w - 1; u += 2) L.fillRect(x + u, y + 1, 1, 1); }
+      g.globalAlpha = 0.27 * (1 - (tod && tod.darkAlpha || 0) * 0.75) * (tod && tod._wet ? 0.65 : 1); g.drawImage(layer, 0, 0); g.globalAlpha = 1;
+    }
+    return { pushDraw, draw, shadows, count: () => { let n = 0; for (const c of cells.values()) n += c.length; return n; } };
   })();
 
   const RENDERER = (() => {
@@ -10052,12 +10349,12 @@
       const midShift = Math.round(sway * 0.5);
 
       const blades = [
-        [2, 13, 6, '#397032', '#64b04c'],
-        [5, 14, 8, '#30632b', '#7bc456'],
-        [8, 13, 7, '#3a7533', '#6ab54e'],
-        [11, 14, 6, '#30632b', '#76bf54'],
-        [4, 15, 5, '#417d37', '#89d160'],
-        [9, 15, 6, '#417d37', '#80cc58']
+        [2, 13, 6, '#3d5e2a', '#7a9440'],
+        [5, 14, 8, '#334f25', '#93a84c'],
+        [8, 13, 7, '#3d5e2a', '#80993f'],
+        [11, 14, 6, '#334f25', '#8da045'],
+        [4, 15, 5, '#48692e', '#a3b558'],
+        [9, 15, 6, '#48692e', '#98ab4e']
       ];
       for (const [bx, by, h, darkCol, hiCol] of blades) {
         const half = Math.floor(h * 0.5);
@@ -10325,6 +10622,8 @@
         if (p.x + (p.w || 124) < cx || p.x - 16 > cx + viewW || p.y + (p.h || 62) < cy || p.y - 24 > cy + viewH) continue;   // v0.23: tall trees use their own height
         drawList.push(p);
       }
+      MEADOW.pushDraw(drawList, cx, cy, viewW, viewH, time, SNAP);   // v0.195: clumps of grass
+      MEADOW.shadows(ctx, props, cx, cy, viewW, viewH, tod);   // v0.195: under everything that stands
       const plowing = PLOW.teamOn();   // v0.39: the farmer and the horse are drawn as the plowing team
       if (SNAP) { /* v0.55: the map snapshot holds the world only; the farmer, horse and chickens are live map markers */ }
       else if (plowing) drawList.push({ type: 'plowteam', sortY: PLOW.sortY() });
@@ -10580,6 +10879,8 @@
           PLOW.draw(ctx, cx, cy, time);
         } else if (item.type === 'wheatrow') {
           WHEAT.drawRow(ctx, item, cx, cy);
+        } else if (item.type === 'tuft') {
+          MEADOW.draw(ctx, item, cx, cy);   // v0.195
         } else if (item.type === 'tallgrass') {
           drawTallGrass(ctx, item, cx, cy, time);
         } else if (item.type === 'reed') {
@@ -10821,7 +11122,7 @@
      water play until their files come). */
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
-  SND_LIB.night_crickets = "@17:7";
+  SND_LIB.night_crickets = "@17:9";
   // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
   SND_LIB.frog = "@18:0";
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
