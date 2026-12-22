@@ -2127,8 +2127,7 @@
      what lies under shows: dark turf in thick grass, dry thatch, then the earth. Broad slow noise bends the colour (deep green ->
      olive -> straw) and the light. A small fixed palette, whole pixels: it stays pixel art.
      density() = how thick the grass is: thin where people and animals walk (roads, doors, the pen), patchy on the farm, thick outside. */
-  /* v0.208: he wants the grass of v0.194 back (single blades, v0.207's tufts are gone: commit of v0.207), with the improvements of v0.207: earth only
-     where there is a reason for it (roads, doors, gates, the pen, the feet of the buildings: trodden()), a narrower border, calmer earth. */
+  /* v0.209: the ground of v0.194 - v0.206 again, whole (his order 2026-12-22): v0.207 / v0.208 are only in their commits */
   const TURF = (() => {
     const N = 384, LAYERS = 4, rank = [], lum = [];
     const G = [   // four grasses, dark -> light
@@ -2159,11 +2158,11 @@
     function density(x, y, dw, dr, farm, worn, deep) {
       const big = vnoise(x + 811, y + 377, 74), mid = vnoise(x + 23, y + 641, 27), sm = vnoise(x + 407, y + 59, 9);
       const n = big * 0.46 + mid * 0.36 + sm * 0.18;
-      const wild = 0.80 + (n - 0.42) * 0.9, yard = 0.76 + (n - 0.5) * 0.9;       // v0.208: the farm's grass thins out here and there, but never to bare earth
-      let d = clamp(wild, 0.5, 1) * (1 - farm) + clamp(yard, 0.64, 0.97) * farm;
-      if (worn > 0) { d *= 1 - worn * 0.95; d = clamp(d + (vnoise(x + 811, y + 377, 14) - 0.5) * 2.2 * d * (1 - d), 0, 1); }      // trodden ground: islands of grass
+      const wild = 0.80 + (n - 0.42) * 0.9, yard = 0.60 + (n - 0.5) * 2.0;
+      let d = clamp(wild, 0.5, 1) * (1 - farm) + clamp(yard, 0.12, 0.95) * farm;
+      d *= 1 - worn * (0.86 - sm * 0.12);
       d *= 1 - deep * 0.3;
-      if (dr < 16) d *= st(-2, 9, dr + (mid - 0.5) * 11 + (sm - 0.5) * 6);        // the road's side is trodden too, more here, less there
+      if (dr < 16) d *= st(-3.5, 13, dr + (mid - 0.5) * 9 + (sm - 0.5) * 7);      // the road's side is trodden too; a few blades stand on its edge
       if (dw < 12) d = Math.max(d, 0.94 * st(12, 3, dw) * st(-2, 5, dr));       // it stays green along the water
       return d;
     }
@@ -2187,14 +2186,14 @@
       return earth(x, y, d, dr, h);
     }
     function earth(x, y, d, dr, h) {
-      const v = vnoise(x + 13, (y + 41) * 1.7, 26) * 0.55 + vnoise(x + 5, (y + 77) * 1.8, 9) * 0.33 + vnoise(x + 301, (y + 9) * 1.5, 4) * 0.12;
-      let k = 1.55 + v * 3.3 - d * 1.2;
+      const v = vnoise(x + 13, (y + 41) * 1.7, 26) * 0.5 + vnoise(x + 5, (y + 77) * 1.8, 9) * 0.32 + vnoise(x + 301, (y + 9) * 1.5, 3) * 0.18;
+      let k = 1.5 + v * 3.4 + (h / 255 - 0.5) * 0.7 - d * 1.1;
       if (dr < 0) k += st(0, 9, -dr) * 0.95 - 0.1;                                // the road: worn smooth and light in the middle
       if (dr > -3.2 && dr < 1.2) k -= 0.8 * (1 - Math.abs(dr + 1) / 2.2);         // its sunken edge
       const s = hash2D(x >> 1, y);                                               // small stones: 2 px and their shadow
       if (s === 77 && d < 0.4) return STONE[(x & 1) ? 0 : 1];
       if (hash2D(x >> 1, y - 1) === 77 && d < 0.4) return E[1];
-      if (h === 9 || (h === 10 && v > 0.5)) return E[clamp(Math.floor(k) - 1, 0, 6)];
+      if (h === 9) return E[1];
       return E[clamp(Math.floor(k), 0, 6)];
     }
     function recolor(g, w, h) {   // an old picture of ground (the bridge's ends): its earth and grass, shade by shade, in these colours; the grey stones stay
@@ -9736,7 +9735,7 @@
     // ---- what stands: every piece Y-sorted on its own ground line
     function build(M) {                                            // M: key -> piece; piece.ghost / piece.bad while it is only shown
       const out = [], at = (k, i, j) => M.get(key(k, i, j)), nodes = new Map();
-      const push = (e, n, x, y, w, h, sortY, foot) => out.push({ type: 'fpiece', spriteKey: 'fw_' + TYPES[e.t].id + '_' + n, x, y, w, h, sortY, foot: foot && !e.ghost, ghost: e.ghost, bad: e.bad });
+      const push = (e, n, x, y, w, h, sortY, foot) => out.push({ type: 'fpiece', spriteKey: 'fw_' + TYPES[e.t].id + '_' + n, x, y, w, h, sortY, foot: foot && !e.bad, ghost: e.ghost, bad: e.bad });
       const node = (e, i, j) => { const q = j * 1000 + i, o = nodes.get(q); if (!o) nodes.set(q, { i, j, e }); else if (o.e.ghost && !e.ghost) o.e = e; };
       const lv = new Map(); for (const e of M.values()) if (e.k === 0) { lv.set('r' + (e.j * 1000 + e.i), e); lv.set('l' + (e.j * 1000 + e.i + e.n), e); }
       const L = (i, j) => lv.get('l' + (j * 1000 + i)), R = (i, j) => lv.get('r' + (j * 1000 + i));
@@ -9748,8 +9747,8 @@
         const x = nx(e.i), y = ny(e.j);
         if (e.k === 0) {
           node(e, e.i, e.j); node(e, e.i + e.n, e.j);
-          if (e.g) out.push({ type: 'fpiece', gate: e, spriteKey: 'fw_' + TYPES[e.t].id + '_gate', x: x - 4, y: y - FH, w: 57, h: FH, sortY: y + 0.2, foot: !e.ghost && !e.o, ghost: e.ghost, bad: e.bad });
-          else out.push({ type: 'fpiece', spriteKey: rail(e.t, e.n, ((e.i >> 2) * 7 + e.j * 3) & 3), x: x + 4, y: y - FH, w: e.n * MX - 8, h: FH, sortY: y, foot: !e.ghost, ghost: e.ghost, bad: e.bad });
+          if (e.g) out.push({ type: 'fpiece', gate: e, spriteKey: 'fw_' + TYPES[e.t].id + '_gate', x: x - 4, y: y - FH, w: 57, h: FH, sortY: y + 0.2, foot: !e.bad && !e.o, ghost: e.ghost, bad: e.bad });
+          else out.push({ type: 'fpiece', spriteKey: rail(e.t, e.n, ((e.i >> 2) * 7 + e.j * 3) & 3), x: x + 4, y: y - FH, w: e.n * MX - 8, h: FH, sortY: y, foot: !e.bad, ghost: e.ghost, bad: e.bad });
         } else { node(e, e.i, e.j); node(e, e.i, e.j + 1); push(e, (at(1, e.i, e.j - 1) ? 'run' : 'top') + side(e.i, e.j), x - 7, y - FH, 15, MY, y + 0.3, false); }
       }
       for (const n of nodes.values()) {
@@ -9766,7 +9765,7 @@
       return all;
     }
     function draw(g, p, cx, cy) {
-      const x = Math.round(p.x - cx), y = Math.round(p.y - cy); if (p.ghost) g.globalAlpha = 0.72;
+      const x = Math.round(p.x - cx), y = Math.round(p.y - cy); if (p.ghost && p.bad) g.globalAlpha = 0.72;
       if (p.gate && p.gate.o && !(GATECLIP.holds(p.gate))) { const f = SP.gate_open_flat, a = SP.gate_anim; if (f) g.drawImage(f, x - 3, y + 2); else if (a) g.drawImage(a[12], x - 1, y + 2); }
       else if (!(p.gate && GATECLIP.holds(p.gate))) g.drawImage(p.bad ? red(p.spriteKey) : SP[p.spriteKey], x, y);        // while he works at the gate, his clip shows it
       g.globalAlpha = 1;
@@ -9817,7 +9816,7 @@
     }
 
     // ---- the building mode
-    let on = false, tool = SHORT, type = SHOW[0], view = null, zoom0 = 1, first = null, hist = [], draft = null, fingers = new Map(), pan = null, last = null; const ui = {};      // tool: SHORT, LONG, 'gate', 'erase', 'move'
+    let on = false, tool = SHORT, type = SHOW[0], view = null, zoom0 = 1, first = null, act = null, hist = [], draft = null, fingers = new Map(), pan = null, last = null; const ui = {};      // tool: SHORT, LONG, 'gate', 'erase', 'move'
     const pack = () => [...E.values()].map((e) => [e.t, e.k, e.i, e.j, e.g ? (e.o ? 2 : 1) : 0, e.n]);
     function unpack(l) {
       const M = new Map(); if (!Array.isArray(l)) return M;
@@ -9825,30 +9824,46 @@
         if ((k !== 0 && k !== 1) || i < 0 || j < 0 || i + (k ? 0 : n) > NX || j > NY || n < 1 || n > 12 || (k === 0 && s > 0 && n !== GW)) continue; M.set(key(k, i, j), { t, k, i, j, n, g: k === 0 && s > 0, o: k === 0 && s === 2 }); }
       return M;
     }
-    /* v0.206: one place decides what happens to the fence: put(M, d) lays piece d into M. A plain level piece takes the place of the plain pieces it covers;
-       what is left over of them goes to the next bay (never past a corner or a gate). A gate set into a longer bay gives the rest to the bays beside it. */
+    /* v0.210 (his orders 2026-12-22 03:03): nothing is ever drawn over a fence that stands. put(M, d) lays piece d into M: 'ok', 'same' (something stands there), 'no' (not allowed).
+       A gate may be set into a plain bay: what is left of the bay is shared evenly by the bays beside it (up to the next corner or gate), so no hole is left. */
+    const setIn = (M, e) => M.set(key(e.k, e.i, e.j), e), rowOf = (M, j) => [...M.values()].filter((e) => e.k === 0 && e.j === j);
+    function run(M, i, j, dir) {                                   // the plain bays one after the other from a post, whose posts may move
+      const o = [], up = (q) => M.has(key(1, q, j)) || M.has(key(1, q, j - 1)), R = rowOf(M, j); if (up(i)) return o;
+      for (;;) { const e = R.find((q) => (dir > 0 ? q.i : q.i + q.n) === i); if (!e || e.g) return o; o.push(e); i += dir * e.n; if (up(i)) return o; }
+    }
+    function grow(M, l, dir, add, ghost) {                         // the bays of a run reach add steps nearer
+      if (!add) return; for (const e of l) M.delete(key(0, e.i, e.j)); const T = l.reduce((q, e) => q + e.n, add), n = l.length; let i = dir > 0 ? l[0].i - add : l[0].i + l[0].n + add;
+      l.forEach((e, q) => { const w = Math.floor(T / n) + (q < T % n ? 1 : 0); if (dir < 0) i -= w; setIn(M, Object.assign({}, e, { i, n: w }, ghost ? { ghost: true } : {})); if (dir > 0) i += w; });
+    }
+    const fits = (l, add) => l.length > 0 && Math.ceil(l.reduce((q, e) => q + e.n, add) / l.length) <= TOP;
     function put(M, d) {
-      const K = (e) => key(e.k, e.i, e.j), set = (e) => M.set(K(e), e); if (d.k) { const e = M.get(K(d)); if (e) return e.t === d.t ? 'same' : (set(d), 'ok'); if (!free(1, d.i, d.j, 1)) return 'no'; set(d); return 'ok'; }
-      const row = [...M.values()].filter((e) => e.k === 0 && e.j === d.j), a = d.i, b = d.i + d.n, up = (i) => M.has(key(1, i, d.j)) || M.has(key(1, i, d.j - 1));
-      const same = M.get(K(d)); if (same && same.n === d.n && same.g === d.g && same.t === d.t) return 'same';
-      const over = row.filter((e) => e.i < b && e.i + e.n > a); if (over.some((e) => e.g && !(d.plain && e.i === a && e.n === d.n))) return 'gate'; if (!over.length && !free(0, a, d.j, d.n)) return 'no';
-      const lo = Math.min(a, ...over.map((e) => e.i)), hi = Math.max(b, ...over.map((e) => e.i + e.n)); if (over.length && !free(0, lo, d.j, hi - lo)) return 'no';
-      const lf = row.find((e) => e.i + e.n === lo && !e.g && !up(lo)), rt = row.find((e) => e.i === hi && !e.g && !up(hi)), P = [Object.assign({}, d, { over: over.length > 0 })]; let l = a - lo, r = hi - b;
-      for (const e of over) M.delete(K(e));
-      const rest = (len, e, i, dir) => {                            // the left-over of len steps beside the new piece: to the bay e, or a bay of its own, or (a plain piece) to the new piece
-        if (!len) return; if (len < SHORT && e && e.n + len <= TOP) { M.delete(K(e)); P.push(Object.assign({}, e, dir < 0 ? { n: e.n + len } : { i: e.i - len, n: e.n + len }, d.ghost ? { ghost: true } : {})); return; }
-        if (len >= 2 || d.g) P.push(Object.assign({}, d, { g: false, i, n: len })); else { P[0].n += len; if (dir < 0) P[0].i -= len; }
-      };
-      if (d.g && l + r > 0) {                                       // a gate: shared between both sides where that goes, else all to one side
-        const q = l + r, h = q >> 1; if (q < SHORT && lf && rt && lf.n + h <= TOP && rt.n + q - h <= TOP) { l = h; r = q - h; } else if (q < SHORT && lf && lf.n + q <= TOP) { l = q; r = 0; } else if (q < SHORT && rt && rt.n + q <= TOP) { l = 0; r = q; } else if (r && l) { if (l === 1 || r === 1) { l = 0; r = q; } }
-        P[0].i = lo + l; if (l + r === 1 && !(l ? lf : rt)) { for (const e of over) set(e); return 'no'; }
+      if (d.k) { if (M.has(key(1, d.i, d.j))) return 'same'; if (!free(1, d.i, d.j, 1)) return 'no'; setIn(M, d); return 'ok'; }
+      const over = rowOf(M, d.j).filter((e) => e.i < d.i + d.n && e.i + e.n > d.i), G = d.ghost;
+      if (over.length) {
+        const e = over[0]; if (!d.g || over.length > 1 || e.g || d.i < e.i || d.i + d.n > e.i + e.n) return 'same';
+        const L = run(M, e.i, d.j, -1), R = run(M, e.i + e.n, d.j, 1), q = e.n - d.n; let l = d.i - e.i, h = q >> 1;
+        if (fits(L, h) && fits(R, q - h)) l = h; else if (fits(L, q)) l = q; else if (fits(R, q)) l = 0; else { if (q === 1) return 'no'; l = l * 2 >= q ? q : 0; if (q) setIn(M, { t: e.t, k: 0, i: l ? e.i : e.i + d.n, j: d.j, n: q, g: false, o: false, ghost: G }); M.delete(key(0, l ? -1 : e.i, d.j)); d.i = e.i + l; setIn(M, d); return 'ok'; }
+        M.delete(key(0, e.i, d.j)); grow(M, L, -1, l, G); grow(M, R, 1, q - l, G); d.i = e.i + l; setIn(M, d); return 'ok';
       }
-      rest(l, lf, lo, -1); rest(r, rt, hi - r, 1); for (const e of P) set(e); return 'ok';
+      if (!free(0, d.i, d.j, d.n)) return 'no';
+      if (!d.g && d.n < SHORT) {                                    // a small hole: the bays beside it close it
+        const L = run(M, d.i, d.j, -1), R = run(M, d.i + d.n, d.j, 1); if (fits(R, d.n) && (R.length >= L.length || !fits(L, d.n))) { grow(M, R, 1, d.n, G); return 'ok'; } if (fits(L, d.n)) { grow(M, L, -1, d.n, G); return 'ok'; } if (d.n < 2) return 'no';
+      }
+      setIn(M, d);
+      if (d.g) for (const dir of [-1, 1]) {                         // no hole beside a gate
+        const z = dir > 0 ? d.i + d.n : d.i, D = ahead(M, z, d.j, dir); if (D >= SHORT || rowOf(M, d.j).some((e) => (dir > 0 ? e.i : e.i + e.n) === z)) continue;
+        const l = run(M, z + dir * D, d.j, dir); if (fits(l, D) && free(0, dir > 0 ? z : z - D, d.j, D)) grow(M, l, dir, D, G);
+      }
+      return 'ok';
+    }
+    function ahead(M, i, j, dir) {                                  // steps to the next post on the row
+      let D = 1e9; const see = (q) => { const g = (q - i) * dir; if (g >= 1 && g < D) D = g; };
+      for (const e of M.values()) { if (e.k ? e.j === j || e.j === j - 1 : e.j === j) see(e.i); if (!e.k && e.j === j) see(e.i + e.n); } return D;
     }
     function shown() {                                             // what stands + what the finger is about to do
-      if (!draft) return E; const M = new Map(E);
-      if (draft.erase) { for (const e of draft.list) M.set(key(e.k, e.i, e.j), Object.assign({}, e, { bad: true })); return M; }
-      const no = []; for (const d of draft.list) { const c = Object.assign({ o: false }, d, { ghost: true }); if (put(M, c) === 'no') no.push(Object.assign(c, { bad: true })); }
+      const M = new Map(E), l = draft ? draft.list : [];
+      if (draft && draft.erase) { for (const e of l) M.set(key(e.k, e.i, e.j), Object.assign({}, e, { bad: true })); return M; }
+      const no = []; for (const d of l) if (d) { const c = Object.assign({ o: false }, d, { ghost: true }); if (put(M, c) === 'no') no.push(Object.assign(c, { bad: true })); }
       for (const d of no) { const q = key(d.k, d.i, d.j); M.set(M.has(q) ? 'x' + q : q, d); } return M;
     }
     function pick(x, y) {                                          // the standing piece under the finger: the one in front
@@ -9856,47 +9871,89 @@
       for (const e of E.values()) { const X = nx(e.i), Y = ny(e.j), z = e.k ? Y + 16 : Y; if (z > f && (e.k ? Math.abs(x - X) < 9 && y > Y - FH && y < Y + MY + 4 : x > X && x < X + e.n * MX && y > Y - FH && y < Y + 6)) { b = e; f = z; } }
       return b;
     }
-    const mids = () => { const o = []; for (const e of E.values()) { o.push([e.i, e.j]); o.push(e.k ? [e.i, e.j + 1] : [e.i + e.n, e.j]); } return o; };
-    function post(p, R) {                                          // the node for a finger: a post that stands there already, else the next peg
-      let b = null, d = R; for (const q of mids()) { const l = Math.hypot(p[0] - nx(q[0]), p[1] - ny(q[1])); if (l < d) { d = l; b = q; } }
-      return b || [clamp(Math.round((p[0] - OX) / MX / 4) * 4, 0, NX), clamp(Math.round((p[1] - OY) / MY), 0, NY)];
+    /* How one builds (v0.211, his idea: arrows in the window): a gold mark stands over the working post `act`. An arrow puts a piece up on that side of it and the mark
+       goes on to the new last post, so another arrow is the corner; where a fence stands already the arrow only walks along it. A tap on a post makes it the
+       working post; a tap in the free place beside a post adds a piece there; far from every fence it begins a new one; on a fence it does nothing. Dragging still works. */
+    const cur = () => tool === 'erase' || tool === 'move' ? maker : tool;
+    let maker = SHORT, plain = SHORT;                              // the last building tool, the last length of fence
+    function posts() {                                              // every post that stands: which of the four sides (right, down, left, up) are taken
+      const M = new Map(), at = (i, j) => { const q = j * 1000 + i; if (!M.has(q)) M.set(q, { i, j, s: [0, 0, 0, 0], c: 0 }); return M.get(q); }, tie = (i, j, d) => { const q = at(i, j); q.s[d] = 1; q.c++; };
+      for (const e of E.values()) { if (e.k) { tie(e.i, e.j, 1); tie(e.i, e.j + 1, 3); } else { tie(e.i, e.j, 0); tie(e.i + e.n, e.j, 2); } } return M;
     }
-    function nearest(x, y, n, flat) {                              // the place for one single piece at the finger: against a post near by, if there is one
-      const v = (y - OY) / MY, j = Math.round(v), dv = Math.abs(v - j) * MY; let c = null, d = 1e9;
-      const pegs = mids(); if (!flat) { for (const q of pegs) if (Math.abs(q[1] - v - 0.0) < 1.01 && Math.abs(x - nx(q[0])) < 13 && Math.abs(x - nx(q[0])) < d) { d = Math.abs(x - nx(q[0])); c = q[0]; }
-        const u = c === null ? Math.round((x - OX) / MX / 4) * 4 : c; if (dv > (c === null ? Math.max(5, Math.abs(x - nx(u))) : 5) && Math.abs(x - nx(u)) < 13) return { k: 1, i: u, j: Math.floor(v), n: 1 }; }
-      const w = n * MX; let b = null; d = w + 1; for (const q of pegs) if (q[1] === j) { const g = x - nx(q[0]); if (Math.abs(g) < d) { d = Math.abs(g); b = g > 0 ? q[0] : q[0] - n; } }
-      return { k: 0, i: clamp(b === null ? Math.round((x - w / 2 - OX) / MX / 4) * 4 : b, 0, NX - n), j, n };
+    const post = (i, j) => posts().get(j * 1000 + i), size = () => cur() === 'gate' ? GW : cur();
+    // the columns of the open ends and corners of THIS fence in other rows: coming back along the other side, the row stops exactly under them, so the ring closes
+    function same(i, j) {
+      const P = posts(), a = P.get(j * 1000 + i); if (!a) return []; const seen = new Set([a]), l = [a], o = [];
+      while (l.length) {
+        const q = l.pop(); if (q.j !== j && (q.c === 1 || (q.c === 2 && !(q.s[0] && q.s[2]) && !(q.s[1] && q.s[3])))) o.push(q.i);
+        const z = []; if (q.s[0]) z.push([q.i + from(q.i, q.j).n, q.j]); if (q.s[2]) z.push([q.i - upto(q.i, q.j).n, q.j]); if (q.s[1]) z.push([q.i, q.j + 1]); if (q.s[3]) z.push([q.i, q.j - 1]);
+        for (const c of z) { const w = P.get(c[1] * 1000 + c[0]); if (w && !seen.has(w)) { seen.add(w); l.push(w); } }
+      }
+      return o;
     }
-    // the next post on the way along a row: over what stands (a gate, a bay of this size) from post to post; towards a corner, a gate or an end near by the bays share the way
+    // the next post on the way along a row: over what stands from post to post; towards a post near by the pieces share the way, so the fence always closes
     function stride(i, j, dir, n, start) {
-      const e = dir > 0 ? from(i, j) : upto(i, j); if (e && (e.g || (n === LONG ? e.n > SHORT : e.n <= SHORT && e.n > 2))) return e.n;
-      let D = 1e9; const see = (q) => { const g = (q - i) * dir; if (g >= 2 && g < D) D = g; };
-      for (const q of level(j)) { for (const [z, other] of [[q.i, upto(q.i, j)], [q.i + q.n, from(q.i + q.n, j)]]) if (q.g || !other || stands(z, j)) see(z); }
-      for (const q of E.values()) if (q.k && (q.j === j || q.j === j - 1)) see(q.i);
-      if (start && start[1] !== j) see(start[0]); if (D > n * 3) return n; return Math.round(D / Math.max(1, Math.round(D / n)));
+      const e = dir > 0 ? from(i, j) : upto(i, j); if (e) return e.n; let D = ahead(E, i, j, dir);
+      if (start && start[1] !== j) { const g = (start[0] - i) * dir; if (g >= 1 && g < D) D = g; } for (const q of same(i, j)) { const g = (q - i) * dir; if (g >= 2 && g < D) D = g; } if (D > n * 3) return n; return Math.round(D / Math.max(1, Math.round(D / n)));
+    }
+    function step(i, j, dir) {                                      // the piece that would stand on that side of a post, or null
+      const g = cur() === 'gate'; let d; if (dir & 1) { if (g) return null; d = { k: 1, i, j: dir === 1 ? j : j - 1, n: 1 }; }
+      else { const D = ahead(E, i, j, dir ? -1 : 1), n = g ? GW : stride(i, j, dir ? -1 : 1, size()); if (g && D < GW) return null; let z = 0;
+        if (g) { let C = D; for (const q of same(i, j)) { const w = (q - i) * (dir ? -1 : 1); if (w >= GW && w < C) C = w; } if (C > GW && C < 2 * GW && fits(run(E, i, j, dir ? 1 : -1), C - GW)) z = C - GW; }      // the last bay: the gate goes right up to the corner, the bays before it reach on to it
+        d = { k: 0, i: dir ? i - n - z : i + z, j, n }; }
+      if (d.i < 0 || d.j < 0 || (dir & 1 ? get(1, d.i, d.j) : (dir ? upto(i, j) : from(i, j)))) return null; return Object.assign(d, { t: type, g });
+    }
+    const good = (d) => !!d && put(new Map(E), Object.assign({ o: false }, d)) === 'ok';
+    const far = (d, dir) => dir & 1 ? [d.i, dir === 1 ? d.j + 1 : d.j] : [dir ? d.i : d.i + d.n, d.j];
+    const work_at = (i, j) => post(i, j) ? { i, j } : null;
+    function arrow(dir) {
+      if (!act) { GAME.showToast('TAP THE GROUND OR A POST FIRST'); return; } const p = post(act.i, act.j); tool = cur(); ver++;
+      if (p && p.s[dir]) { const e = dir === 0 ? from(act.i, act.j) : upto(act.i, act.j); act = dir & 1 ? { i: act.i, j: act.j + (dir === 1 ? 1 : -1) } : { i: act.i + (dir ? -e.n : e.n), j: act.j }; follow(); return; }      // along the fence
+      const d = step(act.i, act.j, dir), old = pack(); if (!d || E.size >= MAX || put(E, Object.assign({ o: false }, d)) !== 'ok') { GAME.showToast(E.size >= MAX ? 'NO MORE FENCES' : 'NO FENCE CAN STAND THERE'); return; }
+      hist.push(old); changed(); const z = far(d, dir); act = work_at(z[0], z[1]) || act; if (tool === 'gate') tool = plain;      // one gate, then the fence goes on
+      AUDIO.playFootstep('wood', false); follow();
+    }
+    function follow() {                                            // the working post stays in sight, above the window
+      const r = ui.ov.getBoundingClientRect(), q = ui.panel.getBoundingClientRect(), A = RENDERER.screenToWorld(r.left, r.top), B = RENDERER.screenToWorld(r.right, q.top > r.top + 120 ? q.top : r.bottom), mx = Math.min(110, (B.x - A.x) / 3);
+      const go = RENDERER.rest(view), x = nx(act.i) - go.x, y = ny(act.j) - go.y;        // where it will be once the view has come to rest
+      view.x += x < A.x + mx ? x - A.x - mx : (x > B.x - mx ? x - B.x + mx : 0); view.y += y - FH < A.y + 46 ? y - FH - A.y - 46 : (y > B.y - 46 ? y - B.y + 46 : 0); hold();
+    }
+    const area = (i, j, dir, d) => { const X = nx(i), Y = ny(j); return dir === 1 ? [X - 15, Y + 2, X + 15, Y + MY + 12] : dir === 3 ? [X - 15, Y - FH - MY - 10, X + 15, Y - FH - 2] : dir ? [nx(d.i) - 8, Y - FH - 4, X - 7, Y + 10] : [X + 7, Y - FH - 4, nx(d.i + d.n) + 8, Y + 10]; };      // where one sees it
+    const inBox = (p, b, z) => p[0] > b[0] - z && p[0] < b[2] + z && p[1] > b[1] - z && p[1] < b[3] + z;
+    function postAt(p) {                                            // the post under the finger: a last post before a corner, a corner before one in the middle
+      let b = null, d = 1e9; for (const q of posts().values()) { const X = nx(q.i), Y = ny(q.j), low = q.s[1] ? Y - 20 : Y + 9; if (Math.abs(p[0] - X) > 11 || p[1] < Y - FH - 6 || p[1] > low) continue;
+        const v = (q.c === 1 ? 0 : q.c === 2 && !(q.s[0] && q.s[2]) && !(q.s[1] && q.s[3]) ? 100 : 200) + Math.abs(p[0] - X) + Math.abs(p[1] - Y + 28) / 4; if (v < d) { d = v; b = q; } }
+      return b;
+    }
+    function plan(p) {                                              // what a tap does: { list, next } a piece, { act } another working post, {} nothing
+      const add = (i, j, dir) => { const d = step(i, j, dir); return { list: [d], next: far(d, dir), from: [i, j] }; };
+      const q = postAt(p);
+      if (q) return { act: { i: q.i, j: q.j }, from: [q.i, q.j] };
+      const e = pick(p[0], p[1]);
+      if (e) {
+        const l = Math.abs(p[0] - nx(e.i)) < Math.abs(p[0] - nx(e.i + e.n)), z = e.k ? [e.i, e.j + 1] : [l ? e.i : e.i + e.n, e.j]; if (tool !== 'gate' || e.k || e.g || e.n < GW) return { from: z };
+        return { list: [{ t: e.t, k: 0, i: clamp(Math.round((p[0] - OX) / MX - GW / 2), e.i, e.i + e.n - GW), j: e.j, n: GW, g: true }], from: z };
+      }
+      let best = null, bd = 1e9;                                    // beside a last post, or in a hole between two posts of a row
+      for (const o of posts().values()) for (let dir = 0; dir < 4; dir++) {
+        if (o.s[dir]) continue; if ((dir & 1) && o.c > 1) continue; const d = step(o.i, o.j, dir); if (!d) continue; const b = area(o.i, o.j, dir, d); if (!inBox(p, b, 7)) continue;
+        const v = Math.hypot(p[0] - (b[0] + b[2]) / 2, p[1] - (b[1] + b[3]) / 2); if (v < bd) { bd = v; best = [o.i, o.j, dir]; }
+      }
+      if (best) return add(...best);
+      for (const f of E.values()) { const X = nx(f.i), Y = ny(f.j), w = f.k ? 0 : f.n * MX; if (p[0] > X - 26 && p[0] < X + w + 26 && p[1] > Y - FH - 22 && p[1] < Y + (f.k ? MY : 0) + 24) return { near: true }; }      // too near a fence to begin another one
+      const n = size(), i = clamp(Math.round((p[0] - n * MX / 2 - OX) / MX / 4) * 4, 0, NX - n), j = clamp(Math.round((p[1] - OY) / MY), 0, NY); return { list: [{ t: type, k: 0, i, j, n, g: tool === 'gate' }], next: [i + n, j] };
     }
     function begin(p) {
-      if (tool === 'erase') { draft = { erase: true, list: [], at: p }; sweep(p); }
-      else if (tool === 'gate') { draft = { gate: true, t: type, list: [] }; aim(p); }
-      else { draft = { t: type, n: tool, start: p, nodes: [post(p, 20)], list: [] }; one(p); }
-      ver++;
-    }
-    const piece = (n, g) => ({ t: draft.t, k: n.k, i: n.i, j: n.j, n: n.n, g: !!g });
-    function one(p) {                                              // only a tap: one piece (on a gate: a plain piece again)
-      const e = pick(p[0], p[1]); if (e && e.g) { draft.list = [Object.assign(piece(e), { plain: true })]; return; }
-      if (e && e.k === 0) { const n = draft.n, side = p[0] < nx(e.i) + e.n * MX / 2 && !from(e.i + e.n, e.j); draft.list = (n === LONG) === (e.n > SHORT) ? [piece(e)] : [piece({ k: 0, i: side ? Math.max(0, e.i + e.n - n) : e.i, j: e.j, n })]; return; }
-      draft.list = [piece(e || nearest(p[0], p[1], draft.n))];
-    }
-    function aim(p) {
-      const e = pick(p[0], p[1]); if (!e || e.k) { draft.list = [piece(nearest(p[0], p[1], GW, true), true)]; return; } if (e.g) { draft.list = []; return; }
-      const i = clamp(Math.round((p[0] - OX) / MX - GW / 2), e.i, Math.max(e.i, e.i + e.n - GW)); draft.list = [piece({ k: 0, i, j: e.j, n: GW }, true)];
+      if (tool === 'erase') { draft = { erase: true, list: [], at: p }; sweep(p); ver++; return; }
+      const q = plan(p); let o = q.from; if (!o) { let d = 30; for (const z of posts().values()) { const l = Math.hypot(p[0] - nx(z.i), Math.max(0, p[1] - ny(z.j), ny(z.j) - FH - p[1])); if (l < d) { d = l; o = [z.i, z.j]; } } }
+      draft = { t: type, n: size(), start: p, plan: q, list: q.list || [], nodes: [o || [clamp(Math.round((p[0] - OX) / MX / 4) * 4, 0, NX), clamp(Math.round((p[1] - OY) / MY), 0, NY)]] }; ver++;
     }
     function sweep(p) { const a = draft.at, n = Math.max(1, Math.ceil(Math.hypot(p[0] - a[0], p[1] - a[1]) / 6)); for (let q = 1; q <= n; q++) { const e = pick(a[0] + (p[0] - a[0]) * q / n, a[1] + (p[1] - a[1]) * q / n); if (e && !draft.list.includes(e)) draft.list.push(e); } draft.at = p; }
     function move(p) {
-      if (!draft) return; if (draft.erase) { sweep(p); ver++; return; } if (draft.gate) { aim(p); ver++; return; }
+      if (!draft) return; if (draft.erase) { sweep(p); ver++; return; } if (tool === 'gate') { const q = plan(p); draft.plan = q; draft.list = q.list || []; ver++; return; }
+      if (draft.plan && Math.hypot(p[0] - draft.start[0], p[1] - draft.start[1]) < 15) return; if (draft.plan) { draft.plan = null; draft.list = []; draft.lift = draft.start[1] - ny(draft.nodes[0][1]); if (draft.lift > 12 || draft.lift < -FH - 12) draft.lift = 0; }
+      p = [p[0], p[1] - draft.lift];                                // he holds the post by its head or by its foot
       const N = draft.nodes, u = clamp((p[0] - OX) / MX, 0, NX), v = clamp((p[1] - OY) / MY, 0, NY); let was = N.length, go = true;
-      if (N.length === 1 && Math.hypot(p[0] - draft.start[0], p[1] - draft.start[1]) < 14) { one(p); ver++; return; }
       while (go) {                                                 // from post to post after the finger; back over the last piece takes it away again
         const [i, j] = N[N.length - 1], b0 = N[N.length - 2], sg = u < i ? -1 : 1, dv = v - j; go = false; let q = null;
         const n = b0 && b0[1] === j && (b0[0] - i) * sg > 0 ? Math.abs(b0[0] - i) : stride(i, j, sg, draft.n, N[0]), du = (u - i) / n;
@@ -9908,25 +9965,26 @@
       else if (was < 0) draft.list = []; ver++;
     }
     function finish() {
-      const d = draft; draft = null; ver++; if (!d) return; const old = pack(); let n = 0, no = 0;
+      const d = draft; draft = null; ver++; if (!d) return; const old = pack(); let n = 0, no = 0; if (d.plan && d.plan.act) { act = d.plan.act; AUDIO.playFootstep('wood', false); refresh(); return; }
       if (d.erase) for (const e of d.list) { if (E.delete(key(e.k, e.i, e.j))) n++; }
       else for (const q of d.list) {
         if (E.size >= MAX) { no++; break; } const c = Object.assign({ o: false }, q), z = put(E, c); if (z === 'ok') n++; else if (z === 'no') no++;
       }
-      for (const e of E.values()) { delete e.plain; delete e.over; }
-      if (n) { hist.push(old); changed(); if (d.erase) AUDIO.playGrassRustle(); else for (let i = 0; i < Math.min(3, n); i++) setTimeout(() => AUDIO.playFootstep('wood', false), i * 90); }
+      if (n) { hist.push(old); changed(); } if (d.erase) { if (act && !post(act.i, act.j)) act = null; } else if (d.plan ? d.plan.next && n : d.nodes.length > 1) { const z = d.plan ? d.plan.next : d.nodes[d.nodes.length - 1]; act = work_at(z[0], z[1]) || act; }
+      ver++; if (n) { if (d.erase) AUDIO.playGrassRustle(); else for (let i = 0; i < Math.min(3, n); i++) setTimeout(() => AUDIO.playFootstep('wood', false), i * 90); }
       else if (no) GAME.showToast(E.size >= MAX ? 'NO MORE FENCES' : 'NO FENCE CAN STAND HERE'); refresh();
     }
-    function undo() { if (!hist.length) return; E = unpack(hist.pop()); changed(); AUDIO.playGrassRustle(); refresh(); }
+    function undo() { if (!hist.length) return; E = unpack(hist.pop()); changed(); act = act && (work_at(act.i, act.j) || nearPost(nx(act.i), ny(act.j), 200)); AUDIO.playGrassRustle(); refresh(); }
     function refresh() {
       ui.ov.classList.toggle('show', on); ui.panel.classList.toggle('show', on); document.getElementById('hud').classList.toggle('building', on); document.getElementById('touch-ui').classList.toggle('building', on); if (!on) return;
-      ui.mats.forEach((b) => b.el.classList.toggle('on', tool === b.tool)); ui.move.classList.toggle('on', tool === 'move'); ui.undo.disabled = !hist.length;
-      ui.hint.textContent = tool === 'move' ? 'DRAG TO LOOK AROUND' : (tool === 'gate' ? 'TAP A LEVEL PIECE TO PUT THE GATE THERE' : (tool === 'erase' ? 'TAP A PIECE OR DRAG OVER THE FENCE TO REMOVE IT' : 'TAP = ONE PIECE, DRAG = PIECE AFTER PIECE') + ' - TWO FINGERS MOVE THE VIEW');
+      ui.mats.forEach((b) => b.el.classList.toggle('on', tool === b.tool)); ui.move.classList.toggle('on', tool === 'move'); ui.undo.disabled = !hist.length; const p = act && post(act.i, act.j); ui.pad.forEach((b, d) => b.classList.toggle('off', !act || !((p && p.s[d]) || good(step(act.i, act.j, d)))));
+      ui.hint.textContent = tool === 'move' ? 'DRAG TO LOOK AROUND' : (tool === 'gate' ? 'TAP A LEVEL FENCE TO PUT THE GATE THERE' : (tool === 'erase' ? 'TAP A PIECE OR DRAG OVER THE FENCE TO REMOVE IT' : (act ? 'EACH ARROW ADDS A PIECE FROM THE GOLD MARK' : 'TAP THE GROUND TO BEGIN A FENCE')));
     }
+    function nearPost(x, y, R) { let b = null, d = R; for (const q of posts().values()) { const l = Math.hypot(nx(q.i) - x, ny(q.j) - y) + (q.c === 1 ? 0 : 60); if (l < d) { d = l; b = { i: q.i, j: q.j }; } } return b; }      // a last post rather than one in the middle
     function open() {
       if (on) return; const st = PLAYER.state;
       if (st.mountPhase !== 'none' || PATHS.active() || PLOW.active() || ERASE.active() || GATECLIP.active() || COOPDOOR.active() || COOPDOOR.inside() || HOUSE.active() || HOUSE.visible() || !SHOW.every(ready)) { GAME.showToast('NOT NOW'); return; }
-      on = true; first = pack(); hist = []; view = { x: st.x, y: st.y }; if (tool === 'move') tool = SHORT; zoom0 = RENDERER.zoom(); RENDERER.setZoomIndex(0); swatches(); refresh(); ver++;
+      on = true; first = pack(); hist = []; act = nearPost(st.x, st.y, 170); view = { x: st.x, y: st.y }; if (tool === 'move') tool = plain; if (typeof tool === 'number') maker = plain = tool; zoom0 = RENDERER.zoom(); RENDERER.setZoomIndex(0); swatches(); refresh(); ver++;
     }
     function close(keep) {
       if (!on) return; on = false; draft = null; pan = null; fingers.clear(); hist = []; if (!keep) E = unpack(first); changed(); if (keep) settle();
@@ -9935,6 +9993,10 @@
     function settle() {                                            // nobody stays standing inside a new fence (the farmer steps aside by himself)
       if (!PLAYER.state.mounted) { HORSE.setCollider(false); if (hits(HORSE.x - 24, HORSE.y - 8, 48, 8)) { const r = WADE.rescue(HORSE.x, HORSE.y - 4, 48, 8, WADE.LIM.horse); if (r) { HORSE.x = r[0]; HORSE.y = r[1] + 4; } } HORSE.setCollider(true); }
       for (const c of CHICKENS.list) if (hits(c.x - 4, c.y - 3, 8, 3)) { const r = WADE.rescue(c.x, c.y - 1.5, 9, 4, 0); if (r) { c.x = r[0]; c.y = r[1] + 1.5; } }
+    }
+    function icon(g, d) {                                          // a chunky pixel arrow, 15 x 15
+      const dot = (x, y, c) => { g.fillStyle = c; const q = [[x, y], [14 - y, x], [14 - x, y], [y, 14 - x]][d]; g.fillRect(q[0], q[1], 1, 1); }, on = (x, y) => (x >= 2 && x <= 7 && y >= 5 && y <= 9) || (x >= 7 && x <= 13 && Math.abs(y - 7) <= 13 - x);
+      for (let y = 0; y < 15; y++) for (let x = 0; x < 15; x++) if (on(x, y)) dot(x, y, y < 7 ? '#fff0b8' : (y > 8 ? '#c98a2e' : '#f5c84c')); else if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) dot(x, y, '#24140b');
     }
     function swatches() {
       for (const b of ui.mats) {
@@ -9945,10 +10007,10 @@
       }
     }
     function init() {
-      const $ = (i) => document.getElementById(i); ui.ov = $('fence-overlay'); ui.panel = $('fence-panel'); ui.hint = $('fence-hint'); ui.undo = $('fence-undo'); ui.move = $('fence-move');
+      const $ = (i) => document.getElementById(i); ui.ov = $('fence-overlay'); ui.panel = $('fence-panel'); ui.hint = $('fence-hint'); ui.undo = $('fence-undo'); ui.pad = ['right', 'down', 'left', 'up'].map((n) => $('fence-' + n)); ui.move = $('fence-move');
       ui.mats = [SHORT, LONG, 'gate', 'erase'].map((t) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'path-mat'; b.innerHTML = `<canvas width="60" height="44"></canvas><span>${SIZES[t] || t.toUpperCase()}</span>`; $('fence-mats').appendChild(b); return { el: b, tool: t }; });
       const tap = (el, f) => el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); AUDIO.unlock(); f(); refresh(); });
-      ui.mats.forEach((b) => tap(b.el, () => { tool = b.tool; })); tap(ui.move, () => { tool = 'move'; }); tap(ui.undo, undo); tap($('fence-done'), () => close(true)); tap($('fence-cancel'), () => close(false));
+      ui.mats.forEach((b) => tap(b.el, () => { tool = b.tool; if (tool !== 'erase') maker = tool; if (typeof tool === 'number') plain = tool; ver++; })); tap(ui.move, () => { tool = 'move'; }); tap(ui.undo, undo); ui.pad.forEach((b, d) => { tap(b, () => { arrow(d); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 110); }); icon(b.querySelector('canvas').getContext('2d'), d); }); tap($('fence-done'), () => close(true)); tap($('fence-cancel'), () => close(false));
       $('btn-fences').addEventListener('click', () => { AUDIO.unlock(); open(); });
       const at = (e) => { const p = RENDERER.screenToWorld(e.clientX, e.clientY); return [p.x, p.y]; }, mid = () => { const f = [...fingers.values()]; return [f.reduce((a, q) => a + q[0], 0) / f.length, f.reduce((a, q) => a + q[1], 0) / f.length]; };
       ui.ov.addEventListener('pointerdown', (e) => {
@@ -9970,13 +10032,20 @@
       const r = ui.ov.getBoundingClientRect(), Q = 42, f = (v, a, b) => v < a + Q ? (v - a - Q) / Q : (v > b - Q ? (v - b + Q) / Q : 0), sx = f(last.clientX, r.left, r.right), sy = f(last.clientY, r.top, r.bottom);
       if (!sx && !sy) return; view.x += sx * 170 * dt; view.y += sy * 170 * dt; hold(); const p = RENDERER.screenToWorld(last.clientX, last.clientY); move([p.x, p.y]);
     }
+    function drawArrow(g, cx, cy, time) {                          // over everything: which post one works at and where the next piece goes
+      if (!on || !act || draft || tool === 'erase') return; const x = nx(act.i) - cx, y = Math.round(ny(act.j) - FH - 10 - cy + Math.sin(time * 5) * 1.5);
+      for (const [c, o] of [['#24140b', 1], ['#f5c84c', 0]]) { g.fillStyle = c; for (let z = 0; z < 5; z++) g.fillRect(x - 4 + z - o, y + z - o, 9 - 2 * z + 2 * o, 1 + 2 * o); } g.fillStyle = '#fff0b8'; g.fillRect(x - 3, y, 7, 1);
+    }
     function drawMark(g, cx, cy, vw, vh) {                         // the net: a small peg where a post may stand
       if (!on) return; g.fillStyle = 'rgba(255,244,200,0.85)';
       for (let j = Math.ceil((cy - OY) / MY); ny(j) < cy + vh; j++) for (let i = Math.ceil((cx - OX) / MX / 4) * 4; nx(i) < cx + vw; i += 4) { if (i < 0 || j < 0 || i > NX || j > NY || WORLD_GEN.getWaterDist(nx(i), ny(j)) < 6) continue; g.fillRect(nx(i) - cx - 1, ny(j) - cy - 1, 2, 2); }
     }
     return {
-      init, open, close, undo, update, withProps, draw, drawMark, hits, free, nearGate, toggleGate, settle, active: () => on, view: () => on ? view : null, version: () => ver + (on ? 0.5 : 0), count: () => E.size, serialize: pack,
-      restore: (l) => { E = unpack(l); changed(); }
+      init, open, close, undo, update, withProps, draw, drawMark, drawArrow, hits, free, nearGate, toggleGate, settle, active: () => on, view: () => on ? view : null, version: () => ver + (on ? 0.5 : 0), count: () => E.size, serialize: pack,
+      restore: (l) => {
+        E = unpack(l); const add = [];                              // v0.210: uprights with one piece missing between two others looked closed but had a hole: closed now
+        for (const e of E.values()) if (e.k && get(1, e.i, e.j + 2) && !get(1, e.i, e.j + 1)) add.push(Object.assign({}, e, { j: e.j + 1 })); for (const e of add) setIn(E, e); changed();
+      }
     };
   })();
 
@@ -12495,6 +12564,7 @@
       COOPROOM.dither(ctx, viewW, viewH, COOPROOM.ease(Math.max(COOPDOOR.worldFade(), HOUSE.worldFade())));   // v0.146: + the house
 
       // 11. v0.55: the live minimap (a painted aerial picture of the real world + live markers)
+      if (!SNAP) FENCES.drawArrow(ctx, cx, cy, time);   // v0.210
       if (minimapOpen) MAP.drawMini(time, tod);
       if (MAP.isOpen()) MAP.drawBig(time, tod);
     }
@@ -12571,7 +12641,8 @@
       }
     }
 
-    return { zoom: () => zoomIndex, pixel: () => canvas.getBoundingClientRect().width / viewW, resize, setZoomIndex, updateCamera, render, screenToWorld, MAP };
+    return { rest: (v) => ({ x: clamp(v.x - viewW * 0.5, 0, Math.max(0, CONFIG.WORLD_W - viewW)) - camX, y: clamp(v.y + 34 - viewH * 0.5, 0, Math.max(0, CONFIG.WORLD_H - viewH)) - camY }),   // v0.211: how far the view still has to go
+      zoom: () => zoomIndex, pixel: () => canvas.getBoundingClientRect().width / viewW, resize, setZoomIndex, updateCamera, render, screenToWorld, MAP };
   })();
 
   /* ===========================================================================
