@@ -3324,16 +3324,16 @@
         const c = extraColliders[i];
         if (x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y) return true;
       }
-      return false;
+      return FENCES.hits(x, y, w, h);   // v0.205: the fences the player put up
     }
 
     // v0.39: static colliders only (house, pen, coop, trees, rocks...), not the horse - used to know where the plow may go
-    function hitsStatic(x, y, w, h) {
+    function hitsStatic(x, y, w, h, bare) {   // v0.205: bare = without the player's fences
       for (let i = 0; i < colliders.length; i++) {
         const c = colliders[i];
         if (x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y) return true;
       }
-      return false;
+      return !bare && FENCES.hits(x, y, w, h);
     }
 
     // v0.66: could somebody walk in a straight line from (x0, y0) to (x1, y1)? No fence, closed gate, tree, rock, wall, haystack or
@@ -3349,6 +3349,7 @@
           if (c === skip || (c.gate && PEN.gateOpen)) continue;
           if (x - 4 < c.x + c.w && x + 4 > c.x && y - 2 < c.y + c.h && y + 2 > c.y) return false;
         }
+        if (FENCES.hits(x - 4, y - 2, 8, 4)) return false;   // v0.205
       }
       return true;
     }
@@ -3689,6 +3690,11 @@
       }
       return alt || first || g;
     }
+    function cutOff(c) {                     // v0.205: shut in (or out) by the player's fences: no way to the pen
+      if (PEN.inside(c.x, c.y)) return false; const F = field(), i = Math.round((c.x - F.x0) / CELL), j = Math.round((c.y - F.y0) / CELL); if (i < 1 || j < 1 || i >= F.W - 1 || j >= F.H - 1) return false;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (F.d[(j + dj) * F.W + i + di] >= 0 && pathOk(c.x, c.y, F.x0 + (i + di) * CELL, F.y0 + (j + dj) * CELL, HARD)) return false;
+      return true;
+    }
     function homeGoal(c) {                   // where a bird on its way to bed walks next (null = the gate is shut: wait at it)
       if (PEN.inside(c.x, c.y)) return NESTS.goal(c);
       if (!PEN.gateOpen) return null;
@@ -3875,7 +3881,8 @@
           else {
             c.rethink -= dt;
             if (c.rethink <= 0 || !c.hg || (!c.hg.end && Math.hypot(c.hg.x - c.x, c.hg.y - c.y) < 1.5)) { c.rethink = 0.4; c.hg = homeGoal(c) || null; useZone(c); }
-            if (!c.hg) setMode(c, 'roostwait', 0);   // the gate is shut
+            if (cutOff(c)) { c.hg = null; setMode(c, 'idle', rnd(5, 10)); }   // v0.205: it settles down where it is, and tries again now and then
+            else if (!c.hg) setMode(c, 'roostwait', 0);   // the gate is shut
             else {
               const ex = c.hg.x - c.x, ey = c.hg.y - c.y, L = Math.hypot(ex, ey);
               if (c.hg.end && L < 6) goIn.push(c);      // (the others crowding round keep it from the exact spot)
@@ -4004,7 +4011,7 @@
       }
     }
 
-    return { init, update, sprite, list, all, hide, show, setMode, setView, ZONE, NO_GO, ok, serialize, restore, homeTime };
+    return { init, update, sprite, list, all, hide, show, setMode, setView, ZONE, NO_GO, ok, serialize, restore, homeTime, reroute: () => { FF = null; } };
   })();
 
   /* v0.79: NESTS - the hens' eggs. Every hen has her own laying hour (a new one each day, 80% of the days). When it comes she walks
@@ -4707,7 +4714,7 @@
     function plowable(i, j) {
       if (i < 0 || j < 0 || i >= GW || j >= GH) return false;
       const k = j * GW + i;
-      if (PATHS.at(i * CW + 1, j * CH + 3)) return false;   // v0.197: a path is not plowed
+      if (PATHS.at(i * CW + 1, j * CH + 3) || FENCES.hits(i * CW - 2, j * CH - 2, CW + 4, CH + 4)) return false;   // v0.197: a path is not plowed
       if (okCache[k] >= 0) return okCache[k] === 1;
       const x = i * CW, y = j * CH;
       let ok = x > 18 && y > 30 && x + CW < W - 18 && y + CH < H - 18;
@@ -4719,7 +4726,7 @@
       }
       // v0.47: an even strip of grass along the water and the roads: the edge of the field runs parallel to their curves
       if (ok && (WORLD_GEN.getWaterDist(x + CW / 2, y + CH / 2) < MARGIN.water || WORLD_GEN.getRoadDist(x + CW / 2, y + CH / 2) < MARGIN.road)) ok = false;
-      if (ok && WORLD_GEN.hitsStatic(x - 2, y - 2, CW + 4, CH + 4)) ok = false;
+      if (ok && WORLD_GEN.hitsStatic(x - 2, y - 2, CW + 4, CH + 4, true)) ok = false;
       const A = WHEAT.AREA;
       if (ok && x + CW > A.x0 - 6 && x < A.x1 + 6 && y + CH > A.y0 - 8 && y < A.y1 + 6) ok = false;
       if (ok && x + CW > PEN.x0 - 4 && x < PEN.x1 + 4 && y + CH > PEN.yBack - 60 && y < PEN.yFront + 6) ok = false;
@@ -6306,10 +6313,8 @@
   const PATHS = (() => {
     const W = CONFIG.WORLD_W, H = CONFIG.WORLD_H, CH = 192, HALF = [10, 17, 27], MAX = 900, OFF = 255;
     const sm = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-    const NAMES = ['ERASE', 'DIRT', 'GRAVEL', 'COBBLE', null, 'STEPS'], SHOW = [0, 1, 2, 3, 5], SOUND = [null, 'dirt', 'dirt', 'stone', null, 'stone'];
-    const GRAVEL = [[104, 96, 82], [128, 119, 102], [148, 138, 119], [165, 155, 135], [181, 172, 152], [198, 190, 171]];
-    const STONE = [[82, 80, 78], [104, 102, 99], [124, 121, 115], [143, 139, 130], [161, 156, 145], [180, 175, 163]], WARM = [[92, 82, 68], [116, 104, 86], [138, 125, 104], [157, 143, 120], [174, 160, 136], [190, 178, 155]];
-    const M = new Uint8Array(W * H); let U = null, V = null;      // U = how far along the stroke, V = across it (+64) and its width << 8: planks and stepping stones
+    const NAMES = ['ERASE', 'DIRT', null, 'COBBLE'], SHOW = [0, 1, 3], SOUND = [null, 'dirt', null, 'stone'];
+    const M = new Uint8Array(W * H);                              // the material of every pixel (OFF = an old road that was erased)
     let ops = [], chunks = new Map(), ver = 0;
     const idx = (x, y) => y * W + x, inMap = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
     const old = (x, y) => WORLD_GEN.getRoadDist(x, y) < 0;         // one of the farm's own roads
@@ -6345,25 +6350,17 @@
     }
     function raster(o, clip) {
       const x0 = Math.max(o.box[0], clip[0]), y0 = Math.max(o.box[1], clip[1]), x1 = Math.min(o.box[2], clip[2]), y1 = Math.min(o.box[3], clip[3]); if (x0 > x1 || y0 > y1) return;
-      const w = x1 - x0 + 1, n = w * (y1 - y0 + 1), D = new Float32Array(n).fill(99), S = new Float32Array(n), L = new Float32Array(n), hw = HALF[o.w], R = hw + 5, q = o.q.length > 1 ? o.q : [o.q[0], [o.q[0][0] + 0.01, o.q[0][1]]];
-      const flat = o.m === 5; let s0 = 0;
+      const w = x1 - x0 + 1, n = w * (y1 - y0 + 1), D = new Float32Array(n).fill(99), hw = HALF[o.w], R = hw + 5, q = o.q.length > 1 ? o.q : [o.q[0], [o.q[0][0] + 0.01, o.q[0][1]]];
       for (let i = 0; i < q.length - 1; i++) {
         const [ax, ay] = q[i], dx = q[i + 1][0] - ax, dy = q[i + 1][1] - ay, len = Math.hypot(dx, dy) || 0.01;
         const X0 = Math.max(x0, Math.floor(Math.min(ax, ax + dx) - R)), X1 = Math.min(x1, Math.ceil(Math.max(ax, ax + dx) + R)), Y0 = Math.max(y0, Math.floor(Math.min(ay, ay + dy) - R)), Y1 = Math.min(y1, Math.ceil(Math.max(ay, ay + dy) + R));
         for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) {
           const t = ((x - ax) * dx + (y - ay) * dy) / (len * len);
           const c = clamp(t, 0, 1), ex = x - ax - dx * c, ey = y - ay - dy * c, d = Math.hypot(ex, ey), k = (y - y0) * w + x - x0;
-          if (d < D[k]) { D[k] = d; S[k] = s0 + c * len; L[k] = (ex * -dy + ey * dx) >= 0 ? d : -d; }
-        }
-        s0 += len;
-      }
-      if (flat) for (const [e, f] of [[q[0], q[1]], [q[q.length - 1], q[q.length - 2]]]) {      // planks and bricks end straight, not round
-        const ux = f[0] - e[0], uy = f[1] - e[1]; for (let y = Math.max(y0, Math.floor(e[1] - R - 3)); y <= Math.min(y1, e[1] + R + 3); y++) for (let x = Math.max(x0, Math.floor(e[0] - R - 3)); x <= Math.min(x1, e[0] + R + 3); x++) {
-          const k = (y - y0) * w + x - x0; if ((x - e[0]) * ux + (y - e[1]) * uy < 0 && Math.hypot(x - e[0], y - e[1]) < R + 3 && D[k] > Math.hypot(x - e[0], y - e[1]) - 1.5) D[k] = 99;
+          if (d < D[k]) D[k] = d;
         }
       }
-      const soft = o.m === 1 ? 5 : (o.m === 2 ? 2.5 : 0);
-      if ((o.m === 5) && !U) { U = new Uint16Array(W * H); V = new Uint16Array(W * H); }
+      const soft = o.m === 1 ? 5 : 0;
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const k = (y - y0) * w + x - x0; if (D[k] > R) continue;
         const h = hw + (soft ? (vnoise(x + 9, y + 4, 13) - 0.5) * soft + (vnoise(x + 90, y + 31, 5) - 0.5) * soft * 0.5 : 0); if (D[k] >= h) continue;
@@ -6371,20 +6368,9 @@
         if (o.m === 0) { M[i] = old(x, y) && farm(x, y) ? OFF : 0; continue; }
         if (!free(x, y)) continue;
         M[i] = o.m === 1 && old(x, y) ? 0 : o.m;
-        if (o.m === 5) { U[i] = S[k] & 0xffff; V[i] = clamp(Math.round(L[k]) + 64, 0, 127) | o.w << 8; }
       }
     }
     const eff = (x, y) => { if (!inMap(x, y)) return 0; const v = M[idx(x, y)]; return v === OFF ? 0 : (v || (old(x, y) ? 1 : 0)); };
-    function cell(x, y, z, sy) {                                   // the pebble / stone this pixel belongs to
-      const Y = y * sy, cx = Math.floor(x / z), cy = Math.floor(Y / z); let a = 1e9, b = 1e9, px = 0, py = 0, id = 0;
-      for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) {
-        const X = cx + u, Q = cy + v, h = hash2D(X * 3 + z, Q * 5 + 1), g = hash2D(X * 7 + 2, Q * 3 + z), qx = (X + 0.08 + h / 304) * z, qy = (Q + 0.08 + g / 304) * z, d = Math.hypot(x - qx, Y - qy);
-        if (d < a) { b = a; a = d; px = qx; py = qy; id = h ^ (g << 1); } else if (d < b) b = d;
-      }
-      return { gap: b - a, px: Math.round(px), py: Math.round(py / sy), dx: x - px, dy: Y - py, id };
-    }
-    // v0.198: a stone is laid whole or not at all: it is there when its MIDDLE lies on the path, and then all of it is drawn, past the edge too.
-    // So the edge of the path is the stones' own outline and the grass grows up to them.
     function bytes(t) { if (!t.b) { const q = atob(t.px.join('')); t.b = new Uint8Array(q.length); for (let i = 0; i < q.length; i++) t.b[i] = q.charCodeAt(i); } return t.b; }
     const dim = (c, q) => [c[0] * q | 0, c[1] * q | 0, c[2] * q | 0];
     function cobble(x, y, d, inside, soil) {                       // d = depth inside the road (< 0 outside); null = the plain ground shows
@@ -6404,16 +6390,16 @@
     function lay(X0, Y0, w, h, T, edge) {
       const n = w * h, c = new Uint32Array(n), out = new Float32Array(n); for (let k = 0; k < n; k++) out[k] = T[k] === 3 ? 0 : 99; chamfer(out, w, h);
       const deep = (k) => T[k] === 3 ? edge[k] : -out[k];
-      const layer = (t, want) => {                                 // the stones of one tile: which are wanted, and do they lie free?
+      const layer = (t, want, ox = 0, oy = 0) => {                                 // the stones of one tile: which are wanted, and do they lie free?
         const b = bytes(t), W0 = t.w, H0 = t.h, all = new Map();
         for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) {
-          if (out[k] > 24) continue; const tx = (X0 + x + W0) % W0, ty = (Y0 + y + H0) % H0, i = ty * W0 + tx; if (!b[i]) continue; const q = b[W0 * H0 + i] | b[2 * W0 * H0 + i] << 8;
+          if (out[k] > 24) continue; const tx = (X0 + x + ox + W0) % W0, ty = (Y0 + y + oy + H0) % H0, i = ty * W0 + tx; if (!b[i]) continue; const q = b[W0 * H0 + i] | b[2 * W0 * H0 + i] << 8;
           let dx = t.c[q][0] - tx, dy = t.c[q][1] - ty; if (dx > W0 / 2) dx -= W0; else if (dx < -W0 / 2) dx += W0; if (dy > H0 / 2) dy -= H0; else if (dy < -H0 / 2) dy += H0;
           const cx = Math.floor(x + dx + 0.25), cy = Math.floor(y + dy + 0.25); if (cx < 0 || cy < 0 || cx >= w || cy >= h) continue;
           const key = cy * w + cx; let a = all.get(key); if (!a) { a = { q, m: key, k: [], p: [] }; all.set(key, a); } if (a.q !== q) continue; a.k.push(k); a.p.push(b[i]);
         }
         for (const a of all.values()) {
-          const cx = a.m % w, cy = (a.m / w) | 0, u = hash2D((X0 + cx) * 3 + a.q, (Y0 + cy) * 5 + 7) / 255; if (!want(deep(a.m), Math.sqrt(a.k.length / 3.14), u)) continue;
+          const cx = a.m % w, cy = (a.m / w) | 0, u = hash2D((X0 + cx) * 3 + a.q, (Y0 + cy) * 5 + 7) / 255; const rad = Math.sqrt(a.k.length / 3.14); if (!want(deep(a.m), rad, u, near[a.m] - rad)) continue;
           if (a.k.some((k) => c[k] || c[k - 1] || c[k + 1] || c[k - w] || c[k + w])) continue; a.on = true;
         }
         for (const a of all.values()) if (a.on) {
@@ -6421,19 +6407,14 @@
           for (let i = 0; i < a.k.length; i++) { const P = t.pal[a.p[i]]; c[a.k[i]] = 255 << 24 | Math.min(255, P[2] * f) << 16 | Math.min(255, P[1] * f) << 8 | Math.min(255, P[0] * f); }
         }
       };
-      layer(COBBLES.floor, (d, r, u) => d > 0.5 + r * 0.85 + u * 3.6);
-      layer(COBBLES.loose, (d, r, u) => u < Math.pow(sm(-13, 4, d + (3 - r) * 0.8), 1.7));
+      // v0.203 (he saw stones lying about beside the road): the edge is closed with small stones; outside it only small ones, touching distance from a stone of the road
+      const near = new Float32Array(n), measure = () => { for (let k = 0; k < n; k++) near[k] = c[k] ? 0 : 99; chamfer(near, w, h); };
+      layer(COBBLES.floor, (d, r, u) => d > 0.6 + r * 0.74 + u * 1.8);
+      layer(COBBLES.floor, (d, r, u) => r < 4.6 && d > r * 0.55, 67, 41);      // the same stones from another place of the tile: they fall into the holes that are left
+      layer(COBBLES.floor, (d, r, u) => r < 3.8 && d > r * 0.5, 131, 97);
+      layer(COBBLES.loose, (d, r, u) => d > r * 0.45); layer(COBBLES.loose, (d, r, u) => d > r * 0.45, 53, 29);
+      measure(); layer(COBBLES.loose, (d, r, u, gap) => d <= r * 0.45 && d > -4.5 && r < 2.7 && gap < 2.6 && u < 0.62);
       K = { x: X0, y: Y0, w, h, c };
-    }
-    function step(x, y) {                                          // is this pixel on a stepping stone? (they lie one after another along the path)
-      if (!inMap(x, y) || M[idx(x, y)] !== 5) return 0;
-      const s = U[idx(x, y)], v = V[idx(x, y)], l = (v & 127) - 64, w = v >> 8, r = Math.floor(s / 17), n = w + 1;
-      let best = 0;
-      for (let k = 0; k < n; k++) {
-        const j = hash2D(r * 3 + k, 71), c = n === 1 ? (r & 1 ? 2 : -2) : (k - (n - 1) / 2) * 16.5 + (j % 3 - 1), a = 6.6 + j % 3 * 0.35, b = 6.4 + (j >> 3) % 3 * 0.4;
-        const e = Math.pow(Math.abs(s - r * 17 - 8.5 - (k & 1 ? 3 : 0)) / a, 2.5) + Math.pow(Math.abs(l - c) / b, 2.5) + (vnoise(x + 3, y + 8, 4) - 0.5) * 0.4; if (e < 1) best = 1 + (j ^ r * 5) % 200;
-      }
-      return best;
     }
     function chamfer(A, w, h) {
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; let d = A[i]; if (x) d = Math.min(d, A[i - 1] + 1); if (y) { d = Math.min(d, A[i - w] + 1); if (x) d = Math.min(d, A[i - w - 1] + 1.4); if (x < w - 1) d = Math.min(d, A[i - w + 1] + 1.4); } A[i] = d; }
@@ -6443,7 +6424,7 @@
     function paint(box) {
       const NEAR = 22, x0 = Math.max(0, box[0] - NEAR), y0 = Math.max(0, box[1] - NEAR), x1 = Math.min(W - 1, box[2] + NEAR), y1 = Math.min(H - 1, box[3] + NEAR), G = 34;
       const X0 = x0 - G, Y0 = y0 - G, w = x1 - x0 + 1 + 2 * G, h = y1 - y0 + 1 + 2 * G, n = w * h, T = new Uint8Array(n), mine = new Float32Array(n), soil = new Float32Array(n), hard = new Float32Array(n), edge = new Float32Array(n);
-      for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) { const X = X0 + x, Y = Y0 + y, t = T[k] = eff(X, Y); mine[k] = inMap(X, Y) && M[idx(X, Y)] ? 0 : 99; soil[k] = t === 1 ? 0 : 99; hard[k] = t === 2 || t === 3 ? 0 : 99; }
+      for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) { const X = X0 + x, Y = Y0 + y, t = T[k] = eff(X, Y); mine[k] = inMap(X, Y) && M[idx(X, Y)] ? 0 : 99; soil[k] = t === 1 ? 0 : 99; hard[k] = t === 3 ? 0 : 99; }
       for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) { const t = T[k]; edge[k] = (x && T[k - 1] !== t) || (x < w - 1 && T[k + 1] !== t) || (y && T[k - w] !== t) || (y < h - 1 && T[k + w] !== t) ? 0.5 : 99; }
       chamfer(mine, w, h); chamfer(soil, w, h); chamfer(hard, w, h); chamfer(edge, w, h);
       if (T.includes(3)) lay(X0, Y0, w, h, T, edge); else K = { x: X0, y: Y0, w, h, c: new Uint32Array(n) };
@@ -6468,23 +6449,11 @@
       const a = WORLD_GEN.groundAt(x, y), n = vnoise(x + 5, y + 61, 26) * 0.6 + vnoise(x + 88, y + 7, 9) * 0.4, v = dr + (n - 0.42) * 17;
       const full = TURF.density(x, y, a.dw, soil, a.farm, a.worn * 0.6, a.deep), e = full * sm(-8, 11, v); return TURF.color(x, y, e, soil < 9 ? soil : 99, a.deep);
     }
-    function colour(x, y, t, d, soil, hard) {
+    function colour(x, y, t, d, soil, hard) {                      // t: 0 the ground, 1 a dirt road, 3 the stone road
       if (t < 2 && hard < 17) { const q = cobble(x, y, -hard, false, soil); if (q) return q; }       // the outer stones reach over the edge
       if (t === 0) return hard < 22 ? soft(x, y, hard, soil) : ground(x, y, Math.min(soil, 99));
       if (t === 1) return ground(x, y, -d);
-      if (t === 5) {
-        const q = step(x, y); if (!q) return step(x, y - 1) ? TURF.E[0] : ground(x, y, step(x - 1, y) || step(x + 1, y) || step(x, y + 1) ? 5 : 15);
-        const P = q % 3 ? STONE : WARM, u = !step(x, y - 1), v = !step(x, y + 1), l = !step(x - 1, y), r = !step(x + 1, y);
-        return P[clamp(3 + (q % 2) + (u || l ? 1 : 0) - (v ? 3 : (r ? 2 : 0)) - (hash2D(x, y) < 22 ? 1 : 0), 0, 5)];
-      }
-      if (t === 3) return cobble(x, y, d, true, 99);
-      if (t !== 4 && d < 3) { const b = TURF.blade(x, y, 0.18 * (1 - d / 3)); if (b) return b; }                                 // a few blades lean over the edge
-      if (t === 2) {
-        const c = cell(x, y, 3.3, 1.2); if (eff(c.px, c.py) !== 2) return soft(x, y, -d, 99);
-        if (c.gap < 0.55) return GRAVEL[c.id % 3 ? 1 : 0];
-        const l = c.dx + c.dy * 1.4; return (c.id % 11 === 0 ? WARM : GRAVEL)[clamp(2 + c.id % 3 + (l < -0.8 ? 1 : 0) - (l > 1 ? 1 : 0), 1, 5)];
-      }
-      return ground(x, y, 3);
+      return cobble(x, y, d, true, 99);
     }
     const meet = (a, b) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
     function again(box) { for (let y = box[1]; y <= box[3]; y++) M.fill(0, idx(box[0], y), idx(box[2], y) + 1); for (const o of ops) if (meet(o.box, box)) raster(o, box); paint(box); }
@@ -6570,14 +6539,14 @@
       g.globalAlpha = 0.5; g.drawImage(layer, 0, 0); g.globalAlpha = 1;
     }
     function swatches() {                                          // the buttons show the real thing
-      const X = 40, Y = 40, keep = []; if (!U) { U = new Uint16Array(W * H); V = new Uint16Array(W * H); }
+      const X = 40, Y = 40, keep = [];
       ui.mats.forEach((b, n) => {
         const m = SHOW[n];
         const g = b.querySelector('canvas').getContext('2d'), im = g.createImageData(30, 22);
         if (m === 0) { g.fillStyle = '#5f7d31'; g.fillRect(0, 0, 30, 22); g.strokeStyle = '#ffd9c9'; g.lineWidth = 3; g.beginPath(); g.moveTo(9, 5); g.lineTo(21, 17); g.moveTo(21, 5); g.lineTo(9, 17); g.stroke(); return; }
-        for (let y = -3; y < 25; y++) for (let x = -3; x < 33; x++) { const i = idx(X + x, Y + y); if (m === 1) keep.push([i, M[i]]); M[i] = y >= 2 && y < 20 ? m : 0; U[i] = x + 7; V[i] = clamp(y - 11 + 64, 0, 127) | 1 << 8; }
+        for (let y = -3; y < 25; y++) for (let x = -3; x < 33; x++) { const i = idx(X + x, Y + y); if (m === 1) keep.push([i, M[i]]); M[i] = y >= 2 && y < 20 ? m : 0; }
         for (let y = 0; y < 22; y++) for (let x = 0; x < 30; x++) { const inn = y >= 2 && y < 20, d = inn ? Math.min(y - 1, 20 - y) : Math.min(Math.abs(y - 1), Math.abs(20 - y)) + 1; let c; const f = m === 1 || m === 2;
-          c = inn ? (m === 1 ? TURF.color(X + x, Y + y, 0, -d - 3, 0) : colour(X + x, Y + y, m, d, 99, 99)) : TURF.color(X + x, Y + y, 0.8, 20, 0); if (m === 5 && inn && !step(X + x, Y + y)) c = TURF.color(X + x, Y + y, 0.8, 20, 0);
+          c = inn ? (m === 1 ? TURF.color(X + x, Y + y, 0, -d - 3, 0) : colour(X + x, Y + y, m, d, 99, 99)) : TURF.color(X + x, Y + y, 0.8, 20, 0);
           const o = (y * 30 + x) * 4; im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 255; }
         g.putImageData(im, 0, 0);
       });
@@ -6587,8 +6556,8 @@
     const at = (x, y) => { x = Math.round(x); y = Math.round(y); if (!inMap(x, y)) return 0; const v = M[idx(x, y)]; return v === OFF ? 0 : v; };
     return {
       init, open, close, undo, update, draw, drawMark, at, add, free, active: () => on, view: () => on ? view : null, version: () => ver, count: () => ops.length,
-      hides: (x, y) => ver > 0 && at(x, y) > 0 && !WORLD_GEN.hitsStatic(x - 1, y - 3, 2, 3),                                  // a flower or a small plant under the path
-      sound: (x, y) => { if (!ver) return null; x = Math.round(x); y = Math.round(y); if (!inMap(x, y)) return null; const v = M[idx(x, y)]; return v === OFF ? 'grass' : (v === 5 && !step(x, y) ? null : SOUND[v] || null); },
+      hides: (x, y) => ver > 0 && at(x, y) > 0 && !WORLD_GEN.hitsStatic(x - 1, y - 3, 2, 3, true),                                  // a flower or a small plant under the path
+      sound: (x, y) => { if (!ver) return null; x = Math.round(x); y = Math.round(y); if (!inMap(x, y)) return null; const v = M[idx(x, y)]; return v === OFF ? 'grass' : SOUND[v] || null; },
       serialize: () => ops.map((o) => [o.m, o.w].concat(...o.p)),
       restore: (l) => {
         if (!Array.isArray(l)) return;
@@ -6898,7 +6867,7 @@
 
     function getMoveVector() {
       let vx = 0, vy = 0;
-      if (RENDERER.MAP.isOpen() || PATHS.active()) return { vx: 0, vy: 0 };   // v0.55: the farmer waits while the full map is open
+      if (RENDERER.MAP.isOpen() || PATHS.active() || FENCES.active()) return { vx: 0, vy: 0 };   // v0.55: the farmer waits while the full map is open
       if (keys.KeyA || keys.ArrowLeft) vx -= 1;
       if (keys.KeyD || keys.ArrowRight) vx += 1;
       if (keys.KeyW || keys.ArrowUp) vy -= 1;
@@ -7250,19 +7219,22 @@
     const SND_IN_KNOCK = "@16:1";
     const SND_CREAK = "@16:2";
     const SND_CLICK = "@16:3";
+    // v0.205: the gate he works at: the pen's own, or one the player put up (FENCES)
+    const PENS = { id: null, rx: PEN.x0 + 13, y: PEN.yFront, back: PEN.yBack, get open() { return PEN.gateOpen; }, set open(v) { PEN.gateOpen = v; }, busy: () => GATE.busy() };
+    let G = PENS;
     let phase = 'off', t = 0, target = null, hold = null, closing = false, sndA = false, sndB = false, inside = false;
     const inReady = () => { const S = PIXEL_ATLAS.sprites; return S.gate_in_open && S.gate_in_open.length === IN.NO && S.gate_in_close && S.gate_in_close.length === IN.NC; };
-    const isIn = (st) => st.y <= PEN.yFront - 2 && st.y > PEN.yBack;
-    function canStartIn(st) { return !PEN.gateOpen && !GATE.busy() && isIn(st) && inReady(); }
-    function canCloseIn(st) { return PEN.gateOpen && !GATE.busy() && isIn(st) && inReady(); }
+    const isIn = (st) => st.y <= G.y - 2 && st.y > G.back;
+    function canStartIn(st) { return !G.open && !G.busy() && isIn(st) && inReady(); }
+    function canCloseIn(st) { return G.open && !G.busy() && isIn(st) && inReady(); }
     function startIn(st, close) {
       phase = 'walk'; t = 0; closing = close; hold = null; inside = true; sndA = sndB = false;
       target = { x: rowX() + IN.OX + IN.FEET[0], y: rowY() + IN.OY + IN.FEET[1] };
       AUDIO.loadSample('gate_in_creak', SND_IN_CREAK); AUDIO.loadSample('gate_in_knock', SND_IN_KNOCK);
     }
-    const rowX = () => PEN.x0 + 13, rowY = () => PEN.yFront - 53;
+    const rowX = () => G.rx, rowY = () => G.y - 53;
     function canStart(st) {
-      return !PEN.gateOpen && !GATE.busy() && st.y > PEN.yFront && PIXEL_ATLAS.sprites.gate_clip && PIXEL_ATLAS.sprites.gate_clip.length === N;
+      return !G.open && !G.busy() && st.y > G.y && PIXEL_ATLAS.sprites.gate_clip && PIXEL_ATLAS.sprites.gate_clip.length === N;
     }
     function start(st) {
       phase = 'walk'; t = 0; closing = false; hold = null; inside = false;
@@ -7272,7 +7244,7 @@
     // v0.49: closing from outside = the opening clip played backwards (his feet never move, so it reads as him swinging the
     // door shut and dropping the latch); the sound is not reversed: the door's creak plays while it swings, then the click
     function canClose(st) {
-      return PEN.gateOpen && !GATE.busy() && st.y > PEN.yFront && PIXEL_ATLAS.sprites.gate_clip && PIXEL_ATLAS.sprites.gate_clip.length === N;
+      return G.open && !G.busy() && st.y > G.y && PIXEL_ATLAS.sprites.gate_clip && PIXEL_ATLAS.sprites.gate_clip.length === N;
     }
     function startClose(st) {
       phase = 'walk'; t = 0; closing = true; hold = null; sndA = sndB = false; inside = false;
@@ -7300,7 +7272,7 @@
           if (closing && !sndB && t >= tShut) { sndB = true; AUDIO.playSample('gate_in_knock', SND_IN_KNOCK, 0.85); }
           if (t * FPS >= NN) {
             phase = 'off'; inside = false;
-            PEN.gateOpen = !closing;
+            G.open = !closing;
             st.x = rowX() + IN.OX + IN.FEET[0]; st.y = rowY() + IN.OY + IN.FEET[1]; st.dir = 'down'; st.moving = false;
             hold = { spr: (PIXEL_ATLAS.sprites.farmer_down_idle6 || [])[0], dir: 'down', open: !closing };   // the clip ends on this picture
             GAME.save();
@@ -7313,7 +7285,7 @@
         }
         if (t * FPS >= N) {
           phase = 'off';
-          PEN.gateOpen = !closing;                               // open: the chickens may go out now; closed: shut again
+          G.open = !closing;                               // open: the chickens may go out now; closed: shut again
           const F = closing ? FEET0 : FEET1;
           st.x = rowX() + OX + F[0]; st.y = rowY() + OY + F[1] + 1; st.dir = 'up'; st.moving = false;
           hold = { key: closing ? 'farmer_hold0' : 'farmer_hold', dir: 'up', open: !closing };   // he keeps standing exactly as the clip leaves him
@@ -7335,12 +7307,13 @@
     function holdSprite() {
       if (!hold) return null;
       const st = PLAYER.state;
-      if (st.moving || st.mounted || st.mountPhase !== 'none' || st.dir !== hold.dir || PEN.gateOpen !== hold.open) { hold = null; return null; }
+      if (st.moving || st.mounted || st.mountPhase !== 'none' || st.dir !== hold.dir || G.open !== hold.open) { hold = null; return null; }
       return hold.spr || PIXEL_ATLAS.sprites[hold.key] || null;
     }
     // v0.57: from inside, the clip (farmer behind the gate) is drawn after the fence row, so its gate leaf lies in front
-    const sortY = () => (inside ? PEN.yFront + 0.5 : PLAYER.state.y);
+    const sortY = () => (inside ? G.y + 0.5 : PLAYER.state.y);
     return { canStart, start, canClose, startClose, canStartIn, canCloseIn, startIn, update, clipFrame, holdSprite, sortY,
+      use: (g) => { G = g || PENS; }, holds: (id) => phase === 'clip' && G.id === id, lineY: () => G.y,
       active: () => phase !== 'off', hidesFarmer: () => phase === 'clip', OX, OY };
   })();
 
@@ -9430,7 +9403,7 @@
         cap.forEach((row, j) => { for (let i = 0; i < 4; i++) if (row[i] !== '.') { g.fillStyle = T[row[i]]; g.fillRect(x - 6 + [3, 6, 4][n] + i, y - 13 + [3, 3, 1][n] + j, 1, 1); } }); });
     }
     // where it stands when it is not in his hand; during the gate clip: beside him
-    const down = () => !hand ? HOME : (GATECLIP.hidesFarmer() ? { x: st().x + 17, y: st().y + (st().y > PEN.yFront ? 1 : -2) } : null);
+    const down = () => !hand ? HOME : (GATECLIP.hidesFarmer() ? { x: st().x + 17, y: st().y + (st().y > GATECLIP.lineY() ? 1 : -2) } : null);
     function pushDraw(dl) { const p = down(); if (p) dl.push({ type: 'basket', x: p.x, y: p.y, sortY: p.y }); }
 
     // ---- what he can do here and now ----
@@ -9522,6 +9495,7 @@
     // v0.34: the farmer (on foot) opens and closes the pen gate when he stands at it
     const atGate = () => !st.mounted && st.mountPhase === 'none' && PEN.nearGate(st.x, st.y);
     function toggleGate() {
+      if (!GATECLIP.active()) GATECLIP.use(null);
       if (PEN.gateOpen) {
         const gx = PEN.gateX + 8;
         if (st.x + 6 > gx && st.x - 6 < gx + 40 && st.y > PEN.yFront - 6 && st.y - 6 < PEN.yFront + 1) { GAME.showToast('STEP OUT OF THE GATEWAY'); return; }
@@ -9642,7 +9616,7 @@
        basket (v0.89): TAKE BASKET / PUT DOWN at the house, COLLECT at a nest of the shelf */
   const ACTIONS = (() => {
     const st = PLAYER.state;
-    const busy = () => st.mountPhase !== 'none' || PATHS.active() || PLOW.active() || GATECLIP.active() || COOPDOOR.active() || HOUSE.active();
+    const busy = () => st.mountPhase !== 'none' || PATHS.active() || FENCES.active() || PLOW.active() || GATECLIP.active() || COOPDOOR.active() || HOUSE.active();
     const list = {
       ride: {
         id: 'ride-btn', labels: { ride: ['RIDE'], off: ['GET', 'OFF'] }, calm: 'off',
@@ -9662,9 +9636,10 @@
           if (!busy() && !st.mounted && HOUSE.canEnter(st)) return 'house';
           if (busy() || st.mounted) return null;
           if (RIDE.atGate()) return GATE.busy() ? null : (PEN.gateOpen ? 'close' : 'open');
+          const fg = FENCES.nearGate(); if (fg) return fg.o ? 'close' : 'open';   // v0.205
           return COOPDOOR.canUse(st) ? 'enter' : null;
         },
-        run: (k) => { if (k === 'open' || k === 'close') RIDE.toggleGate(); else if (k === 'house' || HOUSE.visible()) HOUSE.toggle(); else COOPDOOR.toggle(st); }
+        run: (k) => { if (k === 'open' || k === 'close') { if (RIDE.atGate()) RIDE.toggleGate(); else FENCES.toggleGate(); } else if (k === 'house' || HOUSE.visible()) HOUSE.toggle(); else COOPDOOR.toggle(st); }
       },
       basket: {   // v0.89
         id: 'basket-btn', labels: { take: ['TAKE', 'BASKET'], put: ['PUT', 'DOWN'], collect: ['COLLECT'], full: ['BASKET', 'FULL'] }, calm: 'full',
@@ -9715,6 +9690,236 @@
       }
     }
     return { init, use, update };
+  })();
+
+  /* v0.205: FENCES - every player fences in what he likes, piece by piece (his order 2026-12-22: "a system to install it as I want, the area I want,
+     the gate anywhere, and the other fences are built on it"). SETTINGS > FENCES opens the building mode (the same handling as PATHS).
+     DATA (also for the MonoGame version): a net of nodes MX x MY px apart (node i, j = OX + i * MX, OY + j * MY, the ground line of a post);
+     a piece joins two nodes: level (kind 0, from i, j to the right) or upright (kind 1, from i, j downwards). Saved: [type, kind, i, j, state],
+     state 0 fence, 1 gate shut, 2 gate open. Posts, corners, joints, walls and shadows are all made from that list.
+     A NEW FENCE = one more line in TYPES with its own pictures (see wire()): nothing else changes. A gate stands only in a level piece (there is no side view of it yet). */
+  const FENCES = (() => {
+    const W = CONFIG.WORLD_W, H = CONFIG.WORLD_H, MX = 48, MY = 32, OX = 25, OY = 8, FH = 53, MAX = 1500;     // the net passes through the pen's front left corner post
+    const NX = Math.floor((W - 8 - OX) / MX), NY = Math.floor((H - 8 - OY) / MY), SP = PIXEL_ATLAS.sprites;
+    const TYPES = { 1: { name: 'FENCE', id: 'wire', make: wire } }, SHOW = [1];
+    let E = new Map(), ver = 0;                                    // key -> { t, k, i, j, g, o }
+    const key = (k, i, j) => (k * 1000 + j) * 1000 + i, nx = (i) => OX + i * MX, ny = (j) => OY + j * MY, get = (k, i, j) => E.get(key(k, i, j));
+
+    // ---- the pictures: cut out of the chicken pen's own fence
+    function cut(src, parts, w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); for (const [sx, sy, sw, sh, dx, dy] of parts) g.drawImage(src, sx, sy, sw, sh, dx, dy, sw, sh); return c; }
+    function wire(put) {
+      const B = SP.fence_back, F = SP.fence_front; if (!(B && F && SP.fence_sideLt && SP.fence_sideRt && SP.fence_sideLb && SP.fence_sideRb)) return false;
+      put('post', cut(B, [[49, 0, 8, FH, 0, 0]], 8, FH));
+      [57, 114, 170, 226].forEach((x, n) => put('rail' + n, cut(B, [[x, 0, 20, FH, 0, 0], [x + 28, 0, 20, FH, 20, 0]], 40, FH)));
+      for (const s of ['L', 'R']) {
+        const T = SP['fence_side' + s + 't'];
+        put('top' + s, cut(T, [[0, 1, 15, 19, 0, 0], [0, 24, 15, 13, 0, 19]], 15, MY)); put('run' + s, cut(T, [[0, 69, 15, 19, 0, 0], [0, 89, 15, 13, 0, 19]], 15, MY));
+        put('end' + s, cut(SP['fence_side' + s + 'b'], [[0, 0, 15, FH, 0, 0]], 15, FH));
+      }
+      put('gate', cut(F, [[136, 0, 57, FH, 0, 0]], 57, FH)); return true;
+    }
+    const done = {};
+    function ready(t) { return done[t] || (done[t] = TYPES[t].make((n, c) => { SP['fw_' + TYPES[t].id + '_' + n] = c; })); }
+    const reds = new Map();
+    function red(k) { const s = SP[k]; if (!reds.has(s)) { const c = cut(s, [[0, 0, s.width, s.height, 0, 0]], s.width, s.height), g = c.getContext('2d'); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(226,52,34,0.62)'; g.fillRect(0, 0, c.width, c.height); reds.set(s, c); } return reds.get(s); }
+
+    // ---- what stands: every piece Y-sorted on its own ground line
+    function build(M) {                                            // M: key -> piece; piece.ghost / piece.bad while it is only shown
+      const out = [], at = (k, i, j) => M.get(key(k, i, j)), nodes = new Map();
+      const push = (e, n, x, y, w, h, sortY, foot) => out.push({ type: 'fpiece', spriteKey: 'fw_' + TYPES[e.t].id + '_' + n, x, y, w, h, sortY, foot: foot && !e.ghost, ghost: e.ghost, bad: e.bad });
+      const node = (e, i, j) => { const q = j * 1000 + i, o = nodes.get(q); if (!o) nodes.set(q, { i, j, e }); else if (o.e.ghost && !e.ghost) o.e = e; };
+      const side = (i, j) => {                                     // the shaded side of an upright run looks into the enclosure: where its level pieces lead
+        let a = j, b = j, l = 0, r = 0; while (at(1, i, a - 1)) a--; while (at(1, i, b + 1)) b++;
+        for (let y = a; y <= b + 1; y++) { if (at(0, i - 1, y)) l++; if (at(0, i, y)) r++; } return l > r ? 'R' : 'L';
+      };
+      for (const e of M.values()) {
+        const x = nx(e.i), y = ny(e.j);
+        if (e.k === 0) {
+          node(e, e.i, e.j); node(e, e.i + 1, e.j);
+          if (e.g) out.push({ type: 'fpiece', gate: e, spriteKey: 'fw_' + TYPES[e.t].id + '_gate', x: x - 4, y: y - FH, w: 57, h: FH, sortY: y + 0.2, foot: !e.ghost && !e.o, ghost: e.ghost, bad: e.bad });
+          else push(e, 'rail' + ((e.i * 7 + e.j * 3) & 3), x + 4, y - FH, 40, FH, y, true);
+        } else { node(e, e.i, e.j); node(e, e.i, e.j + 1); push(e, (at(1, e.i, e.j - 1) ? 'run' : 'top') + side(e.i, e.j), x - 7, y - FH, 15, MY, y + 0.3, false); }
+      }
+      for (const n of nodes.values()) {
+        const up = at(1, n.i, n.j - 1), dn = at(1, n.i, n.j), l = at(0, n.i - 1, n.j), r = at(0, n.i, n.j), x = nx(n.i), y = ny(n.j), gate = (l && l.g) || (r && r.g); if (dn && up) continue;
+        if (gate && !up) continue;                                 // the gate brings its own posts
+        if (up && !gate) push(n.e, 'end' + side(n.i, n.j - 1), x - 7, y - FH, 15, FH, y + 0.5, true); else push(n.e, 'post', x - 4, y - FH, 8, FH, y + 0.1, true);
+      }
+      return out;
+    }
+    let items = [], iver = -1, all = null, base = null;
+    function withProps(props) {                                    // the world's things + the fences (one list for the drawing and the shadows)
+      if (!E.size && !on) return props; for (const t of SHOW) if (!ready(t)) return props;
+      if (iver !== ver || base !== props) { items = build(shown()); iver = ver; base = props; all = props.concat(items); }
+      return all;
+    }
+    function draw(g, p, cx, cy) {
+      const x = Math.round(p.x - cx), y = Math.round(p.y - cy); if (p.ghost) g.globalAlpha = 0.72;
+      if (p.gate && p.gate.o && !(GATECLIP.holds(p.gate))) { const f = SP.gate_open_flat, a = SP.gate_anim; if (f) g.drawImage(f, x - 3, y + 2); else if (a) g.drawImage(a[12], x - 1, y + 2); }
+      else if (!(p.gate && GATECLIP.holds(p.gate))) g.drawImage(p.bad ? red(p.spriteKey) : SP[p.spriteKey], x, y);        // while he works at the gate, his clip shows it
+      g.globalAlpha = 1;
+    }
+
+    // ---- the walls
+    const cross = (x, y, w, h, a, b, c, d) => x < a + c && x + w > a && y < b + d && y + h > b;
+    function hits(x, y, w, h) {
+      if (!E.size) return false;
+      for (let j = Math.floor((y - OY - 4) / MY); j <= Math.floor((y + h - OY + 4) / MY); j++) for (let i = Math.floor((x - OX - 8) / MX); i <= Math.floor((x + w - OX + 8) / MX); i++) {
+        const X = nx(i), Y = ny(j), a = get(0, i, j), b = get(1, i, j);
+        if (a && (a.g && a.o ? cross(x, y, w, h, X - 4, Y - 3, 8, 4) || cross(x, y, w, h, X + 44, Y - 3, 8, 4) : cross(x, y, w, h, X - 4, Y - 3, MX + 8, 4))) return true;
+        if (b && cross(x, y, w, h, X - 4, Y - 3, 9, MY + 4)) return true;
+      }
+      return false;
+    }
+    function free(k, i, j) {                                       // may a piece stand here?
+      if (i < 0 || j < 2 || i + (k ? 0 : 1) > NX || j + (k ? 1 : 0) > NY) return false;
+      const S = CONFIG.SURF, X = nx(i), Y = ny(j), n = 6, A = WHEAT.AREA, L = k ? MY : MX;
+      const x0 = k ? X - 4 : X + 5, y0 = k ? Y + 4 : Y - 3, w = k ? 9 : MX - 10, h = k ? MY - 8 : 4;
+      if (WORLD_GEN.hitsStatic(x0, y0, w, h, true)) return false;                                                      // trees, rocks, walls, the pen
+      for (const s of HAY.stacks) if (cross(x0, y0, w, h, s.x - 24, s.y - 8, 48, 12)) return false;
+      const inside = (a, b, c, d) => cross(x0, y0, w, h, a, b, c - a, d - b);
+      if (inside(PEN.x0 + 12, PEN.yBack, PEN.x1 - 12, PEN.yFront - 3) || inside(PEN.gateX - 6, PEN.yFront - 4, PEN.gateX + 62, PEN.yFront + 34)) return false;      // the pen, and room in front of its gate
+      if (inside(FARMHOUSE.x - 40, FARMHOUSE.y - 70, FARMHOUSE.x + 44, FARMHOUSE.y + 36)) return false;                // room in front of the house door
+      for (let q = 0; q <= n; q++) {
+        const x = k ? X : X + L * q / n, y = k ? Y + L * q / n : Y, s = WORLD_GEN.getSurfaceType(x, y); if (s !== S.GRASS && s !== S.YARD && s !== S.DIRT) return false;
+        if (WORLD_GEN.getWaterDist(x, y) < 6 || (x > A.x0 - 5 && x < A.x1 + 5 && y > A.y0 - 4 && y < A.y1 + 5)) return false;
+        for (const [a, b] of [[-4, -3], [4, -3], [-4, 2], [4, 2]]) if (FARMLAND.isOn(Math.floor((x + a) / FARMLAND.CW), Math.floor((y + b) / FARMLAND.CH))) return false;
+      }
+      return true;
+    }
+    function changed() { ver++; CHICKENS.reroute(); }
+
+    // ---- the gates: the farmer opens and shuts them himself with the pen gate's own clips (GATECLIP)
+    function gateAt(st) { let b = null, d = 1e9; for (const e of E.values()) if (e.g) { const q = Math.hypot(st.x - nx(e.i) - 24, st.y - ny(e.j)); if (Math.abs(st.x - nx(e.i) - 24) < 34 && Math.abs(st.y - ny(e.j)) < 26 && q < d) { d = q; b = e; } } return b; }
+    const nearGate = () => !E.size || PLAYER.state.mounted || PLAYER.state.mountPhase !== 'none' ? null : gateAt(PLAYER.state);
+    const work = (e) => ({ id: e, rx: nx(e.i) - 140, y: ny(e.j), back: ny(e.j) - 60, get open() { return e.o; }, set open(v) { e.o = v; changed(); }, busy: () => false });
+    function toggleGate() {
+      const e = nearGate(), st = PLAYER.state; if (!e || GATECLIP.active()) return;
+      if (e.o) {
+        const a = nx(e.i) + 4, Y = ny(e.j), inWay = (x, y, r) => x + r > a && x - r < a + 40 && y > Y - 6 && y < Y + 8;
+        if (inWay(st.x, st.y, 6)) { GAME.showToast('STEP OUT OF THE GATEWAY'); return; } if (inWay(HORSE.x, HORSE.y, 24)) { GAME.showToast('THE HORSE IS IN THE GATEWAY'); return; }
+      }
+      GATECLIP.use(work(e)); GAME.showToast(e.o ? 'CLOSING THE GATE' : 'OPENING THE GATE');
+      if (GATECLIP.canStart(st)) GATECLIP.start(st); else if (GATECLIP.canClose(st)) GATECLIP.startClose(st);
+      else if (GATECLIP.canStartIn(st)) GATECLIP.startIn(st, false); else if (GATECLIP.canCloseIn(st)) GATECLIP.startIn(st, true);
+      else { e.o = !e.o; changed(); AUDIO.playClothRustle(); GAME.save(); }
+    }
+
+    // ---- the building mode
+    let on = false, tool = 1, view = null, zoom0 = 1, first = null, hist = [], draft = null, fingers = new Map(), pan = null, last = null; const ui = {};      // tool: a type number, 'gate', 'erase', 'move'
+    const pack = () => [...E.values()].map((e) => [e.t, e.k, e.i, e.j, e.g ? (e.o ? 2 : 1) : 0]);
+    function unpack(l) {
+      const M = new Map(); if (!Array.isArray(l)) return M;
+      for (const a of l.slice(0, MAX)) { if (!Array.isArray(a) || !a.every(Number.isInteger) || !TYPES[a[0]]) continue; const [t, k, i, j, s] = a; if ((k !== 0 && k !== 1) || i < 0 || j < 0 || i > NX || j > NY) continue; M.set(key(k, i, j), { t, k, i, j, g: k === 0 && s > 0, o: k === 0 && s === 2 }); }
+      return M;
+    }
+    function shown() {                                             // what stands + what the finger is about to do
+      if (!draft) return E; const M = new Map(E);
+      for (const d of draft.list) { const q = key(d.k, d.i, d.j), e = E.get(q); if (draft.erase) { if (e) M.set(q, Object.assign({}, e, { bad: true })); } else if (!e || d.over) M.set(q, { t: d.t, k: d.k, i: d.i, j: d.j, g: d.g, o: false, ghost: true, bad: !e && !free(d.k, d.i, d.j) }); }
+      return M;
+    }
+    function pick(x, y) {                                          // the standing piece under the finger: the one in front
+      let b = null, f = -1e9;
+      for (const e of E.values()) { const X = nx(e.i), Y = ny(e.j), z = e.k ? Y + 16 : Y; if (z > f && (e.k ? Math.abs(x - X) < 9 && y > Y - FH && y < Y + MY + 4 : x > X && x < X + MX && y > Y - FH && y < Y + 6)) { b = e; f = z; } }
+      return b;
+    }
+    function nearest(x, y, level) {                                // the place of the net nearest to the finger
+      const u = (x - OX) / MX, v = (y - OY) / MY; if (level || Math.abs(v - Math.round(v)) * MY <= Math.abs(u - Math.round(u)) * MX) return { k: 0, i: Math.floor(u), j: Math.round(v) };
+      return { k: 1, i: Math.round(u), j: Math.floor(v) };
+    }
+    function begin(p) {
+      const t = typeof tool === 'number' ? tool : SHOW[0];
+      if (tool === 'erase') { draft = { erase: true, list: [], at: p }; sweep(p); }
+      else if (tool === 'gate') { draft = { gate: true, t, list: [] }; aim(p); }
+      else draft = { t, start: p, nodes: [[Math.round((p[0] - OX) / MX), Math.round((p[1] - OY) / MY)]], list: [] };
+      if (draft.nodes) one(p); ver++;
+    }
+    function one(p) { const e = pick(p[0], p[1]), n = e && e.g ? e : nearest(p[0], p[1]); draft.list = [{ t: draft.t, k: n.k, i: n.i, j: n.j, g: false, over: !!(e && e.g) }]; }      // only a tap: one piece (on a gate: a plain piece again)
+    function aim(p) { const e = pick(p[0], p[1]), n = e && e.k === 0 ? e : nearest(p[0], p[1], true); draft.list = [{ t: e && e.k === 0 ? e.t : draft.t, k: 0, i: n.i, j: n.j, g: true, over: !(E.get(key(0, n.i, n.j)) || {}).g }]; }
+    function sweep(p) { const a = draft.at, n = Math.max(1, Math.ceil(Math.hypot(p[0] - a[0], p[1] - a[1]) / 6)); for (let q = 1; q <= n; q++) { const e = pick(a[0] + (p[0] - a[0]) * q / n, a[1] + (p[1] - a[1]) * q / n); if (e && !draft.list.includes(e)) draft.list.push(e); } draft.at = p; }
+    function move(p) {
+      if (!draft) return; if (draft.erase) { sweep(p); ver++; return; } if (draft.gate) { aim(p); ver++; return; }
+      const N = draft.nodes, u = clamp((p[0] - OX) / MX, 0, NX), v = clamp((p[1] - OY) / MY, 0, NY); let was = N.length, go = true;
+      if (N.length === 1 && Math.hypot(p[0] - draft.start[0], p[1] - draft.start[1]) < 14) { one(p); ver++; return; }
+      while (go) {                                                 // from post to post after the finger; back over the last piece takes it away again
+        const [i, j] = N[N.length - 1], du = u - i, dv = v - j; go = false; let q = null;
+        if (Math.abs(du) > 0.62 && Math.abs(du) >= Math.abs(dv)) q = [i + Math.sign(du), j]; else if (Math.abs(dv) > 0.62) q = [i, j + Math.sign(dv)]; else if (Math.abs(du) > 0.62) q = [i + Math.sign(du), j];
+        if (!q) break; go = true; const b = N[N.length - 2]; if (b && b[0] === q[0] && b[1] === q[1]) N.pop(); else N.push(q); was = -1; if (N.length > 400) break;
+      }
+      if (N.length > 1) draft.list = N.slice(1).map((b, n) => { const a = N[n]; return a[1] === b[1] ? { t: draft.t, k: 0, i: Math.min(a[0], b[0]), j: a[1], g: false } : { t: draft.t, k: 1, i: a[0], j: Math.min(a[1], b[1]), g: false }; });
+      else if (was < 0) draft.list = []; ver++;
+    }
+    function finish() {
+      const d = draft; draft = null; ver++; if (!d) return; const old = pack(); let n = 0, no = 0;
+      if (d.erase) for (const e of d.list) { if (E.delete(key(e.k, e.i, e.j))) n++; }
+      else for (const q of d.list) {
+        const at = key(q.k, q.i, q.j), e = E.get(at); if (e && !q.over) { if (e.t !== q.t) { e.t = q.t; n++; } continue; }
+        if (!e && (!free(q.k, q.i, q.j) || E.size >= MAX)) { no++; continue; } E.set(at, { t: q.t, k: q.k, i: q.i, j: q.j, g: !!q.g, o: false }); n++;
+      }
+      if (n) { hist.push(old); changed(); if (d.erase) AUDIO.playGrassRustle(); else for (let i = 0; i < Math.min(3, n); i++) setTimeout(() => AUDIO.playFootstep('wood', false), i * 90); }
+      else if (no) GAME.showToast(E.size >= MAX ? 'NO MORE FENCES' : 'NO FENCE CAN STAND HERE'); refresh();
+    }
+    function undo() { if (!hist.length) return; E = unpack(hist.pop()); changed(); AUDIO.playGrassRustle(); refresh(); }
+    function refresh() {
+      ui.ov.classList.toggle('show', on); ui.panel.classList.toggle('show', on); document.getElementById('hud').classList.toggle('building', on); document.getElementById('touch-ui').classList.toggle('building', on); if (!on) return;
+      ui.mats.forEach((b) => b.el.classList.toggle('on', tool === b.tool)); ui.move.classList.toggle('on', tool === 'move'); ui.undo.disabled = !hist.length;
+      ui.hint.textContent = tool === 'move' ? 'DRAG TO LOOK AROUND' : (tool === 'gate' ? 'TAP A LEVEL PIECE TO PUT THE GATE THERE' : (tool === 'erase' ? 'TAP A PIECE OR DRAG OVER THE FENCE TO REMOVE IT' : 'TAP = ONE PIECE, DRAG = PIECE AFTER PIECE') + ' - TWO FINGERS MOVE THE VIEW');
+    }
+    function open() {
+      if (on) return; const st = PLAYER.state;
+      if (st.mountPhase !== 'none' || PATHS.active() || PLOW.active() || ERASE.active() || GATECLIP.active() || COOPDOOR.active() || COOPDOOR.inside() || HOUSE.active() || HOUSE.visible() || !SHOW.every(ready)) { GAME.showToast('NOT NOW'); return; }
+      on = true; first = pack(); hist = []; view = { x: st.x, y: st.y }; if (tool === 'move') tool = SHOW[0]; zoom0 = RENDERER.zoom(); RENDERER.setZoomIndex(0); swatches(); refresh(); ver++;
+    }
+    function close(keep) {
+      if (!on) return; on = false; draft = null; pan = null; fingers.clear(); hist = []; if (!keep) E = unpack(first); changed(); if (keep) settle();
+      RENDERER.setZoomIndex(zoom0); refresh(); if (keep) GAME.save();
+    }
+    function settle() {                                            // nobody stays standing inside a new fence (the farmer steps aside by himself)
+      if (!PLAYER.state.mounted) { HORSE.setCollider(false); if (hits(HORSE.x - 24, HORSE.y - 8, 48, 8)) { const r = WADE.rescue(HORSE.x, HORSE.y - 4, 48, 8, WADE.LIM.horse); if (r) { HORSE.x = r[0]; HORSE.y = r[1] + 4; } } HORSE.setCollider(true); }
+      for (const c of CHICKENS.list) if (hits(c.x - 4, c.y - 3, 8, 3)) { const r = WADE.rescue(c.x, c.y - 1.5, 9, 4, 0); if (r) { c.x = r[0]; c.y = r[1] + 1.5; } }
+    }
+    function swatches() {
+      for (const b of ui.mats) {
+        const g = b.el.querySelector('canvas').getContext('2d'), T = 'fw_' + TYPES[typeof b.tool === 'number' ? b.tool : SHOW[0]].id + '_'; g.fillStyle = '#5f7d31'; g.fillRect(0, 0, 60, 44);
+        if (b.tool === 'erase') { g.strokeStyle = '#ffd9c9'; g.lineWidth = 5; g.beginPath(); g.moveTo(20, 12); g.lineTo(40, 32); g.moveTo(40, 12); g.lineTo(20, 32); g.stroke(); }
+        else if (b.tool === 'gate') g.drawImage(SP[T + 'gate'], 0, 2, 57, 51, 2, -3, 57, 51);
+        else { g.drawImage(SP[T + 'rail0'], -30, -5); g.drawImage(SP[T + 'rail1'], 18, -5); g.drawImage(SP[T + 'post'], 10, -5); g.drawImage(SP[T + 'rail2'], 66, -5); }
+      }
+    }
+    function init() {
+      const $ = (i) => document.getElementById(i); ui.ov = $('fence-overlay'); ui.panel = $('fence-panel'); ui.hint = $('fence-hint'); ui.undo = $('fence-undo'); ui.move = $('fence-move');
+      ui.mats = [...SHOW, 'gate', 'erase'].map((t) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'path-mat'; b.innerHTML = `<canvas width="60" height="44"></canvas><span>${typeof t === 'number' ? TYPES[t].name : t.toUpperCase()}</span>`; $('fence-mats').appendChild(b); return { el: b, tool: t }; });
+      const tap = (el, f) => el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); AUDIO.unlock(); f(); refresh(); });
+      ui.mats.forEach((b) => tap(b.el, () => { tool = b.tool; })); tap(ui.move, () => { tool = 'move'; }); tap(ui.undo, undo); tap($('fence-done'), () => close(true)); tap($('fence-cancel'), () => close(false));
+      $('btn-fences').addEventListener('click', () => { AUDIO.unlock(); open(); });
+      const at = (e) => { const p = RENDERER.screenToWorld(e.clientX, e.clientY); return [p.x, p.y]; }, mid = () => { const f = [...fingers.values()]; return [f.reduce((a, q) => a + q[0], 0) / f.length, f.reduce((a, q) => a + q[1], 0) / f.length]; };
+      ui.ov.addEventListener('pointerdown', (e) => {
+        if (!on) return; e.preventDefault(); try { ui.ov.setPointerCapture(e.pointerId); } catch (x) { /* a made-up pointer */ }
+        fingers.set(e.pointerId, [e.clientX, e.clientY]);
+        if (fingers.size > 1 || tool === 'move') { draft = null; ver++; pan = mid(); } else if (!pan) { last = e; begin(at(e)); }
+      });
+      ui.ov.addEventListener('pointermove', (e) => {
+        if (!fingers.has(e.pointerId)) return; e.preventDefault(); fingers.set(e.pointerId, [e.clientX, e.clientY]);
+        if (pan) { const m = mid(), k = RENDERER.pixel(); view.x -= (m[0] - pan[0]) / k; view.y -= (m[1] - pan[1]) / k; pan = m; hold(); return; }
+        if (draft) { last = e; move(at(e)); }
+      });
+      const end = (e) => { if (!fingers.delete(e.pointerId)) return; if (pan) { if (!fingers.size) pan = null; else pan = mid(); return; } if (e.type === 'pointercancel') { draft = null; ver++; } else finish(); };
+      ui.ov.addEventListener('pointerup', end); ui.ov.addEventListener('pointercancel', end); refresh();
+    }
+    const hold = () => { view.x = clamp(view.x, 100, W - 100); view.y = clamp(view.y, 80, H - 80); };
+    function update(dt) {                                          // a fence drawn to the side of the screen takes the view along
+      if (!on || !draft || !last) return;
+      const r = ui.ov.getBoundingClientRect(), Q = 42, f = (v, a, b) => v < a + Q ? (v - a - Q) / Q : (v > b - Q ? (v - b + Q) / Q : 0), sx = f(last.clientX, r.left, r.right), sy = f(last.clientY, r.top, r.bottom);
+      if (!sx && !sy) return; view.x += sx * 170 * dt; view.y += sy * 170 * dt; hold(); const p = RENDERER.screenToWorld(last.clientX, last.clientY); move([p.x, p.y]);
+    }
+    function drawMark(g, cx, cy, vw, vh) {                         // the net: a small peg where a post may stand
+      if (!on) return; g.fillStyle = 'rgba(255,244,200,0.85)';
+      for (let j = Math.ceil((cy - OY) / MY); ny(j) < cy + vh; j++) for (let i = Math.ceil((cx - OX) / MX); nx(i) < cx + vw; i++) { if (i < 0 || j < 0 || i > NX || j > NY || WORLD_GEN.getWaterDist(nx(i), ny(j)) < 6) continue; g.fillRect(nx(i) - cx - 1, ny(j) - cy - 1, 2, 2); }
+    }
+    return {
+      init, open, close, undo, update, withProps, draw, drawMark, hits, free, nearGate, toggleGate, settle, active: () => on, view: () => on ? view : null, version: () => ver + (on ? 0.5 : 0), count: () => E.size, serialize: pack,
+      restore: (l) => { E = unpack(l); changed(); }
+    };
   })();
 
   /* ===========================================================================
@@ -11405,7 +11610,7 @@
       for (const p of props) {
         if (p.x + (p.w || 40) < cx - 8 || p.x > cx + vw + 8 || p.y + (p.h || 40) < cy - 30 || p.y > cy + vh + 30) continue;
         if (p.type === 'tree') { const c = crownOf((p.canopyW || p.w) * 0.74); L.drawImage(c, Math.round(p.cx - cx + 2 - c.width / 2), Math.round(p.cy - cy - c.height / 2)); }
-        else if (p.type === 'house' || p.type === 'coop' || p.type === 'fence' || p.type === 'penpiece' || (p.type === 'flora' && p.w >= 12) || p.type === 'stone' || p.type === 'boulder') {
+        else if (p.type === 'house' || p.type === 'coop' || p.type === 'fence' || p.type === 'penpiece' || (p.type === 'fpiece' && p.foot) || (p.type === 'flora' && p.w >= 12) || p.type === 'stone' || p.type === 'boulder') {
           if (p.type === 'flora' && (PATHS.hides(p.bx, p.by) || FARMLAND.isOn(Math.floor(p.bx / FARMLAND.CW), Math.floor(p.by / FARMLAND.CH)))) continue;
           const f = footOf(p.spriteKey); if (f) L.drawImage(f, Math.round(p.x - cx), Math.round(p.y - cy));
         }
@@ -11514,7 +11719,7 @@
         targetX = (850 + Math.sin(time * 0.24) * 195) - viewW * 0.5;
         targetY = (565 + Math.cos(time * 0.17) * 65) - viewH * 0.5;
       } else {
-        const pv = PATHS.view();   // v0.197: drawing paths: the view goes where he looks (the panel covers the bottom)
+        const pv = PATHS.view() || FENCES.view();   // v0.197: drawing paths: the view goes where he looks (the panel covers the bottom)
         targetX = (pv ? pv.x : PLAYER.state.x) - viewW * 0.5;
         targetY = (pv ? pv.y + 34 : PLAYER.state.y - 12) - viewH * 0.5;
       }
@@ -11696,7 +11901,7 @@
       let base = null, sig = '', snapT = -1e9, open = false;
       const big = document.getElementById('bigmap'), bigC = document.getElementById('bigmap-canvas');
       const bg = bigC.getContext('2d');
-      const signature = () => FARMLAND.count() + '|' + PATHS.version() + '|' + WHEAT.plots.map(p => p.stage).join('') + '|' +
+      const signature = () => FARMLAND.count() + '|' + PATHS.version() + '|' + FENCES.version() + '|' + WHEAT.plots.map(p => p.stage).join('') + '|' +
         HAY.stacks.map(h => Math.round(h.x) + ':' + h.amt).join(',') + '|' + PEN.gateOpen + '|' + ((PIXEL_ATLAS.sprites.farmhouse || {})._ext || '');   // v0.180: + the house's look
       function snapshot(tod) {
         const W = CONFIG.WORLD_W, H = CONFIG.WORLD_H;
@@ -11869,12 +12074,12 @@
 
       FARMLAND.draw(ctx, cx, cy, viewW, viewH);     // v0.39: plowed ground (under everything, flowers included)
       WHEAT.drawSoil(ctx, cx, cy, viewW, viewH);   // v0.38: plowed soil of the wheat plots
-      if (!SNAP) { PLOW.drawMark(ctx, cx, cy); ERASE.drawMark(ctx, cx, cy); PATHS.drawMark(ctx, cx, cy, viewW, viewH); }   // v0.39 / v0.42: marks being dragged
+      if (!SNAP) { PLOW.drawMark(ctx, cx, cy); ERASE.drawMark(ctx, cx, cy); PATHS.drawMark(ctx, cx, cy, viewW, viewH); FENCES.drawMark(ctx, cx, cy, viewW, viewH); }   // v0.39 / v0.42: marks being dragged
       if (!SNAP) { WEATHER.step(Math.min(0.05, time - (render._t || time)), cx, cy, viewW, viewH); render._t = time; WEATHER.drawGround(ctx, cx, cy, viewW, viewH); }   // v0.124: puddles, rings on the water, splashes
 
       // 4. Y-Sorted Props & Our High-Detail 32x42 Custom Farmer!
       const drawList = [];
-      const props = WORLD_GEN.getProps();
+      const props = FENCES.withProps(WORLD_GEN.getProps());   // v0.205
       for (let i = 0; i < props.length; i++) {
         const p = props[i];
         if (p.x + (p.w || 124) < cx || p.x - 16 > cx + viewW || p.y + (p.h || 62) < cy || p.y - 24 > cy + viewH) continue;   // v0.23: tall trees use their own height
@@ -12093,6 +12298,8 @@
           const ps = PIXEL_ATLAS.sprites[item.spriteKey];
           if (ps && item.cw) ctx.drawImage(ps, 0, 0, item.cw, ps.height, Math.round(item.x - cx), Math.round(item.y - cy), item.cw, ps.height);
           else if (ps) ctx.drawImage(ps, Math.round(item.x - cx), Math.round(item.y - cy));
+        } else if (item.type === 'fpiece') {
+          FENCES.draw(ctx, item, cx, cy);   // v0.205
         } else if (item.type === 'penside') {
           const bs = PIXEL_ATLAS.sprites[item.spriteKey];
           if (bs) {
@@ -12105,10 +12312,10 @@
         } else if (item.type === 'pengate') {
           // v0.36: the whole front fence row; open = the same row without the gate leaf (until the gate video)
           const gk = GATE.frame(), ga = PIXEL_ATLAS.sprites.gate_anim;   // v0.44: animated gate leaf over the row without its leaf
-          const fs = PIXEL_ATLAS.sprites[(gk !== null && ga) || PEN.gateOpen || GATECLIP.hidesFarmer() ? 'fence_frontOpen' : 'fence_front'];
+          const fs = PIXEL_ATLAS.sprites[(gk !== null && ga) || PEN.gateOpen || GATECLIP.holds(null) ? 'fence_frontOpen' : 'fence_front'];
           if (fs) ctx.drawImage(fs, Math.round(item.x - cx), Math.round(item.y - cy));
           const flat = PIXEL_ATLAS.sprites.gate_open_flat;
-          if (GATECLIP.hidesFarmer()) { /* the clip (drawn with the farmer, Y-sorted) holds the gate */ }
+          if (GATECLIP.holds(null)) { /* the clip (drawn with the farmer, Y-sorted) holds the gate */ }
           else if (gk === 12 && flat) ctx.drawImage(flat, Math.round(item.x + GATECLIP.OX - cx), Math.round(item.y + GATECLIP.OY - cy));   // v0.45: open = folded flat, as the farmer leaves it
           else if (gk !== null && ga && ga[gk]) ctx.drawImage(ga[gk], Math.round(item.x + 135 - cx), Math.round(item.y + 2 - cy));   // aligned on the row's gate (tools/build_gate.py)
         } else if (item.type === 'coop') {
@@ -12714,6 +12921,7 @@
           nests: NESTS.serialize(),   // v0.79: the eggs and the hens' laying hours
           basket: BASKET.serialize(),   // v0.89
           dog: DOG.serialize(),   // v0.187
+          fences: FENCES.serialize(),   // v0.205: [type, kind, i, j, state] each
           paths: PATHS.serialize(),   // v0.197: his roads: [material, width, x, y, x, y...] each
           ui: { zoom: zoomIndex, minimap: minimapOpen, skin: SKINS.id(), light: lightOn }
         };
@@ -12734,7 +12942,7 @@
       CLOCK.restore(d.clock);
       WHEAT.restore(d.wheat);
       HAY.restore(d.hay);   // v0.40: before the horse / farmer / chickens, so their spots are checked against the piles
-      FARMLAND.restore(d.farm, d.farmGW); PATHS.restore(d.paths);   // v0.197   // v0.39   // v0.38: an old save without wheat = the demo plots, sown relative to the restored clock
+      FARMLAND.restore(d.farm, d.farmGW); PATHS.restore(d.paths); FENCES.restore(d.fences);   // v0.197   // v0.39   // v0.38: an old save without wheat = the demo plots, sown relative to the restored clock
       if (d.ui) {
         if (Number.isInteger(d.ui.zoom) && d.ui.zoom >= 0 && d.ui.zoom < CONFIG.ZOOMS.length) zoomIndex = d.ui.zoom;
         if (typeof d.ui.minimap === 'boolean') minimapOpen = d.ui.minimap;
@@ -12835,7 +13043,7 @@
         const setOpen = (v) => { sm.classList.toggle('open', v); sb.classList.toggle('active', v); sb.setAttribute('aria-expanded', v); document.getElementById('hud').classList.toggle('menu', v); if (!v) skinsOpen(false); };
         sb.addEventListener('click', () => { AUDIO.unlock(); setOpen(!sm.classList.contains('open')); });
         document.getElementById('btn-erase').addEventListener('click', () => setOpen(false));
-        document.getElementById('btn-paths').addEventListener('click', () => setOpen(false));   // v0.197
+        document.getElementById('btn-fences').addEventListener('click', () => setOpen(false)); document.getElementById('btn-paths').addEventListener('click', () => setOpen(false));   // v0.197
         document.getElementById('btn-hen').addEventListener('click', () => { AUDIO.unlock(); setOpen(false); showZoneToast(NESTS.test()); });   // v0.80: TEST ONLY
         document.getElementById('game-canvas').addEventListener('pointerdown', () => setOpen(false));
       }
@@ -12934,6 +13142,7 @@
       }
       PARTICLES.update(dt, time);
       PATHS.update(dt);   // v0.197
+      FENCES.update(dt);   // v0.205
       RENDERER.updateCamera(dt, !started, time);
 
       const waterProx = WORLD_GEN.getWaterProximity(PLAYER.state.x, PLAYER.state.y);
@@ -12960,6 +13169,7 @@
       PLOW.init();   // v0.39
       ERASE.init();  // v0.42
       PATHS.init();  // v0.197
+      FENCES.init();  // v0.205
       bindUI();
       ACTIONS.init();   // v0.66
       HOUSE.init();   // v0.146
