@@ -2127,6 +2127,7 @@
      what lies under shows: dark turf in thick grass, dry thatch, then the earth. Broad slow noise bends the colour (deep green ->
      olive -> straw) and the light. A small fixed palette, whole pixels: it stays pixel art.
      density() = how thick the grass is: thin where people and animals walk (roads, doors, the pen), patchy on the farm, thick outside. */
+  /* v0.209: the ground of v0.194 - v0.206 again, whole (his order 2026-12-22): v0.207 / v0.208 are only in their commits */
   const TURF = (() => {
     const N = 384, LAYERS = 4, rank = [], lum = [];
     const G = [   // four grasses, dark -> light
