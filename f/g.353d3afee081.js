@@ -1628,10 +1628,11 @@
     }
     // v0.41: FOREST - Gemini trees / plants / rocks, 1 game px per Gemini block (tools/build_flora_js.py): name -> [png, ax, ay, tw, w, h]
     // (ax, ay) = the point standing on the ground, tw = trunk / base width. Loaded into sprites['fl_' + name].
-    const FLORA_B64 = {"birch_big1":["@7:6",38,125,17,79,131],"birch_big2":["@7:7",48,125,22,98,131],"birch_big3":["@7:8",29,122,12,60,127],"birch_mid1":["@7:9",26,96,12,64,101],"birch_mid2":["@7:10",32,95,17,63,100],"birch_mid3":["@7:11",39,97,25,79,102],"birch_small1":["@7:12",19,77,8,38,81],"birch_small2":["@7:13",26,67,15,52,70],"birch_small3":["@7:14",21,64,12,48,67],"maple_big1":["@7:15",42,123,17,84,128],"maple_big2":["@7:16",46,122,23,95,127],"maple_big3":["@7:17",42,123,20,98,128],"maple_mid1":["@7:18",48,95,27,97,99],"maple_mid2":["@7:19",34,103,20,85,108],"maple_mid3":["@7:20",32,108,13,65,113],"maple_small1":["@7:21",20,61,7,41,64],"maple_small2":["@7:22",29,61,12,59,64],"maple_small3":["@7:23",20,61,10,40,64],"oak_big1":["@7:24",48,121,33,100,126],"oak_big2":["@7:25",48,123,40,97,128],"oak_big3":["@7:26",39,121,18,78,126],"oak_mid1":["@7:27",34,99,27,79,104],"oak_mid2":["@7:28",46,99,27,94,104],"oak_mid3":["@7:29",34,99,20,68,104],"oak_small1":["@7:30",22,71,12,45,75],"oak_small2":["@7:31",22,71,10,45,75],"oak_small3":["@7:32",29,68,12,59,71],"pine_big1":["@7:33",34,125,23,70,131],"pine_big2":["@7:34",42,125,30,83,131],"pine_big3":["@7:35",32,126,20,71,132],"pine_mid1":["@7:36",34,105,18,68,110],"pine_mid2":["@7:37",34,105,20,68,110],"pine_mid3":["@7:38",36,106,23,69,111],"pine_small1":["@7:39",24,72,17,50,76],"pine_small2":["@7:40",15,81,12,31,85],"pine_small3":["@7:41",24,72,17,50,76],"oak_try1":["@7:42",86,128,42,163,129],"birch3":["@7:43",16,60,4,35,61],"willow1":["@7:44",53,125,53,106,126],"willow2":["@7:45",25,95,15,71,96],"willow3":["@8:0",20,61,6,45,62],"sapling_oak":["@8:1",8,39,18,18,40],"sapling_spruce":["@8:2",8,32,18,18,33],"sapling_birch":["@8:3",8,41,17,17,42],"sapling_maple":["@8:4",8,38,18,18,39],"sapling_willow":["@8:5",8,33,17,17,34],"berry_bush":["@8:6",20,35,42,42,36],"flower_bush":["@8:7",20,35,42,42,36],"fern":["@8:8",20,35,41,41,36],"stump":["@8:9",21,26,43,43,27],"mush_brown":["@8:10",4,7,10,10,8],"mush_red":["@8:11",5,9,11,11,10],"rock_moss":["@8:12",6,8,13,13,9],"pebbles":["@8:13",4,7,10,10,8],"flowers_yellow":["@8:14",6,8,12,12,9],"flowers_purple":["@8:15",6,8,12,12,9],"grass_tuft":["@8:16",6,10,12,12,11],"branch":["@8:17",6,10,12,12,11],"log_mossy":["@8:18",14,18,28,28,19],"log_hollow":["@8:19",12,18,25,25,19],"stump_broken":["@8:20",12,27,25,25,28],"root_upturned":["@8:21",16,31,32,32,32],"rock_big1":["@8:22",16,27,33,33,28],"rock_big2":["@8:23",14,29,30,30,30],"rock_big3":["@8:24",20,15,42,42,16],"rock_big4":["@8:25",18,26,36,36,27],"rock_big5":["@8:26",16,24,33,33,25],"rock_big6":["@8:27",18,28,37,37,29],"rock_round":["@8:28",4,6,8,8,7],"rock_flat":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAFCAYAAAB4ka1VAAAAkklEQVR4Xi2NQQqCQABF34wJRYusuUUrbxHerkVBumkXdJVaFBijIigRgdE2EGNyQust/ubB+4I/QbCwSEHT1FTVE33RolP9hNHKmrcB0SKtBUeisytRvEGEy7UdTYfoJMObjJHOgCQtcF2XvCyR2/2Ow/GEUgpvprjdH6R5wYeWV938Ljrmvm9NbcChr6TxuXdfYYM4Bo8+AOUAAAAASUVORK5CYII=",4,4,8,8,5],"rock_cracked":["@8:29",6,10,13,13,11],"rock_mossy":["@8:30",4,5,9,9,6],"rock_mossy_fern":["@8:31",6,9,13,13,10],"rock_sandy":["@8:32",4,6,9,9,7],"rock_pebbles4":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAYAAAD+Bd/7AAAAoUlEQVR4XmNgYGBgYOXk/C8eJvsfxEYHLIxsTP8z8ksYXrx7x7CaYSqDQYH2/4nMZgyXLjxk6Pt2mYERpIOZgen/X6Z/DAz/GBjVOTn+Z9hYMHz9zcIw/fNRBkbNdPX/tVJeDHvPv2DY/HUfw6vdLxkZRBkg1r1mYGR6dPsWw53nnxkevn/DwP2LEyy+qzGbodbbEZuTICDESeu/o5E62BQACPs14QD7giYAAAAASUVORK5CYII=",4,5,8,8,6],"rock_wet_dark":["@8:33",5,7,11,11,8],"rock_pointed":["@8:34",4,6,8,8,7],"rock_pair_grass":["@8:35",4,7,10,10,8]};
+    const FLORA_B64 = {"bush_berry1":["@7:6",34,43,55,69,47],"bush_berry2":["@7:7",28,39,44,55,43],"bush_green1":["@7:8",35,43,49,62,47],"bush_green2":["@7:9",24,30,38,48,34],"bush_white":["@7:10",34,46,56,71,50],"bush_yellow":["@7:11",30,41,48,61,45],"buttercup1":["@7:12",8,11,13,17,13],"buttercup2":["@7:13",10,15,16,21,17],"clover1":["@7:14",8,11,12,16,13],"clover2":["@7:15",12,17,19,24,19],"clover_patch":["@7:16",20,16,32,41,18],"cornflower1":["@7:17",6,11,9,12,13],"cornflower2":["@7:18",10,19,18,23,21],"daisy1":["@7:19",6,11,10,13,13],"daisy2":["@7:20",10,20,17,22,22],"fern_full":["@7:21",29,45,48,60,49],"fern_small":["@7:22",14,23,21,27,27],"fern_wide":["@7:23",32,33,45,57,37],"grass_mid":["@7:24",20,29,32,41,31],"grass_short":["@7:25",15,17,24,30,19],"grass_tall":["@7:26",20,42,36,45,44],"grass_wild1":["@7:27",6,10,9,12,12],"grass_wild2":["@7:28",10,15,16,20,17],"poppy1":["@7:29",8,12,12,15,14],"poppy2":["@7:30",10,20,16,21,22],"young_birch":["@7:31",15,51,24,31,55],"young_maple":["@7:32",18,51,29,37,55],"young_oak":["@7:33",16,48,25,32,52],"young_pine":["@7:34",18,49,28,36,53],"birch_big1":["@7:35",38,125,17,79,131],"birch_big2":["@7:36",48,125,22,98,131],"birch_big3":["@7:37",29,122,12,60,127],"birch_mid1":["@7:38",26,96,12,64,101],"birch_mid2":["@7:39",32,95,17,63,100],"birch_mid3":["@7:40",39,97,25,79,102],"birch_small1":["@7:41",19,77,8,38,81],"birch_small2":["@7:42",26,67,15,52,70],"birch_small3":["@7:43",21,64,12,48,67],"maple_big1":["@7:44",42,123,17,84,128],"maple_big2":["@7:45",46,122,23,95,127],"maple_big3":["@7:46",42,123,20,98,128],"maple_mid1":["@7:47",48,95,27,97,99],"maple_mid2":["@7:48",34,103,20,85,108],"maple_mid3":["@7:49",32,108,13,65,113],"maple_small1":["@7:50",20,61,7,41,64],"maple_small2":["@7:51",29,61,12,59,64],"maple_small3":["@7:52",20,61,10,40,64],"oak_big1":["@7:53",48,121,33,100,126],"oak_big2":["@7:54",48,123,40,97,128],"oak_big3":["@7:55",39,121,18,78,126],"oak_mid1":["@7:56",34,99,27,79,104],"oak_mid2":["@7:57",46,99,27,94,104],"oak_mid3":["@7:58",34,99,20,68,104],"oak_small1":["@7:59",22,71,12,45,75],"oak_small2":["@7:60",22,71,10,45,75],"oak_small3":["@7:61",29,68,12,59,71],"pine_big1":["@7:62",34,125,23,70,131],"pine_big2":["@7:63",42,125,30,83,131],"pine_big3":["@7:64",32,126,20,71,132],"pine_mid1":["@7:65",34,105,18,68,110],"pine_mid2":["@7:66",34,105,20,68,110],"pine_mid3":["@7:67",36,106,23,69,111],"pine_small1":["@7:68",24,72,17,50,76],"pine_small2":["@7:69",15,81,12,31,85],"pine_small3":["@7:70",24,72,17,50,76],"oak_try1":["@7:71",82,123,68,163,129],"birch3":["@7:72",16,60,4,35,61],"willow1":["@7:73",53,125,53,106,126],"willow2":["@7:74",25,95,15,71,96],"willow3":["@8:0",20,61,6,45,62],"sapling_oak":["",8,39,18,18,40],"sapling_spruce":["",8,32,18,18,33],"sapling_birch":["",8,41,17,17,42],"sapling_maple":["",8,38,18,18,39],"sapling_willow":["",8,33,17,17,34],"berry_bush":["",20,35,42,42,36],"flower_bush":["",20,35,42,42,36],"fern":["",20,35,41,41,36],"stump":["@8:1",21,26,43,43,27],"mush_brown":["@8:2",4,7,10,10,8],"mush_red":["@8:3",5,9,11,11,10],"rock_moss":["@8:4",6,8,13,13,9],"pebbles":["@8:5",4,7,10,10,8],"flowers_yellow":["",6,8,12,12,9],"flowers_purple":["",6,8,12,12,9],"grass_tuft":["",6,10,12,12,11],"branch":["@8:6",6,10,12,12,11],"log_mossy":["@8:7",14,18,28,28,19],"log_hollow":["@8:8",12,18,25,25,19],"stump_broken":["@8:9",12,27,25,25,28],"root_upturned":["@8:10",16,31,32,32,32],"rock_big1":["@8:11",16,27,33,33,28],"rock_big2":["@8:12",14,29,30,30,30],"rock_big3":["@8:13",20,15,42,42,16],"rock_big4":["@8:14",18,26,36,36,27],"rock_big5":["@8:15",16,24,33,33,25],"rock_big6":["@8:16",18,28,37,37,29],"rock_round":["@8:17",4,6,8,8,7],"rock_flat":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAFCAYAAAB4ka1VAAAAkklEQVR4Xi2NQQqCQABF34wJRYusuUUrbxHerkVBumkXdJVaFBijIigRgdE2EGNyQust/ubB+4I/QbCwSEHT1FTVE33RolP9hNHKmrcB0SKtBUeisytRvEGEy7UdTYfoJMObjJHOgCQtcF2XvCyR2/2Ow/GEUgpvprjdH6R5wYeWV938Ljrmvm9NbcChr6TxuXdfYYM4Bo8+AOUAAAAASUVORK5CYII=",4,4,8,8,5],"rock_cracked":["@8:18",6,10,13,13,11],"rock_mossy":["@8:19",4,5,9,9,6],"rock_mossy_fern":["@8:20",6,9,13,13,10],"rock_sandy":["@8:21",4,6,9,9,7],"rock_pebbles4":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAYAAAD+Bd/7AAAAoUlEQVR4XmNgYGBgYOXk/C8eJvsfxEYHLIxsTP8z8ksYXrx7x7CaYSqDQYH2/4nMZgyXLjxk6Pt2mYERpIOZgen/X6Z/DAz/GBjVOTn+Z9hYMHz9zcIw/fNRBkbNdPX/tVJeDHvPv2DY/HUfw6vdLxkZRBkg1r1mYGR6dPsWw53nnxkevn/DwP2LEyy+qzGbodbbEZuTICDESeu/o5E62BQACPs14QD7giYAAAAASUVORK5CYII=",4,5,8,8,6],"rock_wet_dark":["@8:22",5,7,11,11,8],"rock_pointed":["@8:23",4,6,8,8,7],"rock_pair_grass":["@8:24",4,7,10,10,8]};
     function loadFlora() {
       for (const name in FLORA_B64) {
-        const f = FLORA_B64[name], img = new Image();
+        const f = FLORA_B64[name]; if (!f[0]) continue;      // v0.222: an old plant, only a name for a place (FOREST.plants)
+        const img = new Image();
         img.onload = () => {
           const c = make(img.width, img.height, (g) => {
             g.drawImage(img, 0, 0);
@@ -1804,13 +1805,13 @@
     }
     // v0.34: pen fence pieces (from the Gemini fence picture, 1:1 pixel grid, shortened to 38px by removing rows - tools/build_fence.py)
     const FENCE_B64 = {
-      back: "@8:36",
-      front: "@8:37",
-      frontOpen: "@8:38",
-      sideLt: "@8:39",
-      sideLb: "@8:40",
-      sideRt: "@8:41",
-      sideRb: "@8:42"
+      back: "@8:25",
+      front: "@8:26",
+      frontOpen: "@8:27",
+      sideLt: "@8:28",
+      sideLb: "@8:29",
+      sideRt: "@8:30",
+      sideRb: "@8:31"
     };
     function loadFence() {
       for (const k in FENCE_B64) {
@@ -1878,40 +1879,40 @@
 
     // ---- v0.25: chickens (hen and rooster) - side view facing LEFT (right = mirrored), from Gemini in-place videos ----
     // each sheet = 8 walk frames + 6 run frames in one row; frame 0 = standing pose until the peck videos arrive
-    const CUSTOM_HEN_SIDE_RUN_B64 = "@8:43";   // v0.94
-    const CUSTOM_HEN_FRONTDIAG_RUN_B64 = "@8:44";   // v0.95
-    const CUSTOM_ROOSTER_FRONTDIAG_WALK_B64 = "@8:45";   // v0.96
-    const CUSTOM_ROOSTER_FRONTDIAG_PECK_B64 = "@8:46";   // v0.97
-    const CUSTOM_ROOSTER_FRONTDIAG_RUN_B64 = "@8:47";   // v0.100
-    const CUSTOM_HEN_BACKDIAG_PECK_B64 = "@8:48";
-    const CUSTOM_HEN_BACKDIAG_RUN_B64 = "@8:49";
-    const CUSTOM_HEN_BACKDIAG_WALK_B64 = "@13:0";   // v0.101
-    const CUSTOM_ROOSTER_BACKDIAG_WALK_B64 = "@13:1";   // v0.106
-    const CUSTOM_ROOSTER_BACKDIAG_PECK_B64 = "@13:2";   // v0.107
-    const CUSTOM_ROOSTER_BACKDIAG_RUN_B64 = "@13:3";   // v0.108
-    const CUSTOM_HEN_B64 = "@13:4";
+    const CUSTOM_HEN_SIDE_RUN_B64 = "@8:32";   // v0.94
+    const CUSTOM_HEN_FRONTDIAG_RUN_B64 = "@8:33";   // v0.95
+    const CUSTOM_ROOSTER_FRONTDIAG_WALK_B64 = "@8:34";   // v0.96
+    const CUSTOM_ROOSTER_FRONTDIAG_PECK_B64 = "@8:35";   // v0.97
+    const CUSTOM_ROOSTER_FRONTDIAG_RUN_B64 = "@8:36";   // v0.100
+    const CUSTOM_HEN_BACKDIAG_PECK_B64 = "@8:37";
+    const CUSTOM_HEN_BACKDIAG_RUN_B64 = "@8:38";
+    const CUSTOM_HEN_BACKDIAG_WALK_B64 = "@8:39";   // v0.101
+    const CUSTOM_ROOSTER_BACKDIAG_WALK_B64 = "@8:40";   // v0.106
+    const CUSTOM_ROOSTER_BACKDIAG_PECK_B64 = "@8:41";   // v0.107
+    const CUSTOM_ROOSTER_BACKDIAG_RUN_B64 = "@8:42";   // v0.108
+    const CUSTOM_HEN_B64 = "@8:43";
     // v0.26: rooster stand (1) + peck (16) + look around (10) frames, 32x27, from the rooster peck video (12 fps: every 2nd video frame)
-    const CUSTOM_ROOSTER_PECK_B64 = "@13:5";
+    const CUSTOM_ROOSTER_PECK_B64 = "@13:0";
     // v0.27: hen stand (1) + peck (11) + look around (8) frames, 24x23, from the hen peck video (12 fps)
-    const CUSTOM_HEN_PECK_B64 = "@13:6";
-    const CUSTOM_ROOSTER_B64 = "@13:7";
+    const CUSTOM_HEN_PECK_B64 = "@13:1";
+    const CUSTOM_ROOSTER_B64 = "@13:2";
     // v0.30: back-view chicken sheets (Gemini back stills -> in-place videos 1000144504/06 walk, 1000144509/10 peck)
-    const CUSTOM_HEN_BACK_WALK_B64 = "@13:8";
-    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@13:9";
-    const CUSTOM_HEN_BACK_PECK_B64 = "@13:10";
+    const CUSTOM_HEN_BACK_WALK_B64 = "@13:3";
+    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@13:4";
+    const CUSTOM_HEN_BACK_PECK_B64 = "@13:5";
     // v0.31: back-view RUN sheets (6 frames, videos 1000144609 hen / 1000144610 rooster)
-    const CUSTOM_HEN_BACK_RUN_B64 = "@13:11";
-    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@13:12";
+    const CUSTOM_HEN_BACK_RUN_B64 = "@13:6";
+    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@13:7";
     // v0.32: FRONT view (walking toward the camera) - hen only so far (videos 1000144620 walk, 1000144621/22 peck+look)
-    const CUSTOM_HEN_FRONT_WALK_B64 = "@13:13";
-    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@13:14";   // v0.74 (video 1000146458)
-    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@13:15";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
-    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@13:16";   // v0.76 (video 1000146460)
-    const CUSTOM_HEN_FRONT_RUN_B64 = "@13:17";   // v0.77 (video 1000146462)
-    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@14:0";   // v0.78: 8 walk + 1 standing (video 1000146464)
-    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@14:1";   // v0.93
-    const CUSTOM_HEN_FRONT_PECK_B64 = "@14:2";
-    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@14:3";
+    const CUSTOM_HEN_FRONT_WALK_B64 = "@13:8";
+    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@13:9";   // v0.74 (video 1000146458)
+    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@13:10";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
+    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@13:11";   // v0.76 (video 1000146460)
+    const CUSTOM_HEN_FRONT_RUN_B64 = "@13:12";   // v0.77 (video 1000146462)
+    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@13:13";   // v0.78: 8 walk + 1 standing (video 1000146464)
+    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@13:14";   // v0.93
+    const CUSTOM_HEN_FRONT_PECK_B64 = "@13:15";
+    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@13:16";
     function loadChickens() {
       const one = (b64, FW, FH, AX, AY, key) => {
         const img = new Image();
@@ -2025,12 +2026,12 @@
      =========================================================================== */
   const SKINS = (() => {
     const FW = 48, FH = 60;
-    const FARMER_PARTS_B64 = "@14:4";
-    const FARMER_PARTS_B64_GATE = "@14:5";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
-    const FARMER_PARTS_B64_COOP = "@14:6";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
-    const FARMER_PARTS_B64_RIDER = "@14:7";   // v0.71: riding (side, back, front: standing then walking)
-    const FARMER_PARTS_B64_PLOW = "@14:8";   // v0.73: plowing (the U-turn; below it side, front, back)
-    const FARMER_PARTS_B64_BASKET = "@14:9";   // v0.89
+    const FARMER_PARTS_B64 = "@13:17";
+    const FARMER_PARTS_B64_GATE = "@14:0";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
+    const FARMER_PARTS_B64_COOP = "@14:1";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
+    const FARMER_PARTS_B64_RIDER = "@14:2";   // v0.71: riding (side, back, front: standing then walking)
+    const FARMER_PARTS_B64_PLOW = "@14:3";   // v0.73: plowing (the U-turn; below it side, front, back)
+    const FARMER_PARTS_B64_BASKET = "@14:4";   // v0.89
     const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER, FARMER_PARTS_B64_PLOW, FARMER_PARTS_B64_BASKET];
     // sprites (second name = its mirror), frame size, part map, place of the first frame in it (the others follow to the right)
     const SHEETS = ['right_walk8|left_walk8', 'right_idle6|left_idle6', 'down_walk8', 'down_idle6', 'up_walk8', 'up_idle6',
@@ -3251,6 +3252,7 @@
         const i = y * W + x; if (surfaceMap[i] !== SURF.YARD) continue;
         if (TURF.density(x, y, waterDistHalf[i] * 0.5, roadDistHalf[i] * 0.5, farmArea(x, y), trodden(x, y), 0) > 0.52) surfaceMap[i] = SURF.GRASS;
       }
+      FOREST.plants(props, colliders, { W, H, surfaceMap, SURF, getWaterDist, getRoadDist }, flowers); flowers = [];      // v0.222
       if (window.PF_BAKE) window.PF_BAKE({ W, H, ground: terrainCanvas, surfaceMap, waterDistHalf, roadDistHalf, things: JSON.stringify({ foam: foamPoints, flowers, ripples: pondRipples,
         props, colliders, streams: currentStreams.map((q) => Object.assign({}, q, { spline: 0 })), prox: Array.from(waterProxGrid) }) });
       }
@@ -7274,7 +7276,58 @@
         if (!ok(x, y, 12, 14) || !free(x, y, 11) || L.busy(x, y) || near(x - 5, y - 3, 10, 5)) continue; item(nm, x, y);
       }
     }
-    return { build, south, shape, clearOf, count: () => count };
+    /* v0.222: THE SMALL PLANTS OF SUMMER (Gemini, assets/plants/summer, in the trees' style). Everything above still places the old names (berry_bush, fern,
+       grass_tuft...); at the very end each becomes one of the new shapes of its kind, never the same as one close by. Then drifts of wild flowers and some grass
+       in the open places, and tall grass near the water. */
+    const NEW = {
+      berry_bush: [['bush_berry2', 6], ['bush_green2', 2], ['bush_berry1', 1.6]], flower_bush: [['bush_yellow', 5], ['bush_green2', 3], ['bush_green1', 1.2], ['bush_white', 1]],
+      fern: [['fern_wide', 4], ['fern_small', 4], ['fern_full', 3]], grass_tuft: [['grass_short', 4], ['grass_wild2', 3], ['grass_wild1', 3], ['clover_patch', 1.5], ['grass_mid', 1]],
+      flowers_yellow: [['buttercup1', 4], ['buttercup2', 2], ['daisy1', 3], ['daisy2', 1.5]], flowers_purple: [['cornflower1', 3], ['cornflower2', 1.5], ['clover1', 3], ['clover2', 1.5], ['poppy1', 2], ['poppy2', 1]],
+      sapling_oak: [['young_oak', 1]], sapling_spruce: [['young_pine', 1]], sapling_maple: [['young_maple', 1]], sapling_birch: [['young_birch', 1]], sapling_willow: [['young_birch', 1]] };
+    const LARGE = { bush_berry1: 1, bush_green1: 1, bush_white: 1 };
+    function plants(props, colliders, E, flowers) {
+      const F = PIXEL_ATLAS.FLORA, rng = createRNG(22222), S = E.SURF, all = [], trees = props.filter((p) => p.type === 'tree');
+      const surf = (x, y) => (x < 0 || y < 0 || x >= E.W || y >= E.H ? -1 : E.surfaceMap[Math.round(y) * E.W + Math.round(x)]);
+      const choose = (list, x, y) => { const far = list.filter(([n]) => all.every((q) => q[2] !== n || Math.hypot(q[0] - x, q[1] - y) > 64)); return pick(rng, far.length ? far : list); };
+      const set = (p, n, x, y) => { const f = F[n]; Object.assign(p, { type: 'flora', spriteKey: 'fl_' + n, x: x - f[1], y: y - f[2], w: f[4], h: f[5], bx: x, by: y, cx: x, cy: y, sortY: y, live: 1 }); all.push([x, y, n]); return p; };
+      const hits = (x, y, w, h) => colliders.some((c) => x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y);
+      const hidden = (x, y) => trees.some((t) => y <= t.cy + 1 && y > t.cy - t.h * 0.9 && Math.abs(x - t.cx) < t.w * 0.44);
+      // 1. the old names
+      for (let i = props.length - 1; i >= 0; i--) {
+        const p = props[i], k = p.type === 'flora' && p.spriteKey.startsWith('fl_') ? p.spriteKey.slice(3) : ''; if (!NEW[k]) continue;
+        const x = p.bx, y = p.by, bush = k.endsWith('bush'); let list = NEW[k];
+        if (bush) {
+          if (rng() < 0.32) { if (rng() < 0.5) set(p, choose(NEW.grass_tuft, x, y), x, y); else props.splice(i, 1); continue; }      // fewer bushes
+          if (outDist(x, y) < 90 || E.getWaterDist(x, y) < 40 || E.getRoadDist(x, y) < 44) list = list.filter(([n]) => !LARGE[n]);      // the large ones only deep in the woods
+        }
+        if (bush || k === 'fern' || k.startsWith('sapling')) {      // the new ones are wider: room round each, no thickets
+          if (all.some((q) => /^(bush|fern_[wf]|young)/.test(q[2]) && Math.hypot(q[0] - x, (q[1] - y) * 1.3) < (bush ? 58 : 50))) { if (k === 'fern' && rng() < 0.4 && all.every((q) => Math.hypot(q[0] - x, q[1] - y) > 24)) list = [['fern_small', 1]]; else { props.splice(i, 1); continue; } }
+        }
+        const n = choose(list, x, y); set(p, n, x, y);
+        if (bush && E.getRoadDist(x, y) > 14) { const cw = Math.round(F[n][4] * 0.4); if (!hits(x - cw / 2 - 12, y - 11, cw + 24, 18)) colliders.push({ x: x - cw / 2, y: y - 5, w: cw, h: 6 }); }      // one walks round a bush (but it never closes a gap)
+      }
+      // 2. the little dots of flowers become real ones
+      for (const f of flowers) { const x = f.x + 8, y = f.y + 13; if (!hidden(x, y)) props.push(set({}, ['buttercup1', 'daisy1', 'cornflower1', 'poppy1'][f.kind], x, y)); }
+      // 3. drifts: one kind of flower together, some other green between them
+      const ok = (x, y, road, water) => x > 16 && y > 24 && x < E.W - 16 && y < E.H - 10 && surf(x, y) === S.GRASS && E.getRoadDist(x, y) >= road && E.getWaterDist(x, y) >= water && !hidden(x, y) && !hits(x - 7, y - 5, 14, 8);
+      const free = (x, y, d) => all.every((q) => Math.hypot(q[0] - x, (q[1] - y) * 1.3) > d) && !still.some((p) => Math.hypot(p.bx - x, p.by - y) < d);
+      const still = props.filter((p) => p.type === 'flora' && !p.live);
+      const KINDS = ['daisy', 'poppy', 'cornflower', 'buttercup', 'clover'], C = [];
+      for (let i = 0; i < 9000 && C.length < 64; i++) {
+        const x = 24 + rng() * (E.W - 48), y = 40 + rng() * (E.H - 60); if (outDist(x, y) < 8 || !ok(x, y, 16, 20) || C.some((c) => Math.hypot(c[0] - x, c[1] - y) < 128)) continue;
+        const near = C.filter((c) => Math.hypot(c[0] - x, c[1] - y) < 300).map((c) => c[2]), left = KINDS.filter((k) => !near.includes(k)), k = (left.length ? left : KINDS)[Math.floor(rng() * (left.length || 5))]; C.push([x, y, k]);
+        for (let j = 0, m = 4 + Math.floor(rng() * 5), t = 0; j < m && t < 40; t++) {
+          const a = rng() * 6.283, d = Math.sqrt(rng()) * (10 + m * 4), X = Math.round(x + Math.cos(a) * d * 1.25), Y = Math.round(y + Math.sin(a) * d * 0.7); if (!ok(X, Y, 10, 14) || !free(X, Y, 13)) continue; j++;
+          props.push(set({}, rng() < 0.74 ? k + (d < 14 && rng() < 0.6 ? 2 : 1) : pick(rng, NEW.grass_tuft), X, Y));
+        }
+      }
+      // 4. tall grass by the water and here and there at the edge of the woods
+      for (let i = 0, n = 0; i < 9000 && n < 34; i++) {
+        const x = Math.round(24 + rng() * (E.W - 48)), y = Math.round(40 + rng() * (E.H - 60)), w = E.getWaterDist(x, y); if (outDist(x, y) < 40 || !(w < 26 || rng() < 0.03) || !ok(x, y, 26, 11) || !free(x, y, 26) || all.some((q) => q[2] === 'grass_tall' && Math.hypot(q[0] - x, q[1] - y) < 120)) continue;
+        props.push(set({}, rng() < 0.6 ? 'grass_tall' : 'grass_mid', x, y)); n++;
+      }
+    }
+    return { build, south, plants, shape, clearOf, count: () => count };
   })();
 
   /* v0.44: PEN GATE ANIMATION. Opening: latch up, the leaf swings OUT toward the camera (its strap hinges are on the
@@ -10408,10 +10461,11 @@
      the world from west to east: the crowns it reaches rustle harder, lean their leaves east and lose a few. */
   const WIND = (() => {
     // per kind: frames per second, leaf push for calm / breeze / gust (px), lean east in a gust (px), vertical share
-    const K = { pine: [4.5, [0.7, 1.05, 1.6], 1.0, 0.3], oak: [5, [0.8, 1.2, 1.7], 1.1, 0.45], maple: [5, [0.8, 1.2, 1.7], 1.1, 0.45], birch: [7, [0.95, 1.4, 1.9], 1.2, 0.5], willow: [3.6, [1.1, 1.6, 2.3], 1.5, 0.3], dead: [3, [0.6, 0.9, 1.2], 0.5, 0.6] };
+    const K = { pine: [4.5, [0.7, 1.05, 1.6], 1.0, 0.3], oak: [5, [0.8, 1.2, 1.7], 1.1, 0.45], maple: [5, [0.8, 1.2, 1.7], 1.1, 0.45], birch: [7, [0.95, 1.4, 1.9], 1.2, 0.5], willow: [3.6, [1.1, 1.6, 2.3], 1.5, 0.3], dead: [3, [0.6, 0.9, 1.2], 0.5, 0.6],
+      young: [5.5, [0.7, 1.0, 1.5], 0.9, 0.4], bush: [4.5, [0.5, 0.75, 1.15], 0.6, 0.4], fern: [4.5, [0.6, 0.95, 1.4], 0.8, 0.4], low: [5, [0.6, 1.0, 1.6], 1.3, 0.12] };      // v0.222: the small plants, softer
     const NF = 6, PAD = 3;
     let front = -1e5, speed = 0, power = 0, next = 4, last = -1, leaves = [], trees = null, spawnT = 0, budget = 0, sweepT = 0;
-    const kind = (it) => it._k || (it._k = (/(pine|oak|maple|birch|willow|dead)/.exec(it.spriteKey || '') || [0, 'oak'])[1]);
+    const kind = (it) => it._k || (it._k = it.live ? (/(young|bush|fern)/.exec(it.spriteKey) || [0, 'low'])[1] : (/(pine|oak|maple|birch|willow|dead)/.exec(it.spriteKey || '') || [0, 'oak'])[1]);
     const gust = (x, y) => { const d = x + y * 0.35 - front; return power * Math.exp(-d * d / 52000); };
     function update(time) {
       const dt = last < 0 ? 0 : clamp(time - last, 0, 0.1); last = time;
@@ -10464,13 +10518,34 @@
     }
     // a picture's 18 frames are made a few at a time (never a stall when one walks into the woods); until then it is drawn still
     const cache = new Map();
-    function start(it, s) {
-      const k = K[kind(it)], M = leafMask(s), w = M.w, h = M.h, W = w + PAD * 2, H = h + PAD * 2, wil = kind(it) === 'willow', mid = w / 2, n = W * H;
+    /* v0.220: THE EVENING SUN ON THE TREES (his order: the orange light only at sunset, on the big oak and on all the trees, never all day). The sun is low in
+       the west (left): where the picture is lit - its bright pixels, more on the left side, and the left rim of the trunk - the bark turns glowing orange and
+       the leaves gold; what lies in shade turns a little violet. A second set of the same swaying frames is made from that picture, and drawn over the
+       first as strongly as the hour says (0 all day, full about 20:10-20:50, gone at 22:00). */
+    let sun = 0, dtS = 0;
+    const ease = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    const sunAt = () => { const h = CLOCK.minuteOfDay() / 60; return ease(18.6, 20.1, h) * (1 - ease(20.85, 22, h)); };
+    function sunlit(M) {
+      const { w, h, L } = M, d = new Uint8ClampedArray(M.d), lum = new Float32Array(w * h), cls = new Uint8Array(w * h), V = [[], [], []];      // cls: 1 bark, 2 leaves
+      for (let i = 0; i < w * h; i++) { const o = i * 4; if (d[o + 3] < 128 || Math.max(d[o], d[o + 1], d[o + 2]) < 34) continue; cls[i] = L[i] ? 2 : 1; lum[i] = 0.3 * d[o] + 0.59 * d[o + 1] + 0.11 * d[o + 2]; V[cls[i]].push(lum[i]); }
+      const R = V.map((v) => { v.sort((a, b) => a - b); const lo = v[Math.floor(v.length * 0.04)] || 0; return [lo, Math.max(12, (v[Math.floor(v.length * 0.96)] || 255) - lo)]; });
+      const DARK = [0, [150, 54, 22], [186, 104, 22]], LIT = [0, [255, 150, 62], [255, 214, 92]];
+      for (let y = 0; y < h; y++) for (let x = 0, run = 0; x < w; x++) {
+        const i = y * w + x, o = i * 4, c = cls[i]; run = c === 1 ? run + 1 : 0; if (!c) continue;
+        const t = clamp((lum[i] - R[c][0]) / R[c][1], 0, 1), side = clamp(1.3 - 1.05 * x / w - 0.15 * y / h, 0.12, 1);
+        let k = (c === 2 ? ease(0.46, 0.86, t) : ease(0.3, 0.8, t)) * side; if (run > 0 && run < 4 && (x < 5 || !cls[i - run])) k = Math.max(k, 0.85 * side); k *= 0.95;
+        for (let q = 0; q < 3; q++) d[o + q] = d[o + q] * [0.9, 0.84, 1.02][q] * (1 - k) + (DARK[c][q] + (LIT[c][q] - DARK[c][q]) * t) * k;
+      }
+      return d;
+    }
+    function start(it, s, sunny) {
+      const k = K[kind(it)], M = leafMask(s), w = M.w, h = M.h, W = w + PAD * 2, H = h + PAD * 2, wil = kind(it) === 'willow', mid = w / 2, n = W * H; if (sunny) M.d = sunlit(M);
+      const low = kind(it) === 'low'; if (low) { for (let i = 0; i < w * h; i++) M.L[i] = M.d[i * 4 + 3] >= 128 ? 1 : 0; M.D.fill(3); }      // grass and flowers bend from the foot: nothing at the ground, most at the tip
       const base = new Uint8ClampedArray(n * 4), wg = new Float32Array(n), s1 = new Float32Array(n), c1 = new Float32Array(n), s2 = new Float32Array(n), c2 = new Float32Array(n), s3 = new Float32Array(n), c3 = new Float32Array(n);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (M.d[i * 4 + 3] >= 128 && !M.L[i]) base.set(M.d.subarray(i * 4, i * 4 + 4), ((y + PAD) * W + x + PAD) * 4); }
       for (let y = 0, q = 0; y < H; y++) for (let x = 0; x < W; x++, q++) {
         const sx = x - PAD, sy = y - PAD, up = clamp(1 - sy / h, 0, 1), a = sx * 0.33 + sy * 0.21, b = sx * 0.17 - sy * 0.29;
-        wg[q] = (wil ? 0.45 + 0.55 * clamp(Math.abs(sx - mid) / mid, 0, 1) * (0.6 + 0.4 * (1 - up)) : 0.35 + 0.65 * up) * (sx < 0 || sy < 0 || sx >= w || sy >= h ? 1 : [0, 0.4, 0.75, 1][M.D[sy * w + sx]]);
+        wg[q] = (wil ? 0.45 + 0.55 * clamp(Math.abs(sx - mid) / mid, 0, 1) * (0.6 + 0.4 * (1 - up)) : low ? clamp(1.25 * (up - 0.12), 0, 1) : 0.35 + 0.65 * up) * (sx < 0 || sy < 0 || sx >= w || sy >= h ? 1 : [0, 0.4, 0.75, 1][M.D[sy * w + sx]]);
         s1[q] = Math.sin(a); c1[q] = Math.cos(a); s2[q] = Math.sin(b + 1.1); c2[q] = Math.cos(b + 1.1); s3[q] = Math.sin(b + 2.2); c3[q] = Math.cos(b + 2.2);
       }
       return { k, M, w, h, W, H, base, wg, s1, c1, s2, c2, s3, c3, set: [], used: 0 };
@@ -10494,20 +10569,27 @@
       let e = cache.get(it.spriteKey);
       if (!e) { if (budget < 3) { g.drawImage(s, x, y); return; } budget -= 3; e = start(it, s); cache.set(it.spriteKey, e); }
       e.used = time;
-      while (e.set.length < NF * 3 && budget > 0) { budget--; frame(e); }
+      while (e.set.length < NF * 3 && budget > 0) { budget -= Math.min(1, e.W * e.H / 9000); frame(e); }
       if (e.set.length < NF * 3) { g.drawImage(s, x, y); return; }
       const k = e.k, ph = it._ph !== undefined ? it._ph : (it._ph = hash2D(it.cx | 0, it.cy | 0) / 255 * NF), gs = gust(it.cx, it.cy);
       const lv = gs > 0.55 ? 2 : (gs > 0.2 ? 1 : 0), f = Math.floor(time * k[0] * (1 + lv * 0.35) + ph) % NF;
       g.drawImage(e.set[lv * NF + f], x - PAD, y - PAD);
+      if (sun < 0.02) return;
+      const key = it.spriteKey + '|sun'; let u = cache.get(key);      // v0.220: the evening sun, the same frame over the first
+      if (!u) { if (budget < 3) return; budget -= 3; u = start(it, s, true); u.on = 0; cache.set(key, u); }
+      u.used = time; while (u.set.length < NF * 3 && budget > 0) { budget -= Math.min(1, u.W * u.H / 9000); frame(u); }
+      if (u.set.length < NF * 3) return;
+      if (u.at !== time) { u.on = Math.min(1, u.on + dtS / 1.5); u.at = time; }
+      const a = g.globalAlpha; g.globalAlpha = a * sun * u.on; g.drawImage(u.set[lv * NF + f], x - PAD, y - PAD); g.globalAlpha = a;
     }
     // once a frame: one new picture may be prepared; pictures unused for 40 s are freed
     function tick(time) {
-      budget = 3;
-      if (time - sweepT > 10) { sweepT = time; for (const [key, e] of cache) if (time - e.used > 40) cache.delete(key); }
+      budget = 3; sun = sunAt();
+      if (time - sweepT > 10) { sweepT = time; for (const [key, e] of cache) if (time - e.used > (e.on !== undefined ? 12 : 40)) cache.delete(key); }
     }
     // leaves torn off by a gust, falling and drifting east, then lying a moment on the ground
     function air(g, cx, cy, vw, vh, time) {
-      const dt = update(time); tick(time); if (SNAP_OK()) return;
+      const dt = dtS = update(time); tick(time); if (SNAP_OK()) return;
       if (!trees) trees = WORLD_GEN.getProps().filter((p) => p.type === 'tree' && kind(p) !== 'pine');
       if (power > 0.05 && speed && (spawnT -= dt) < 0 && leaves.length < 14) {
         spawnT = 0.12;
@@ -10531,7 +10613,7 @@
       leaves = leaves.filter((l) => l.age < 40 && (!l.land || l.age - l.land < 5));
     }
     let SNAP_OK = () => false;
-    return { leafMask, drawTree, air, tick, gustAt: gust, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
+    return { leafMask, sunAt, drawTree, air, tick, gustAt: gust, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
   })();
 
   const TROUT_B64 = "@17:2";   // v0.125: assets/lake/leap/trout_leap_sheet.png
@@ -12608,7 +12690,13 @@
         } else if (item.type === 'flora') {
           // v0.41: undergrowth / rocks (not drawn once the ground under them is plowed)
           const fs = PIXEL_ATLAS.sprites[item.spriteKey];
-          if (fs && !FARMLAND.isOn(Math.floor(item.bx / FARMLAND.CW), Math.floor(item.by / FARMLAND.CH))) ctx.drawImage(fs, Math.round(item.x - cx), Math.round(item.y - cy));
+          if (fs && !FARMLAND.isOn(Math.floor(item.bx / FARMLAND.CW), Math.floor(item.by / FARMLAND.CH))) {
+            if (SNAP || !item.live) ctx.drawImage(fs, Math.round(item.x - cx), Math.round(item.y - cy));
+            else {      // v0.222: the plants sway too; one tall enough to hide him lets him be seen
+              const over = item.h > 30 && pState.y < item.by && pState.y > item.by - item.h && Math.abs(pState.x - item.bx) < item.w * 0.48; if (over) ctx.globalAlpha = 0.72;
+              WIND.drawTree(ctx, fs, Math.round(item.x - cx), Math.round(item.y - cy), item, time); if (over) ctx.globalAlpha = 1;
+            }
+          }
         } else if (item.type === 'coopclip') {
           const cf = COOPDOOR.clipFrame();   // v0.59: drawn over the coop (its unchanged pixels are transparent)
           if (cf && cf.spr) { ctx.drawImage(cf.spr, Math.round(cf.x - cx), Math.round(cf.y - cy)); BASKET.drawDoor(ctx, cf, Math.round(cf.x - cx), Math.round(cf.y - cy)); }
@@ -13532,7 +13620,8 @@
         put(x, y, dull(ramp(RAMPS[Math.floor(rnd() * 3)], 0.5 + rnd() * 0.4).map(Math.round), 0.1), rnd() < 0.5 ? 2 : 1, 1);
       }
     }
-    let done = false;
+    const ON = false;      // v0.221 (his order: everything in summer now): the oak by the house is green again; the recolouring waits here for the autumn
+    let done = !ON;
     const tick = setInterval(() => {
       if (done) return clearInterval(tick);
       const SP = PIXEL_ATLAS.sprites, src = SP.fl_oak_try1, props = WORLD_GEN.getProps && WORLD_GEN.getProps();
