@@ -2639,6 +2639,15 @@
             } else if (sand > 0.8 && dw < sand + 1.3 + (h & 1)) {
               surfaceMap[i] = SURF.GRASS; keep = true;
               col = (h & 4) ? C.grassLip : C.grassShade;
+            } else if (dw < 6 && (() => {      // v0.212: the shore beside and below the water had only a thin green line: now a low rim of earth all along, with a stone here and there; it runs into the high bank
+              const side = y > 5 && y < H - 6 ? sstep(-0.86, -0.3, (waterDistHalf[(y + 5) * W + x] - waterDistHalf[(y - 5) * W + x]) * 0.05) : 0, rim = side * (2.2 + vnoise(x + 9, y + 4, 7) * 2.4);
+              if (rim < 1 || dw >= rim + 1.6) return false; surfaceMap[i] = SURF.GRASS; keep = true;
+              if (dw >= rim) { col = dw < rim + 0.8 ? C.grassRim : ((h & 3) ? C.grassLip : C.grassShade); return true; }
+              const cell = hash2D((x >> 2) * 3 + 1, (y >> 2) * 5 + 2), sx = (x & 3) - 1.5, sy = (y & 3) - 1.3;
+              if (cell < 34 && dw > 0.4 && sx * sx + sy * sy < 3.2) col = sy < -0.5 ? C.stoneHi : (sy < 0.6 ? C.stoneMid : C.stoneDk);
+              else col = dw < 0.9 ? C.bankWet : (dw > rim - 0.8 ? C.bankDeep : (vnoise(x + 5, y * 1.6 + 9, 4) > 0.5 ? C.bankMid : C.bankDeep));
+              return true;
+            })()) { /* painted */
             } else if (dw < 1.9) {
               surfaceMap[i] = SURF.GRASS; keep = true;
               col = (dw < 1.0) ? C.grassRim : C.grassLip;
@@ -3112,6 +3121,40 @@
           if (surfaceMap[fy * W + fx] === SURF.GRASS && getWaterDist(fx, fy) > 16 && getRoadDist(fx, fy) > 12 && !FOREST_LAKE.busy(fx, fy)) flowers.push({ x: fx - 8, y: fy - 8, kind, phase });
         }
       }
+      // v0.212 (his order 2026-12-22): the round pond on the river is gone, the river simply flows on. Done here, after everything was placed with it, so that
+      // nothing else on the map moves: new water distances in a box, the ground there painted again by the same ground(), what stood in and round
+      // the pond taken away, and new banks (stones, reeds) and a few plants for the land it left.
+      {
+        const X0 = 1200, X1 = 1632, Y0 = 720, Y1 = 1008, BW = X1 - X0, BH = Y1 - Y0, old = new Int8Array(BW * BH), was = (x, y) => { x = Math.round(x) - X0; y = Math.round(y) - Y0; return x < 0 || y < 0 || x >= BW || y >= BH ? 120 : old[y * BW + x]; };
+        const calm = (y) => 5 * Math.exp(-(((y - 830) / 62) ** 2)), segs = mainRiverSpline.segments.filter((q) => Math.max(q.ay, q.by) > Y0 - 80 && Math.min(q.ay, q.by) < Y1 + 80 && q.ay < 1100).map((q) => Object.assign({}, q, { ar: q.ar - calm(q.ay), br: q.br - calm(q.by) }));      // as wide at the bend as elsewhere
+        const spur = SPLINE.sampleSpline([[1262, 660, 12], [1276, 730, 12], [1296, 790, 13], [1322, 822, 12], [1350, 838, 10]], 12).segments;      // the little road goes on to the water
+        for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) old[(y - Y0) * BW + x - X0] = waterDistHalf[y * W + x];
+        const again = new Uint8Array(BW * BH);
+        for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
+          const i = y * W + x, k = (y - Y0) * BW + x - X0; let d = 999; for (const q of segs) { const e = SPLINE.segSignedDist(x, y, q); if (e < d) d = e; }
+          const edge = Math.min(x - X0, X1 - 1 - x, y - Y0, Y1 - 1 - y), now = clamp(Math.round((d + bankWobble(x, y)) * 2), -120, 120);
+          if (edge > 1 && now !== old[k] && !(now > 44 && old[k] > 44)) waterDistHalf[i] = now;
+          let r = 999; if (x < 1400 && y > 760 && y < 880) for (const q of spur) { const e = SPLINE.segSignedDist(x, y, q); if (e < r) r = e; }
+          const rn = r < 60 ? clamp(Math.round((r + roadWobble(x, y)) * 2), -120, 120) : 120; let road = false; if (rn < roadDistHalf[i]) { roadDistHalf[i] = rn; road = rn < 34; }
+          if (waterDistHalf[i] < 44 || old[k] < 44 || road) again[k] = 1;
+        }
+        for (let k = sandPx.length - 1; k >= 0; k--) { const x = sandPx[k] % W, y = (sandPx[k] / W) | 0; if (x >= X0 && x < X1 && y >= Y0 && y < Y1 && again[(y - Y0) * BW + x - X0]) sandPx.splice(k, 1); }
+        foamPoints = foamPoints.filter((f) => f.x < X0 || f.x >= X1 || f.y < Y0 || f.y >= Y1 || !again[(f.y - Y0) * BW + f.x - X0]); pondRipples = [];
+        const box = g.getImageData(X0, Y0, BW, BH), bd = box.data;
+        for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) { const k = (y - Y0) * BW + x - X0; if (!again[k]) continue; const c = ground(x, y); bd[k * 4] = c[0]; bd[k * 4 + 1] = c[1]; bd[k * 4 + 2] = c[2]; }
+        g.putImageData(box, X0, Y0);
+        const moved = (x, y) => { x = Math.round(x); y = Math.round(y); return x >= X0 && x < X1 && y >= Y0 && y < Y1 && Math.abs(waterDistHalf[y * W + x] - old[(y - Y0) * BW + x - X0]) > 2; };
+        const out = props.filter((q) => { const x = q.bx !== undefined ? q.bx : q.type === 'tree' ? q.cx : q.x + (q.w || 0) / 2, y = q.by !== undefined ? q.by : q.type === 'tree' ? q.cy : q.type === 'lily' ? q.y + q.h / 2 : q.sortY;
+          return moved(x, y) && (['wrock', 'reed', 'lily'].includes(q.type) || (q.type === 'flora' && (was(x, y) < 48 || waterDistHalf[Math.round(y) * W + Math.round(x)] < 4))) || (q.type === 'flora' && x > 1270 && x < 1380 && y > 780 && y < 860 && roadDistHalf[Math.round(y) * W + Math.round(x)] < 14); });
+        const gone = new Set(out); props = props.filter((q) => !gone.has(q));
+        colliders = colliders.filter((c) => !out.some((q) => q.bx !== undefined && Math.abs(c.x + c.w / 2 - q.bx) < 2 && Math.abs(c.y + 5.5 - q.by) < 2));
+        flowers = flowers.filter((f) => !(moved(f.x + 8, f.y + 14) && waterDistHalf[(Math.round(f.y) + 14) * W + Math.round(f.x) + 8] < 8));
+        BANKS.river(props, colliders, { W, H, surfaceMap, SURF, getWaterDist, getRoadDist, X0, Y0, X1, Y1, moved, was: (x, y) => was(x, y) * 0.5 });
+        for (let ty = 30; ty < 72; ty++) for (let tx = 62; tx < 114; tx++) {      // how near the water is (its murmur)
+          let m = 160; const cx = tx * 16 + 8, cy = ty * 16 + 8; if (getWaterDist(cx, cy) <= 0) m = 0; else for (let dy = -9; dy <= 9; dy++) for (let dx = -9; dx <= 9; dx++) { const x = cx + dx * 16, y = cy + dy * 16; if (x >= 0 && x < W && y >= 0 && y < H && waterDistHalf[y * W + x] < 0) m = Math.min(m, Math.hypot(dx * 16, dy * 16)); }
+          waterProxGrid[ty * CONFIG.COLS + tx] = clamp(1 - m / 148, 0, 1);
+        }
+      }
       for (const i of sandPx) if (surfaceMap[i] === SURF.GRASS) surfaceMap[i] = SURF.DIRT;
       { // v0.127: the old stone bridge (after everything else was placed, so nothing else on the map moved)
         const SB = STONE_BRIDGE, inB = (x, y) => x >= SB.x - 2 && x < SB.x + SB.w + 2 && y >= SB.y && y <= SB.water + 3;
@@ -3144,7 +3187,7 @@
       }
       { // v0.133: the lake jetty's picture. The old painted jetty's area goes back to water, then the new planks are walked on.
         const JP = JETTY_PIC, J = FOREST_LAKE.JETTY, X = (c) => JP.x + c, Y = (r) => JP.y + r;
-        for (let y = J.y0; y <= J.y1 + J.dh + 12; y++) for (let x = J.x - J.dw - 1; x <= J.x + J.dw + 1; x++) if (waterDistHalf[y * W + x] < 0) surfaceMap[y * W + x] = SURF.WATER;
+        for (let y = J.y0; y <= J.y1 + J.dh + 12; y++) for (let x = J.x - J.dw - 1; x <= J.x + J.dw + 1; x++) if (waterDistHalf[y * W + x] < 0) ground(x, y);      // v0.212: water, or the bank of earth: it reaches the planks on both sides
         props.push({ type: 'sbridge', spriteKey: 'jetty_img', x: JP.x, y: JP.y, w: JP.w, h: JP.h, sortY: -1e6 + 1, ground: 1, by: Y(JP.water) });
         // v0.134: where it meets the land. The path ends in a small earthen landing a little wider than the walkway (a rounded patch,
         // ragged like every road edge), painted by the same ground() as the whole map; the first planks sink into it (the picture's
@@ -3288,7 +3331,7 @@
       if (evalYardDist(wx, wy) < 12) return 'FARM CLEARING';
       if (wy < 225 && wx > 580 && wx < 740) return 'NORTHERN GATE';
       if (getWaterProximity(wx, wy) > 0.65) {
-        return (wy > 730 && wy < 980 && wx > 1224) ? 'LAKESHORE' : 'WINDING RIVERBANK';
+        return 'WINDING RIVERBANK';
       }
       if (WHEAT.inside(wx, wy)) return 'WHEAT FIELDS';
       if (wx > 1554) return 'EASTERN MEADOW';
@@ -9735,7 +9778,7 @@
     // ---- what stands: every piece Y-sorted on its own ground line
     function build(M) {                                            // M: key -> piece; piece.ghost / piece.bad while it is only shown
       const out = [], at = (k, i, j) => M.get(key(k, i, j)), nodes = new Map();
-      const push = (e, n, x, y, w, h, sortY, foot) => out.push({ type: 'fpiece', spriteKey: 'fw_' + TYPES[e.t].id + '_' + n, x, y, w, h, sortY, foot: foot && !e.ghost, ghost: e.ghost, bad: e.bad });
+      const push = (e, n, x, y, w, h, sortY, foot) => out.push({ type: 'fpiece', spriteKey: 'fw_' + TYPES[e.t].id + '_' + n, x, y, w, h, sortY, foot: foot && !e.bad, ghost: e.ghost, bad: e.bad });
       const node = (e, i, j) => { const q = j * 1000 + i, o = nodes.get(q); if (!o) nodes.set(q, { i, j, e }); else if (o.e.ghost && !e.ghost) o.e = e; };
       const lv = new Map(); for (const e of M.values()) if (e.k === 0) { lv.set('r' + (e.j * 1000 + e.i), e); lv.set('l' + (e.j * 1000 + e.i + e.n), e); }
       const L = (i, j) => lv.get('l' + (j * 1000 + i)), R = (i, j) => lv.get('r' + (j * 1000 + i));
@@ -9747,14 +9790,17 @@
         const x = nx(e.i), y = ny(e.j);
         if (e.k === 0) {
           node(e, e.i, e.j); node(e, e.i + e.n, e.j);
-          if (e.g) out.push({ type: 'fpiece', gate: e, spriteKey: 'fw_' + TYPES[e.t].id + '_gate', x: x - 4, y: y - FH, w: 57, h: FH, sortY: y + 0.2, foot: !e.ghost && !e.o, ghost: e.ghost, bad: e.bad });
-          else out.push({ type: 'fpiece', spriteKey: rail(e.t, e.n, ((e.i >> 2) * 7 + e.j * 3) & 3), x: x + 4, y: y - FH, w: e.n * MX - 8, h: FH, sortY: y, foot: !e.ghost, ghost: e.ghost, bad: e.bad });
+          if (e.g) out.push({ type: 'fpiece', gate: e, spriteKey: 'fw_' + TYPES[e.t].id + '_gate', x: x - 4, y: y - FH, w: 57, h: FH, sortY: y + 0.2, foot: !e.bad && !e.o, ghost: e.ghost, bad: e.bad });
+          else out.push({ type: 'fpiece', spriteKey: rail(e.t, e.n, ((e.i >> 2) * 7 + e.j * 3) & 3), x: x + 4, y: y - FH, w: e.n * MX - 8, h: FH, sortY: y, foot: !e.bad, ghost: e.ghost, bad: e.bad });
         } else { node(e, e.i, e.j); node(e, e.i, e.j + 1); push(e, (at(1, e.i, e.j - 1) ? 'run' : 'top') + side(e.i, e.j), x - 7, y - FH, 15, MY, y + 0.3, false); }
       }
       for (const n of nodes.values()) {
         const up = at(1, n.i, n.j - 1), dn = at(1, n.i, n.j), l = L(n.i, n.j), r = R(n.i, n.j), x = nx(n.i), y = ny(n.j), gate = (l && l.g) || (r && r.g); if (dn && up) continue;
         if (gate && !up) continue;                                 // the gate brings its own posts
-        if (up && !gate) push(n.e, 'end' + side(n.i, n.j - 1), x - 7, y - FH, 15, FH, y + 0.5, true); else push(n.e, 'post', x - 4, y - FH, 8, FH, y + 0.1, true);
+        if (up) push(n.e, 'end' + side(n.i, n.j - 1), x - 7, y - FH, 15, FH, y + 0.5, true); else push(n.e, 'post', x - 4, y - FH, 8, FH, y + 0.1, true);
+        // v0.213 (he saw the fence cut off just above a gate at a corner): the same corner post stands there too, and the gate's hinges / its latch are laid over it
+        if (up && gate) { const q = out[out.length - 1], G = [r && r.g ? [r, true] : null, l && l.g ? [l, false] : null].filter(Boolean); if (r && r.g) Object.defineProperty(q, 'sortY', { get: () => GATECLIP.holds(r) ? y + 40 : y + 0.5 });
+          for (const [e, left] of G) out.push({ type: 'fpiece', fix: e, left, spriteKey: 'fw_' + TYPES[e.t].id + '_gate', x: nx(e.i) - 4, y: y - FH, w: 57, h: FH, sortY: y + 0.6, foot: false, ghost: e.ghost, bad: e.bad }); }
       }
       return out;
     }
@@ -9765,7 +9811,12 @@
       return all;
     }
     function draw(g, p, cx, cy) {
-      const x = Math.round(p.x - cx), y = Math.round(p.y - cy); if (p.ghost) g.globalAlpha = 0.72;
+      const x = Math.round(p.x - cx), y = Math.round(p.y - cy); if (p.ghost && p.bad) g.globalAlpha = 0.72;
+      if (p.fix) {                                                 // the iron of a gate over a corner post
+        if (!GATECLIP.holds(p.fix) && !p.bad) { const o = p.fix.o && SP.gate_open_flat, src = o || SP[p.spriteKey], dx = o ? x - 3 : x, dy = o ? y + 2 : y;
+          for (const [a, b, w, h] of o ? (p.left ? [[9, 5, 4, 11], [9, 36, 4, 11], [12, 5, 7, 51]] : [[51, 22, 5, 8]]) : (p.left ? [[6, 8, 4, 9], [6, 38, 4, 10]] : [[45, 24, 7, 10]])) g.drawImage(src, a, b, w, h, dx + a, dy + b, w, h); }
+        g.globalAlpha = 1; return;
+      }
       if (p.gate && p.gate.o && !(GATECLIP.holds(p.gate))) { const f = SP.gate_open_flat, a = SP.gate_anim; if (f) g.drawImage(f, x - 3, y + 2); else if (a) g.drawImage(a[12], x - 1, y + 2); }
       else if (!(p.gate && GATECLIP.holds(p.gate))) g.drawImage(p.bad ? red(p.spriteKey) : SP[p.spriteKey], x, y);        // while he works at the gate, his clip shows it
       g.globalAlpha = 1;
@@ -9861,7 +9912,7 @@
       for (const e of M.values()) { if (e.k ? e.j === j || e.j === j - 1 : e.j === j) see(e.i); if (!e.k && e.j === j) see(e.i + e.n); } return D;
     }
     function shown() {                                             // what stands + what the finger is about to do
-      const M = new Map(E), l = draft ? draft.list : (on && act && typeof tool !== 'string' || on && act && tool === 'gate' ? [step(act.i, act.j, act.dir)] : []);
+      const M = new Map(E), l = draft ? draft.list : [];
       if (draft && draft.erase) { for (const e of l) M.set(key(e.k, e.i, e.j), Object.assign({}, e, { bad: true })); return M; }
       const no = []; for (const d of l) if (d) { const c = Object.assign({ o: false }, d, { ghost: true }); if (put(M, c) === 'no') no.push(Object.assign(c, { bad: true })); }
       for (const d of no) { const q = key(d.k, d.i, d.j); M.set(M.has(q) ? 'x' + q : q, d); } return M;
@@ -9871,29 +9922,53 @@
       for (const e of E.values()) { const X = nx(e.i), Y = ny(e.j), z = e.k ? Y + 16 : Y; if (z > f && (e.k ? Math.abs(x - X) < 9 && y > Y - FH && y < Y + MY + 4 : x > X && x < X + e.n * MX && y > Y - FH && y < Y + 6)) { b = e; f = z; } }
       return b;
     }
-    /* How one builds (v0.210): the last post is the working post `act`: the next piece is shown there, see-through. A tap on it puts it up; a tap on the
-       post turns it round the corner; a tap in the free place beside any last post adds a piece on that side; a tap far from every fence begins a new one;
-       a tap on a standing fence does nothing. Dragging from a post builds piece after piece. */
-    const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
+    /* How one builds (v0.211, his idea: arrows in the window): a gold mark stands over the working post `act`. An arrow puts a piece up on that side of it and the mark
+       goes on to the new last post, so another arrow is the corner; where a fence stands already the arrow only walks along it. A tap on a post makes it the
+       working post; a tap in the free place beside a post adds a piece there; far from every fence it begins a new one; on a fence it does nothing. Dragging still works. */
+    const cur = () => tool === 'erase' || tool === 'move' ? maker : tool;
+    let maker = SHORT, plain = SHORT;                              // the last building tool, the last length of fence
     function posts() {                                              // every post that stands: which of the four sides (right, down, left, up) are taken
       const M = new Map(), at = (i, j) => { const q = j * 1000 + i; if (!M.has(q)) M.set(q, { i, j, s: [0, 0, 0, 0], c: 0 }); return M.get(q); }, tie = (i, j, d) => { const q = at(i, j); q.s[d] = 1; q.c++; };
       for (const e of E.values()) { if (e.k) { tie(e.i, e.j, 1); tie(e.i, e.j + 1, 3); } else { tie(e.i, e.j, 0); tie(e.i + e.n, e.j, 2); } } return M;
     }
-    const post = (i, j) => posts().get(j * 1000 + i), size = () => tool === 'gate' ? GW : tool;
+    const post = (i, j) => posts().get(j * 1000 + i), size = () => cur() === 'gate' ? GW : cur();
+    // the columns of the open ends and corners of THIS fence in other rows: coming back along the other side, the row stops exactly under them, so the ring closes
+    function same(i, j) {
+      const P = posts(), a = P.get(j * 1000 + i); if (!a) return []; const seen = new Set([a]), l = [a], o = [];
+      while (l.length) {
+        const q = l.pop(); if (q.j !== j && (q.c === 1 || (q.c === 2 && !(q.s[0] && q.s[2]) && !(q.s[1] && q.s[3])))) o.push(q.i);
+        const z = []; if (q.s[0]) z.push([q.i + from(q.i, q.j).n, q.j]); if (q.s[2]) z.push([q.i - upto(q.i, q.j).n, q.j]); if (q.s[1]) z.push([q.i, q.j + 1]); if (q.s[3]) z.push([q.i, q.j - 1]);
+        for (const c of z) { const w = P.get(c[1] * 1000 + c[0]); if (w && !seen.has(w)) { seen.add(w); l.push(w); } }
+      }
+      return o;
+    }
     // the next post on the way along a row: over what stands from post to post; towards a post near by the pieces share the way, so the fence always closes
     function stride(i, j, dir, n, start) {
       const e = dir > 0 ? from(i, j) : upto(i, j); if (e) return e.n; let D = ahead(E, i, j, dir);
-      if (start && start[1] !== j) { const g = (start[0] - i) * dir; if (g >= 1 && g < D) D = g; } if (D > n * 3) return n; return Math.round(D / Math.max(1, Math.round(D / n)));
+      if (start && start[1] !== j) { const g = (start[0] - i) * dir; if (g >= 1 && g < D) D = g; } for (const q of same(i, j)) { const g = (q - i) * dir; if (g >= 2 && g < D) D = g; } if (D > n * 3) return n; return Math.round(D / Math.max(1, Math.round(D / n)));
     }
     function step(i, j, dir) {                                      // the piece that would stand on that side of a post, or null
-      const g = tool === 'gate'; let d; if (dir & 1) { if (g) return null; d = { k: 1, i, j: dir === 1 ? j : j - 1, n: 1 }; }
-      else { const D = ahead(E, i, j, dir ? -1 : 1), n = g ? GW : stride(i, j, dir ? -1 : 1, size()); if (g && D < GW) return null; d = { k: 0, i: dir ? i - n : i, j, n }; }
+      const g = cur() === 'gate'; let d; if (dir & 1) { if (g) return null; d = { k: 1, i, j: dir === 1 ? j : j - 1, n: 1 }; }
+      else { const D = ahead(E, i, j, dir ? -1 : 1), n = g ? GW : stride(i, j, dir ? -1 : 1, size()); if (g && D < GW) return null; let z = 0;
+        if (g) { let C = D; for (const q of same(i, j)) { const w = (q - i) * (dir ? -1 : 1); if (w >= GW && w < C) C = w; } if (C > GW && C < 2 * GW && fits(run(E, i, j, dir ? 1 : -1), C - GW)) z = C - GW; }      // the last bay: the gate goes right up to the corner, the bays before it reach on to it
+        d = { k: 0, i: dir ? i - n - z : i + z, j, n }; }
       if (d.i < 0 || d.j < 0 || (dir & 1 ? get(1, d.i, d.j) : (dir ? upto(i, j) : from(i, j)))) return null; return Object.assign(d, { t: type, g });
     }
     const good = (d) => !!d && put(new Map(E), Object.assign({ o: false }, d)) === 'ok';
     const far = (d, dir) => dir & 1 ? [d.i, dir === 1 ? d.j + 1 : d.j] : [dir ? d.i : d.i + d.n, d.j];
-    function face(i, j, first) { for (const q of first) if (good(step(i, j, q))) return { i, j, dir: q }; return null; }
-    function work_at(i, j, dir) { const p = post(i, j); return p ? face(i, j, [dir, (dir + 1) & 3, (dir + 3) & 3, (dir + 2) & 3]) || { i, j, dir, stop: true } : null; }
+    const work_at = (i, j) => post(i, j) ? { i, j } : null;
+    function arrow(dir) {
+      if (!act) { GAME.showToast('TAP THE GROUND OR A POST FIRST'); return; } const p = post(act.i, act.j); tool = cur(); ver++;
+      if (p && p.s[dir]) { const e = dir === 0 ? from(act.i, act.j) : upto(act.i, act.j); act = dir & 1 ? { i: act.i, j: act.j + (dir === 1 ? 1 : -1) } : { i: act.i + (dir ? -e.n : e.n), j: act.j }; follow(); return; }      // along the fence
+      const d = step(act.i, act.j, dir), old = pack(); if (!d || E.size >= MAX || put(E, Object.assign({ o: false }, d)) !== 'ok') { GAME.showToast(E.size >= MAX ? 'NO MORE FENCES' : 'NO FENCE CAN STAND THERE'); return; }
+      hist.push(old); changed(); const z = far(d, dir); act = work_at(z[0], z[1]) || act; if (tool === 'gate') tool = plain;      // one gate, then the fence goes on
+      AUDIO.playFootstep('wood', false); follow();
+    }
+    function follow() {                                            // the working post stays in sight, above the window
+      const r = ui.ov.getBoundingClientRect(), q = ui.panel.getBoundingClientRect(), A = RENDERER.screenToWorld(r.left, r.top), B = RENDERER.screenToWorld(r.right, q.top > r.top + 120 ? q.top : r.bottom), mx = Math.min(110, (B.x - A.x) / 3);
+      const go = RENDERER.rest(view), x = nx(act.i) - go.x, y = ny(act.j) - go.y;        // where it will be once the view has come to rest
+      view.x += x < A.x + mx ? x - A.x - mx : (x > B.x - mx ? x - B.x + mx : 0); view.y += y - FH < A.y + 46 ? y - FH - A.y - 46 : (y > B.y - 46 ? y - B.y + 46 : 0); hold();
+    }
     const area = (i, j, dir, d) => { const X = nx(i), Y = ny(j); return dir === 1 ? [X - 15, Y + 2, X + 15, Y + MY + 12] : dir === 3 ? [X - 15, Y - FH - MY - 10, X + 15, Y - FH - 2] : dir ? [nx(d.i) - 8, Y - FH - 4, X - 7, Y + 10] : [X + 7, Y - FH - 4, nx(d.i + d.n) + 8, Y + 10]; };      // where one sees it
     const inBox = (p, b, z) => p[0] > b[0] - z && p[0] < b[2] + z && p[1] > b[1] - z && p[1] < b[3] + z;
     function postAt(p) {                                            // the post under the finger: a last post before a corner, a corner before one in the middle
@@ -9902,13 +9977,9 @@
       return b;
     }
     function plan(p) {                                              // what a tap does: { list, next } a piece, { act } another working post, {} nothing
-      const add = (i, j, dir) => { const d = step(i, j, dir); return { list: [d], next: [...far(d, dir), dir], from: [i, j] }; };
-      if (act && !act.stop) { const d = step(act.i, act.j, act.dir); if (d && inBox(p, area(act.i, act.j, act.dir, d), 3)) return add(act.i, act.j, act.dir); }
+      const add = (i, j, dir) => { const d = step(i, j, dir); return { list: [d], next: far(d, dir), from: [i, j] }; };
       const q = postAt(p);
-      if (q) {
-        if (act && act.i === q.i && act.j === q.j) { const o = [1, 2, 3, 4].map((z) => (act.dir + z) & 3); return { act: face(q.i, q.j, o) || act, from: [q.i, q.j] }; }
-        const turn = q.s[0] || q.s[2] ? [1, 3, 0, 2] : [0, 2, 1, 3]; return { act: face(q.i, q.j, turn) || { i: q.i, j: q.j, dir: 0, stop: true }, from: [q.i, q.j] };
-      }
+      if (q) return { act: { i: q.i, j: q.j }, from: [q.i, q.j] };
       const e = pick(p[0], p[1]);
       if (e) {
         const l = Math.abs(p[0] - nx(e.i)) < Math.abs(p[0] - nx(e.i + e.n)), z = e.k ? [e.i, e.j + 1] : [l ? e.i : e.i + e.n, e.j]; if (tool !== 'gate' || e.k || e.g || e.n < GW) return { from: z };
@@ -9921,7 +9992,7 @@
       }
       if (best) return add(...best);
       for (const f of E.values()) { const X = nx(f.i), Y = ny(f.j), w = f.k ? 0 : f.n * MX; if (p[0] > X - 26 && p[0] < X + w + 26 && p[1] > Y - FH - 22 && p[1] < Y + (f.k ? MY : 0) + 24) return { near: true }; }      // too near a fence to begin another one
-      const n = size(), i = clamp(Math.round((p[0] - n * MX / 2 - OX) / MX / 4) * 4, 0, NX - n), j = clamp(Math.round((p[1] - OY) / MY), 0, NY); return { list: [{ t: type, k: 0, i, j, n, g: tool === 'gate' }], next: [i + n, j, 0] };
+      const n = size(), i = clamp(Math.round((p[0] - n * MX / 2 - OX) / MX / 4) * 4, 0, NX - n), j = clamp(Math.round((p[1] - OY) / MY), 0, NY); return { list: [{ t: type, k: 0, i, j, n, g: tool === 'gate' }], next: [i + n, j] };
     }
     function begin(p) {
       if (tool === 'erase') { draft = { erase: true, list: [], at: p }; sweep(p); ver++; return; }
@@ -9950,20 +10021,21 @@
       else for (const q of d.list) {
         if (E.size >= MAX) { no++; break; } const c = Object.assign({ o: false }, q), z = put(E, c); if (z === 'ok') n++; else if (z === 'no') no++;
       }
-      if (n) { hist.push(old); changed(); } if (d.erase) { if (act && !post(act.i, act.j)) act = null; } else if (d.plan ? d.plan.next && n : d.nodes.length > 1) { const N = d.nodes, L = N.length, z = d.plan ? d.plan.next : [...N[L - 1], N[L - 1][1] !== N[L - 2][1] ? (N[L - 1][1] > N[L - 2][1] ? 1 : 3) : (N[L - 1][0] > N[L - 2][0] ? 0 : 2)]; act = work_at(z[0], z[1], z[2]); } else if (act) act = work_at(act.i, act.j, act.dir);
+      if (n) { hist.push(old); changed(); } if (d.erase) { if (act && !post(act.i, act.j)) act = null; } else if (d.plan ? d.plan.next && n : d.nodes.length > 1) { const z = d.plan ? d.plan.next : d.nodes[d.nodes.length - 1]; act = work_at(z[0], z[1]) || act; }
       ver++; if (n) { if (d.erase) AUDIO.playGrassRustle(); else for (let i = 0; i < Math.min(3, n); i++) setTimeout(() => AUDIO.playFootstep('wood', false), i * 90); }
       else if (no) GAME.showToast(E.size >= MAX ? 'NO MORE FENCES' : 'NO FENCE CAN STAND HERE'); refresh();
     }
-    function undo() { if (!hist.length) return; E = unpack(hist.pop()); changed(); act = act && work_at(act.i, act.j, act.dir); AUDIO.playGrassRustle(); refresh(); }
+    function undo() { if (!hist.length) return; E = unpack(hist.pop()); changed(); act = act && (work_at(act.i, act.j) || nearPost(nx(act.i), ny(act.j), 200)); AUDIO.playGrassRustle(); refresh(); }
     function refresh() {
       ui.ov.classList.toggle('show', on); ui.panel.classList.toggle('show', on); document.getElementById('hud').classList.toggle('building', on); document.getElementById('touch-ui').classList.toggle('building', on); if (!on) return;
-      ui.mats.forEach((b) => b.el.classList.toggle('on', tool === b.tool)); ui.move.classList.toggle('on', tool === 'move'); ui.undo.disabled = !hist.length;
-      ui.hint.textContent = tool === 'move' ? 'DRAG TO LOOK AROUND' : (tool === 'gate' ? 'TAP A LEVEL FENCE TO PUT THE GATE THERE' : (tool === 'erase' ? 'TAP A PIECE OR DRAG OVER THE FENCE TO REMOVE IT' : 'TAP BESIDE THE LAST POST: ONE MORE PIECE - TAP THE POST: TURN THE CORNER'));
+      ui.mats.forEach((b) => b.el.classList.toggle('on', tool === b.tool)); ui.move.classList.toggle('on', tool === 'move'); ui.undo.disabled = !hist.length; const p = act && post(act.i, act.j); ui.pad.forEach((b, d) => b.classList.toggle('off', !act || !((p && p.s[d]) || good(step(act.i, act.j, d)))));
+      ui.hint.textContent = tool === 'move' ? 'DRAG TO LOOK AROUND' : (tool === 'gate' ? 'TAP A LEVEL FENCE TO PUT THE GATE THERE' : (tool === 'erase' ? 'TAP A PIECE OR DRAG OVER THE FENCE TO REMOVE IT' : (act ? 'EACH ARROW ADDS A PIECE FROM THE GOLD MARK' : 'TAP THE GROUND TO BEGIN A FENCE')));
     }
+    function nearPost(x, y, R) { let b = null, d = R; for (const q of posts().values()) { const l = Math.hypot(nx(q.i) - x, ny(q.j) - y) + (q.c === 1 ? 0 : 60); if (l < d) { d = l; b = { i: q.i, j: q.j }; } } return b; }      // a last post rather than one in the middle
     function open() {
       if (on) return; const st = PLAYER.state;
       if (st.mountPhase !== 'none' || PATHS.active() || PLOW.active() || ERASE.active() || GATECLIP.active() || COOPDOOR.active() || COOPDOOR.inside() || HOUSE.active() || HOUSE.visible() || !SHOW.every(ready)) { GAME.showToast('NOT NOW'); return; }
-      on = true; first = pack(); hist = []; act = null; view = { x: st.x, y: st.y }; if (tool === 'move') tool = SHORT; zoom0 = RENDERER.zoom(); RENDERER.setZoomIndex(0); swatches(); refresh(); ver++;
+      on = true; first = pack(); hist = []; act = nearPost(st.x, st.y, 170); view = { x: st.x, y: st.y }; if (tool === 'move') tool = plain; if (typeof tool === 'number') maker = plain = tool; zoom0 = RENDERER.zoom(); RENDERER.setZoomIndex(0); swatches(); refresh(); ver++;
     }
     function close(keep) {
       if (!on) return; on = false; draft = null; pan = null; fingers.clear(); hist = []; if (!keep) E = unpack(first); changed(); if (keep) settle();
@@ -9972,6 +10044,10 @@
     function settle() {                                            // nobody stays standing inside a new fence (the farmer steps aside by himself)
       if (!PLAYER.state.mounted) { HORSE.setCollider(false); if (hits(HORSE.x - 24, HORSE.y - 8, 48, 8)) { const r = WADE.rescue(HORSE.x, HORSE.y - 4, 48, 8, WADE.LIM.horse); if (r) { HORSE.x = r[0]; HORSE.y = r[1] + 4; } } HORSE.setCollider(true); }
       for (const c of CHICKENS.list) if (hits(c.x - 4, c.y - 3, 8, 3)) { const r = WADE.rescue(c.x, c.y - 1.5, 9, 4, 0); if (r) { c.x = r[0]; c.y = r[1] + 1.5; } }
+    }
+    function icon(g, d) {                                          // a chunky pixel arrow, 15 x 15
+      const dot = (x, y, c) => { g.fillStyle = c; const q = [[x, y], [14 - y, x], [14 - x, y], [y, 14 - x]][d]; g.fillRect(q[0], q[1], 1, 1); }, on = (x, y) => (x >= 2 && x <= 7 && y >= 5 && y <= 9) || (x >= 7 && x <= 13 && Math.abs(y - 7) <= 13 - x);
+      for (let y = 0; y < 15; y++) for (let x = 0; x < 15; x++) if (on(x, y)) dot(x, y, y < 7 ? '#fff0b8' : (y > 8 ? '#c98a2e' : '#f5c84c')); else if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) dot(x, y, '#24140b');
     }
     function swatches() {
       for (const b of ui.mats) {
@@ -9982,10 +10058,10 @@
       }
     }
     function init() {
-      const $ = (i) => document.getElementById(i); ui.ov = $('fence-overlay'); ui.panel = $('fence-panel'); ui.hint = $('fence-hint'); ui.undo = $('fence-undo'); ui.move = $('fence-move');
+      const $ = (i) => document.getElementById(i); ui.ov = $('fence-overlay'); ui.panel = $('fence-panel'); ui.hint = $('fence-hint'); ui.undo = $('fence-undo'); ui.pad = ['right', 'down', 'left', 'up'].map((n) => $('fence-' + n)); ui.move = $('fence-move');
       ui.mats = [SHORT, LONG, 'gate', 'erase'].map((t) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'path-mat'; b.innerHTML = `<canvas width="60" height="44"></canvas><span>${SIZES[t] || t.toUpperCase()}</span>`; $('fence-mats').appendChild(b); return { el: b, tool: t }; });
       const tap = (el, f) => el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); AUDIO.unlock(); f(); refresh(); });
-      ui.mats.forEach((b) => tap(b.el, () => { tool = b.tool; if (act) act = work_at(act.i, act.j, act.dir); ver++; })); tap(ui.move, () => { tool = 'move'; }); tap(ui.undo, undo); tap($('fence-done'), () => close(true)); tap($('fence-cancel'), () => close(false));
+      ui.mats.forEach((b) => tap(b.el, () => { tool = b.tool; if (tool !== 'erase') maker = tool; if (typeof tool === 'number') plain = tool; ver++; })); tap(ui.move, () => { tool = 'move'; }); tap(ui.undo, undo); ui.pad.forEach((b, d) => { tap(b, () => { arrow(d); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 110); }); icon(b.querySelector('canvas').getContext('2d'), d); }); tap($('fence-done'), () => close(true)); tap($('fence-cancel'), () => close(false));
       $('btn-fences').addEventListener('click', () => { AUDIO.unlock(); open(); });
       const at = (e) => { const p = RENDERER.screenToWorld(e.clientX, e.clientY); return [p.x, p.y]; }, mid = () => { const f = [...fingers.values()]; return [f.reduce((a, q) => a + q[0], 0) / f.length, f.reduce((a, q) => a + q[1], 0) / f.length]; };
       ui.ov.addEventListener('pointerdown', (e) => {
@@ -10008,8 +10084,8 @@
       if (!sx && !sy) return; view.x += sx * 170 * dt; view.y += sy * 170 * dt; hold(); const p = RENDERER.screenToWorld(last.clientX, last.clientY); move([p.x, p.y]);
     }
     function drawArrow(g, cx, cy, time) {                          // over everything: which post one works at and where the next piece goes
-      if (!on || !act || act.stop || draft || tool === 'erase' || tool === 'move') return; const x = Math.round(nx(act.i) - cx), y = Math.round(ny(act.j) - FH - 11 - cy + Math.sin(time * 5) * 1.5), a = DX[act.dir], b = DY[act.dir];
-      for (const [c, o] of [['#24140b', 1], ['#f5c84c', 0]]) { g.fillStyle = c; for (let q = -4; q <= 4; q++) { const w = 4 - Math.abs(q); for (let z = 0; z <= w; z++) g.fillRect(x + (a ? a * z : q) - o, y + (a ? q : b * z) - o, 1 + 2 * o, 1 + 2 * o); } }
+      if (!on || !act || draft || tool === 'erase') return; const x = nx(act.i) - cx, y = Math.round(ny(act.j) - FH - 10 - cy + Math.sin(time * 5) * 1.5);
+      for (const [c, o] of [['#24140b', 1], ['#f5c84c', 0]]) { g.fillStyle = c; for (let z = 0; z < 5; z++) g.fillRect(x - 4 + z - o, y + z - o, 9 - 2 * z + 2 * o, 1 + 2 * o); } g.fillStyle = '#fff0b8'; g.fillRect(x - 3, y, 7, 1);
     }
     function drawMark(g, cx, cy, vw, vh) {                         // the net: a small peg where a post may stand
       if (!on) return; g.fillStyle = 'rgba(255,244,200,0.85)';
@@ -10149,6 +10225,46 @@
       }
     }
 
+    /* v0.212: the banks of the river where the pond was, and the land it left (E.moved: where the water line changed; E.was: the old distance to the water) */
+    function river(props, colliders, E) {
+      const F = PIXEL_ATLAS.FLORA, rnd = createRNG(21212), W = E.W, S = E.SURF, wd = E.getWaterDist, surf = (x, y) => E.surfaceMap[Math.round(y) * W + Math.round(x)], far = (l, x, y, d) => l.every((q) => Math.hypot(q[0] - x, q[1] - y) > d);
+      const spot = () => [E.X0 + 30 + rnd() * (E.X1 - E.X0 - 60), E.Y0 + 30 + rnd() * (E.Y1 - E.Y0 - 60)], here = (x, y) => { for (let a = 0; a < 8; a++) if (E.moved(x + Math.cos(a * 0.785) * 22, y + Math.sin(a * 0.785) * 22)) return true; return false; };
+      const underBank = (x, y) => { for (let k = 1; k <= 5; k++) if (surf(x, y - k) === S.BANK) return true; return false; };
+      const stones = props.filter((p) => p.type === 'wrock').map((p) => [p.bx, p.by]), bigs = props.filter((p) => p.type === 'wrock' && p.w > 20).map((p) => [p.bx, p.by]), reeds = props.filter((p) => p.type === 'reed').map((p) => [p.x + RW / 2, p.y + RH - 3]);
+      const SMALL = ['rock_wet_dark', 'rock_round', 'rock_moss', 'rock_mossy', 'rock_wet_dark', 'rock_cracked'], pickS = () => SMALL[Math.floor(rnd() * SMALL.length)];
+      const stone = (name, x, y, cut, solid) => { x = Math.round(x); y = Math.round(y); const f = F[name], w = f[4], h = f[5]; stones.push([x, y]); if (w > 20) bigs.push([x, y]);
+        props.push({ type: 'wrock', spriteKey: 'fl_' + name, x: x - (w >> 1), y: y - (h - cut), w, h: h - cut, bx: x, by: y, hw: w / 2, arc: Math.max(1.5, w * 0.13), sortY: y }); if (solid) colliders.push({ x: x - Math.round(w * 0.38), y: y - 6, w: Math.round(w * 0.76), h: 7 }); };
+      const item = (name, x, y, solid) => { const f = F[name]; props.push({ type: 'flora', spriteKey: 'fl_' + name, x: x - f[1], y: y - f[2], w: f[4], h: f[5], bx: x, by: y, sortY: y }); if (solid) { const cw = Math.round(f[3] * solid); colliders.push({ x: x - cw / 2, y: y - 5, w: cw, h: 6 }); } };
+      for (let i = 0, n = 0; i < 9000 && n < 2; i++) {               // two rocks the current breaks on
+        const [x, y] = spot(), d = wd(x, y); if (d > -13 || d < -21 || !here(x, y) || surf(x - 20, y) !== S.WATER || surf(x + 20, y) !== S.WATER || !far(stones, x, y, 66)) continue;
+        const [nm, cut] = [['rock_big1', 5], ['rock_big4', 4]][n++]; stone(nm, x, y, cut, true);
+        for (let k = 0; k < 2; k++) { const a = rnd() * 6.28, r = F[nm][4] / 2 + 6 + rnd() * 8, sx = x + Math.cos(a) * r, sy = y + Math.sin(a) * r * 0.6 + 3; if (surf(sx, sy) === S.WATER && wd(sx, sy) < -3 && far(stones, sx, sy, 9)) stone(pickS(), sx, sy, 1, false); }
+      }
+      for (let i = 0, n = 0; i < 9000 && n < 9; i++) {               // small stones along the shore
+        const [x, y] = spot(), d = wd(x, y); if (d < -4 || d > 2 || underBank(x, y) || !here(x, y) || E.getRoadDist(x, y) < 18 || !far(stones, x, y, 30)) continue; n++;
+        for (let k = 0, m = 1 + Math.floor(rnd() * 3); k < m; k++) { const sx = Math.round(x + (k ? (rnd() - 0.5) * 22 : 0)), sy = Math.round(y + (k ? (rnd() - 0.5) * 14 : 0)); if (k && !far(stones, sx, sy, 7)) continue;
+          if (surf(sx, sy) === S.WATER && wd(sx, sy) > -8) stone(pickS(), sx, sy, 1, false); else if (surf(sx, sy) === S.GRASS && wd(sx, sy) < 6) { item(pickS(), sx, sy); stones.push([sx, sy]); } }
+      }
+      const edge = (x, y) => { const d = wd(x, y), q = surf(x, y); return (q === S.WATER && (d > -6.5 || underBank(x, y))) || (q === S.GRASS && d >= 0 && d < 1.6); }, beds = [];
+      for (let i = 0; i < 20000 && beds.length < 5; i++) {
+        const [x, y] = spot(); if (!edge(x, y) || !here(x, y) || E.getRoadDist(x, y) < 22 || !far(beds, x, y, 74) || !far(reeds, x, y, 40)) continue; beds.push([x, y]);
+        for (let k = 0, t = 0, n = 2 + Math.floor(rnd() * 3.4); k < n && t < 60; t++) { const rx = Math.round(x + (rnd() + rnd() - 1) * 28), ry = Math.round(y + (rnd() + rnd() - 1) * 24); if (!edge(rx, ry) || !far(reeds, rx, ry, 8) || !far(stones, rx, ry, 8) || !far(bigs, rx, ry, 36)) continue; k++; reeds.push([rx, ry]);
+          props.push({ type: 'reed', x: rx - RW / 2, y: ry - RH + 3, w: RW, h: RH, v: Math.floor(rnd() * 4), wet: (surf(rx - 9, ry) === S.WATER ? 1 : 0) + (surf(rx, ry) === S.WATER ? 2 : 0) + (surf(rx + 9, ry) === S.WATER ? 4 : 0), sortY: ry }); }
+      }
+      // the land it left: a few trees where the woods come down to the river (east and south), low plants everywhere, thin
+      const trees = props.filter((p) => p.type === 'tree' && p.cx > E.X0 - 80 && p.cx < E.X1 + 80 && p.cy > E.Y0 - 80 && p.cy < E.Y1 + 160).map((p) => ({ x: p.cx, y: p.cy, w: p.w, h: p.h })), low = props.filter((p) => p.type === 'flora').map((p) => [p.bx, p.by]);
+      for (let i = 0, n = 0; i < 4000 && n < 7; i++) {
+        const [x0, y0] = spot(), x = Math.round(x0), y = Math.round(y0), d = wd(x, y); if (E.was(x, y) > 6 || d < 20 || surf(x, y) !== S.GRASS || (x < 1450 && y < 900)) continue;
+        const nm = d < 32 ? 'willow2' : ['birch2', 'maple2', 'birch1', 'maple3'][Math.floor(rnd() * 4)], f = F[nm], r = f[4] * 0.36; if (!trees.every((t) => Math.hypot(t.x - x, (t.y - y) * 1.2) > (t.w * 0.36 + r) * 0.8)) continue; n++;
+        props.push({ type: 'tree', spriteKey: 'fl_' + nm, x: x - f[1], y: y - f[2], w: f[4], h: f[5], cx: x, cy: y, canopyW: f[4], canopyH: Math.round(f[5] * 0.72), sortY: y }); const cw = Math.max(8, Math.min(22, Math.round(f[3] * 0.55))); colliders.push({ x: x - cw / 2, y: y - 6, w: cw, h: 7 }); trees.push({ x, y, w: f[4], h: f[5] });
+      }
+      const hidden = (x, y) => trees.some((t) => y <= t.y + 1 && y > t.y - t.h * 0.9 && Math.abs(x - t.x) < t.w * 0.44);
+      for (let i = 0, n = 0; i < 4000 && n < 22; i++) {
+        const [x0, y0] = spot(), x = Math.round(x0), y = Math.round(y0); if (E.was(x, y) > 8 || wd(x, y) < 11 || surf(x, y) !== S.GRASS || E.getRoadDist(x, y) < 10 || hidden(x, y) || !far(low, x, y, 17)) continue; n++; low.push([x, y]);
+        const wood = x > 1450 || y > 900, L = wood ? ['fern', 'grass_tuft', 'berry_bush', 'fern', 'flower_bush', 'grass_tuft', 'mush_brown', 'rock_mossy'] : ['grass_tuft', 'flowers_yellow', 'grass_tuft', 'flowers_purple', 'pebbles', 'grass_tuft', 'rock_flat']; item(L[Math.floor(rnd() * L.length)], x, y);
+      }
+    }
+
     /* v0.104: the shores of the forest lake: reed beds (thick in the swamp and the bays), lilies, stones in the shallows */
     function south(props, colliders, E) {
       const F = PIXEL_ATLAS.FLORA, rnd = createRNG(10485), W = E.W, S = E.SURF, L = FOREST_LAKE, J = L.JETTY, wd = E.getWaterDist;
@@ -10222,7 +10338,7 @@
       }
       g.drawImage(c, Math.round(p.x - cx), Math.round(p.y - cy));
     }
-    return { build, south, drawReed, drawLily, drawStone, ready: () => !!sheet };
+    return { build, south, river, drawReed, drawLily, drawStone, ready: () => !!sheet };
   })();
 
   /* v0.105b: WIND - the trees move like real trees, by code (no videos): the trunk and the branches stay where they are; only the leaves move,
@@ -10567,8 +10683,8 @@
     const C = 28, N = 61, PEAK = 35, frames = [];
     LATER.add(() => { const img = new Image(); img.onload = () => { for (let i = 0; i < N; i++) { const c = document.createElement('canvas'); c.width = C; c.height = C; c.getContext('2d').drawImage(img, i * C, 0, C, C, 0, 0, C, C); frames.push(c); } }; img.src = IMG(TROUT_B64); });
     const SURF = CONFIG.SURF, wetAt = (x, y) => WORLD_GEN.getSurfaceType(x, y) === SURF.WATER, wd = (x, y) => WORLD_GEN.getWaterDist(x, y);
-    const rnd = createRNG(4711), PA = { cx: 1376, cy: 852, rx: 108, ry: 74 }, PB = { cx: 1476, cy: 878, rx: 86, ry: 66 }, P0 = { cx: 1420, cy: 862, rx: 150, ry: 82 };   // the farm pond = WORLD_GEN's POND_A + POND_B
-    const inPond = (x, y, k) => Math.min(((x - PA.cx) / PA.rx) ** 2 + ((y - PA.cy) / PA.ry) ** 2, ((x - PB.cx) / PB.rx) ** 2 + ((y - PB.cy) / PB.ry) ** 2) < (k || 0.62) && wetAt(x, y) && wd(x, y) < -12;
+    const rnd = createRNG(4711), P0 = { cx: 1424, cy: 842, rx: 62, ry: 96 };   // v0.212: the pond is gone: they live in the river's bend
+    const inPond = (x, y, k) => ((x - P0.cx) / P0.rx) ** 2 + ((y - P0.cy) / P0.ry) ** 2 < (k || 0.62) * 1.6 && wetAt(x, y) && wd(x, y) < -9;
     const inLake = (x, y) => y > 1330 && x > 440 && x < 1480 && wetAt(x, y) && wd(x, y) < -20 && FOREST_LAKE.swamp(x, y) < 0.25;
     let last = -1, leap = null, pondIn = 5, lakeIn = 8, rings = [], drops = [], foam = [], fish = null, pads = null;
     const ring = (x, y, r, w, life) => { if (rings.length < 30) rings.push({ x, y, r, age: -(w || 0), life: life || 1.5 }); };
@@ -12100,7 +12216,6 @@
         ['CHICKEN PEN', () => [(PEN.x0 + PEN.x1) / 2, PEN.yBack - 82]],
         ['WHEAT FIELD', () => [(WHEAT.AREA.x0 + WHEAT.AREA.x1) / 2, WHEAT.AREA.y1 + 18]],
         ['OLD BRIDGE', () => [CONFIG.BRIDGE.x + 60, CONFIG.BRIDGE.y - 26]],
-        ['POND', () => [1426, 930]],
         ['FOREST LAKE', () => [1190, 1610]],
         ['OLD SWAMP', () => [600, 1600]],
         ['NORTH ROAD', () => [660, 70]]
@@ -12616,7 +12731,8 @@
       }
     }
 
-    return { zoom: () => zoomIndex, pixel: () => canvas.getBoundingClientRect().width / viewW, resize, setZoomIndex, updateCamera, render, screenToWorld, MAP };
+    return { rest: (v) => ({ x: clamp(v.x - viewW * 0.5, 0, Math.max(0, CONFIG.WORLD_W - viewW)) - camX, y: clamp(v.y + 34 - viewH * 0.5, 0, Math.max(0, CONFIG.WORLD_H - viewH)) - camY }),   // v0.211: how far the view still has to go
+      zoom: () => zoomIndex, pixel: () => canvas.getBoundingClientRect().width / viewW, resize, setZoomIndex, updateCamera, render, screenToWorld, MAP };
   })();
 
   /* ===========================================================================
@@ -12742,7 +12858,7 @@
       for (let ty = 0; ty < R; ty++) for (let tx = 0; tx < C; tx++) {
         const x = tx * 16 + 8, y = ty * 16 + 8;
         if (!(WORLD_GEN.getWaterDist(x, y) < 0 || WORLD_GEN.getSurfaceType(x, y) === SURF.WATER)) continue;
-        const m = FOREST_LAKE.still(x, y) > 0.05 || Math.hypot((x - 1376) / 108, (y - 852) / 74) < 1.2 ? 'still' : 'river', k = ty * C + tx;   // v0.115: the pond on the river is still too
+        const m = FOREST_LAKE.still(x, y) > 0.05 ? 'still' : 'river', k = ty * C + tx;   // v0.115: the pond on the river is still too
         near[m][k] = k; q[m].push(k);
       }
       // v0.115: a little piece of "flowing" water cut off from the river (a bay of the lake above its still line) is still water
@@ -12791,7 +12907,7 @@
 
     const live = {};
     // v0.121: how much the still water moves where the ear is: the open lake 1, the pond 0.6, the swamp among the reeds 0.35
-    function waterMood(L) { const p = nearestWater('still', L.x, L.y); if (!p) return 1; if (FOREST_LAKE.swamp(p.x, p.y) > 0.5) return 0.35; return Math.hypot((p.x - 1376) / 108, (p.y - 852) / 74) < 1.6 ? 0.6 : 1; }
+    function waterMood(L) { const p = nearestWater('still', L.x, L.y); if (!p) return 1; if (FOREST_LAKE.swamp(p.x, p.y) > 0.5) return 0.35; return 1; }
     function loopTick(e, L, ac, now) {
       const ept = e.at ? e.at() : e.pt;   // v0.187: a loop that moves (the dog)
       const pl = ept ? spot(ept[0], ept[1], e.near, e.far, L, 0, e.p) : !e.place ? { k: 1, pan: 0, t: 0 } : (() => { const p = nearestWater(e.place, L.x, L.y); return p ? spot(p.x, p.y, e.near, e.far, L, 8, e.p) : { k: 0, pan: 0, t: 1 }; })();
