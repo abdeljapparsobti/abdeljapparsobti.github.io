@@ -176,7 +176,7 @@
      stone[0]..stone[1]; lift[] = how much higher the road is there than at the ends (whoever stands on it is drawn that much higher).
      top/hole = the picture's solid part per column (the water is not drawn under it, but it is inside the arch). water = the wall's foot in the river.
      The old wooden bridge (CONFIG.BRIDGE) stays as the reserved area of the map, so nothing else on the map moved. */
-  const STONE_BRIDGE = {"x":1531,"y":519,"w":248,"h":85,"lift":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-0.08,-0.18,-0.23,-0.23,-0.23,-0.23,-0.23,-0.15,0.05,0.24,0.34,0.43,0.71,1.01,1.31,1.61,1.91,2.21,2.61,2.88,3.08,3.38,3.63,3.83,4.17,4.53,4.81,5.23,5.59,5.98,6.39,6.74,7.04,7.34,7.61,7.91,8.21,8.57,8.99,9.36,9.67,10.06,10.35,10.66,10.89,11.09,11.29,11.49,11.64,11.8,12.08,12.38,12.61,12.9,13.2,13.5,13.78,13.91,14.01,14.11,14.17,14.26,14.46,14.66,14.86,15.04,15.24,15.44,15.6,15.64,15.64,15.64,15.64,15.65,15.75,15.85,15.95,16.05,16.15,16.25,16.34,16.38,16.38,16.38,16.38,16.38,16.38,16.38,16.35,16.25,16.15,16.05,15.95,15.85,15.75,15.66,15.64,15.64,15.64,15.64,15.6,15.42,15.22,15.04,14.84,14.64,14.44,14.24,14.17,14.12,14.02,13.93,13.78,13.51,13.21,12.91,12.61,12.38,12.1,11.8,11.63,11.48,11.28,11.08,10.88,10.67,10.38,10.07,9.68,9.37,9.0,8.59,8.22,7.91,7.64,7.34,7.04,6.74,6.39,5.98,5.59,5.27,4.86,4.54,4.18,3.84,3.64,3.38,3.09,2.9,2.59,2.19,1.89,1.59,1.3,1.07,0.77,0.51,0.41,0.31,0.13,-0.07,-0.27,-0.29,-0.29,-0.29,-0.29,-0.26,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18],"top":[552,553,552,553,552,553,552,553,553,551,548,547,548,549,546,547,545,545,545,545,544,543,544,545,542,542,543,541,542,541,539,537,536,535,534,534,534,534,534,534,534,534,535,535,535,534,534,534,534,534,534,534,534,533,532,532,532,532,531,531,531,531,531,530,530,530,529,528,528,528,528,527,527,527,527,526,526,525,525,524,524,524,524,523,523,523,523,522,522,522,522,522,521,521,521,520,520,520,520,520,520,520,520,520,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,520,520,520,520,520,520,520,520,520,521,521,521,522,522,522,522,523,523,523,523,523,524,524,524,524,525,525,526,526,526,527,527,527,528,528,528,528,529,530,530,530,531,531,531,531,531,532,532,532,532,533,534,534,534,534,534,534,534,534,535,535,535,535,534,534,534,534,534,534,535,535,536,537,542,539,539,541,542,540,542,543,543,545,544,544,544,542,544,547,548,549,550,547,548,553,554,554,552,553,552,553,554,553,554,9999],"hole":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,603,598,592,591,590,589,588,587,586,585,585,585,584,584,583,582,581,582,581,581,581,580,580,580,580,580,580,579,579,580,579,579,579,579,578,579,580,580,580,580,580,580,580,579,578,579,579,579,579,580,579,579,580,580,580,580,580,580,581,581,581,582,581,582,583,584,584,585,585,585,586,587,588,589,590,592,594,598,603,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],"water":604,"stone":[1562,1743],"bandTop":557,"bandBot":567,"arch":[1614,1694]};
+  const STONE_BRIDGE = {"x":1531,"y":519,"w":248,"h":85,"lift":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-0.08,-0.18,-0.23,-0.23,-0.23,-0.23,-0.23,-0.15,0.05,0.24,0.34,0.43,0.71,1.01,1.31,1.61,1.91,2.21,2.61,2.88,3.08,3.38,3.63,3.83,4.17,4.53,4.81,5.23,5.59,5.98,6.39,6.74,7.04,7.34,7.61,7.91,8.21,8.57,8.99,9.36,9.67,10.06,10.35,10.66,10.89,11.09,11.29,11.49,11.64,11.8,12.08,12.38,12.61,12.9,13.2,13.5,13.78,13.91,14.01,14.11,14.17,14.26,14.46,14.66,14.86,15.04,15.24,15.44,15.6,15.64,15.64,15.64,15.64,15.65,15.75,15.85,15.95,16.05,16.15,16.25,16.34,16.38,16.38,16.38,16.38,16.38,16.38,16.38,16.35,16.25,16.15,16.05,15.95,15.85,15.75,15.66,15.64,15.64,15.64,15.64,15.6,15.42,15.22,15.04,14.84,14.64,14.44,14.24,14.17,14.12,14.02,13.93,13.78,13.51,13.21,12.91,12.61,12.38,12.1,11.8,11.63,11.48,11.28,11.08,10.88,10.67,10.38,10.07,9.68,9.37,9.0,8.59,8.22,7.91,7.64,7.34,7.04,6.74,6.39,5.98,5.59,5.27,4.86,4.54,4.18,3.84,3.64,3.38,3.09,2.9,2.59,2.19,1.89,1.59,1.3,1.07,0.77,0.51,0.41,0.31,0.13,-0.07,-0.27,-0.29,-0.29,-0.29,-0.29,-0.26,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18,-0.18],"top":[552,553,552,553,552,553,552,553,553,551,548,547,548,549,546,547,545,545,545,545,544,543,544,545,542,542,543,541,542,541,539,537,536,535,534,534,534,534,534,534,534,534,535,535,535,534,534,534,534,534,534,534,534,533,532,532,532,532,531,531,531,531,531,530,530,530,529,528,528,528,528,527,527,527,527,526,526,525,525,524,524,524,524,523,523,523,523,522,522,522,522,522,521,521,521,520,520,520,520,520,520,520,520,520,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,519,520,520,520,520,520,520,520,520,520,521,521,521,522,522,522,522,523,523,523,523,523,524,524,524,524,525,525,526,526,526,527,527,527,528,528,528,528,529,530,530,530,531,531,531,531,531,532,532,532,532,533,534,534,534,534,534,534,534,534,535,535,535,535,534,534,534,534,534,534,535,535,536,537,542,539,539,541,542,540,542,543,543,545,544,544,544,542,544,547,548,549,550,547,548,553,554,554,552,553,552,553,554,553,554,9999],"hole":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,603,598,592,591,590,589,588,587,586,585,585,585,584,584,583,582,581,582,581,581,581,580,580,580,580,580,580,579,579,580,579,579,579,579,578,579,580,580,580,580,580,580,580,579,578,579,579,579,579,580,579,579,580,580,580,580,580,580,581,581,581,582,581,582,583,584,584,585,585,585,586,587,588,589,590,592,594,598,603,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],"water":604,"stone":[1562,1743],"bandTop":552,"bandBot":567,"arch":[1614,1694]};
   const STONE_BRIDGE_B64 = { ground: "@0:0", back: "@0:1" };
   /* v0.133: the LAKE JETTY picture (Gemini, tools/build_jetty.py): 148 x 181 true pixels at (x, y). Parts in picture px: the walkway's
      planks walk[0]..walk[1], rows 0..deck[2]; the deck's planks deck[0]..deck[1], rows deck[2]..deck[3]; the water line at row water.
@@ -1115,7 +1115,7 @@
         const E = (x, y) => {                                      // how much earth lies here: > 0.5 = covered
           const X = P.x + x0 + x, Y = P.y + y, out = x < 7 || x > w - 9, n = vnoise(X + 7, Y * 1.25 + 40, 11) * 0.5 + vnoise(X + 80, Y * 1.3 + 11, 5) * 0.32 + vnoise(X + 21, Y * 1.2 + 90, 2.6) * 0.18;
           if (out && y > 3) return 0;                                // the bollards and the ropes stay clean
-          return 0.98 - y * 0.0265 + (n - 0.5) * 1.35 - (y > 20 ? (y - 20) * 0.03 : 0);
+          return 0.74 - y * 0.052 + (n - 0.5) * 1.05;      // v0.215 (he: "lightly, not so much earth on it"): a thin, short film
         };
         const soil = (X, Y, k) => TURF.color(X, Y, 0, -3 - k * 4, 0);
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -1124,7 +1124,7 @@
             const under = E(x, y + 1) <= 0.5 || E(x + 1, y) <= 0.5; if (y < 3 && !under) { a[o + 3] = 0; continue; }      // the ground itself
             put(under ? TURF.E[2] : soil(X, Y, 1)); if (E(x, y - 1) <= 0.5 && y > 2) put(TURF.E[5]);                         // a lit upper edge, a shaded lower one: it has a little height
           } else if (E(x, y - 1) > 0.5 || E(x, y - 2) > 0.5) dim(0.66); else if (E(x - 1, y) > 0.5) dim(0.78);              // the wood under its edge
-          else if (e > 0.2) { const q = 0.12 + (e - 0.2) * 1.1; put([src[o] * (1 - q) + 168 * q | 0, src[o + 1] * (1 - q) + 134 * q | 0, src[o + 2] * (1 - q) + 80 * q | 0]); }      // dust
+          else if (e > 0.06) { const q = 0.06 + (e - 0.06) * 0.85; put([src[o] * (1 - q) + 168 * q | 0, src[o + 1] * (1 - q) + 134 * q | 0, src[o + 2] * (1 - q) + 80 * q | 0]); }      // dust
           const edge = Math.min(x, w - 1 - x); if (edge < 9 && y < 5) { const b = TURF.blade(X, Y, Math.max(0, 0.62 - edge * 0.055 - y * 0.05)); if (b) { put(b); a[o + 3] = 255; } }
         }
         g.putImageData(d, x0, 0);
@@ -2393,6 +2393,10 @@
         mainRiverSpline = { pts: mainRiverSpline.pts.concat(on.pts.slice(15)), segments: mainRiverSpline.segments.concat(on.segments.slice(14)) };
       }
 
+      // v0.217 (his order 2026-12-22): THE RIVER'S COURSE as one sees it: from under the stone bridge in two calm bends down to the lake, widening on its way,
+      // and no tributary any more. The course above and the stream below are only what the map was once PLACED with (so that nothing else moves).
+      const RIVER = SPLINE.sampleSpline([[1714, -40, 36], [1664, 90, 36], [1574, 210, 38], [1542, 325, 37], [1619, 445, 38], [1658, 520, 36], [1658, 596, 36],
+        [1645, 676, 37], [1611, 760, 38], [1573, 846, 39], [1551, 938, 40], [1555, 1034, 40], [1571, 1128, 41], [1567, 1220, 42], [1534, 1304, 45], [1474, 1374, 51], [1398, 1432, 57], [1310, 1478, 60], [1216, 1516, 60]], 14);
       streamSpline = SPLINE.sampleSpline([
         [2084, 200, 17],
         [1944, 240, 18],
@@ -2453,7 +2457,7 @@
       g.imageSmoothingEnabled = false;
       const imgData = g.createImageData(W, H);
       const baked = PF && PF.world && PF.world.W === W && PF.world.H === H ? PF.world : null;
-      if (baked) {   // v0.67: made once when the site was published (tools/bake_world.py): the same ground, maps and things, without the work
+      if (baked) { mainRiverSpline = RIVER;   // v0.67: made once when the site was published (tools/bake_world.py): the same ground, maps and things, without the work
         const px32 = new Uint32Array(imgData.data.buffer), k = baked.key, col = baked.col, N = W * H;
         for (let i = 0; i < N; i++) px32[i] = col[k[i]];
         g.putImageData(imgData, 0, 0);
@@ -2461,7 +2465,7 @@
         waterDistHalf = baked.water; roadDistHalf = baked.road;
         const t = baked.things;
         foamPoints = t.foam; flowers = t.flowers; pondRipples = t.ripples; props = t.props;
-        currentStreams = t.streams.map((q) => Object.assign(q, { spline: q.spline ? streamSpline : mainRiverSpline }));
+        currentStreams = t.streams.map((q) => Object.assign(q, { spline: RIVER }));
         colliders = t.colliders.map((c) => c.gate ? gateCollider : c);
         waterProxGrid = Float32Array.from(t.prox);
       } else {
@@ -3138,19 +3142,22 @@
         }
       }
       // v0.212 (his order 2026-12-22): the round pond on the river is gone, the river simply flows on. Done here, after everything was placed with it, so that
+      // v0.217: and the whole river below the bridge takes its new course (RIVER), the tributary is gone: the same way of doing it, a larger box.
       // nothing else on the map moves: new water distances in a box, the ground there painted again by the same ground(), what stood in and round
       // the pond taken away, and new banks (stones, reeds) and a few plants for the land it left.
       {
-        const X0 = 1200, X1 = 1632, Y0 = 720, Y1 = 1008, BW = X1 - X0, BH = Y1 - Y0, old = new Int8Array(BW * BH), was = (x, y) => { x = Math.round(x) - X0; y = Math.round(y) - Y0; return x < 0 || y < 0 || x >= BW || y >= BH ? 120 : old[y * BW + x]; };
-        const calm = (y) => 5 * Math.exp(-(((y - 830) / 62) ** 2)), segs = mainRiverSpline.segments.filter((q) => Math.max(q.ay, q.by) > Y0 - 80 && Math.min(q.ay, q.by) < Y1 + 80 && q.ay < 1100).map((q) => Object.assign({}, q, { ar: q.ar - calm(q.ay), br: q.br - calm(q.by) }));      // as wide at the bend as elsewhere
-        const spur = SPLINE.sampleSpline([[1262, 660, 12], [1276, 730, 12], [1296, 790, 13], [1322, 822, 12], [1350, 838, 10]], 12).segments;      // the little road goes on to the water
+        const X0 = 1200, X1 = W, Y0 = 160, Y1 = 1580, BW = X1 - X0, BH = Y1 - Y0, old = new Int8Array(BW * BH), was = (x, y) => { x = Math.round(x) - X0; y = Math.round(y) - Y0; return x < 0 || y < 0 || x >= BW || y >= BH ? 120 : old[y * BW + x]; };
+        const net = SPLINE.buildSpatialGrid(RIVER.segments, W, H, CELL, 40), atBridge = (x, y) => y > 505 && y < 580 && Math.abs(x - 1655) < 110;      // (at the bridge all stays as it is)
+        const spur = SPLINE.sampleSpline([[1262, 660, 12], [1276, 730, 12], [1300, 788, 13], [1354, 830, 13], [1426, 850, 12], [1490, 852, 12], [1534, 848, 11]], 12).segments;      // the little road goes on to the water
         for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) old[(y - Y0) * BW + x - X0] = waterDistHalf[y * W + x];
         const again = new Uint8Array(BW * BH);
         for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
-          const i = y * W + x, k = (y - Y0) * BW + x - X0; let d = 999; for (const q of segs) { const e = SPLINE.segSignedDist(x, y, q); if (e < d) d = e; }
-          const edge = Math.min(x - X0, X1 - 1 - x, y - Y0, Y1 - 1 - y), now = clamp(Math.round((d + bankWobble(x, y)) * 2), -120, 120);
+          const i = y * W + x, k = (y - Y0) * BW + x - X0; let d = 999; if (atBridge(x, y)) continue;
+          const bk = net.cells[((y / CELL) | 0) * net.gw + ((x / CELL) | 0)]; if (bk) for (const q of bk) { const e = SPLINE.segSignedDist(x, y, q); if (e < d) d = e; }
+          if (y > 1240) d = smin(d, FOREST_LAKE.dist(x, y), 30);
+          const edge = Math.min(x - X0, y - Y0, Y1 - 1 - y), deep = y >= 580 && y < 625 && Math.abs(x - 1655) < 110 ? (y - 580) / 45 : 1, now = clamp(Math.round(((d + bankWobble(x, y) * (1 - 0.5 * clamp((y - 1230) / 40, 0, 1))) * 2) * deep + old[k] * (1 - deep)), -120, 120);      // (the two meet softly under the arch)
           if (edge > 1 && now !== old[k] && !(now > 44 && old[k] > 44)) waterDistHalf[i] = now;
-          let r = 999; if (x < 1400 && y > 760 && y < 880) for (const q of spur) { const e = SPLINE.segSignedDist(x, y, q); if (e < r) r = e; }
+          let r = 999; if (x < 1570 && y > 760 && y < 890) for (const q of spur) { const e = SPLINE.segSignedDist(x, y, q); if (e < r) r = e; }
           const rn = r < 60 ? clamp(Math.round((r + roadWobble(x, y)) * 2), -120, 120) : 120; let road = false; if (rn < roadDistHalf[i]) { roadDistHalf[i] = rn; road = rn < 34; }
           if (waterDistHalf[i] < 44 || old[k] < 44 || road) again[k] = 1;
         }
@@ -3161,12 +3168,17 @@
         g.putImageData(box, X0, Y0);
         const moved = (x, y) => { x = Math.round(x); y = Math.round(y); return x >= X0 && x < X1 && y >= Y0 && y < Y1 && Math.abs(waterDistHalf[y * W + x] - old[(y - Y0) * BW + x - X0]) > 2; };
         const out = props.filter((q) => { const x = q.bx !== undefined ? q.bx : q.type === 'tree' ? q.cx : q.x + (q.w || 0) / 2, y = q.by !== undefined ? q.by : q.type === 'tree' ? q.cy : q.type === 'lily' ? q.y + q.h / 2 : q.sortY;
-          return moved(x, y) && (['wrock', 'reed', 'lily'].includes(q.type) || (q.type === 'flora' && (was(x, y) < 48 || waterDistHalf[Math.round(y) * W + Math.round(x)] < 4))) || (q.type === 'flora' && x > 1270 && x < 1380 && y > 780 && y < 860 && roadDistHalf[Math.round(y) * W + Math.round(x)] < 14); });
+          const wn = waterDistHalf[clamp(Math.round(y), 0, H - 1) * W + clamp(Math.round(x), 0, W - 1)] * 0.5, rn = roadDistHalf[clamp(Math.round(y), 0, H - 1) * W + clamp(Math.round(x), 0, W - 1)] * 0.5;
+          if (q.type === 'tree' && ((x > 1540 && x < 1768 && y > 585 && y < 668) || (x > 1296 && x < 1562 && y > 780 && y < 930))) return true;      // the bridge and the little road to the river stay in sight
+          if (moved(x, y) && ((q.type === 'tree' && wn < 24) || (wn < 3 && ['tallgrass', 'stone', 'boulder'].includes(q.type)))) return true;
+          if (x > 1290 && x < 1560 && y > 780 && y < 890 && ((q.type === 'tree' && rn < 14) || (q.type === 'tallgrass' && rn < 8))) return true;
+          return moved(x, y) && (['wrock', 'reed', 'lily'].includes(q.type) || (q.type === 'flora' && (was(x, y) < 48 || waterDistHalf[Math.round(y) * W + Math.round(x)] < 4))) || (q.type === 'flora' && x > 1270 && x < 1560 && y > 780 && y < 890 && roadDistHalf[Math.round(y) * W + Math.round(x)] < 14); });
         const gone = new Set(out); props = props.filter((q) => !gone.has(q));
-        colliders = colliders.filter((c) => !out.some((q) => q.bx !== undefined && Math.abs(c.x + c.w / 2 - q.bx) < 2 && Math.abs(c.y + 5.5 - q.by) < 2));
-        flowers = flowers.filter((f) => !(moved(f.x + 8, f.y + 14) && waterDistHalf[(Math.round(f.y) + 14) * W + Math.round(f.x) + 8] < 8));
+        colliders = colliders.filter((c) => !out.some((q) => { const x = q.bx !== undefined ? q.bx : q.cx, y = q.by !== undefined ? q.by : q.cy; return x !== undefined && Math.abs(c.x + c.w / 2 - x) < 2 && Math.abs(c.y + 5.5 - y) < 2; }));
+        flowers = flowers.filter((f) => !((moved(f.x + 8, f.y + 14) && waterDistHalf[(Math.round(f.y) + 14) * W + Math.round(f.x) + 8] < 8) || (f.x > 1290 && f.x < 1560 && f.y > 760 && f.y < 890 && roadDistHalf[(Math.round(f.y) + 14) * W + Math.round(f.x) + 8] < 8)));
         BANKS.river(props, colliders, { W, H, surfaceMap, SURF, getWaterDist, getRoadDist, X0, Y0, X1, Y1, moved, was: (x, y) => was(x, y) * 0.5 });
-        for (let ty = 30; ty < 72; ty++) for (let tx = 62; tx < 114; tx++) {      // how near the water is (its murmur)
+        mainRiverSpline = RIVER; currentStreams = currentStreams.filter((q) => q.spline !== streamSpline).map((q) => Object.assign(q, { spline: RIVER, segFloat: Math.min(RIVER.segments.length - 1.01, q.segFloat) }));
+        for (let ty = 0; ty < 108; ty++) for (let tx = 62; tx < CONFIG.COLS; tx++) {      // how near the water is (its murmur)
           let m = 160; const cx = tx * 16 + 8, cy = ty * 16 + 8; if (getWaterDist(cx, cy) <= 0) m = 0; else for (let dy = -9; dy <= 9; dy++) for (let dx = -9; dx <= 9; dx++) { const x = cx + dx * 16, y = cy + dy * 16; if (x >= 0 && x < W && y >= 0 && y < H && waterDistHalf[y * W + x] < 0) m = Math.min(m, Math.hypot(dx * 16, dy * 16)); }
           waterProxGrid[ty * CONFIG.COLS + tx] = clamp(1 - m / 148, 0, 1);
         }
@@ -3176,11 +3188,13 @@
         const SB = STONE_BRIDGE, inB = (x, y) => x >= SB.x - 2 && x < SB.x + SB.w + 2 && y >= SB.y && y <= SB.water + 3;
         props = props.filter((q) => q.type !== 'bridge_rail' && !inB((q.x || 0) + (q.w || 0) / 2, q.sortY !== undefined ? q.sortY : (q.y || 0) + (q.h || 0)));
         props.push({ type: 'sbridge', spriteKey: 'sbridge_ground', x: SB.x, y: SB.y, w: SB.w, h: SB.h, sortY: -1e6, ground: 1 });   // v0.130: the earth at its ends, under everything (it never hides the feet)
-        props.push({ type: 'sbridge', spriteKey: 'sbridge_back', x: SB.x, y: SB.y, w: SB.w, h: SB.h, sortY: SB.bandTop - 1, by: SB.water });
+        props.push({ type: 'sbridge', spriteKey: 'sbridge_back', x: SB.x, y: SB.y, w: SB.w, h: SB.h, sortY: SB.bandTop - 8, by: SB.water });      // v0.216: the line of its far wall's foot: whoever is on the road, or enters it, is in front of it
         if (STONE_BRIDGE_B64.front) props.push({ type: 'sbridge', spriteKey: 'sbridge_front', x: SB.x, y: SB.y, w: SB.w, h: SB.h, sortY: SB.bandBot + 0.5, by: SB.water });
         const OB = CONFIG.BRIDGE; colliders = colliders.filter((c) => !(c.x === OB.x + 2 && c.w === OB.w - 4 && (c.y === OB.y || c.y === OB.y + OB.h - 6)));   // the wooden bridge's rails
         const s0 = SB.stone[0], sw = SB.stone[1] - SB.stone[0];   // over the river only: on the banks one walks freely
-        colliders.push({ x: s0, y: SB.bandTop - 14, w: sw, h: 11 }, { x: s0, y: SB.bandBot + 4, w: sw, h: 12 });   // the feet (6 px tall, centred) stay in bandTop..bandBot
+        colliders.push({ x: s0 - 4, y: SB.bandTop - 14, w: sw + 8, h: 11 },
+          // v0.216: the near wall is solid down to its foot, as it is drawn (nobody climbs on it from the bank); 4 px wider: no shoulder in the end stones
+          { x: s0 - 4, y: SB.bandBot + 4, w: sw + 8, h: 17 }, { x: SB.x + 54, y: SB.bandBot + 4, w: 135, h: 29 }, { x: SB.x + 67, y: SB.bandBot + 4, w: 110, h: 35 });   // the feet (6 px tall, centred) stay in bandTop..bandBot
         // v0.130: the road meets the bridge properly: narrower, level and straight for a while at both ends, then it bends.
         // Done here, after everything was placed, so nothing else on the map moves: new road distances in a box around the
         // bridge, the ground there painted again by the same ground() as everywhere, flowers and small plants on the new road removed.
@@ -3238,7 +3252,7 @@
         if (TURF.density(x, y, waterDistHalf[i] * 0.5, roadDistHalf[i] * 0.5, farmArea(x, y), trodden(x, y), 0) > 0.52) surfaceMap[i] = SURF.GRASS;
       }
       if (window.PF_BAKE) window.PF_BAKE({ W, H, ground: terrainCanvas, surfaceMap, waterDistHalf, roadDistHalf, things: JSON.stringify({ foam: foamPoints, flowers, ripples: pondRipples,
-        props, colliders, streams: currentStreams.map((q) => Object.assign({}, q, { spline: q.spline === mainRiverSpline ? 0 : 1 })), prox: Array.from(waterProxGrid) }) });
+        props, colliders, streams: currentStreams.map((q) => Object.assign({}, q, { spline: 0 })), prox: Array.from(waterProxGrid) }) });
       }
       WHEAT.generate(props);
 
@@ -3435,7 +3449,7 @@
       getMinimapBase: () => minimapBase,
       getProps: () => props,
       getFlowers: () => flowers,
-      getSplines: () => [mainRiverSpline, streamSpline],
+      getSplines: () => [mainRiverSpline],
       getFoamPoints: () => foamPoints,
       getCurrentStreams: () => currentStreams,
       getPondRipples: () => pondRipples
@@ -3455,11 +3469,18 @@
     }
     function wet(x, y) { return WORLD_GEN.getSurfaceType(x, y) === CONFIG.SURF.WATER; }
     function ok(x, y, who) { return depth(x, y) <= LIM[who]; }
-    function target(x, y, who) { return wet(x, y) ? Math.min(SINK[who], depth(x, y) * 0.9) : 0; }
+    // v0.216: never deeper than the way to the nearest dry spot (the bank's earth too), so the feet are already up when they reach the land
+    function target(x, y, who) {
+      if (!wet(x, y)) return 0;
+      const s = Math.min(SINK[who], depth(x, y) * 0.9);
+      for (let r = 1; r * 0.9 < s; r++) for (let k = 0; k < 8; k++) if (!wet(x + RX[k] * r, y + RY[k] * r)) return r * 0.9;
+      return s;
+    }
+    const RX = [1, 0.7, 0, -0.7, -1, -0.7, 0, 0.7], RY = [0, 0.7, 1, 0.7, 0, -0.7, -1, -0.7];
     function slow(x, y, who) { const d = depth(x, y); return d <= 0 ? 1 : 1 - 0.5 * Math.min(1, d / LIM[who]); }
     function track(key, x, y, who, dt) {
       const t = target(x, y, who), c = cur[key] || 0;
-      let n = c + (t - c) * Math.min(1, dt * 7);
+      let n = t < c ? t : c + (t - c) * Math.min(1, dt * 7);      // v0.216: up at once (he stood in the ground for a moment after the water)
       if (Math.abs(n - t) < 0.05) n = t;
       cur[key] = n; return n;
     }
@@ -10251,33 +10272,34 @@
       const stone = (name, x, y, cut, solid) => { x = Math.round(x); y = Math.round(y); const f = F[name], w = f[4], h = f[5]; stones.push([x, y]); if (w > 20) bigs.push([x, y]);
         props.push({ type: 'wrock', spriteKey: 'fl_' + name, x: x - (w >> 1), y: y - (h - cut), w, h: h - cut, bx: x, by: y, hw: w / 2, arc: Math.max(1.5, w * 0.13), sortY: y }); if (solid) colliders.push({ x: x - Math.round(w * 0.38), y: y - 6, w: Math.round(w * 0.76), h: 7 }); };
       const item = (name, x, y, solid) => { const f = F[name]; props.push({ type: 'flora', spriteKey: 'fl_' + name, x: x - f[1], y: y - f[2], w: f[4], h: f[5], bx: x, by: y, sortY: y }); if (solid) { const cw = Math.round(f[3] * solid); colliders.push({ x: x - cw / 2, y: y - 5, w: cw, h: 6 }); } };
-      for (let i = 0, n = 0; i < 9000 && n < 2; i++) {               // two rocks the current breaks on
-        const [x, y] = spot(), d = wd(x, y); if (d > -13 || d < -21 || !here(x, y) || surf(x - 20, y) !== S.WATER || surf(x + 20, y) !== S.WATER || !far(stones, x, y, 66)) continue;
-        const [nm, cut] = [['rock_big1', 5], ['rock_big4', 4]][n++]; stone(nm, x, y, cut, true);
+      for (let i = 0, n = 0; i < 40000 && n < 8; i++) {               // rocks the current breaks on
+        const [x, y] = spot(), d = wd(x, y); if (d > -13 || d < -21 || (y > 490 && y < 670) || !here(x, y) || surf(x - 20, y) !== S.WATER || surf(x + 20, y) !== S.WATER || !far(stones, x, y, 66)) continue;
+        const [nm, cut] = [['rock_big1', 5], ['rock_big4', 4], ['rock_big6', 3], ['rock_big2', 4]][n++ % 4]; stone(nm, x, y, cut, true);
         for (let k = 0; k < 2; k++) { const a = rnd() * 6.28, r = F[nm][4] / 2 + 6 + rnd() * 8, sx = x + Math.cos(a) * r, sy = y + Math.sin(a) * r * 0.6 + 3; if (surf(sx, sy) === S.WATER && wd(sx, sy) < -3 && far(stones, sx, sy, 9)) stone(pickS(), sx, sy, 1, false); }
       }
-      for (let i = 0, n = 0; i < 9000 && n < 9; i++) {               // small stones along the shore
+      for (let i = 0, n = 0; i < 60000 && n < 26; i++) {               // small stones along the shore
         const [x, y] = spot(), d = wd(x, y); if (d < -4 || d > 2 || underBank(x, y) || !here(x, y) || E.getRoadDist(x, y) < 18 || !far(stones, x, y, 30)) continue; n++;
         for (let k = 0, m = 1 + Math.floor(rnd() * 3); k < m; k++) { const sx = Math.round(x + (k ? (rnd() - 0.5) * 22 : 0)), sy = Math.round(y + (k ? (rnd() - 0.5) * 14 : 0)); if (k && !far(stones, sx, sy, 7)) continue;
           if (surf(sx, sy) === S.WATER && wd(sx, sy) > -8) stone(pickS(), sx, sy, 1, false); else if (surf(sx, sy) === S.GRASS && wd(sx, sy) < 6) { item(pickS(), sx, sy); stones.push([sx, sy]); } }
       }
       const edge = (x, y) => { const d = wd(x, y), q = surf(x, y); return (q === S.WATER && (d > -6.5 || underBank(x, y))) || (q === S.GRASS && d >= 0 && d < 1.6); }, beds = [];
-      for (let i = 0; i < 20000 && beds.length < 5; i++) {
+      for (let i = 0; i < 90000 && beds.length < 15; i++) {
         const [x, y] = spot(); if (!edge(x, y) || !here(x, y) || E.getRoadDist(x, y) < 22 || !far(beds, x, y, 74) || !far(reeds, x, y, 40)) continue; beds.push([x, y]);
         for (let k = 0, t = 0, n = 2 + Math.floor(rnd() * 3.4); k < n && t < 60; t++) { const rx = Math.round(x + (rnd() + rnd() - 1) * 28), ry = Math.round(y + (rnd() + rnd() - 1) * 24); if (!edge(rx, ry) || !far(reeds, rx, ry, 8) || !far(stones, rx, ry, 8) || !far(bigs, rx, ry, 36)) continue; k++; reeds.push([rx, ry]);
           props.push({ type: 'reed', x: rx - RW / 2, y: ry - RH + 3, w: RW, h: RH, v: Math.floor(rnd() * 4), wet: (surf(rx - 9, ry) === S.WATER ? 1 : 0) + (surf(rx, ry) === S.WATER ? 2 : 0) + (surf(rx + 9, ry) === S.WATER ? 4 : 0), sortY: ry }); }
       }
       // the land it left: a few trees where the woods come down to the river (east and south), low plants everywhere, thin
       const trees = props.filter((p) => p.type === 'tree' && p.cx > E.X0 - 80 && p.cx < E.X1 + 80 && p.cy > E.Y0 - 80 && p.cy < E.Y1 + 160).map((p) => ({ x: p.cx, y: p.cy, w: p.w, h: p.h })), low = props.filter((p) => p.type === 'flora').map((p) => [p.bx, p.by]);
-      for (let i = 0, n = 0; i < 4000 && n < 7; i++) {
-        const [x0, y0] = spot(), x = Math.round(x0), y = Math.round(y0), d = wd(x, y); if (E.was(x, y) > 6 || d < 20 || surf(x, y) !== S.GRASS || (x < 1450 && y < 900)) continue;
+      for (let i = 0, n = 0; i < 60000 && n < 30; i++) {
+        const [x0, y0] = spot(), x = Math.round(x0), y = Math.round(y0), d = wd(x, y); if (E.was(x, y) > 20 || !E.moved(x, y) || d < 20 || E.getRoadDist(x, y) < 24 || (y > 500 && y < 640 && x > 1500) || surf(x, y) !== S.GRASS || (x < 1450 && y < 900) || (x < 1570 && y < 935) || (x > 1530 && x < 1780 && y < 672)) continue;
         const nm = d < 32 ? 'willow2' : ['birch2', 'maple2', 'birch1', 'maple3'][Math.floor(rnd() * 4)], f = F[nm], r = f[4] * 0.36; if (!trees.every((t) => Math.hypot(t.x - x, (t.y - y) * 1.2) > (t.w * 0.36 + r) * 0.8)) continue; n++;
         props.push({ type: 'tree', spriteKey: 'fl_' + nm, x: x - f[1], y: y - f[2], w: f[4], h: f[5], cx: x, cy: y, canopyW: f[4], canopyH: Math.round(f[5] * 0.72), sortY: y }); const cw = Math.max(8, Math.min(22, Math.round(f[3] * 0.55))); colliders.push({ x: x - cw / 2, y: y - 6, w: cw, h: 7 }); trees.push({ x, y, w: f[4], h: f[5] });
       }
+      const bush = props.filter((p) => /bush/.test(p.spriteKey || '')).map((p) => [p.bx, p.by]), ferns = props.filter((p) => /fern/.test(p.spriteKey || '')).map((p) => [p.bx, p.by]);
       const hidden = (x, y) => trees.some((t) => y <= t.y + 1 && y > t.y - t.h * 0.9 && Math.abs(x - t.x) < t.w * 0.44);
-      for (let i = 0, n = 0; i < 4000 && n < 22; i++) {
-        const [x0, y0] = spot(), x = Math.round(x0), y = Math.round(y0); if (E.was(x, y) > 8 || wd(x, y) < 11 || surf(x, y) !== S.GRASS || E.getRoadDist(x, y) < 10 || hidden(x, y) || !far(low, x, y, 17)) continue; n++; low.push([x, y]);
-        const wood = x > 1450 || y > 900, L = wood ? ['fern', 'grass_tuft', 'berry_bush', 'fern', 'flower_bush', 'grass_tuft', 'mush_brown', 'rock_mossy'] : ['grass_tuft', 'flowers_yellow', 'grass_tuft', 'flowers_purple', 'pebbles', 'grass_tuft', 'rock_flat']; item(L[Math.floor(rnd() * L.length)], x, y);
+      for (let i = 0, n = 0; i < 60000 && n < 90; i++) {
+        const [x0, y0] = spot(), x = Math.round(x0), y = Math.round(y0); if (E.was(x, y) > 14 || !E.moved(x, y) || wd(x, y) < 11 || surf(x, y) !== S.GRASS || E.getRoadDist(x, y) < 10 || hidden(x, y) || !far(low, x, y, 17)) continue; n++; low.push([x, y]);
+        const wood = x > 1450 || y > 900, L = wood && !(far(bush, x, y, 46) && rnd() < 0.3) ? ['fern', 'grass_tuft', 'fern', 'mush_brown', 'grass_tuft', 'rock_mossy', 'pebbles'] : wood ? ['berry_bush', 'flower_bush'] : ['grass_tuft', 'flowers_yellow', 'grass_tuft', 'flowers_purple', 'pebbles', 'grass_tuft', 'rock_flat']; const nm = L[Math.floor(rnd() * L.length)]; if (nm.endsWith('bush')) { if (E.getRoadDist(x, y) < 34) continue; bush.push([x, y]); } if (nm === 'fern' && !far(ferns, x, y, 40)) continue; if (nm === 'fern') ferns.push([x, y]); item(nm, x, y);
       }
     }
 
@@ -10699,7 +10721,7 @@
     const C = 28, N = 61, PEAK = 35, frames = [];
     LATER.add(() => { const img = new Image(); img.onload = () => { for (let i = 0; i < N; i++) { const c = document.createElement('canvas'); c.width = C; c.height = C; c.getContext('2d').drawImage(img, i * C, 0, C, C, 0, 0, C, C); frames.push(c); } }; img.src = IMG(TROUT_B64); });
     const SURF = CONFIG.SURF, wetAt = (x, y) => WORLD_GEN.getSurfaceType(x, y) === SURF.WATER, wd = (x, y) => WORLD_GEN.getWaterDist(x, y);
-    const rnd = createRNG(4711), P0 = { cx: 1424, cy: 842, rx: 62, ry: 96 };   // v0.212: the pond is gone: they live in the river's bend
+    const rnd = createRNG(4711), P0 = { cx: 1555, cy: 960, rx: 44, ry: 100 };   // v0.217: they live in the river's calm bend
     const inPond = (x, y, k) => ((x - P0.cx) / P0.rx) ** 2 + ((y - P0.cy) / P0.ry) ** 2 < (k || 0.62) * 1.6 && wetAt(x, y) && wd(x, y) < -9;
     const inLake = (x, y) => y > 1330 && x > 440 && x < 1480 && wetAt(x, y) && wd(x, y) < -20 && FOREST_LAKE.swamp(x, y) < 0.25;
     let last = -1, leap = null, pondIn = 5, lakeIn = 8, rings = [], drops = [], foam = [], fish = null, pads = null;
@@ -11019,7 +11041,7 @@
         spans.push(r); if ((y & 127) === 127) yield;
       }
       // 2. the current: every pixel's place along / across the river and the stream
-      const main = walk(WORLD_GEN.getSplines()[0]), strm = walk(WORLD_GEN.getSplines()[1]);
+      const main = walk(WORLD_GEN.getSplines()[0]), strm = [];      // v0.217: no tributary any more
       const mU = new Float32Array(n), mV = new Float32Array(n).fill(99), mK = new Float32Array(n), sU = new Float32Array(n), sV = new Float32Array(n).fill(99);
       const lay = function* (P, U, V, K, rad) {
         for (let i = 0; i < P.length; i++) {
@@ -11362,7 +11384,7 @@
 
     /* v0.87: the moon in the lake. It lies in one place, under the lilies, round and quiet: its lower half trembles, a pale ring around it.
        (v0.86 drew a path of white dashes and a moon that followed the screen: the user rightly saw them as a fault of the game) */
-    const MOONS = [{ x: 1424, y: 868, r: 10 }, { x: 1200, y: 1560, r: 14 }];   // v0.104: and one in the forest lake
+    const MOONS = [{ x: 1200, y: 1560, r: 14 }];      // v0.217: the pond's moon went with the pond   // v0.104: and one in the forest lake
     const blend = (o, r, g, b, a) => { const c = px[o]; if (!c) return; const f = (v, w) => Math.round(v + (w - v) * a); px[o] = ((255 << 24) | (f((c >> 16) & 255, b) << 16) | (f((c >> 8) & 255, g) << 8) | f(c & 255, r)) >>> 0; };
     function moonlight(t) {
       const power = sky.night; if (power < 0.04) return;
@@ -12850,7 +12872,7 @@
       { key: 'day_meadow',     vol: 0.42, w: () => dayW() * (1 - 0.8 * RAIN) },
       { key: 'wind',           vol: 0.32, w: () => (0.55 + 0.45 * gust + 0.5 * RAIN) * (1 - 0.65 * forestD) },   // v0.131: in the woods the trees' rustle is the wind
       { key: 'river',          vol: 0.8,  place: 'river', near: 30, far: 480, p: 0.5, w: () => 1 },   // v0.116: a long source: heard far, louder step by step
-      { key: 'river_mouth',    vol: 0.75, pt: [1480, 1400], near: 30, far: 320, p: 0.7, w: () => 1 },   // v0.115: where the river pours into the lake
+      { key: 'river_mouth',    vol: 0.75, pt: [1440, 1400], near: 30, far: 320, p: 0.7, w: () => 1 },   // v0.115: where the river pours into the lake
       { key: 'lake',           vol: 0.5,  place: 'still', near: 18, far: 240, p: 0.8, bright: 9000, w: () => (0.6 + 0.4 * gust) * (1 - 0.25 * nightW()) + 0.3 * RAIN },   // v0.121: a calm lake: softer, mostly heard close to the bank, the waves come with the wind and are calmer at night
       { key: 'lake_frogs',     vol: 0.6,  place: 'still', near: 30, far: 380, p: 0.6, w: () => 0.1 + 0.9 * nightW() }
       // v0.192: the dog's sounds removed at his request ("annoying: the steps, and the walk panting repeats"); the files stay in
