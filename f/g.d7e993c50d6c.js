@@ -1108,9 +1108,25 @@
     function buildBridgeSprite() {
       LATER.add(() => { const im = new Image(); im.onload = () => { sprites.jetty_img = make(im.width, im.height, (g) => {   // v0.133
         g.drawImage(im, 0, 0);
-        // v0.134: the walkway's first rows sink into the earth of the landing: fewer and fewer pixels toward the top (ordered dither), no hard edge
-        const P = JETTY_PIC, x0 = P.walk[0] - 5, x1 = P.walk[1] + 5, d = g.getImageData(x0, 0, x1 - x0, 7), B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], keep = [3, 6, 9, 11, 13, 15, 16];
-        for (let y = 0; y < 7; y++) for (let x = 0; x < x1 - x0; x++) if (B4[(y & 3) * 4 + ((x + x0) & 3)] >= keep[y]) d.data[(y * (x1 - x0) + x) * 4 + 3] = 0;
+        // v0.214 (he: "it looks like a picture laid on the ground: the jetty must fade into the earth and the earth into the jetty"): earth trodden over the first
+        // planks. It covers them whole at the top, then only in tongues and patches (fewer and smaller further on), then as dust; the wood beside
+        // it is damp and dark; a plank shows here and there in the earth. No straight line, no dither.
+        const P = JETTY_PIC, x0 = P.walk[0] - 6, x1 = P.walk[1] + 7, w = x1 - x0, h = 40, d = g.getImageData(x0, 0, w, h), a = d.data, src = a.slice(), mid = (x0 + x1) / 2;
+        const E = (x, y) => {                                      // how much earth lies here: > 0.5 = covered
+          const X = P.x + x0 + x, Y = P.y + y, out = x < 7 || x > w - 9, n = vnoise(X + 7, Y * 1.25 + 40, 11) * 0.5 + vnoise(X + 80, Y * 1.3 + 11, 5) * 0.32 + vnoise(X + 21, Y * 1.2 + 90, 2.6) * 0.18;
+          if (out && y > 3) return 0;                                // the bollards and the ropes stay clean
+          return 0.74 - y * 0.052 + (n - 0.5) * 1.05;      // v0.215 (he: "lightly, not so much earth on it"): a thin, short film
+        };
+        const soil = (X, Y, k) => TURF.color(X, Y, 0, -3 - k * 4, 0);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const o = (y * w + x) * 4; if (!src[o + 3]) continue; const X = P.x + x0 + x, Y = P.y + y, e = E(x, y), put = (c) => { a[o] = c[0]; a[o + 1] = c[1]; a[o + 2] = c[2]; }, dim = (q) => put([src[o] * q | 0, src[o + 1] * q | 0, src[o + 2] * q | 0]);
+          if (e > 0.5) {
+            const under = E(x, y + 1) <= 0.5 || E(x + 1, y) <= 0.5; if (y < 3 && !under) { a[o + 3] = 0; continue; }      // the ground itself
+            put(under ? TURF.E[2] : soil(X, Y, 1)); if (E(x, y - 1) <= 0.5 && y > 2) put(TURF.E[5]);                         // a lit upper edge, a shaded lower one: it has a little height
+          } else if (E(x, y - 1) > 0.5 || E(x, y - 2) > 0.5) dim(0.66); else if (E(x - 1, y) > 0.5) dim(0.78);              // the wood under its edge
+          else if (e > 0.06) { const q = 0.06 + (e - 0.06) * 0.85; put([src[o] * (1 - q) + 168 * q | 0, src[o + 1] * (1 - q) + 134 * q | 0, src[o + 2] * (1 - q) + 80 * q | 0]); }      // dust
+          const edge = Math.min(x, w - 1 - x); if (edge < 9 && y < 5) { const b = TURF.blade(X, Y, Math.max(0, 0.62 - edge * 0.055 - y * 0.05)); if (b) { put(b); a[o + 3] = 255; } }
+        }
         g.putImageData(d, x0, 0);
       }); }; im.src = IMG(JETTY_B64); });
       LATER.add(() => { const im = new Image(); im.onload = () => { sprites.boat_img = make(im.width, im.height, (g) => { g.translate(im.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0); }); }; im.src = IMG(BOAT_B64); });   // v0.135
@@ -9797,7 +9813,10 @@
       for (const n of nodes.values()) {
         const up = at(1, n.i, n.j - 1), dn = at(1, n.i, n.j), l = L(n.i, n.j), r = R(n.i, n.j), x = nx(n.i), y = ny(n.j), gate = (l && l.g) || (r && r.g); if (dn && up) continue;
         if (gate && !up) continue;                                 // the gate brings its own posts
-        if (up && !gate) push(n.e, 'end' + side(n.i, n.j - 1), x - 7, y - FH, 15, FH, y + 0.5, true); else push(n.e, 'post', x - 4, y - FH, 8, FH, y + 0.1, true);
+        if (up) push(n.e, 'end' + side(n.i, n.j - 1), x - 7, y - FH, 15, FH, y + 0.5, true); else push(n.e, 'post', x - 4, y - FH, 8, FH, y + 0.1, true);
+        // v0.213 (he saw the fence cut off just above a gate at a corner): the same corner post stands there too, and the gate's hinges / its latch are laid over it
+        if (up && gate) { const q = out[out.length - 1], G = [r && r.g ? [r, true] : null, l && l.g ? [l, false] : null].filter(Boolean); if (r && r.g) Object.defineProperty(q, 'sortY', { get: () => GATECLIP.holds(r) ? y + 40 : y + 0.5 });
+          for (const [e, left] of G) out.push({ type: 'fpiece', fix: e, left, spriteKey: 'fw_' + TYPES[e.t].id + '_gate', x: nx(e.i) - 4, y: y - FH, w: 57, h: FH, sortY: y + 0.6, foot: false, ghost: e.ghost, bad: e.bad }); }
       }
       return out;
     }
@@ -9809,6 +9828,11 @@
     }
     function draw(g, p, cx, cy) {
       const x = Math.round(p.x - cx), y = Math.round(p.y - cy); if (p.ghost && p.bad) g.globalAlpha = 0.72;
+      if (p.fix) {                                                 // the iron of a gate over a corner post
+        if (!GATECLIP.holds(p.fix) && !p.bad) { const o = p.fix.o && SP.gate_open_flat, src = o || SP[p.spriteKey], dx = o ? x - 3 : x, dy = o ? y + 2 : y;
+          for (const [a, b, w, h] of o ? (p.left ? [[9, 5, 4, 11], [9, 36, 4, 11], [12, 5, 7, 51]] : [[51, 22, 5, 8]]) : (p.left ? [[6, 8, 4, 9], [6, 38, 4, 10]] : [[45, 24, 7, 10]])) g.drawImage(src, a, b, w, h, dx + a, dy + b, w, h); }
+        g.globalAlpha = 1; return;
+      }
       if (p.gate && p.gate.o && !(GATECLIP.holds(p.gate))) { const f = SP.gate_open_flat, a = SP.gate_anim; if (f) g.drawImage(f, x - 3, y + 2); else if (a) g.drawImage(a[12], x - 1, y + 2); }
       else if (!(p.gate && GATECLIP.holds(p.gate))) g.drawImage(p.bad ? red(p.spriteKey) : SP[p.spriteKey], x, y);        // while he works at the gate, his clip shows it
       g.globalAlpha = 1;
