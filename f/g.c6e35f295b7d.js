@@ -9778,7 +9778,7 @@
     const busy = () => st.mountPhase !== 'none' || PATHS.active() || FENCES.active() || PLOW.active() || GATECLIP.active() || COOPDOOR.active() || HOUSE.active();
     const list = {
       ride: {
-        id: 'ride-btn', labels: { ride: ['RIDE'], off: ['GET', 'OFF'] }, calm: 'off',
+        id: 'ride-btn', labels: { ride: ['RIDE'], off: ['OFF'] }, calm: 'off',
         now: () => busy() ? null : (st.mounted ? 'off' : (RIDE.near() && !BASKET.inHand() ? 'ride' : null)),   // v0.89: not with the basket
         run: () => RIDE.toggle()
       },
@@ -9788,7 +9788,7 @@
         run: null   // PLOW listens to its own button
       },
       door: {
-        id: 'door-btn', labels: { open: ['OPEN', 'GATE'], close: ['CLOSE', 'GATE'], enter: ['ENTER', 'COOP'], house: ['ENTER', 'HOUSE'], exit: ['EXIT'] }, calm: 'exit',
+        id: 'door-btn', labels: { open: ['OPEN'], close: ['CLOSE'], enter: ['ENTER'], house: ['ENTER'], exit: ['EXIT'] }      /* v0.239: one plain word on every button (his word 05:59) */, calm: 'exit',
         now: () => {
           if (COOPDOOR.inside()) return COOPROOM.phase() === 'free' ? 'exit' : null;
           if (HOUSE.visible()) return HOUSE.phase() === 'free' && !HOUSE.panelOpen() ? 'exit' : null;   // v0.146
@@ -9801,17 +9801,17 @@
         run: (k) => { if (k === 'open' || k === 'close') { if (RIDE.atGate()) RIDE.toggleGate(); else FENCES.toggleGate(); } else if (k === 'house' || HOUSE.visible()) HOUSE.toggle(); else COOPDOOR.toggle(st); }
       },
       basket: {   // v0.89
-        id: 'basket-btn', labels: { take: ['TAKE', 'BASKET'], put: ['PUT', 'DOWN'], collect: ['COLLECT'], full: ['BASKET', 'FULL'] }, calm: 'full',
+        id: 'basket-btn', labels: { take: ['TAKE'], put: ['PUT'], collect: ['PICK'], full: ['FULL'] }, calm: 'full',
         now: () => busy() && !COOPDOOR.inside() ? null : BASKET.now(),
         run: (k) => BASKET.run(k)
       },
       furn: {   // v0.146: inside the house
-        id: 'furn-btn', labels: { furn: ['FURNI-', 'TURE'] }, calm: 'furn',
+        id: 'furn-btn', labels: { furn: ['DECOR'] }, calm: 'furn',
         now: () => HOUSE.visible() && HOUSE.phase() === 'free' && !HOUSE.panelOpen() ? 'furn' : null,
         run: () => HOUSE.openPanel()
       },
       style: {   // v0.180: in front of the house, outside: STYLE HOUSE
-        id: 'style-btn', labels: { style: ['STYLE', 'HOUSE'] }, calm: 'style',
+        id: 'style-btn', labels: { style: ['STYLE'] }, calm: 'style',
         now: () => !busy() && !st.mounted && !HOUSE.extOpen() && HOUSE.canStyle(st) ? 'style' : null,
         run: () => HOUSE.openExt()
       },
@@ -11743,10 +11743,14 @@
   const DOG_BLACK_SLEEP_B64 = "@18:0";
   // v0.224 HIS FRONT VIEW (his four videos of 2026-12-23 23:23-23:34, prompts 12-15): trot, run (two leaps), standing and panting, sitting down and panting.
   // Cut by tools/dog_front.py on the side view's scale. Still to come: the calm walk (prompt 16), so a dog that walks calmly or rests with his mouth closed is still seen from the side.
-  const DOG_BLACK_FRONT_TROT_B64 = "@18:1";
-  const DOG_BLACK_FRONT_RUN_B64 = "@18:2";
-  const DOG_BLACK_FRONT_STANDPANT_B64 = "@18:3";
-  const DOG_BLACK_FRONT_SITPANT_B64 = "@18:4";
+  const DOG_BLACK_BACK_WALK_B64 = "@18:1";
+  const DOG_BLACK_BACK_TROT_B64 = "@18:2";
+  const DOG_BLACK_BACK_STAND_B64 = "@18:3";
+  const DOG_BLACK_FRONT_WALK_B64 = "@18:4";
+  const DOG_BLACK_FRONT_TROT_B64 = "@18:5";
+  const DOG_BLACK_FRONT_RUN_B64 = "@18:6";
+  const DOG_BLACK_FRONT_STANDPANT_B64 = "@18:7";
+  const DOG_BLACK_FRONT_SITPANT_B64 = "@18:8";
   // v0.193 THE DOG'S BRAIN (his order: "behaviour must be realistic, no boring repetition; he is not a machine following at the same
   // distance"). Three moods: FOLLOW (on the farmer's trail, never through fences or water), REST (stands, looks at him, sits down, pants,
   // closes his mouth once rested) and WANDER (when the farmer stays still a long time: calm walks to spots near him, pauses, comes back).
@@ -11763,18 +11767,22 @@
                 lie: { b64: DOG_BLACK_LIE_B64, FW: 56, FH: 35, AX: 28, AY: 33, ms: 150, way: 10, L: [[10, 16]] },
                 sniff: { b64: DOG_BLACK_SNIFF_B64, FW: 48, FH: 35, AX: 24, AY: 33, ms: 125, way: 9, L: [[9, 20]] },
                 sleep: { b64: DOG_BLACK_SLEEP_B64, FW: 56, FH: 30, AX: 28, AY: 28, ms: 230, way: 8, L: [[8, 14]] },
+                bwalk: { b64: DOG_BLACK_BACK_WALK_B64, FW: 16, FH: 35, AX: 8, AY: 33, n: 8 },      // v0.241, b...: seen from behind
+                btrot: { b64: DOG_BLACK_BACK_TROT_B64, FW: 18, FH: 36, AX: 9, AY: 33, n: 16 },
+                bst: { b64: DOG_BLACK_BACK_STAND_B64, FW: 22, FH: 35, AX: 11, AY: 33, ms: 131, L: [[0, 30]] },
+                fwalk: { b64: DOG_BLACK_FRONT_WALK_B64, FW: 22, FH: 36, AX: 11, AY: 33, n: 8 },      // v0.240: the calm walk; picture 8 = he stands, mouth closed
                 ftrot: { b64: DOG_BLACK_FRONT_TROT_B64, FW: 20, FH: 36, AX: 10, AY: 33, n: 8 },      // f...: seen from the front
                 frun: { b64: DOG_BLACK_FRONT_RUN_B64, FW: 22, FH: 37, AX: 11, AY: 34, n: 16 },
                 fstp: { b64: DOG_BLACK_FRONT_STANDPANT_B64, FW: 22, FH: 36, AX: 11, AY: 33, ms: 128, L: [[0, 26]] },
                 fsitp: { b64: DOG_BLACK_FRONT_SITPANT_B64, FW: 30, FH: 36, AX: 15, AY: 33, ms: 127, way: 8, L: [[8, 38]] } };
-    const FRONT = ['ftrot', 'frun', 'fstp', 'fsitp'], hasFront = () => FRONT.every((k) => G[k].img);
+    const FRONT = ['fwalk', 'ftrot', 'frun', 'fstp', 'fsitp'], hasFront = () => FRONT.every((k) => G[k].img), BACK = ['bwalk', 'btrot', 'bst'], hasBack = () => BACK.every((k) => G[k].img);
     const NW = 8, NT = 6, CLOSE = 24, PANT_S = 20, DOWN_S = { sit: 0.6, lie: 1.3, sniff: 1.0 }, NOD_S = 1.4, BEHIND = 30, SEEN = 61;      // BEHIND, SEEN: coming toward us behind the farmer he keeps this much more distance, and never comes nearer than SEEN, or the farmer would hide him
     const rnd = (a, b) => a + Math.random() * (b - a);
     let trail = [], dc = 0, fx = 0, fy = 0, turnT = 0, fv = 0, px0 = 0, py0 = 0, clock = 0, wob = Math.random() * 9;
     const d = { x: 0, y: 0, face: 'right', v: 0, anim: 0, gait: 'stand', moving: false, pant: 0, placed: false,
                 mood: 'follow', pose: 'stand', poseT: 0, gap: 44, gapT: 0, stopT: 0, nextSniff: rnd(10, 22), walkT: 0,
                 restT: 0, sitAt: 2, wanderAt: 15, wt: null, pauseT: 0, sitT: 0,
-                act: 'sit', plan: 'sit', rests: 0, napAt: 1e9, nap: 0, napOn: false, napT: 0, nosed: false, then: null, inT: 0, idleT: 0, cl: 0, front: false };   // act: what he goes down for; nap: 0 awake .. 1 asleep; front: he is seen from the front (he comes toward us)
+                act: 'sit', plan: 'sit', rests: 0, napAt: 1e9, nap: 0, napOn: false, napT: 0, nosed: false, then: null, inT: 0, idleT: 0, cl: 0, front: false, back: false };   // act: what he goes down for; nap: 0 awake .. 1 asleep; front: he is seen from the front (he comes toward us)
     for (const k in G) LATER.add(() => { let u = null; try { u = IMG(G[k].b64); } catch (e) { console.error(e); return; }
       const im = new Image(); im.onload = () => { G[k].img = im; }; im.src = u; });
     function restart() { const p = PLAYER.state; trail = [{ x: d.x, y: d.y, c: 0 }, { x: p.x, y: p.y, c: Math.max(0.01, Math.hypot(p.x - d.x, p.y - d.y)) }]; dc = 0; }
@@ -11791,7 +11799,7 @@
       return null;
     }
     // going down / getting up take DOWN_S; asleep he wakes first; he must be standing before he moves
-    function down(act) { d.act = G[act].img ? act : 'sit'; if (d.act !== 'sit') d.front = false; d.pose = 'down'; d.poseT = 0; d.sitT = 0; }
+    function down(act) { d.act = G[act].img ? act : 'sit'; if (d.act !== 'sit' || d.pant <= 0) d.front = false; d.back = false; d.pose = 'down'; d.poseT = 0; d.sitT = 0; }
     function stand() {
       if (d.nap > 0) { d.napOn = false; return false; }
       if (d.pose === 'sitting' || d.pose === 'down') { d.poseT = d.pose === 'down' ? DOWN_S[d.act] - d.poseT : 0; d.pose = 'up'; } return d.pose === 'stand'; }
@@ -11805,11 +11813,12 @@
       if (d.pose === 'sitting') d.sitT += dt; else d.napOn = false;
       if (d.napOn) { d.nap = Math.min(1, d.nap + dt / NOD_S); if (d.nap === 1) d.napT += dt; } else { d.nap = Math.max(0, d.nap - dt / (NOD_S * 0.7)); d.napT = 0; }
       if (d.pose !== 'stand' || d.moving) { d.idleT = 0; d.cl = 0; }
-      else { d.idleT += dt; const S = G.stc, len = S.L[d.cl][1] * S.ms / 1000; if (d.pant <= 0 && !d.front && d.idleT >= len) { d.idleT -= len; d.cl = Math.random() < 0.25 ? 1 : 0; } }
+      else { d.idleT += dt; const S = G.stc, len = S.L[d.cl][1] * S.ms / 1000; if (d.pant <= 0 && !d.front && !d.back && d.idleT >= len) { d.idleT -= len; d.cl = Math.random() < 0.25 ? 1 : 0; } }
     }
     function look(px) {   // standing he turns to the farmer; toward us only while he pants (from the front he has no closed mouth yet)
       if (d.pose !== 'stand') return; const ax = Math.abs(px - d.x), dy = PLAYER.state.y - d.y;
-      if (d.front ? dy < ax * 0.7 && ax > 14 : (d.pant > 0 && hasFront() && dy > 20 && dy > ax * 1.7)) d.front = !d.front;
+      if (d.front ? dy < ax * 0.7 && ax > 14 : (d.pant > 0 && hasFront() && dy > 20 && dy > ax * 1.7)) { d.front = !d.front; if (d.front) d.back = false; }
+      if (d.back ? -dy < ax * 0.7 && ax > 14 || dy > 20 : (!d.front && hasBack() && dy < -20 && -dy > ax * 1.7)) d.back = !d.back;      // the farmer is above him: we see him from behind
       if (ax > 14) d.face = px > d.x ? 'right' : 'left'; }
     function update(dt) {
       if (!d.placed) place();
@@ -11841,7 +11850,8 @@
           d.v += (vt - d.v) * Math.min(1, dt * 5); if (vt === 0 && d.v < 3) d.v = 0;
           if (d.v > 0 && d.wt) { const dx = d.wt.x - d.x, dy = d.wt.y - d.y, L = Math.hypot(dx, dy) || 1, st = Math.min(L, d.v * dt);
             if (free(d.x + dx / L * st, d.y + dy / L * st)) { d.x += dx / L * st; d.y += dy / L * st; if (Math.abs(dx) > 2) d.face = dx > 0 ? 'right' : 'left'; }
-            else { d.wt = null; d.pauseT = rnd(1, 3); } }
+            else { d.wt = null; d.pauseT = rnd(1, 3); }
+            fx = dx / L * d.v; fy = dy / L * d.v; }
           if (!d.wt && d.pauseT <= 0) d.mood = 'rest';
           if (!d.moving && d.pose === 'stand' && d.pauseT > 0) look(p.x);
           return finish(dt, false);
@@ -11887,26 +11897,28 @@
     function finish(dt, onTrail) {
       d.moving = d.v > 3;
       if (d.moving) {   // which side of him we see: from the front when he comes mostly downward; not to and fro on a slanting way
-        const want = onTrail && hasFront() && fy > 10 && (d.front ? fy > Math.abs(fx) * 0.9 : fy > Math.abs(fx) * 1.5);
-        if (want === d.front) turnT = Math.min(0, turnT + dt); else if (!onTrail || (turnT += dt) > 0.1) { d.front = want; turnT = -0.45; }      // having turned he keeps to it for a moment
+        const want = (onTrail || d.mood === 'wander') && hasFront() && fy > 10 && (d.front ? fy > Math.abs(fx) * 0.9 : fy > Math.abs(fx) * 1.5);
+        const wantB = !want && (onTrail || d.mood === 'wander') && hasBack() && fy < -10 && -fy > Math.abs(fx) * (d.back ? 0.9 : 1.5);
+        if (want === d.front && wantB === d.back) turnT = Math.min(0, turnT + dt); else if (!onTrail || (turnT += dt) > 0.1) { d.front = want; d.back = wantB; turnT = -0.45; }      // having turned he keeps to it for a moment
       } else turnT = Math.min(0, turnT + dt);
       if (!d.moving) d.gait = 'stand';
       else if (G.run.img && (d.gait === 'run' ? d.v > 92 : d.v > 112)) d.gait = 'run';
       else if (d.gait === 'trot' ? (d.v < 38 && d.pant <= 0) : (d.v < 50 && d.pant <= 0)) d.gait = 'walk';
       else d.gait = 'trot';
-      if (d.gait === 'walk' && d.front) d.gait = 'trot';
       if (d.gait === 'trot' || d.gait === 'run') d.pant = PANT_S; else d.pant = Math.max(0, d.pant - dt);   // he pants ~20 s after the effort
       if (d.moving) { d.anim += d.v * dt / (G[d.gait].stride / NW); if (onTrail) { if (fx > 12) d.face = 'right'; else if (fx < -12) d.face = 'left'; } }
     }
     // the picture now
     function frame() {
-      if (d.moving) { const F = d.front && G['f' + d.gait]; return F ? [F, Math.floor(d.anim) % F.n] : [G[d.gait], Math.floor(d.anim) % NW]; }
+      if (d.moving) { const F = d.front ? G['f' + d.gait] : d.back && (G['b' + d.gait] || G.btrot); return F ? [F, Math.floor(d.anim) % F.n] : [G[d.gait], Math.floor(d.anim) % NW]; }
       if (d.pose !== 'stand') {
         const sit = d.act === 'sit', S = d.front ? G.fsitp : sit ? (d.pant > 0 && G.sitp.img ? G.sitp : G.sit) : G[d.act], way = S.way || NT, n = S.L ? S.L[0][1] : NW;
         if (S.img && d.pose !== 'sitting') { const k = Math.min(way - 1, Math.floor(d.poseT / DOWN_S[d.act] * way)); return [S, d.pose === 'down' ? k : way - 1 - k]; }
         if (S.img && d.nap > 0 && G.sleep.img) { const Z = G.sleep; return d.nap < 1 ? [Z, Math.min(Z.way - 1, Math.floor(d.nap * Z.way))] : [Z, Z.L[0][0] + Math.floor(d.napT * 1000 / Z.ms) % Z.L[0][1]]; }
         if (S.img) return [S, way + Math.floor(d.sitT * 1000 / S.ms) % n];
       }
+      if (d.back) return [G.bst, Math.floor(d.idleT * 1000 / G.bst.ms) % G.bst.L[0][1]];
+      if (d.front && d.pant <= 0) { if (d.idleT < 0.6) return [G.fwalk, G.fwalk.n]; d.front = false; }      // calm he stands a moment as he came, then turns to the side (no video of calm standing from the front yet)
       if (d.front) return [G.fstp, Math.floor(d.idleT * 1000 / G.fstp.ms) % G.fstp.L[0][1]];
       const P = d.pant > 0 ? G.stp : G.stc; if (!P.img) return [d.pant > 0 && G.trot.img ? G.trot : G.walk, NW];
       const [k0, n] = P.L[d.pant > 0 ? 0 : d.cl]; return [P, k0 + Math.floor(d.idleT * 1000 / P.ms) % n];
@@ -11915,9 +11927,9 @@
     function draw(g, cx, cy, lift) {
       let [S, k] = frame(); if (!S.img) { S = G.walk; k = NW; }
       const x = Math.round(d.x - cx), y = Math.round(d.y - cy) - lift;
-      const lay = d.act !== 'lie' || d.pose === 'stand' ? 0 : d.pose === 'sitting' ? 1 : d.pose === 'down' ? d.poseT / DOWN_S.lie : 1 - d.poseT / DOWN_S.lie, w = (d.front ? 8 : 12) + Math.round(10 * Math.max(0, Math.min(1, lay)));
+      const lay = d.act !== 'lie' || d.pose === 'stand' ? 0 : d.pose === 'sitting' ? 1 : d.pose === 'down' ? d.poseT / DOWN_S.lie : 1 - d.poseT / DOWN_S.lie, w = (d.front || d.back ? 8 : 12) + Math.round(10 * Math.max(0, Math.min(1, lay)));
       g.fillStyle = 'rgba(20, 30, 15, 0.22)'; g.fillRect(x - w, y - 1, w * 2, 2); g.fillRect(x - w + 3, y - 2, w * 2 - 6, 4);
-      if (d.front || d.face === 'right') { g.drawImage(S.img, k * S.FW, 0, S.FW, S.FH, x - S.AX, y - S.AY, S.FW, S.FH); return; }
+      if (d.front || d.back || d.face === 'right') { g.drawImage(S.img, k * S.FW, 0, S.FW, S.FH, x - S.AX, y - S.AY, S.FW, S.FH); return; }
       g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(S.img, k * S.FW, 0, S.FW, S.FH, -S.AX, -S.AY, S.FW, S.FH); g.restore();
     }
     function serialize() { return d.placed ? { x: Math.round(d.x * 10) / 10, y: Math.round(d.y * 10) / 10, face: d.face } : null; }
@@ -13014,7 +13026,7 @@
      water play until their files come). */
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
-  SND_LIB.night_crickets = "@18:5";
+  SND_LIB.night_crickets = "@18:9";
   // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
   SND_LIB.frog = "@19:0";
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
@@ -13394,10 +13406,12 @@
       const t = L[sel], P = $('bag-pv'); P.textContent = ''; if (t) P.append(big(t.pic, 48)); $('bag-name').textContent = t ? t.name : 'EMPTY'; $('bag-n').textContent = t ? 'X' + t.n : '';
     }
     // v0.237: the small map's north sign, 9 x 12: a red arrow over the N, nothing more, so that it never hides the map (his word 05:36)
-    function north() {
-      const A = ['.........', '....r....', '...rrd...', '..rrrdd..', '.........', '.........', '..n...n..', '..nn..n..', '..n.n.n..', '..n..nn..', '..n...n..', '.........'], k = { r: '#f5704a', d: '#c9402a', n: '#ffeec4' }, on = (x, y) => A[y] && A[y][x] && A[y][x] !== '.';
-      const c = canvas(9, 12, (x, y) => on(x, y) ? k[A[y][x]] : [-1, 0, 1].some((a) => [-1, 0, 1].some((b) => on(x + a, y + b))) ? K.o : 0); c.className = 'px-north'; return c;
+    function sign(A) {                                                 // the signs that lie on the small map: light pixels with one dark line round them
+      const k = { r: '#f5704a', d: '#c9402a', n: '#ffeec4' }, on = (x, y) => A[y] && A[y][x] && A[y][x] !== '.';
+      return canvas(9, A.length, (x, y) => on(x, y) ? k[A[y][x]] : [-1, 0, 1].some((a) => [-1, 0, 1].some((b) => on(x + a, y + b))) ? K.o : 0);
     }
+    function north() { const c = sign(['.........', '....r....', '...rrd...', '..rrrdd..', '.........', '.........', '..n...n..', '..nn..n..', '..n.n.n..', '..n..nn..', '..n...n..', '.........']); c.className = 'px-north'; return c; }
+    const away = () => sign(['.........', '...nnnn..', '.....nn..', '....n.n..', '...n..n..', '..n......', '.........']);      // the small map goes away, up to its corner
     // v0.236: the compass, 23 x 27, for the big map: a wooden ring, a dark face, a star with the north in red, the N on its own little board
     function compass() {
       const c = document.createElement('canvas'), n = 23, m = 11, cy = 15; c.width = n; c.height = n + 4; c.className = 'px-compass'; const g = c.getContext('2d'), R = (x, y, w, h, k) => { g.fillStyle = k; g.fillRect(x, y, w, h); };
@@ -13453,7 +13467,7 @@
       new MutationObserver((l) => { for (const m of l) { if (m.type === 'attributes') { if (m.target._w) paint(m.target); } else for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.matches(ALL)) watch(n); n.querySelectorAll(ALL).forEach(watch); } } }).observe($('stage'), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
       $('hud-name').addEventListener('click', () => { AUDIO.unlock(); askName(); });
       keyboard(); $('name-ok').addEventListener('click', named);
-      $('minimap-wrap').append(north()); document.querySelector('.bm-frame').append(compass());
+      $('minimap-wrap').append(north()); $('mm-min').append(away()); document.querySelector('.bm-frame').append(compass());
       bindBag(); new ResizeObserver(() => { if (!spot) placeBag(); }).observe($('hud-zone-pill'));
       $('bag-close').addEventListener('click', closeAll); for (const p of ['bag-panel', 'name-panel']) $(p).addEventListener('pointerdown', (e) => { if (e.target.id === p) closeAll(); });
       setName(name); repaint(); placeBag(); window.addEventListener('resize', () => { unit(); repaint(); placeBag(); });
