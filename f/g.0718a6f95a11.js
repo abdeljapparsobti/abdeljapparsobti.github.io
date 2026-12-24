@@ -8659,10 +8659,15 @@
       else if (t === 'trim') trimIcon(cv, k); else doorIcon(cv, k);
     }
     function fitBig(src, sx, sy, sw, sh) {   // the preview: the picture as big as it fits, in whole pixels when it can grow
-      const cv = document.getElementById('fp-big'), box = document.getElementById('fp-pv').getBoundingClientRect();
+      const cv = document.getElementById('fp-big');
       sw = Math.max(1, Math.round(sw)); sh = Math.max(1, Math.round(sh));
       cv.width = sw; cv.height = sh;
       const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, sw, sh); if (src) c.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh);
+      sizeBig(); if (!bigRo) { bigRo = new ResizeObserver(sizeBig); bigRo.observe(document.getElementById('fp-pv')); }      // v0.234: the lines below it come later and take room, so it is measured again when its field changes
+    }
+    let bigRo = null;
+    function sizeBig() {
+      const cv = document.getElementById('fp-big'), box = document.getElementById('fp-pv').getBoundingClientRect(), sw = cv.width, sh = cv.height; if (!box.width) return;
       const bw = Math.max(16, box.width - 18), bh = Math.max(16, box.height - 18);
       let k = Math.min(bw / sw, bh / sh); if (k >= 1) k = Math.floor(k);
       cv.style.width = Math.max(1, Math.round(sw * k)) + 'px'; cv.style.height = Math.max(1, Math.round(sh * k)) + 'px';
@@ -12404,13 +12409,6 @@
         if (tod.darkAlpha > 0.01) { g.fillStyle = `rgba(12, 20, 48, ${(tod.darkAlpha * 0.55).toFixed(3)})`; g.fillRect(0, 0, w, h); }
         if (tod.tintAlpha > 0.01) { const [r, gg, b] = tod.tint; g.fillStyle = `rgba(${r}, ${gg}, ${b}, ${(tod.tintAlpha * 0.6).toFixed(3)})`; g.fillRect(0, 0, w, h); }
       }
-      function compass(g, x, y) {
-        g.font = '7px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillStyle = 'rgba(36, 20, 11, 0.78)'; g.beginPath(); g.arc(x, y, 8, 0, Math.PI * 2); g.fill();
-        g.strokeStyle = '#d4a36a'; g.lineWidth = 1; g.stroke();
-        g.fillStyle = '#f5c84c'; g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 2.5, y - 1); g.lineTo(x - 2.5, y - 1); g.closePath(); g.fill();
-        g.fillStyle = '#f7eed6'; g.fillText('N', x, y + 3);
-      }
       function drawMini(time, tod) {
         ensure(tod);
         const mw = mmCanvas.width, mh = mmCanvas.height, pS = PLAYER.state;
@@ -12422,7 +12420,6 @@
         const vg = mmCtx.createRadialGradient(mw / 2, mh / 2, mh * 0.42, mw / 2, mh / 2, mw * 0.62);
         vg.addColorStop(0, 'rgba(20, 10, 4, 0)'); vg.addColorStop(1, 'rgba(20, 10, 4, 0.45)');
         mmCtx.fillStyle = vg; mmCtx.fillRect(0, 0, mw, mh);
-        compass(mmCtx, 12, 12);
       }
       const LABELS = [
         ['FARMHOUSE', () => [FARMHOUSE.x, FARMHOUSE.y - FARMHOUSE.ay - 6]],
@@ -12450,7 +12447,6 @@
           g.strokeText(t, Math.round(x * S), Math.round(y * S)); g.fillStyle = '#fff0a8'; g.fillText(t, Math.round(x * S), Math.round(y * S));
         }
         actors(g, 0, 0, 2.2 * clamp(k / 1.5, 1, 2), time);
-        compass(g, W - 16, 16);
       }
       function setOpen(v) {   // v0.227: it grows out of the small map (or its button) and goes back into it; no list of signs beside it any more
         v = !!v; if (v === open) return; open = v;
@@ -13288,7 +13284,7 @@
   })();
 
   /* v0.227: UI - the look of all buttons, bars and frames (his orders of 2026-12-24). It draws them as true pixel pictures and lays them under the page's own buttons, so a button of any
-     size, new ones too, has the same wood, corners and light. THEME: SETTINGS > THEME changes the colours, nothing else. A new kind of button = one more selector in BOX or DISC.
+     size, new ones too, has the same wood, corners and light. v0.234: the windows too (WIN the board of a window, TRAY its sunken beds, SLOT the squares). A new kind of button = one more selector in BOX or DISC.
      Also here: the player's name (tap the board beside his picture), the bar of the day's energy (full until its rules are settled with the farming), the bag and its window. */
   const UI_BAG_B64 = "@24:1";      // his own bag (Gemini, assets/ui/bag_v1_1000153325.jpg, tools/ui_bag.py): 22 x 26
   const UI = (() => {
@@ -13296,13 +13292,34 @@
     function unit() { const d = window.devicePixelRatio || 1, big = Math.min(innerWidth, innerHeight) >= 600 ? 2 : 1.45; U = Math.max(1, Math.round(big * d)) / d; document.body.style.setProperty('--u', U + 'px'); }
     const FRAME = '#portrait-frame, #minimap-wrap, .bm-frame';          // a picture in a frame
     const BOX = '#hud-zone-pill, #hud-eggs, #hud-name, #zone-toast, .hud-btn, #bm-close, #plow-panel, #erase-panel, #path-panel, #fence-panel, .plow-chip, .plow-act, .path-mat, .fence-arrow';
-    const DISC = '.touch-circle-btn', ONE = '#joy-knob', RING = '#joy-base', ALL = [FRAME, BOX, DISC, ONE, RING].join(', ');
-    const INK = { dark: { o: '#3a2215', h: '#97663f', f: '#6e4429', g: '#663e25', d: '#50301d', bed: '#38200f', bar: ['#efcf80', '#d6a147', '#a5732f'], bolt: ['#fbe7a6', '#eebc4c'] },
-                  light: { o: '#94693f', h: '#fbf1d3', f: '#eedcb1', g: '#e6d1a2', d: '#cfae78', bed: '#bf9c69', bar: ['#b5d183', '#88b152', '#648a3a'], bolt: ['#d99a2b', '#b8761a'] } };
-    let theme = 'dark', name = '', energy = 1, spot = null; const made = new Map();
+    const DISC = '.touch-circle-btn', ONE = '#joy-knob', RING = '#joy-base';
+    const K = { o: '#3a2215', h: '#97663f', f: '#6e4429', g: '#663e25', d: '#50301d', bed: '#38200f', bar: ['#efcf80', '#d6a147', '#a5732f'], bolt: ['#fbe7a6', '#eebc4c'] };
+    let name = '', energy = 1, spot = null; const made = new Map();
     const canvas = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = fn(x, y); if (k) { g.fillStyle = k; g.fillRect(x, y, 1, 1); } } return c; };
+    const BEND = [4, 2, 1, 1];
     const CUT = [3, 1, 1];                                              // the stepped corner: how many pixels are missing in its four rows
-    const board = (w, h) => { const C = CUT; return (x, y) => { const v = Math.min(y, h - 1 - y), u = Math.min(x, w - 1 - x); return v >= 0 && u >= 0 && (v >= C.length || u >= C[v]); }; };
+    // the windows' parts, the first line that fits an element counts. Their colours are the ones they always had (the --p... names of the CSS); gold = the energy bar's (his word 04:33: no green button)
+    const L = '#3a2215', S = '#4c2d1b', P = '#9b6a43', Q = '#8b5c39', GO = '#f2c14e', CHOSEN = { rings: [L, L, GO], f: '#865634', br: S };
+    const LN = '#5a4019', SQ = [];                                      // the light window: SQ = square corners
+    const WINDOWS = [
+      ['.bw', { c: [1], rings: ['#a0683f', '#83492a', '#4e2b12'], f: '#f6e0b5' }], ['.bag-cell.sel, #name-in', { c: SQ, rings: [LN], f: '#fcebc4' }], ['.bag-cell, #bag-pv, #bag-close', { c: SQ, rings: [LN], f: '#dcc496' }], ['#name-ok', { c: SQ, rings: [LN], f: K.bar[1], tl: K.bar[0], br: K.bar[2] }],
+      ['.fp-box, #seed-bar, #paint-bar, #place-bar', { c: BEND, rings: [L, L, S, S, L], f: '#6e4429', g: '#663e25' }],
+      ['.fp-slot.sel, .fp-sec.on, .fp-cat.on, .ex-card.sel', CHOSEN],
+      ['.fp-main', { c: CUT, rings: [Q, Q], f: '#5b3720', g: '#55331d', tl: S }], ['.fp-info', { c: CUT, rings: [Q, Q], f: '#5b3720', g: '#55331d', tl: '#87593a', br: S }],
+      ['.fp-pv', { rings: [P, P], f: '#6e4429', g: '#663e25' }], 
+      ['.fp-slot.empty', { rings: [P, P], f: '#5b3720', tl: S }], ['.fp-slot, .ex-card, .seed-b', { rings: [P, P], f: '#6e4429', tl: '#87593a', br: S }],
+      ['.fp-sec, .fp-cat', { rings: [P, P], f: '#633c24', br: S }], ['.fp-x', { rings: [L, L], f: '#5b3720', br: S }],
+      ['.fp-btn.ok', { rings: [L, L], f: K.bar[1], tl: K.bar[0], br: K.bar[2] }], ['.fp-btn, .fp-pg', { rings: [L, L], f: '#7d5033', tl: '#97663f', br: '#5f3a22' }]];
+    const ALL = [FRAME, BOX, DISC, ONE, RING].concat(WINDOWS.map((q) => q[0])).join(', ');
+    const board = (w, h, C = CUT) => { return (x, y) => { const v = Math.min(y, h - 1 - y), u = Math.min(x, w - 1 - x); return v >= 0 && u >= 0 && (v >= C.length || u >= C[v]); }; };
+    // v0.235 (his word 04:33: the windows keep the very shape they had, only drawn in pixels): rings = the lines from outside to inside, then the light above and left, the shade below and right, and the fill
+    function plate(w, h, q) {
+      const C = q.c || [2, 1], n = q.rings.length, ins = board(w, h, C), at = (x, y) => x < 0 || y < 0 || x >= w || y >= h ? 0 : D[y * w + x]; let D = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) D[y * w + x] = ins(x, y) ? 9 : 0;
+      for (let k = 1; k <= n; k++) { const N = D.slice(); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(x, y) === 9 && WAYS4.some(([a, b]) => at(x + a, y + b) === k - 1)) N[y * w + x] = k; D = N; }
+      const G = q.g ? grain(w, h) : null, rim = (x, y) => at(x, y) === n;
+      return canvas(w, h, (x, y) => { const k = at(x, y); return !k ? 0 : k < 9 ? q.rings[k - 1] : q.br && (rim(x, y + 1) || rim(x + 1, y)) ? q.br : q.tl && (rim(x, y - 1) || rim(x - 1, y)) ? q.tl : G && G.has(y * w + x) ? q.g : q.f; });
+    }
     const disc = (w) => (x, y) => Math.hypot(x + 0.5 - w / 2, y + 0.5 - w / 2) <= w / 2;
     function grain(w, h) {                                              // short lines of wood all over the board (his word 02:20), quiet; the same for a size every time
       let q = w * 131 + h * 17 + 7; const r = () => (q = (q * 16807) % 2147483647) / 2147483647, G = new Set();
@@ -13310,7 +13327,7 @@
       return G;
     }
     function wood(ins, w, h, down) {                                    // a thin line, one soft light above, one shade below, a little grain; down = pressed / chosen
-      const K = INK[theme], G = grain(w, h);
+      const G = grain(w, h);
       return canvas(w, h, (x, y) => {
         if (!ins(x, y)) return 0;
         if (!ins(x + 1, y) || !ins(x - 1, y) || !ins(x, y + 1) || !ins(x, y - 1)) return K.o;
@@ -13318,12 +13335,12 @@
         return !ins(x, y + 2) ? K.d : !ins(x, y - 2) ? K.h : G.has(y * w + x) ? K.g : K.f;
       });
     }
-    function flat(w) { const K = INK[theme], ins = disc(w); return canvas(w, w, (x, y) => !ins(x, y) ? 0 : !ins(x + 1, y) || !ins(x - 1, y) || !ins(x, y + 1) || !ins(x, y - 1) ? K.o : K.f); }                 // the knob: one colour only (his word 01:41)
-    function ring(w) { const K = INK[theme]; return canvas(w, w, (x, y) => { const d = Math.hypot(x + 0.5 - w / 2, y + 0.5 - w / 2) - w / 2; return d > 0 ? 0 : d > -1 ? K.o : d > -3 ? K.f : d > -4 ? K.o : 0; }); }   // a thin hoop, one colour, the farm is seen through it
+    function flat(w) { const ins = disc(w); return canvas(w, w, (x, y) => !ins(x, y) ? 0 : !ins(x + 1, y) || !ins(x - 1, y) || !ins(x, y + 1) || !ins(x, y - 1) ? K.o : K.f); }                 // the knob: one colour only (his word 01:41)
+    function ring(w) { return canvas(w, w, (x, y) => { const d = Math.hypot(x + 0.5 - w / 2, y + 0.5 - w / 2) - w / 2; return d > 0 ? 0 : d > -1 ? K.o : d > -3 ? K.f : d > -4 ? K.o : 0; }); }   // a thin hoop, one colour, the farm is seen through it
     // v0.231 (his choice A, 03:13), v0.232 thinner and with a smaller curve, so that it begins where the name's and the bar's frames begin (03:40): a frame of wood lies ON the picture, its corners a warm curve of pixel steps, and the picture is cut along the very same curve, so no corner of it is ever seen
-    const BEND = [4, 2, 1, 1], WAYS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const WAYS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     function framed(el, w, h) {
-      const K = INK[theme], at = (x, y) => x < 0 || y < 0 || x >= w || y >= h ? 0 : D[y * w + x]; let D = new Uint8Array(w * h);
+      const at = (x, y) => x < 0 || y < 0 || x >= w || y >= h ? 0 : D[y * w + x]; let D = new Uint8Array(w * h);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = Math.min(y, h - 1 - y), u = Math.min(x, w - 1 - x); D[y * w + x] = v >= BEND.length || u >= BEND[v] ? 9 : 0; }
       for (let k = 1; k < 4; k++) { const N = D.slice(); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(x, y) === 9 && WAYS4.some(([a, b]) => at(x + a, y + b) === k - 1)) N[y * w + x] = k; D = N; }     // how deep a pixel lies: 1 line, 2 wood, 3 line, 9 the picture
       const wood = canvas(w, h, (x, y) => { const k = at(x, y); return k === 1 || k === 3 ? K.o : k === 2 ? at(x, y - 1) === 1 ? K.h : at(x, y + 1) === 1 ? K.d : K.f : 0; }), cut = canvas(w, h, (x, y) => at(x, y) >= 2 ? '#000' : 0);
@@ -13334,16 +13351,22 @@
     }
     function paint(el) {
       const w = Math.round(el.offsetWidth / U), h = Math.round(el.offsetHeight / U); if (w < 6 || h < 6) return;
-      if (el.matches(FRAME)) { const id = [theme, w, h, U].join(); if (el._px !== id) { el._px = id; framed(el, w, h); } return; }
+      if (el.matches(FRAME)) { const id = [w, h, U].join(); if (el._px !== id) { el._px = id; framed(el, w, h); } return; }
+      const pw = WINDOWS.findIndex((q) => el.matches(q[0]));
+      if (pw >= 0) {
+        const id = ['w' + pw, w, h, U].join(); if (el._px === id) return; el._px = id;
+        if (!made.has(id)) { if (made.size > 240) made.clear(); made.set(id, 'url(' + plate(w, h, WINDOWS[pw][1]).toDataURL() + ')'); }
+        el.classList.add('pxw'); el.style.setProperty('background-image', made.get(id), 'important'); el.style.setProperty('background-size', el.offsetWidth + 'px ' + el.offsetHeight + 'px', 'important'); return;
+      }
       const kind = el.matches(DISC) ? 'disc' : el.matches(ONE) ? 'one' : el.matches(RING) ? 'ring' : 'box', down = el.matches('#btn-settings.active, #btn-build.active, .plow-chip.on, .path-mat.on, .fence-arrow.hit');
-      const id = [theme, kind, w, h, down, U].join();
+      const id = [kind, w, h, down, U].join();
       if (el._px === id) return; el._px = id;
       if (!made.has(id)) { if (made.size > 240) made.clear(); made.set(id, 'url(' + (kind === 'disc' ? wood(disc(w), w, w, down) : kind === 'one' ? flat(w) : kind === 'ring' ? ring(w) : wood(board(w, h), w, h, down)).toDataURL() + ')'); }
       el.classList.add('pxb'); el.style.setProperty('background-image', made.get(id), 'important'); el.style.setProperty('background-size', w * U + 'px ' + (kind === 'box' ? h : w) * U + 'px', 'important');
     }
     const BOLT = ['...##', '..##.', '.##..', '#####', '..##.', '.##..', '##...'];
     function bar() {                                                    // the energy: 71 x 13. Left the lightning free in its own field (4-10), then the bed (13-66) with eleven whole blocks that go out one after the other
-      const el = $('hud-energy'), K = INK[theme], w = 71, h = 13, c = wood(board(w, h), w, h, false), g = c.getContext('2d'), n = 11, full = energy <= 0 ? 0 : Math.max(1, Math.round(n * energy)), box = (x, y, a, b, k) => { g.fillStyle = k; g.fillRect(x, y, a, b); };
+      const el = $('hud-energy'), w = 71, h = 13, c = wood(board(w, h), w, h, false), g = c.getContext('2d'), n = 11, full = energy <= 0 ? 0 : Math.max(1, Math.round(n * energy)), box = (x, y, a, b, k) => { g.fillStyle = k; g.fillRect(x, y, a, b); };
       box(3, 3, 9, 8, K.f); box(12, 3, 56, 7, K.o); box(13, 4, 54, 5, K.bed);
       for (let i = 0; i < full; i++) { box(13 + i * 5, 4, 4, 1, K.bar[0]); box(13 + i * 5, 5, 4, 3, K.bar[1]); box(13 + i * 5, 8, 4, 1, K.bar[2]); }
       BOLT.forEach((q, y) => [...q].forEach((v, x) => { if (v === '#') box(4 + x, 3 + y, 1, 1, y < 3 ? K.bolt[0] : K.bolt[1]); }));
@@ -13351,7 +13374,6 @@
     }
     const show = (id, v) => { const b = $(id); if (b.lastElementChild) b.lastElementChild.textContent = v; };      // the value at the right of a line of the menu
     function repaint() { document.querySelectorAll(ALL).forEach(paint); bar(); }
-    function setTheme(t) { theme = t === 'light' ? 'light' : 'dark'; document.body.classList.toggle('t-light', theme === 'light'); repaint(); show('btn-theme', theme === 'light' ? 'CREAM' : 'WOOD'); }
     function setName(n) { name = String(n || '').replace(/\s+/g, ' ').trim().slice(0, 12); $('hud-name').textContent = name || 'YOUR NAME'; const el = $('hud-name'); el.style.letterSpacing = name.length > 9 ? 'calc(var(--u) * -1)' : ''; }
 
     // ---- the bag: what the farmer really has with him or in store
@@ -13359,21 +13381,29 @@
     function egg() { const T = NESTS.TONE[1]; return canvas(8, 9, (x, y) => EGG[y][x] === '.' ? 0 : T[EGG[y][x]]); }
     function things() {
       const b = BASKET.state(), r = [];
-      if (b.eggs.length + b.total > 0) r.push({ n: b.eggs.length + b.total, name: b.eggs.length + b.total === 1 ? 'EGG' : 'EGGS', pic: egg(), chips: ['AT HOME ' + b.total, 'IN THE BASKET ' + b.eggs.length], text: 'FRESH FROM YOUR HENS.' });
-      if (b.hand) r.push({ n: 1, name: 'EGG BASKET', pic: BASKET.picture(), chips: ['HOLDS ' + BASKET.MAX + ' EGGS', 'IN YOUR HAND'], text: 'TAKE IT TO THE COOP AND COLLECT THE EGGS.' });
+      if (b.eggs.length + b.total > 0) r.push({ n: b.eggs.length + b.total, name: b.eggs.length + b.total === 1 ? 'EGG' : 'EGGS', pic: egg() });
+      if (b.hand) r.push({ n: 1, name: 'EGG BASKET', pic: BASKET.picture() });
       return r;
     }
-    const big = (src, box) => { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); const z = Math.max(1, Math.floor(Math.min(box[0] / c.width, box[1] / c.height))); c.style.width = c.width * z + 'px'; c.style.height = c.height * z + 'px'; return c; };
-    let sel = 0;
-    function drawBag() {
-      const L = things(), G = $('bag-grid'); sel = Math.min(sel, Math.max(0, L.length - 1)); G.textContent = ''; $('bag-count').textContent = L.length + ' / 24';
-      for (let i = 0; i < 24; i++) { const d = document.createElement('button'), t = L[i]; d.type = 'button'; d.className = 'fp-slot' + (t ? i === sel ? ' sel' : '' : ' empty');
-        if (t) { d.append(big(t.pic, [40, 40])); if (t.n > 1) { const s = document.createElement('span'); s.className = 'fp-badge'; s.textContent = t.n; d.append(s); } d.addEventListener('click', () => { sel = i; drawBag(); }); }
+    const big = (src, box) => { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); const z = Math.max(1, Math.floor(box / Math.max(c.width, c.height))); c.style.width = c.width * z * U + 'px'; c.style.height = c.height * z * U + 'px'; return c; };      // in whole art pixels, as large as the box lets it
+    const ROOM = 36; let sel = 0;
+    function drawBag() {                                                // the squares; at the right only the chosen thing: its picture, its name, how many (his word 05:15: no other writing)
+      const L = things(), G = $('bag-grid'), slim = innerHeight <= 340 && innerWidth > 620; sel = Math.min(sel, Math.max(0, L.length - 1)); G.textContent = ''; $('bag-count').textContent = L.length + '/' + ROOM;
+      for (let i = 0; i < ROOM; i++) { const d = document.createElement('button'), t = L[i]; d.type = 'button'; d.className = 'bag-cell' + (t ? ' has' : '') + (t && i === sel ? ' sel' : '') + (t && t.n > 1 ? ' many' : '');
+        if (t) { d.append(big(t.pic, t.n > 1 ? 18 : slim ? 19 : 26)); if (t.n > 1) { const s = document.createElement('b'); s.textContent = t.n; d.append(s); } d.addEventListener('click', () => { sel = i; drawBag(); }); }
         G.append(d); }
-      const t = L[sel], P = $('bag-pv'); P.textContent = ''; $('bag-chips').textContent = ''; if (t) P.append(big(t.pic, [150, 90]));
-      $('bag-name').textContent = t ? t.name : 'YOUR BAG IS EMPTY'; $('bag-desc').textContent = t ? t.text : 'WHAT YOU GATHER ON THE FARM WILL BE HERE.';
-      (t ? t.chips : []).forEach((x) => { const s = document.createElement('span'); s.className = 'fp-chip'; s.textContent = x; $('bag-chips').append(s); });
+      const t = L[sel], P = $('bag-pv'); P.textContent = ''; if (t) P.append(big(t.pic, 48)); $('bag-name').textContent = t ? t.name : 'EMPTY'; $('bag-n').textContent = t ? 'X' + t.n : '';
     }
+    // v0.236: the compass, 23 x 27, for both maps: a wooden ring, a dark face, a star with the north in red, the N on its own little board
+    function compass() {
+      const c = document.createElement('canvas'), n = 23, m = 11, cy = 15; c.width = n; c.height = n + 4; c.className = 'px-compass'; const g = c.getContext('2d'), R = (x, y, w, h, k) => { g.fillStyle = k; g.fillRect(x, y, w, h); };
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const d = Math.hypot(x - m, y - m); if (d <= 11.4) R(x, y + 4, 1, 1, d > 10.3 ? K.o : d > 9.3 ? (y < 7 ? K.h : y > 15 ? K.d : K.f) : d > 8.4 ? K.o : K.bed); }
+      const spike = (dx, dy, a, b) => { for (let i = 0; i <= 6; i++) { const w = i < 2 ? 2 : i < 4 ? 1 : 0; for (let k = -w; k <= w; k++) R(m + dx * i + (dy ? k : 0), cy + dy * i + (dx ? k : 0), 1, 1, k < 0 || (!k && (dy < 0 || dx < 0)) ? a : b); } };
+      spike(-1, 0, '#f3dcae', '#c99a63'); spike(1, 0, '#f3dcae', '#c99a63'); spike(0, 1, '#f3dcae', '#c99a63'); spike(0, -1, '#ff8a5e', '#d2452c'); R(m - 1, cy - 1, 3, 3, K.o); R(m, cy, 1, 1, '#efcf80');
+      R(m - 5, 0, 11, 9, K.o); R(m - 4, 1, 9, 7, K.f); R(m - 4, 1, 9, 1, K.h); ['#...#', '##..#', '#.#.#', '#..##', '#...#'].forEach((q, y) => [...q].forEach((v, x) => { if (v === '#') R(m - 2 + x, 2 + y, 1, 1, '#ffeec4'); }));
+      return c;
+    }
+
     // where the bag is: spot = its middle as a part of the screen (so it keeps its place on any screen); null = its first place, just right of the time
     function placeBag(px, py) {
       const b = $('btn-bag'), w = 22 * U, h = 26 * U, W = $('stage').clientWidth, H = $('stage').clientHeight; let x, y;
@@ -13397,17 +13427,21 @@
       const im = new Image(), c = $('bag-pic'); im.onload = () => { c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); }; im.src = u; });
     function init() {
       unit();
+      // v0.234: some buttons act when the finger comes down (the X of the house's windows); the click that follows then fell on what lay under the closed window (the small map opened). A click counts only where its finger came down
+      let down = null; window.addEventListener('pointerdown', (e) => { down = e.target; }, true);
+      window.addEventListener('click', (e) => { if (e.isTrusted && e.detail && down && down.nodeType === 1 && e.target.nodeType === 1 && !e.target.contains(down) && !down.contains(e.target)) { e.stopPropagation(); e.preventDefault(); } }, true);
       const ro = new ResizeObserver((l) => l.forEach((e) => paint(e.target))), watch = (el) => { if (!el._w) { el._w = 1; ro.observe(el); paint(el); } };
       document.querySelectorAll(ALL).forEach(watch);
       new MutationObserver((l) => { for (const m of l) { if (m.type === 'attributes') { if (m.target._w) paint(m.target); } else for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.matches(ALL)) watch(n); n.querySelectorAll(ALL).forEach(watch); } } }).observe($('stage'), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
       $('hud-name').addEventListener('click', () => { AUDIO.unlock(); askName(); });
       const done = () => { setName($('name-in').value); closeAll(); GAME.save(); };
       $('name-ok').addEventListener('click', done); for (const k of ['keydown', 'keyup', 'keypress']) $('name-in').addEventListener(k, (e) => { e.stopPropagation(); if (k === 'keydown' && e.key === 'Enter') done(); if (k === 'keydown' && e.key === 'Escape') closeAll(); });
+      $('minimap-wrap').append(compass()); document.querySelector('.bm-frame').append(compass());
       bindBag(); new ResizeObserver(() => { if (!spot) placeBag(); }).observe($('hud-zone-pill'));
       $('bag-close').addEventListener('click', closeAll); for (const p of ['bag-panel', 'name-panel']) $(p).addEventListener('pointerdown', (e) => { if (e.target.id === p) closeAll(); });
-      setName(name); setTheme(theme); placeBag(); window.addEventListener('resize', () => { unit(); repaint(); placeBag(); });
+      setName(name); repaint(); placeBag(); window.addEventListener('resize', () => { unit(); repaint(); placeBag(); });
     }
-    return { init, show, setTheme, setName, theme: () => theme, serialize: () => ({ theme, name, bag: spot && spot.map((v) => Math.round(v * 1e4) / 1e4) }), restore: (d) => { if (!d) return; setName(d.name); setTheme(d.theme); if (Array.isArray(d.bag) && d.bag.length === 2 && d.bag.every((v) => v >= 0 && v <= 1)) spot = d.bag; placeBag(); }, openBag, opened, closeAll, setEnergy: (v) => { energy = Math.max(0, Math.min(1, v)); bar(); } };
+    return { init, show, setName, serialize: () => ({ name, bag: spot && spot.map((v) => Math.round(v * 1e4) / 1e4) }), restore: (d) => { if (!d) return; setName(d.name); if (Array.isArray(d.bag) && d.bag.length === 2 && d.bag.every((v) => v >= 0 && v <= 1)) spot = d.bag; placeBag(); }, openBag, opened, closeAll, setEnergy: (v) => { energy = Math.max(0, Math.min(1, v)); bar(); } };
   })();
 
   const GAME = (() => {
@@ -13585,7 +13619,6 @@
       document.getElementById('btn-zoom').addEventListener('click', () => { AUDIO.unlock(); cycleZoom(); });
       document.getElementById('btn-map').addEventListener('click', () => { AUDIO.unlock(); toggleMinimap(); });
       document.getElementById('mm-min').addEventListener('click', (e) => { e.stopPropagation(); toggleMinimap(); });
-      document.getElementById('btn-theme').addEventListener('click', () => { AUDIO.unlock(); UI.setTheme(UI.theme() === 'dark' ? 'light' : 'dark'); saveGame(); });
       document.getElementById('btn-sfx').addEventListener('click', toggleSound);
       document.getElementById('btn-light').addEventListener('click', () => { AUDIO.unlock(); toggleLight(); });
       showLight();
