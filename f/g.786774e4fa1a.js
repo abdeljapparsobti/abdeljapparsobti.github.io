@@ -8659,10 +8659,15 @@
       else if (t === 'trim') trimIcon(cv, k); else doorIcon(cv, k);
     }
     function fitBig(src, sx, sy, sw, sh) {   // the preview: the picture as big as it fits, in whole pixels when it can grow
-      const cv = document.getElementById('fp-big'), box = document.getElementById('fp-pv').getBoundingClientRect();
+      const cv = document.getElementById('fp-big');
       sw = Math.max(1, Math.round(sw)); sh = Math.max(1, Math.round(sh));
       cv.width = sw; cv.height = sh;
       const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, sw, sh); if (src) c.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh);
+      sizeBig(); if (!bigRo) { bigRo = new ResizeObserver(sizeBig); bigRo.observe(document.getElementById('fp-pv')); }      // v0.234: the lines below it come later and take room, so it is measured again when its field changes
+    }
+    let bigRo = null;
+    function sizeBig() {
+      const cv = document.getElementById('fp-big'), box = document.getElementById('fp-pv').getBoundingClientRect(), sw = cv.width, sh = cv.height; if (!box.width) return;
       const bw = Math.max(16, box.width - 18), bh = Math.max(16, box.height - 18);
       let k = Math.min(bw / sw, bh / sh); if (k >= 1) k = Math.floor(k);
       cv.style.width = Math.max(1, Math.round(sw * k)) + 'px'; cv.style.height = Math.max(1, Math.round(sh * k)) + 'px';
@@ -13288,45 +13293,56 @@
   })();
 
   /* v0.227: UI - the look of all buttons, bars and frames (his orders of 2026-12-24). It draws them as true pixel pictures and lays them under the page's own buttons, so a button of any
-     size, new ones too, has the same wood, corners and light. THEME: SETTINGS > THEME changes the colours, nothing else. A new kind of button = one more selector in BOX or DISC.
+     size, new ones too, has the same wood, corners and light. v0.234: the windows too (WIN the board of a window, TRAY its sunken beds, SLOT the squares). A new kind of button = one more selector in BOX or DISC.
      Also here: the player's name (tap the board beside his picture), the bar of the day's energy (full until its rules are settled with the farming), the bag and its window. */
   const UI_BAG_B64 = "@24:1";      // his own bag (Gemini, assets/ui/bag_v1_1000153325.jpg, tools/ui_bag.py): 22 x 26
   const UI = (() => {
     const $ = (i) => document.getElementById(i); let U = 1.5;            // U: css px of one art pixel = a whole number of the screen's own pixels, so every pixel is even on every phone
     function unit() { const d = window.devicePixelRatio || 1, big = Math.min(innerWidth, innerHeight) >= 600 ? 2 : 1.45; U = Math.max(1, Math.round(big * d)) / d; document.body.style.setProperty('--u', U + 'px'); }
     const FRAME = '#portrait-frame, #minimap-wrap, .bm-frame';          // a picture in a frame
-    const BOX = '#hud-zone-pill, #hud-eggs, #hud-name, #zone-toast, .hud-btn, #bm-close, #plow-panel, #erase-panel, #path-panel, #fence-panel, .plow-chip, .plow-act, .path-mat, .fence-arrow';
-    const DISC = '.touch-circle-btn', ONE = '#joy-knob', RING = '#joy-base', ALL = [FRAME, BOX, DISC, ONE, RING].join(', ');
-    const INK = { dark: { o: '#3a2215', h: '#97663f', f: '#6e4429', g: '#663e25', d: '#50301d', bed: '#38200f', bar: ['#efcf80', '#d6a147', '#a5732f'], bolt: ['#fbe7a6', '#eebc4c'] },
-                  light: { o: '#94693f', h: '#fbf1d3', f: '#eedcb1', g: '#e6d1a2', d: '#cfae78', bed: '#bf9c69', bar: ['#b5d183', '#88b152', '#648a3a'], bolt: ['#d99a2b', '#b8761a'] } };
-    let theme = 'dark', name = '', energy = 1, spot = null; const made = new Map();
+    const BOX = '#hud-zone-pill, #hud-eggs, #hud-name, #zone-toast, .hud-btn, #bm-close, #plow-panel, #erase-panel, #path-panel, #fence-panel, .plow-chip, .plow-act, .path-mat, .fence-arrow, .fp-btn, .fp-x, .fp-sec, .fp-cat, .fp-pg, .ex-card, .seed-b';
+    const WIN = '.fp-box, #seed-bar, #paint-bar, #place-bar', TRAY = '.fp-main, .fp-info, .fp-pv, #name-in', SLOT = '.fp-slot', CHOSEN = '.fp-slot.sel, .fp-sec.on, .fp-cat.on, .ex-card.sel, .seed-b.sel, .seed-b.on';
+    const DISC = '.touch-circle-btn', ONE = '#joy-knob', RING = '#joy-base'; const ALL = [FRAME, BOX, DISC, ONE, RING, WIN, TRAY, SLOT].join(', ');
+    const K = { o: '#3a2215', h: '#97663f', f: '#6e4429', g: '#663e25', d: '#50301d', bed: '#38200f', bar: ['#efcf80', '#d6a147', '#a5732f'], bolt: ['#fbe7a6', '#eebc4c'],
+                t: '#5b3720', tg: '#55331d', ts: '#472a18', gold: '#e0ae4e' };              // t: the sunken bed of a window, tg its grain, ts its shade; gold: what is chosen
+    let name = '', energy = 1, spot = null; const made = new Map();
     const canvas = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = fn(x, y); if (k) { g.fillStyle = k; g.fillRect(x, y, 1, 1); } } return c; };
+    const BEND = [4, 2, 1, 1];
     const CUT = [3, 1, 1];                                              // the stepped corner: how many pixels are missing in its four rows
-    const board = (w, h) => { const C = CUT; return (x, y) => { const v = Math.min(y, h - 1 - y), u = Math.min(x, w - 1 - x); return v >= 0 && u >= 0 && (v >= C.length || u >= C[v]); }; };
+    const board = (w, h, C = CUT) => { return (x, y) => { const v = Math.min(y, h - 1 - y), u = Math.min(x, w - 1 - x); return v >= 0 && u >= 0 && (v >= C.length || u >= C[v]); }; };
+    // v0.234 (his word 04:12: the windows in the very same pixels). win: a frame like the portrait's (line, wood, line) round a grained board. tray: a sunken bed, shaded above and left.
+    // slot: a small sunken square; chosen = a golden line inside the dark one
+    function win(w, h) {
+      const G = grain(w, h), a = board(w, h, BEND), rim = (x, y, n) => board(w - 2 * n, h - 2 * n, n < 3 ? [BEND[0] - n, Math.max(1, BEND[1] - n), 1].slice(0, 4 - n) : [1])(x - n, y - n);
+      return canvas(w, h, (x, y) => !a(x, y) ? 0 : !rim(x, y, 1) ? K.o : !rim(x, y, 2) ? (y < 3 ? K.h : y > h - 4 ? K.d : K.f) : !rim(x, y, 3) ? K.o : y === 3 ? K.h : y === h - 4 ? K.d : G.has(y * w + x) ? K.g : K.f);
+    }
+    function tray(w, h) { const ins = board(w, h), G = grain(w, h); return canvas(w, h, (x, y) => !ins(x, y) ? 0 : !ins(x + 1, y) || !ins(x - 1, y) || !ins(x, y + 1) || !ins(x, y - 1) ? K.o : !ins(x, y - 2) || !ins(x - 2, y) ? K.ts : G.has(y * w + x) ? K.tg : K.t); }
+    function slot(w, h, on) { const ins = board(w, h, [2, 1]), line = (x, y, n) => !ins(x + n, y) || !ins(x - n, y) || !ins(x, y + n) || !ins(x, y - n); return canvas(w, h, (x, y) => !ins(x, y) ? 0 : line(x, y, 1) ? K.o : on ? (line(x, y, 2) ? K.gold : K.f) : !ins(x, y - 2) || !ins(x - 2, y) ? K.bed : !ins(x, y + 2) || !ins(x + 2, y) ? K.f : K.d); }
     const disc = (w) => (x, y) => Math.hypot(x + 0.5 - w / 2, y + 0.5 - w / 2) <= w / 2;
     function grain(w, h) {                                              // short lines of wood all over the board (his word 02:20), quiet; the same for a size every time
       let q = w * 131 + h * 17 + 7; const r = () => (q = (q * 16807) % 2147483647) / 2147483647, G = new Set();
       for (let y = 4; y < h - 3; y += 3 + Math.floor(r() * 2)) for (let x = 3 + Math.floor(r() * 8); x < w - 4;) { const n = 3 + Math.floor(r() * 9); for (let i = 0; i < n && x + i < w - 3; i++) G.add(y * w + x + i); x += n + 5 + Math.floor(r() * 13); }
       return G;
     }
-    function wood(ins, w, h, down) {                                    // a thin line, one soft light above, one shade below, a little grain; down = pressed / chosen
-      const K = INK[theme], G = grain(w, h);
+    function wood(ins, w, h, down, on) {                                    // a thin line, one soft light above, one shade below, a little grain; down = pressed / chosen
+      const G = grain(w, h);
       return canvas(w, h, (x, y) => {
         if (!ins(x, y)) return 0;
         if (!ins(x + 1, y) || !ins(x - 1, y) || !ins(x, y + 1) || !ins(x, y - 1)) return K.o;
         if (down) return K.d;
+        if (on && (!ins(x, y - 2) || !ins(x, y + 2) || !ins(x - 2, y) || !ins(x + 2, y))) return K.gold;
         return !ins(x, y + 2) ? K.d : !ins(x, y - 2) ? K.h : G.has(y * w + x) ? K.g : K.f;
       });
     }
-    function flat(w) { const K = INK[theme], ins = disc(w); return canvas(w, w, (x, y) => !ins(x, y) ? 0 : !ins(x + 1, y) || !ins(x - 1, y) || !ins(x, y + 1) || !ins(x, y - 1) ? K.o : K.f); }                 // the knob: one colour only (his word 01:41)
-    function ring(w) { const K = INK[theme]; return canvas(w, w, (x, y) => { const d = Math.hypot(x + 0.5 - w / 2, y + 0.5 - w / 2) - w / 2; return d > 0 ? 0 : d > -1 ? K.o : d > -3 ? K.f : d > -4 ? K.o : 0; }); }   // a thin hoop, one colour, the farm is seen through it
-    // v0.231 (his choice A, 03:13): a frame of wood lies ON the picture, its corners a warm curve of pixel steps, and the picture is cut along the very same curve, so no corner of it is ever seen
-    const BEND = [7, 5, 4, 3, 2, 1, 1], WAYS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    function flat(w) { const ins = disc(w); return canvas(w, w, (x, y) => !ins(x, y) ? 0 : !ins(x + 1, y) || !ins(x - 1, y) || !ins(x, y + 1) || !ins(x, y - 1) ? K.o : K.f); }                 // the knob: one colour only (his word 01:41)
+    function ring(w) { return canvas(w, w, (x, y) => { const d = Math.hypot(x + 0.5 - w / 2, y + 0.5 - w / 2) - w / 2; return d > 0 ? 0 : d > -1 ? K.o : d > -3 ? K.f : d > -4 ? K.o : 0; }); }   // a thin hoop, one colour, the farm is seen through it
+    // v0.231 (his choice A, 03:13), v0.232 thinner and with a smaller curve, so that it begins where the name's and the bar's frames begin (03:40): a frame of wood lies ON the picture, its corners a warm curve of pixel steps, and the picture is cut along the very same curve, so no corner of it is ever seen
+    const WAYS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     function framed(el, w, h) {
-      const K = INK[theme], at = (x, y) => x < 0 || y < 0 || x >= w || y >= h ? 0 : D[y * w + x]; let D = new Uint8Array(w * h);
+      const at = (x, y) => x < 0 || y < 0 || x >= w || y >= h ? 0 : D[y * w + x]; let D = new Uint8Array(w * h);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = Math.min(y, h - 1 - y), u = Math.min(x, w - 1 - x); D[y * w + x] = v >= BEND.length || u >= BEND[v] ? 9 : 0; }
-      for (let k = 1; k < 5; k++) { const N = D.slice(); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(x, y) === 9 && WAYS4.some(([a, b]) => at(x + a, y + b) === k - 1)) N[y * w + x] = k; D = N; }     // how deep a pixel lies: 1 line, 2-3 wood, 4 line, 9 the picture
-      const wood = canvas(w, h, (x, y) => { const k = at(x, y); return k === 1 || k === 4 ? K.o : k === 2 ? at(x, y - 1) === 1 ? K.h : at(x, y + 1) === 1 ? K.d : K.f : k === 3 ? K.f : 0; }), cut = canvas(w, h, (x, y) => at(x, y) >= 3 ? '#000' : 0);
+      for (let k = 1; k < 4; k++) { const N = D.slice(); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(x, y) === 9 && WAYS4.some(([a, b]) => at(x + a, y + b) === k - 1)) N[y * w + x] = k; D = N; }     // how deep a pixel lies: 1 line, 2 wood, 3 line, 9 the picture
+      const wood = canvas(w, h, (x, y) => { const k = at(x, y); return k === 1 || k === 3 ? K.o : k === 2 ? at(x, y - 1) === 1 ? K.h : at(x, y + 1) === 1 ? K.d : K.f : 0; }), cut = canvas(w, h, (x, y) => at(x, y) >= 2 ? '#000' : 0);
       let o = el.querySelector(':scope > .px-frame'); if (!o) { o = document.createElement('i'); o.className = 'px-frame'; el.append(o); }
       o.style.width = w * U + 'px'; o.style.height = h * U + 'px'; o.style.background = 'url(' + wood.toDataURL() + ') 0 0 / 100% 100% no-repeat';
       const pic = el.querySelector(':scope > canvas'), m = 'url(' + cut.toDataURL() + ') ' + -pic.offsetLeft + 'px ' + -pic.offsetTop + 'px / ' + w * U + 'px ' + h * U + 'px no-repeat'; pic.style.webkitMask = m; pic.style.mask = m; pic.style.imageRendering = el.matches('.bm-frame') ? '' : 'pixelated';
@@ -13334,16 +13350,16 @@
     }
     function paint(el) {
       const w = Math.round(el.offsetWidth / U), h = Math.round(el.offsetHeight / U); if (w < 6 || h < 6) return;
-      if (el.matches(FRAME)) { const id = [theme, w, h, U].join(); if (el._px !== id) { el._px = id; framed(el, w, h); } return; }
-      const kind = el.matches(DISC) ? 'disc' : el.matches(ONE) ? 'one' : el.matches(RING) ? 'ring' : 'box', down = el.matches('#btn-settings.active, #btn-build.active, .plow-chip.on, .path-mat.on, .fence-arrow.hit');
-      const id = [theme, kind, w, h, down, U].join();
+      if (el.matches(FRAME)) { const id = [w, h, U].join(); if (el._px !== id) { el._px = id; framed(el, w, h); } return; }
+      const kind = el.matches(DISC) ? 'disc' : el.matches(ONE) ? 'one' : el.matches(RING) ? 'ring' : el.matches(WIN) ? 'win' : el.matches(TRAY) ? 'tray' : el.matches(SLOT) ? 'slot' : 'box', on = el.matches(CHOSEN), down = el.matches('#btn-settings.active, #btn-build.active, .plow-chip.on, .path-mat.on, .fence-arrow.hit');
+      const id = [kind, w, h, down, on, U].join();
       if (el._px === id) return; el._px = id;
-      if (!made.has(id)) { if (made.size > 240) made.clear(); made.set(id, 'url(' + (kind === 'disc' ? wood(disc(w), w, w, down) : kind === 'one' ? flat(w) : kind === 'ring' ? ring(w) : wood(board(w, h), w, h, down)).toDataURL() + ')'); }
-      el.classList.add('pxb'); el.style.setProperty('background-image', made.get(id), 'important'); el.style.setProperty('background-size', w * U + 'px ' + (kind === 'box' ? h : w) * U + 'px', 'important');
+      if (!made.has(id)) { if (made.size > 240) made.clear(); made.set(id, 'url(' + (kind === 'disc' ? wood(disc(w), w, w, down) : kind === 'one' ? flat(w) : kind === 'ring' ? ring(w) : kind === 'win' ? win(w, h) : kind === 'tray' ? tray(w, h) : kind === 'slot' ? slot(w, h, on) : wood(board(w, h), w, h, down, on)).toDataURL() + ')'); }
+      el.classList.add('pxb'); el.style.setProperty('background-image', made.get(id), 'important'); el.style.setProperty('background-size', w * U + 'px ' + (kind === 'disc' || kind === 'one' || kind === 'ring' ? w : h) * U + 'px', 'important');
     }
     const BOLT = ['...##', '..##.', '.##..', '#####', '..##.', '.##..', '##...'];
     function bar() {                                                    // the energy: 71 x 13. Left the lightning free in its own field (4-10), then the bed (13-66) with eleven whole blocks that go out one after the other
-      const el = $('hud-energy'), K = INK[theme], w = 71, h = 13, c = wood(board(w, h), w, h, false), g = c.getContext('2d'), n = 11, full = energy <= 0 ? 0 : Math.max(1, Math.round(n * energy)), box = (x, y, a, b, k) => { g.fillStyle = k; g.fillRect(x, y, a, b); };
+      const el = $('hud-energy'), w = 71, h = 13, c = wood(board(w, h), w, h, false), g = c.getContext('2d'), n = 11, full = energy <= 0 ? 0 : Math.max(1, Math.round(n * energy)), box = (x, y, a, b, k) => { g.fillStyle = k; g.fillRect(x, y, a, b); };
       box(3, 3, 9, 8, K.f); box(12, 3, 56, 7, K.o); box(13, 4, 54, 5, K.bed);
       for (let i = 0; i < full; i++) { box(13 + i * 5, 4, 4, 1, K.bar[0]); box(13 + i * 5, 5, 4, 3, K.bar[1]); box(13 + i * 5, 8, 4, 1, K.bar[2]); }
       BOLT.forEach((q, y) => [...q].forEach((v, x) => { if (v === '#') box(4 + x, 3 + y, 1, 1, y < 3 ? K.bolt[0] : K.bolt[1]); }));
@@ -13351,7 +13367,6 @@
     }
     const show = (id, v) => { const b = $(id); if (b.lastElementChild) b.lastElementChild.textContent = v; };      // the value at the right of a line of the menu
     function repaint() { document.querySelectorAll(ALL).forEach(paint); bar(); }
-    function setTheme(t) { theme = t === 'light' ? 'light' : 'dark'; document.body.classList.toggle('t-light', theme === 'light'); repaint(); show('btn-theme', theme === 'light' ? 'CREAM' : 'WOOD'); }
     function setName(n) { name = String(n || '').replace(/\s+/g, ' ').trim().slice(0, 12); $('hud-name').textContent = name || 'YOUR NAME'; const el = $('hud-name'); el.style.letterSpacing = name.length > 9 ? 'calc(var(--u) * -1)' : ''; }
 
     // ---- the bag: what the farmer really has with him or in store
@@ -13363,14 +13378,14 @@
       if (b.hand) r.push({ n: 1, name: 'EGG BASKET', pic: BASKET.picture(), chips: ['HOLDS ' + BASKET.MAX + ' EGGS', 'IN YOUR HAND'], text: 'TAKE IT TO THE COOP AND COLLECT THE EGGS.' });
       return r;
     }
-    const big = (src, box) => { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); const z = Math.max(1, Math.floor(Math.min(box[0] / c.width, box[1] / c.height))); c.style.width = c.width * z + 'px'; c.style.height = c.height * z + 'px'; return c; };
+    const big = (src, box) => { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); const z = Math.max(1, Math.floor(Math.min(box[0] / c.width, box[1] / c.height))); c.style.width = c.width * z * U + 'px'; c.style.height = c.height * z * U + 'px'; return c; };      // box and size in art pixels
     let sel = 0;
     function drawBag() {
       const L = things(), G = $('bag-grid'); sel = Math.min(sel, Math.max(0, L.length - 1)); G.textContent = ''; $('bag-count').textContent = L.length + ' / 24';
       for (let i = 0; i < 24; i++) { const d = document.createElement('button'), t = L[i]; d.type = 'button'; d.className = 'fp-slot' + (t ? i === sel ? ' sel' : '' : ' empty');
-        if (t) { d.append(big(t.pic, [40, 40])); if (t.n > 1) { const s = document.createElement('span'); s.className = 'fp-badge'; s.textContent = t.n; d.append(s); } d.addEventListener('click', () => { sel = i; drawBag(); }); }
+        if (t) { d.append(big(t.pic, [28, 28])); if (t.n > 1) { const s = document.createElement('span'); s.className = 'fp-badge'; s.textContent = t.n; d.append(s); } d.addEventListener('click', () => { sel = i; drawBag(); }); }
         G.append(d); }
-      const t = L[sel], P = $('bag-pv'); P.textContent = ''; $('bag-chips').textContent = ''; if (t) P.append(big(t.pic, [150, 90]));
+      const t = L[sel], P = $('bag-pv'); P.textContent = ''; $('bag-chips').textContent = ''; if (t) P.append(big(t.pic, [100, innerWidth > 780 ? 36 : 27]));
       $('bag-name').textContent = t ? t.name : 'YOUR BAG IS EMPTY'; $('bag-desc').textContent = t ? t.text : 'WHAT YOU GATHER ON THE FARM WILL BE HERE.';
       (t ? t.chips : []).forEach((x) => { const s = document.createElement('span'); s.className = 'fp-chip'; s.textContent = x; $('bag-chips').append(s); });
     }
@@ -13397,6 +13412,9 @@
       const im = new Image(), c = $('bag-pic'); im.onload = () => { c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); }; im.src = u; });
     function init() {
       unit();
+      // v0.234: some buttons act when the finger comes down (the X of the house's windows); the click that follows then fell on what lay under the closed window (the small map opened). A click counts only where its finger came down
+      let down = null; window.addEventListener('pointerdown', (e) => { down = e.target; }, true);
+      window.addEventListener('click', (e) => { if (e.isTrusted && e.detail && down && down.nodeType === 1 && e.target.nodeType === 1 && !e.target.contains(down) && !down.contains(e.target)) { e.stopPropagation(); e.preventDefault(); } }, true);
       const ro = new ResizeObserver((l) => l.forEach((e) => paint(e.target))), watch = (el) => { if (!el._w) { el._w = 1; ro.observe(el); paint(el); } };
       document.querySelectorAll(ALL).forEach(watch);
       new MutationObserver((l) => { for (const m of l) { if (m.type === 'attributes') { if (m.target._w) paint(m.target); } else for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.matches(ALL)) watch(n); n.querySelectorAll(ALL).forEach(watch); } } }).observe($('stage'), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
@@ -13405,9 +13423,9 @@
       $('name-ok').addEventListener('click', done); for (const k of ['keydown', 'keyup', 'keypress']) $('name-in').addEventListener(k, (e) => { e.stopPropagation(); if (k === 'keydown' && e.key === 'Enter') done(); if (k === 'keydown' && e.key === 'Escape') closeAll(); });
       bindBag(); new ResizeObserver(() => { if (!spot) placeBag(); }).observe($('hud-zone-pill'));
       $('bag-close').addEventListener('click', closeAll); for (const p of ['bag-panel', 'name-panel']) $(p).addEventListener('pointerdown', (e) => { if (e.target.id === p) closeAll(); });
-      setName(name); setTheme(theme); placeBag(); window.addEventListener('resize', () => { unit(); repaint(); placeBag(); });
+      setName(name); repaint(); placeBag(); window.addEventListener('resize', () => { unit(); repaint(); placeBag(); });
     }
-    return { init, show, setTheme, setName, theme: () => theme, serialize: () => ({ theme, name, bag: spot && spot.map((v) => Math.round(v * 1e4) / 1e4) }), restore: (d) => { if (!d) return; setName(d.name); setTheme(d.theme); if (Array.isArray(d.bag) && d.bag.length === 2 && d.bag.every((v) => v >= 0 && v <= 1)) spot = d.bag; placeBag(); }, openBag, opened, closeAll, setEnergy: (v) => { energy = Math.max(0, Math.min(1, v)); bar(); } };
+    return { init, show, setName, serialize: () => ({ name, bag: spot && spot.map((v) => Math.round(v * 1e4) / 1e4) }), restore: (d) => { if (!d) return; setName(d.name); if (Array.isArray(d.bag) && d.bag.length === 2 && d.bag.every((v) => v >= 0 && v <= 1)) spot = d.bag; placeBag(); }, openBag, opened, closeAll, setEnergy: (v) => { energy = Math.max(0, Math.min(1, v)); bar(); } };
   })();
 
   const GAME = (() => {
@@ -13428,10 +13446,11 @@
     }
 
     // v0.29: the HUD shows the farm clock (day number + time); the dot follows the light
-    let lastDot = '', wasNight = null;
+    let lastDot = '', lastTime = '', wasNight = null;
     function applyTodUI() {
       const tod = CLOCK.lighting();
-      document.getElementById('hud-tod-label').textContent = 'DAY ' + CLOCK.dayNumber() + ' \u00b7 ' + CLOCK.timeLabel();
+      const now = 'DAY ' + CLOCK.dayNumber() + ' \u00b7 ' + CLOCK.timeLabel();
+      if (now !== lastTime) { lastTime = now; document.getElementById('hud-tod-label').innerHTML = now.replace(/\d/g, '<i>$&</i>'); }
       if (tod.dotColor !== lastDot) {
         lastDot = tod.dotColor;
         const dot = document.getElementById('tod-dot');
@@ -13584,7 +13603,6 @@
       document.getElementById('btn-zoom').addEventListener('click', () => { AUDIO.unlock(); cycleZoom(); });
       document.getElementById('btn-map').addEventListener('click', () => { AUDIO.unlock(); toggleMinimap(); });
       document.getElementById('mm-min').addEventListener('click', (e) => { e.stopPropagation(); toggleMinimap(); });
-      document.getElementById('btn-theme').addEventListener('click', () => { AUDIO.unlock(); UI.setTheme(UI.theme() === 'dark' ? 'light' : 'dark'); saveGame(); });
       document.getElementById('btn-sfx').addEventListener('click', toggleSound);
       document.getElementById('btn-light').addEventListener('click', () => { AUDIO.unlock(); toggleLight(); });
       showLight();
