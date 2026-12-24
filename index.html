@@ -13,7 +13,7 @@
 /* Pixel Farm loader (tools/site/loader.js, put into index.html by make_public_site.py): fetches the packs (pictures, sounds) and the painted
    ground while the code is being compiled, hands them to the game (window.PF), and keeps the installed copy up to date. */
 window.PF = (function () {
-  var M = {"world":"f/w.04947ec0b8b4.gz","packs":[{"f":"f/p.b92354c7206f.bin","lazy":1,"i":[[0,1082,"image/webp"],[1082,6182,"image/webp"],[7264,22666,"image/webp"],[29930,1680,"image/webp"],[31610,3826,"image/webp"],[35436,3792,"image/webp"],[39228,65190,"image/webp"],[104418,81608,"image/webp"],[186026,1990,"image/webp"]]},{"f":"f/p.91cc7fda3eb2.bin","lazy":0,"i":[[0,4396,"image/webp"],[4396,3596,"image/webp"],[7992,3462,"image/webp"],[11454,2772,"image/webp"],[14226,5196,"image/webp"],[19422,4892,"image/webp"],[24314,4552,"image/webp"],[28866,2240,"image/webp"],[31106,4158,"image/webp"],[35264,2056,"image/webp"],[37320,52828,"image/webp"],[90148,75576,"image/webp"],[165724,20136,"image/webp"]]},{"f":"f/p.2d6db0d79563.bin","lazy":1,"i":[[0,100242,"image/webp"],[100242,2098,"image/webp"],[102340,1688,"image/webp"],[104028,68440,"image/webp"]]},{"f":"f/p.5c22fe611bae.bin","lazy":1,"i":[[0,105748,"image/webp"],[105748,142176,"image/webp"]]},{"f":"f/p.605ea7efdfed.bin","lazy":1,"i":[[0,147570,"image/webp"],[147570,12012,"image/webp"],[159582,1728,"image/webp"]]},{"f":"f/p.549eebf753ad.bin","lazy":1,"i":[[0,38068,"image/webp"],[38068,3096,"image/webp"],[41164,2570,"image/webp"],[43734,30992,"image/webp"],[74726,29034,"image/webp"],[103760,37774,"image/webp"]]},{"f":"f/p.251fc1f01290.bin","lazy":1,"i":[[0,86282,"image/webp"],[86282,77254,"image/webp"],[163536,90128,"image/webp"],[253664,2570,"image/webp"],[256234,842,"image/webp"],[257076,16878,"image/webp"],[273954,16328,"image/webp"]]},{"f":"f/p.33023c1856f1.bin","lazy":0,"i":[[0,518,"image/webp"],[518,608,"image/webp"],[1126,1458,"image/webp"],[2584,2038,"image/webp"],[4622,3536,"image/webp"],[8158,7476,"image/webp"],[15634,928,"image/webp"],[16562,758,"image/webp"],[17320,836,"image/webp"],[18156,570,"image/webp"],[18726,992,"image/webp"],[19718,872,"image/webp"],[20590,196,"image/webp"],[20786,294,"image/webp"],[21080,188,"image/webp"],[21268,314,"image/webp"],[21582,394,"image/webp"],[21976,176,"image/webp"],[22152,320,"image/webp"],[22472,172,"image/webp"],[22644,316,"image/webp"],[22960,892,"image/webp"],[23852,314,"image/webp"],[24166,746,"image/webp"],[24912,510,"image/webp"],[25422,278,"image/webp"],[25700,722,"image/webp"],[26422,168,"image/webp"],[26590,248,"image/webp"],[26838,200,"image/webp"],[27038,310,"image/webp"],[27348,586,"image/webp"],[27934,592,"image/webp"],[28526,520,"image/webp"],[29046,640,"image/webp"],[29686,3492,"image/webp"],[33178,4002,"image/webp"],[37180,2954,"image/webp"],[40134,2448,"image/webp"],[42582,2326,"image/webp"],[44908,2982,"image/webp"],[47890,1458,"image/webp"],[49348,1648,"image/webp"],[50996,1502,"image/webp"],[52498,4356,"image/webp"],[56854,4070,"image/webp"],[60924,4644,"image/webp"],[65568,3730,"image/webp"],[69298,3002,"image/webp"],[72300,3036,"image/webp"],[75336,1210,"image/webp"],[76546,1492,"image/webp"],[78038,1236,"image/webp"],[79274,3842,"image/webp"],[83116,4302,"image/webp"],[87418,3470,"image/webp"],[90888,3012,"image/webp"],[93900,3484,"image/webp"],[97384,2632,"image/webp"],[100016,1454,"image/webp"],[101470,1462,"image/webp"],[102932,1652,"image/webp"],[104584,2974,"image/webp"],[107558,3872,"image/webp"],[111430,2798,"image/webp"],[114228,2436,"image/webp"],[116664,2950,"image/webp"],[119614,2686,"image/webp"],[122300,1732,"image/webp"],[124032,1380,"image/webp"],[125412,1634,"image/webp"],[127046,6996,"image/webp"],[134042,2142,"image/webp"],[136184,23246,"image/webp"],[159430,11528,"image/webp"]]},{"f":"f/p.384e8c890e5f.bin","lazy":0,"i":[[0,4266,"image/webp"],[4266,1936,"image/webp"],[6202,230,"image/webp"],[6432,324,"image/webp"],[6756,380,"image/webp"],[7136,236,"image/webp"],[7372,276,"image/webp"],[7648,888,"image/webp"],[8536,950,"image/webp"],[9486,1204,"image/webp"],[10690,1450,"image/webp"],[12140,1320,"image/webp"],[13460,1098,"image/webp"],[14558,1094,"image/webp"],[15652,2028,"image/webp"],[17680,1726,"image/webp"],[19406,1544,"image/webp"],[20950,200,"image/webp"],[21150,360,"image/webp"],[21510,200,"image/webp"],[21710,344,"image/webp"],[22054,208,"image/webp"],[22262,212,"image/webp"],[22474,184,"image/webp"],[22658,236,"image/webp"],[22894,3244,"image/webp"],[26138,7424,"image/webp"],[33562,4874,"image/webp"],[38436,2662,"image/webp"],[41098,1410,"image/webp"],[42508,2718,"image/webp"],[45226,1382,"image/webp"],[46608,5898,"image/webp"],[52506,5184,"image/webp"],[57690,5072,"image/webp"],[62762,13608,"image/webp"],[76370,9528,"image/webp"],[85898,19530,"image/webp"],[105428,8190,"image/webp"],[113618,3760,"image/webp"],[117378,5806,"image/webp"],[123184,33636,"image/webp"],[156820,14440,"image/webp"],[171260,5904,"image/webp"]]},{"f":"f/p.929f21f0f222.bin","lazy":1,"i":[[0,852,"image/webp"],[852,97682,"image/webp"],[98534,71628,"image/webp"],[170162,61966,"image/webp"]]},{"f":"f/p.9c8ef0cf0fd1.bin","lazy":1,"i":[[0,57798,"image/webp"],[57798,59056,"image/webp"],[116854,6399,"image/png"],[123253,3318,"image/webp"],[126571,8050,"image/webp"]]},{"f":"f/p.b8a42259518a.bin","lazy":1,"i":[[0,2158,"image/webp"],[2158,2432,"image/webp"],[4590,1638,"image/webp"],[6228,1340,"image/webp"],[7568,4832,"image/webp"],[12400,3132,"image/webp"],[15532,2118,"image/webp"],[17650,1750,"image/webp"],[19400,21150,"image/webp"],[40550,13028,"image/webp"],[53578,5694,"image/webp"],[59272,6348,"image/webp"],[65620,5316,"image/webp"],[70936,5802,"image/webp"],[76738,1618,"image/webp"],[78356,2316,"image/webp"],[80672,3568,"image/webp"],[84240,2942,"image/webp"],[87182,2226,"image/webp"],[89408,3596,"image/webp"],[93004,6270,"image/webp"],[99274,1626,"image/webp"],[100900,3822,"image/webp"],[104722,1560,"image/webp"],[106282,724,"image/webp"],[107006,408,"image/webp"],[107414,766,"image/webp"],[108180,484,"image/webp"],[108664,346,"image/webp"],[109010,208,"image/webp"],[109218,520,"image/webp"],[109738,1216,"image/webp"],[110954,2674,"image/webp"],[113628,402,"image/webp"],[114030,1002,"image/webp"],[115032,2354,"image/webp"],[117386,178,"image/webp"],[117564,368,"image/webp"],[117932,1022,"image/webp"],[118954,2348,"image/webp"],[121302,248,"image/webp"],[121550,332,"image/webp"],[121882,538,"image/webp"]]},{"f":"f/p.03089dfccc38.bin","lazy":1,"i":[[0,286,"image/webp"],[286,492,"image/webp"],[778,760,"image/webp"],[1538,416,"image/webp"],[1954,866,"image/webp"],[2820,52964,"image/webp"],[55784,1002,"image/webp"],[56786,17442,"image/webp"],[74228,598,"image/webp"],[74826,6092,"image/webp"],[80918,2114,"image/webp"],[83032,38036,"image/webp"],[121068,96506,"image/webp"]]},{"f":"f/p.46020c7fe5b0.bin","lazy":0,"i":[[0,16448,"image/webp"],[16448,7380,"image/webp"],[23828,9490,"image/webp"],[33318,2882,"image/webp"],[36200,3678,"image/webp"],[39878,12416,"image/webp"],[52294,2374,"image/webp"],[54668,3292,"image/webp"],[57960,3000,"image/webp"],[60960,4148,"image/webp"],[65108,24228,"image/webp"],[89336,3642,"image/webp"],[92978,2708,"image/webp"],[95686,3504,"image/webp"],[99190,17338,"image/webp"],[116528,12848,"image/webp"],[129376,11744,"image/webp"],[141120,4048,"image/webp"]]},{"f":"f/p.0a363629f58e.bin","lazy":0,"i":[[0,3126,"image/webp"],[3126,12318,"image/webp"],[15444,2730,"image/webp"],[18174,4866,"image/webp"],[23040,7602,"image/webp"]]},{"f":"f/p.ba7ea96d10ae.bin","lazy":1,"i":[[0,38138,"image/webp"],[38138,91862,"image/webp"],[130000,18184,"image/webp"],[148184,77506,"image/webp"],[225690,26274,"audio/mpeg"]]},{"f":"f/p.f30e00e5d3c0.bin","lazy":1,"i":[[0,8202,"audio/mpeg"],[8202,10122,"audio/mpeg"],[18324,12882,"audio/mpeg"],[31206,3594,"audio/mpeg"],[34800,75694,"audio/mpeg"],[110494,54378,"audio/mpeg"],[164872,27316,"image/webp"],[192188,33086,"image/webp"],[225274,37738,"image/webp"],[263012,12298,"image/webp"],[275310,12650,"image/webp"],[287960,15624,"image/webp"],[303584,16112,"image/webp"],[319696,4202,"image/webp"],[323898,3914,"image/webp"],[327812,5314,"image/webp"],[333126,4444,"image/webp"]]},{"f":"f/p.743bdbac5e32.bin","lazy":1,"i":[[0,40072,"image/webp"],[40072,6694,"image/webp"],[46766,17474,"image/webp"],[64240,8842,"image/webp"],[73082,9410,"image/webp"],[82492,9710,"image/webp"],[92202,8334,"image/webp"],[100536,13426,"image/webp"],[113962,12908,"image/webp"],[126870,3746,"image/webp"],[130616,6122,"image/webp"],[136738,10054,"image/webp"],[146792,9498,"image/webp"]]},{"f":"f/p.a9d331fe03d5.bin","lazy":1,"i":[[0,5766,"image/webp"],[5766,4098,"image/webp"],[9864,9430,"image/webp"],[19294,3960,"image/webp"],[23254,5884,"image/webp"],[29138,480907,"audio/mpeg"]]},{"f":"f/p.31406e103105.bin","lazy":1,"i":[[0,12373,"audio/mpeg"],[12373,480907,"audio/mpeg"]]},{"f":"f/p.09c47f9752a7.bin","lazy":1,"i":[[0,480907,"audio/mpeg"]]},{"f":"f/p.bde345d93b7c.bin","lazy":1,"i":[[0,540779,"audio/mpeg"]]},{"f":"f/p.9babf6fcc2f0.bin","lazy":1,"i":[[0,480488,"audio/mpeg"]]},{"f":"f/p.7b8891c74801.bin","lazy":1,"i":[[0,480907,"audio/mpeg"]]},{"f":"f/p.9048166c277f.bin","lazy":1,"i":[[0,264926,"audio/mpeg"]]}]}, buf = [], o = { world: null, v: '9a20666826de' };
+  var M = {"world":"f/w.04947ec0b8b4.gz","packs":[{"f":"f/p.b92354c7206f.bin","lazy":1,"i":[[0,1082,"image/webp"],[1082,6182,"image/webp"],[7264,22666,"image/webp"],[29930,1680,"image/webp"],[31610,3826,"image/webp"],[35436,3792,"image/webp"],[39228,65190,"image/webp"],[104418,81608,"image/webp"],[186026,1990,"image/webp"]]},{"f":"f/p.91cc7fda3eb2.bin","lazy":0,"i":[[0,4396,"image/webp"],[4396,3596,"image/webp"],[7992,3462,"image/webp"],[11454,2772,"image/webp"],[14226,5196,"image/webp"],[19422,4892,"image/webp"],[24314,4552,"image/webp"],[28866,2240,"image/webp"],[31106,4158,"image/webp"],[35264,2056,"image/webp"],[37320,52828,"image/webp"],[90148,75576,"image/webp"],[165724,20136,"image/webp"]]},{"f":"f/p.2d6db0d79563.bin","lazy":1,"i":[[0,100242,"image/webp"],[100242,2098,"image/webp"],[102340,1688,"image/webp"],[104028,68440,"image/webp"]]},{"f":"f/p.5c22fe611bae.bin","lazy":1,"i":[[0,105748,"image/webp"],[105748,142176,"image/webp"]]},{"f":"f/p.605ea7efdfed.bin","lazy":1,"i":[[0,147570,"image/webp"],[147570,12012,"image/webp"],[159582,1728,"image/webp"]]},{"f":"f/p.549eebf753ad.bin","lazy":1,"i":[[0,38068,"image/webp"],[38068,3096,"image/webp"],[41164,2570,"image/webp"],[43734,30992,"image/webp"],[74726,29034,"image/webp"],[103760,37774,"image/webp"]]},{"f":"f/p.251fc1f01290.bin","lazy":1,"i":[[0,86282,"image/webp"],[86282,77254,"image/webp"],[163536,90128,"image/webp"],[253664,2570,"image/webp"],[256234,842,"image/webp"],[257076,16878,"image/webp"],[273954,16328,"image/webp"]]},{"f":"f/p.33023c1856f1.bin","lazy":0,"i":[[0,518,"image/webp"],[518,608,"image/webp"],[1126,1458,"image/webp"],[2584,2038,"image/webp"],[4622,3536,"image/webp"],[8158,7476,"image/webp"],[15634,928,"image/webp"],[16562,758,"image/webp"],[17320,836,"image/webp"],[18156,570,"image/webp"],[18726,992,"image/webp"],[19718,872,"image/webp"],[20590,196,"image/webp"],[20786,294,"image/webp"],[21080,188,"image/webp"],[21268,314,"image/webp"],[21582,394,"image/webp"],[21976,176,"image/webp"],[22152,320,"image/webp"],[22472,172,"image/webp"],[22644,316,"image/webp"],[22960,892,"image/webp"],[23852,314,"image/webp"],[24166,746,"image/webp"],[24912,510,"image/webp"],[25422,278,"image/webp"],[25700,722,"image/webp"],[26422,168,"image/webp"],[26590,248,"image/webp"],[26838,200,"image/webp"],[27038,310,"image/webp"],[27348,586,"image/webp"],[27934,592,"image/webp"],[28526,520,"image/webp"],[29046,640,"image/webp"],[29686,3492,"image/webp"],[33178,4002,"image/webp"],[37180,2954,"image/webp"],[40134,2448,"image/webp"],[42582,2326,"image/webp"],[44908,2982,"image/webp"],[47890,1458,"image/webp"],[49348,1648,"image/webp"],[50996,1502,"image/webp"],[52498,4356,"image/webp"],[56854,4070,"image/webp"],[60924,4644,"image/webp"],[65568,3730,"image/webp"],[69298,3002,"image/webp"],[72300,3036,"image/webp"],[75336,1210,"image/webp"],[76546,1492,"image/webp"],[78038,1236,"image/webp"],[79274,3842,"image/webp"],[83116,4302,"image/webp"],[87418,3470,"image/webp"],[90888,3012,"image/webp"],[93900,3484,"image/webp"],[97384,2632,"image/webp"],[100016,1454,"image/webp"],[101470,1462,"image/webp"],[102932,1652,"image/webp"],[104584,2974,"image/webp"],[107558,3872,"image/webp"],[111430,2798,"image/webp"],[114228,2436,"image/webp"],[116664,2950,"image/webp"],[119614,2686,"image/webp"],[122300,1732,"image/webp"],[124032,1380,"image/webp"],[125412,1634,"image/webp"],[127046,6996,"image/webp"],[134042,2142,"image/webp"],[136184,23246,"image/webp"],[159430,11528,"image/webp"]]},{"f":"f/p.384e8c890e5f.bin","lazy":0,"i":[[0,4266,"image/webp"],[4266,1936,"image/webp"],[6202,230,"image/webp"],[6432,324,"image/webp"],[6756,380,"image/webp"],[7136,236,"image/webp"],[7372,276,"image/webp"],[7648,888,"image/webp"],[8536,950,"image/webp"],[9486,1204,"image/webp"],[10690,1450,"image/webp"],[12140,1320,"image/webp"],[13460,1098,"image/webp"],[14558,1094,"image/webp"],[15652,2028,"image/webp"],[17680,1726,"image/webp"],[19406,1544,"image/webp"],[20950,200,"image/webp"],[21150,360,"image/webp"],[21510,200,"image/webp"],[21710,344,"image/webp"],[22054,208,"image/webp"],[22262,212,"image/webp"],[22474,184,"image/webp"],[22658,236,"image/webp"],[22894,3244,"image/webp"],[26138,7424,"image/webp"],[33562,4874,"image/webp"],[38436,2662,"image/webp"],[41098,1410,"image/webp"],[42508,2718,"image/webp"],[45226,1382,"image/webp"],[46608,5898,"image/webp"],[52506,5184,"image/webp"],[57690,5072,"image/webp"],[62762,13608,"image/webp"],[76370,9528,"image/webp"],[85898,19530,"image/webp"],[105428,8190,"image/webp"],[113618,3760,"image/webp"],[117378,5806,"image/webp"],[123184,33636,"image/webp"],[156820,14440,"image/webp"],[171260,5904,"image/webp"]]},{"f":"f/p.929f21f0f222.bin","lazy":1,"i":[[0,852,"image/webp"],[852,97682,"image/webp"],[98534,71628,"image/webp"],[170162,61966,"image/webp"]]},{"f":"f/p.9c8ef0cf0fd1.bin","lazy":1,"i":[[0,57798,"image/webp"],[57798,59056,"image/webp"],[116854,6399,"image/png"],[123253,3318,"image/webp"],[126571,8050,"image/webp"]]},{"f":"f/p.b8a42259518a.bin","lazy":1,"i":[[0,2158,"image/webp"],[2158,2432,"image/webp"],[4590,1638,"image/webp"],[6228,1340,"image/webp"],[7568,4832,"image/webp"],[12400,3132,"image/webp"],[15532,2118,"image/webp"],[17650,1750,"image/webp"],[19400,21150,"image/webp"],[40550,13028,"image/webp"],[53578,5694,"image/webp"],[59272,6348,"image/webp"],[65620,5316,"image/webp"],[70936,5802,"image/webp"],[76738,1618,"image/webp"],[78356,2316,"image/webp"],[80672,3568,"image/webp"],[84240,2942,"image/webp"],[87182,2226,"image/webp"],[89408,3596,"image/webp"],[93004,6270,"image/webp"],[99274,1626,"image/webp"],[100900,3822,"image/webp"],[104722,1560,"image/webp"],[106282,724,"image/webp"],[107006,408,"image/webp"],[107414,766,"image/webp"],[108180,484,"image/webp"],[108664,346,"image/webp"],[109010,208,"image/webp"],[109218,520,"image/webp"],[109738,1216,"image/webp"],[110954,2674,"image/webp"],[113628,402,"image/webp"],[114030,1002,"image/webp"],[115032,2354,"image/webp"],[117386,178,"image/webp"],[117564,368,"image/webp"],[117932,1022,"image/webp"],[118954,2348,"image/webp"],[121302,248,"image/webp"],[121550,332,"image/webp"],[121882,538,"image/webp"]]},{"f":"f/p.03089dfccc38.bin","lazy":1,"i":[[0,286,"image/webp"],[286,492,"image/webp"],[778,760,"image/webp"],[1538,416,"image/webp"],[1954,866,"image/webp"],[2820,52964,"image/webp"],[55784,1002,"image/webp"],[56786,17442,"image/webp"],[74228,598,"image/webp"],[74826,6092,"image/webp"],[80918,2114,"image/webp"],[83032,38036,"image/webp"],[121068,96506,"image/webp"]]},{"f":"f/p.46020c7fe5b0.bin","lazy":0,"i":[[0,16448,"image/webp"],[16448,7380,"image/webp"],[23828,9490,"image/webp"],[33318,2882,"image/webp"],[36200,3678,"image/webp"],[39878,12416,"image/webp"],[52294,2374,"image/webp"],[54668,3292,"image/webp"],[57960,3000,"image/webp"],[60960,4148,"image/webp"],[65108,24228,"image/webp"],[89336,3642,"image/webp"],[92978,2708,"image/webp"],[95686,3504,"image/webp"],[99190,17338,"image/webp"],[116528,12848,"image/webp"],[129376,11744,"image/webp"],[141120,4048,"image/webp"]]},{"f":"f/p.0a363629f58e.bin","lazy":0,"i":[[0,3126,"image/webp"],[3126,12318,"image/webp"],[15444,2730,"image/webp"],[18174,4866,"image/webp"],[23040,7602,"image/webp"]]},{"f":"f/p.ba7ea96d10ae.bin","lazy":1,"i":[[0,38138,"image/webp"],[38138,91862,"image/webp"],[130000,18184,"image/webp"],[148184,77506,"image/webp"],[225690,26274,"audio/mpeg"]]},{"f":"f/p.f30e00e5d3c0.bin","lazy":1,"i":[[0,8202,"audio/mpeg"],[8202,10122,"audio/mpeg"],[18324,12882,"audio/mpeg"],[31206,3594,"audio/mpeg"],[34800,75694,"audio/mpeg"],[110494,54378,"audio/mpeg"],[164872,27316,"image/webp"],[192188,33086,"image/webp"],[225274,37738,"image/webp"],[263012,12298,"image/webp"],[275310,12650,"image/webp"],[287960,15624,"image/webp"],[303584,16112,"image/webp"],[319696,4202,"image/webp"],[323898,3914,"image/webp"],[327812,5314,"image/webp"],[333126,4444,"image/webp"]]},{"f":"f/p.743bdbac5e32.bin","lazy":1,"i":[[0,40072,"image/webp"],[40072,6694,"image/webp"],[46766,17474,"image/webp"],[64240,8842,"image/webp"],[73082,9410,"image/webp"],[82492,9710,"image/webp"],[92202,8334,"image/webp"],[100536,13426,"image/webp"],[113962,12908,"image/webp"],[126870,3746,"image/webp"],[130616,6122,"image/webp"],[136738,10054,"image/webp"],[146792,9498,"image/webp"]]},{"f":"f/p.a9d331fe03d5.bin","lazy":1,"i":[[0,5766,"image/webp"],[5766,4098,"image/webp"],[9864,9430,"image/webp"],[19294,3960,"image/webp"],[23254,5884,"image/webp"],[29138,480907,"audio/mpeg"]]},{"f":"f/p.31406e103105.bin","lazy":1,"i":[[0,12373,"audio/mpeg"],[12373,480907,"audio/mpeg"]]},{"f":"f/p.09c47f9752a7.bin","lazy":1,"i":[[0,480907,"audio/mpeg"]]},{"f":"f/p.bde345d93b7c.bin","lazy":1,"i":[[0,540779,"audio/mpeg"]]},{"f":"f/p.9babf6fcc2f0.bin","lazy":1,"i":[[0,480488,"audio/mpeg"]]},{"f":"f/p.7b8891c74801.bin","lazy":1,"i":[[0,480907,"audio/mpeg"]]},{"f":"f/p.cf6bac1314e5.bin","lazy":1,"i":[[0,264926,"audio/mpeg"],[264926,210,"image/webp"]]}]}, buf = [], o = { world: null, v: 'c8bb6dd16c8b' };
   function get(f) { return fetch(f).then(function (r) { if (!r.ok) throw new Error(f + ' ' + r.status); return r.arrayBuffer(); }); }
   function packs(lazy) { return Promise.all(M.packs.map(function (p, n) { return !!p.lazy === lazy ? get(p.f).then(function (b) { buf[n] = b; }) : 0; })); }
   function inflate(b) {
@@ -43,7 +43,7 @@ window.PF = (function () {
   // without the painted ground the game paints it itself (slower): never a reason not to start
   var w = M.world ? get(M.world).then(function (b) { return loaded.then(function () { return b; }); }).then(inflate).then(world).catch(function () {}) : 0;
   var shown = loaded.then(function () {
-    var c = document.createElement('script'); c.src = 'f/g.d348b1952be9.js'; c.onerror = function () { o.failed(new Error('the code did not load')); };
+    var c = document.createElement('script'); c.src = 'f/g.4c5f6c05940e.js'; c.onerror = function () { o.failed(new Error('the code did not load')); };
     document.head.appendChild(c);
     var f = document.fonts, names = ['8px "Press Start 2P"', '8px Silkscreen', '700 8px Silkscreen'];
     var late = new Promise(function (k) { setTimeout(k, 350); });        // the pixel fonts first, but never wait long for them
@@ -94,7 +94,7 @@ window.PF = (function () {
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>PIXEL FARM — v0.226 ALL-IN-ONE</title>
+  <title>PIXEL FARM — v0.227 ALL-IN-ONE</title>
 
   <!-- Crisp Pixel Typography with Monospace Fallback -->
   
@@ -646,23 +646,23 @@ window.PF = (function () {
       background: radial-gradient(circle at 35% 30%, rgba(214, 120, 96, 0.94) 0%, rgba(140, 58, 40, 0.95) 100%); }
     /* v0.180/v0.181: STYLE HOUSE panel - material and house cards */
     .ex-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 7px; }
-    .ex-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 5px 4px; cursor: pointer; font-family: var(--font-title); font-size: 6px; letter-spacing: 1px; color: #3a2213;
-      background: #f1dcae; border: 3px solid #a8763f; box-shadow: inset 2px 2px 0 #fff3d0, inset -2px -2px 0 #c99a5b; }
-    .ex-card.sel { border-color: #3a2213; background: #fff0c4; box-shadow: inset 0 0 0 2px var(--gold); }
+    .ex-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 5px 4px; cursor: pointer; font-family: var(--font-title); font-size: 6px; letter-spacing: 1px; color: var(--pt);
+      background: var(--p1); border: 3px solid var(--pr); box-shadow: inset 2px 2px 0 var(--ph), inset -2px -2px 0 var(--ps); }
+    .ex-card.sel { border-color: var(--pl); background: var(--po); box-shadow: inset 0 0 0 2px var(--gold); }
     .ex-card canvas { width: 100%; height: auto; image-rendering: pixelated; pointer-events: none; }
-    .ex-empty { width: 100%; aspect-ratio: 287 / 244; display: flex; align-items: center; justify-content: center; color: #a8763f; border: 2px dashed #c99a5b; box-sizing: border-box; }
+    .ex-empty { width: 100%; aspect-ratio: 287 / 244; display: flex; align-items: center; justify-content: center; color: var(--pr); border: 2px dashed var(--ps); box-sizing: border-box; }
     .ex-mini { display: flex; gap: 4px; width: 100%; }
     .ex-mini .fp-btn { padding: 5px 2px; font-size: 6px; }
     #plant-btn { right: calc(var(--right) + 2 * var(--run) + 2 * var(--gap)); bottom: var(--bottom);   /* v0.175 */
       background: radial-gradient(circle at 35% 30%, rgba(132, 190, 98, 0.94) 0%, rgba(58, 112, 44, 0.95) 100%); }
     #seed-bar { position: absolute; z-index: 28; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom));
-      display: none; flex-direction: column; align-items: center; gap: 6px; padding: 8px 12px; background: #f1dcae; color: #3a2213;
-      border: 3px solid #3a2213; box-shadow: inset 0 0 0 3px #c99a5b, 0 5px 0 rgba(0, 0, 0, 0.4); font-family: var(--font-title); }
+      display: none; flex-direction: column; align-items: center; gap: 6px; padding: 8px 12px; background: var(--p1); color: var(--pt);
+      border: 3px solid var(--pl); box-shadow: inset 0 0 0 3px var(--ps), 0 5px 0 rgba(0, 0, 0, 0.4); font-family: var(--font-title); }
     #seed-bar.show { display: flex; }
     #seed-hint { font-size: clamp(7px, 1.2vw, 9px); letter-spacing: 1px; }
     #seed-row { flex-wrap: wrap; justify-content: center; max-width: 80vw; }
-    .seed-b { width: 70px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 3px 4px; cursor: pointer; font-family: var(--font-title); font-size: 6px; color: #3a2213;
-      background: #ead2a0; border: 3px solid #8b5a2b; box-shadow: inset 2px 2px 0 #fff3d0, inset -2px -2px 0 #c99a5b; }
+    .seed-b { width: 70px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 3px 4px; cursor: pointer; font-family: var(--font-title); font-size: 6px; color: var(--pt);
+      background: var(--p2); border: 3px solid var(--pr2); box-shadow: inset 2px 2px 0 var(--ph), inset -2px -2px 0 var(--ps); }
     .seed-b canvas { height: 34px; width: auto; image-rendering: pixelated; }
     #seed-bar .fp-btn { min-width: 92px; flex: none; width: auto; padding: 8px 12px; }
     #sleep-btn { right: calc(var(--right) + var(--run) + var(--gap)); bottom: calc(var(--bottom) + var(--run) + var(--gap));
@@ -674,79 +674,79 @@ window.PF = (function () {
     #furn-panel.show, #ext-panel.show { display: flex; }
     body.fp-open #hud, body.fp-open #touch-ui, body.fp-open .act-btn, body.fp-open #zone-toast { visibility: hidden; }   /* the game's own buttons hide while it is open */
     .fp-box { width: min(760px, 96vw); height: min(350px, 92vh); box-sizing: border-box; display: flex; flex-direction: column; padding: 8px 10px 10px;
-      background: #f1dcae; color: #3a2213; border: 3px solid #3a2213; box-shadow: inset 0 0 0 3px #c99a5b, inset 0 0 0 5px #3a2213, 0 6px 0 rgba(0, 0, 0, 0.4);
+      background: var(--p1); color: var(--pt); border: 3px solid var(--pl); box-shadow: inset 0 0 0 3px var(--ps), inset 0 0 0 5px var(--pl), 0 6px 0 rgba(0, 0, 0, 0.4);
       font-family: var(--font-title); image-rendering: pixelated; }
-    .fp-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 2px 2px 7px; margin-bottom: 8px; border-bottom: 3px solid #3a2213; }
+    .fp-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 2px 2px 7px; margin-bottom: 8px; border-bottom: 3px solid var(--pl); }
     .fp-secs { display: flex; gap: 4px; }
-    .fp-sec { font-family: var(--font-title); font-size: clamp(8px, 1.3vw, 11px); letter-spacing: 1px; padding: 6px 10px 5px; cursor: pointer; color: #6b4125;
-      background: #e2c793; border: 3px solid #a8763f; box-shadow: inset -2px -2px 0 #c99a5b; }
-    .fp-sec.on { color: #3a2213; background: #fff0c4; border-color: #3a2213; box-shadow: inset 0 0 0 2px var(--gold); }
-    .fp-title { margin-left: auto; font-size: clamp(7px, 1.1vw, 9px); letter-spacing: 1px; color: #6b4125; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .fp-x { flex: none; width: 28px; height: 28px; padding: 0; font-family: var(--font-title); font-size: 11px; line-height: 1; color: #3a2213; cursor: pointer;
-      background: #ead2a0; border: 3px solid #3a2213; box-shadow: inset -2px -2px 0 #c99a5b; }
+    .fp-sec { font-family: var(--font-title); font-size: clamp(8px, 1.3vw, 11px); letter-spacing: 1px; padding: 6px 10px 5px; cursor: pointer; color: var(--pm);
+      background: var(--p3); border: 3px solid var(--pr); box-shadow: inset -2px -2px 0 var(--ps); }
+    .fp-sec.on { color: var(--pt); background: var(--po); border-color: var(--pl); box-shadow: inset 0 0 0 2px var(--gold); }
+    .fp-title { margin-left: auto; font-size: clamp(7px, 1.1vw, 9px); letter-spacing: 1px; color: var(--pm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fp-x { flex: none; width: 28px; height: 28px; padding: 0; font-family: var(--font-title); font-size: 11px; line-height: 1; color: var(--pt); cursor: pointer;
+      background: var(--p2); border: 3px solid var(--pl); box-shadow: inset -2px -2px 0 var(--ps); }
     .fp-body { flex: 1; min-height: 0; display: flex; gap: 8px; }
     .fp-rail { flex: none; width: clamp(108px, 17vw, 138px); display: flex; flex-direction: column; gap: 4px; overflow-y: auto; touch-action: pan-y; }
     .fp-cat { flex: none; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 6px; cursor: pointer; text-align: left;
-      font-family: var(--font-title); font-size: clamp(6px, 0.95vw, 8px); letter-spacing: 1px; color: #6b4125;
-      background: #e2c793; border: 3px solid #a8763f; box-shadow: inset -2px -2px 0 #c99a5b; }
-    .fp-cat.on { color: #3a2213; background: #fff0c4; border-color: #3a2213; box-shadow: inset 0 0 0 2px var(--gold); }
+      font-family: var(--font-title); font-size: clamp(6px, 0.95vw, 8px); letter-spacing: 1px; color: var(--pm);
+      background: var(--p3); border: 3px solid var(--pr); box-shadow: inset -2px -2px 0 var(--ps); }
+    .fp-cat.on { color: var(--pt); background: var(--po); border-color: var(--pl); box-shadow: inset 0 0 0 2px var(--gold); }
     .fp-cat canvas { flex: none; width: 18px; height: 18px; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
     .fp-cat span { flex: 1; min-width: 0; overflow: hidden; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; pointer-events: none; }   /* v0.174: long names on two lines */
-    .fp-cat b { flex: none; font-weight: normal; color: #a8763f; pointer-events: none; }
-    .fp-main { flex: 1; min-width: 0; overflow-y: auto; touch-action: pan-y; padding: 7px; background: #ead2a0; border: 3px solid #8b5a2b; box-shadow: inset 2px 2px 0 #c99a5b; }
+    .fp-cat b { flex: none; font-weight: normal; color: var(--pr); pointer-events: none; }
+    .fp-main { flex: 1; min-width: 0; overflow-y: auto; touch-action: pan-y; padding: 7px; background: var(--p2); border: 3px solid var(--pr2); box-shadow: inset 2px 2px 0 var(--ps); }
     .fp-grid { --slot: clamp(46px, 11.5vmin, 60px); display: grid; grid-template-columns: repeat(auto-fill, var(--slot)); grid-auto-rows: var(--slot); gap: 6px; }
     .fp-slot { position: relative; width: var(--slot); height: var(--slot); padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center;
-      background: #f1dcae; border: 3px solid #a8763f; box-shadow: inset 2px 2px 0 #fff3d0, inset -2px -2px 0 #c99a5b; }
-    .fp-slot.sel { border-color: #3a2213; background: #fff0c4; box-shadow: inset 0 0 0 2px var(--gold), inset -2px -2px 0 #c99a5b; }
+      background: var(--p1); border: 3px solid var(--pr); box-shadow: inset 2px 2px 0 var(--ph), inset -2px -2px 0 var(--ps); }
+    .fp-slot.sel { border-color: var(--pl); background: var(--po); box-shadow: inset 0 0 0 2px var(--gold), inset -2px -2px 0 var(--ps); }
     .fp-slot canvas { width: auto; height: auto; max-width: 80%; max-height: 80%; image-rendering: pixelated; pointer-events: none; }
     .fp-badge { position: absolute; right: 3px; bottom: 2px; font-size: 7px; color: #fff4d6; pointer-events: none;
-      text-shadow: 1px 0 0 #3a2213, -1px 0 0 #3a2213, 0 1px 0 #3a2213, 0 -1px 0 #3a2213; }
-    .fp-auto { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 0 1px; text-align: center; font-size: 6px; letter-spacing: 1px; color: #fff4d6; background: #3a2213; pointer-events: none; }
-    .fp-tag { position: absolute; right: 3px; top: 3px; width: 9px; height: 9px; background: var(--leaf); border: 2px solid #3a2213; pointer-events: none; }
+      text-shadow: 1px 0 0 var(--pl), -1px 0 0 var(--pl), 0 1px 0 var(--pl), 0 -1px 0 var(--pl); }
+    .fp-auto { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 0 1px; text-align: center; font-size: 6px; letter-spacing: 1px; color: #fff4d6; background: var(--pl); pointer-events: none; }
+    .fp-tag { position: absolute; right: 3px; top: 3px; width: 9px; height: 9px; background: var(--leaf); border: 2px solid var(--pl); pointer-events: none; }
     .fp-tag::after { content: ''; position: absolute; left: 2px; top: 0; width: 2px; height: 4px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(40deg); }
     .fp-plan { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
     .fp-plan canvas { max-width: 100%; max-height: calc(100% - 22px); }
-    .fp-legend { display: flex; gap: 12px; font-size: 6px; letter-spacing: 1px; color: #6b4125; }
+    .fp-legend { display: flex; gap: 12px; font-size: 6px; letter-spacing: 1px; color: var(--pm); }
     .fp-legend i { display: inline-block; width: 12px; height: 0; margin: 0 4px 2px 0; vertical-align: middle; border-top: 3px solid; }
     .fp-info { flex: none; width: clamp(190px, 31vw, 240px); display: flex; flex-direction: column; gap: 5px; padding: 6px; box-sizing: border-box;
-      background: #ead2a0; border: 3px solid #8b5a2b; box-shadow: inset 2px 2px 0 #fff3d0, inset -2px -2px 0 #c99a5b; }
-    .fp-pv { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #f1dcae; border: 3px solid #a8763f; }
+      background: var(--p2); border: 3px solid var(--pr2); box-shadow: inset 2px 2px 0 var(--ph), inset -2px -2px 0 var(--ps); }
+    .fp-pv { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--p1); border: 3px solid var(--pr); }
     #fp-big { image-rendering: pixelated; }
     .fp-name { flex: none; font-size: clamp(8px, 1.3vw, 11px); letter-spacing: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .fp-chips { flex: none; display: flex; flex-wrap: wrap; gap: 3px; }
-    .fp-chip { font-size: 6px; letter-spacing: 1px; padding: 3px 4px 2px; color: #6b4125; background: #f1dcae; border: 2px solid #c99a5b; white-space: nowrap; }
+    .fp-chip { font-size: 6px; letter-spacing: 1px; padding: 3px 4px 2px; color: var(--pm); background: var(--p1); border: 2px solid var(--ps); white-space: nowrap; }
     .fp-chip.on { color: #fff; background: #7fae4f; border-color: #4f7a2c; text-shadow: 1px 1px 0 #2b3a14; }
     .fp-desc { flex: none; font-family: var(--font-ui); font-size: clamp(8px, 1.15vw, 10px); line-height: 1.4; height: 4.2em; overflow: hidden;
       display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
     .fp-acts { flex: none; display: flex; gap: 6px; }
     /* v0.174: SETS - a set's header (name, progress bar, count), its description, and its pieces (a missing one is grey) */
     .fp-sethead { display: flex; align-items: center; gap: 8px; font-size: clamp(7px, 1.05vw, 9px); letter-spacing: 1px; }
-    .fp-bar { flex: 1; min-width: 40px; height: 10px; background: #f1dcae; border: 2px solid #a8763f; box-sizing: border-box; }
+    .fp-bar { flex: 1; min-width: 40px; height: 10px; background: var(--p1); border: 2px solid var(--pr); box-sizing: border-box; }
     .fp-bar i { display: block; height: 100%; background: #7fae4f; }
-    .fp-sethead b { font-weight: normal; color: #6b4125; white-space: nowrap; }
+    .fp-sethead b { font-weight: normal; color: var(--pm); white-space: nowrap; }
     .fp-sethead b.done { color: #4f7a2c; }
-    .fp-setdesc { font-family: var(--font-ui); font-size: clamp(8px, 1.1vw, 10px); line-height: 1.4; margin: 5px 0 8px; color: #6b4125; }
+    .fp-setdesc { font-family: var(--font-ui); font-size: clamp(8px, 1.1vw, 10px); line-height: 1.4; margin: 5px 0 8px; color: var(--pm); }
     .fp-slot.miss canvas { opacity: 0.35; filter: grayscale(1); }
     .fp-cat b.done { color: #4f7a2c; }
     .fp-btn { flex: 1; min-width: 0; white-space: nowrap; font-family: var(--font-title); font-size: clamp(7px, 1.05vw, 9px); letter-spacing: 1px; padding: 8px 4px; cursor: pointer;
-      color: #3a2213; background: #d9ad6b; border: 3px solid #3a2213; box-shadow: inset -2px -3px 0 rgba(58, 34, 19, 0.35), inset 2px 2px 0 rgba(255, 243, 208, 0.6); }
+      color: var(--pt); background: var(--pb); border: 3px solid var(--pl); box-shadow: inset -2px -3px 0 rgba(58, 34, 19, 0.35), inset 2px 2px 0 rgba(255, 243, 208, 0.6); }
     .fp-btn.ok { background: #7fae4f; color: #fff; text-shadow: 1px 1px 0 #2b3a14; }
     .fp-btn:disabled { opacity: 0.4; cursor: default; }
-    .fp-pg { width: 26px; height: 22px; padding: 0; font-family: var(--font-title); font-size: 9px; color: #3a2213; cursor: pointer;
-      background: #d9ad6b; border: 3px solid #3a2213; box-shadow: inset -2px -2px 0 rgba(58, 34, 19, 0.35); }
+    .fp-pg { width: 26px; height: 22px; padding: 0; font-family: var(--font-title); font-size: 9px; color: var(--pt); cursor: pointer;
+      background: var(--pb); border: 3px solid var(--pl); box-shadow: inset -2px -2px 0 rgba(58, 34, 19, 0.35); }
     #place-overlay { position: absolute; inset: 0; z-index: 26; display: none; touch-action: none; cursor: grab; }
     /* v0.158: the floor / wall painting bar */
     #paint-overlay { position: absolute; inset: 0; z-index: 26; display: none; touch-action: none; cursor: crosshair; }
     #paint-bar { position: absolute; z-index: 28; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom));
-      display: none; flex-direction: column; align-items: center; gap: 6px; padding: 8px 12px; background: #f1dcae; color: #3a2213;
-      border: 3px solid #3a2213; box-shadow: inset 0 0 0 3px #c99a5b, 0 5px 0 rgba(0, 0, 0, 0.4); font-family: var(--font-title); }
+      display: none; flex-direction: column; align-items: center; gap: 6px; padding: 8px 12px; background: var(--p1); color: var(--pt);
+      border: 3px solid var(--pl); box-shadow: inset 0 0 0 3px var(--ps), 0 5px 0 rgba(0, 0, 0, 0.4); font-family: var(--font-title); }
     #paint-bar.show { display: flex; }
     #paint-hint { font-size: clamp(7px, 1.2vw, 9px); letter-spacing: 1px; }
     .pb-row { display: flex; gap: 6px; }
     #paint-bar .fp-btn { min-width: 92px; flex: none; width: auto; padding: 8px 12px; }   /* v0.178 (his note): PAINT ROOM did not fit */
     #place-bar { position: absolute; z-index: 28; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom));
-      display: none; flex-direction: column; align-items: center; gap: 6px; padding: 8px 12px; background: #f1dcae; color: #3a2213;
-      border: 3px solid #3a2213; box-shadow: inset 0 0 0 3px #c99a5b, 0 5px 0 rgba(0, 0, 0, 0.4); font-family: var(--font-title); }
+      display: none; flex-direction: column; align-items: center; gap: 6px; padding: 8px 12px; background: var(--p1); color: var(--pt);
+      border: 3px solid var(--pl); box-shadow: inset 0 0 0 3px var(--ps), 0 5px 0 rgba(0, 0, 0, 0.4); font-family: var(--font-title); }
     #place-bar.show { display: flex; }
     #place-hint { font-size: clamp(7px, 1.2vw, 9px); letter-spacing: 1px; }
     #place-bar .fp-btn { min-width: 92px; flex: none; width: auto; padding: 8px 12px; }
@@ -873,6 +873,55 @@ window.PF = (function () {
     @media (max-width: 540px) {
       .brand-pill { display: none; }
     }
+    /* =========================================================================
+       v0.227: ONE LOOK FOR ALL BUTTONS (his orders of 2026-12-24, 00:07-01:41; the way to it: assets/ui/PROMPTS.md). Boards and discs of wood in true pixels: one art
+       pixel = 2 css px, as large as the farmer's and the house's own pixels on the screen; stepped corners, flat colour steps, light from the upper left. The module UI draws
+       them (backgrounds); here are only places, sizes and letters. ONE colour for all buttons in each THEME: body.t-dark = the house's wood, body.t-light = cream.
+       The windows (.fp-*) take their colours from the --p... names below, in both themes.
+       ========================================================================= */
+    body { --tx: #ffe7b4; --sb: #e3ab69; --ts: 2px 2px 0 #4c2610; --run: 70px; --act: 70px; --gap: 10px;
+      --p1: #7b4624; --p2: #653719; --p3: #6d3c1d; --pl: #3f1f0f; --pt: #ffe7b4; --pr: #b9763f; --pr2: #a5662f; --ps: #54290f; --ph: #9a5c31; --po: #97592c; --pm: #e9ba7c; --pb: #8d5228; }
+    body.t-light { --tx: #54290f; --sb: #a5682f; --ts: none;
+      --p1: #f1dcae; --p2: #ead2a0; --p3: #e2c793; --pl: #3a2213; --pt: #3a2213; --pr: #a8763f; --pr2: #8b5a2b; --ps: #c99a5b; --ph: #fff3d0; --po: #fff0c4; --pm: #6b4125; --pb: #d9ad6b; }
+    .pxb { background-color: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background-repeat: no-repeat !important; image-rendering: pixelated; color: var(--tx) !important; }
+    .hud-btn, .wood-pill, .touch-circle-btn, #hud-name, #zone-toast, #bm-close { font-family: 'Silkscreen', monospace; font-size: 16px; font-weight: normal; letter-spacing: 0; line-height: 1; text-shadow: var(--ts); }
+    .hud-btn, #hud-name, .bag-btn { transition: none; }
+    .hud-btn:hover { filter: none; } .hud-btn:active, #hud-name:active, .bag-btn:active, #bm-close:active { transform: translateY(2px); filter: brightness(0.86); }
+    .hud-top-left { gap: 6px; max-width: none; }
+    #portrait-frame { width: 62px; height: 62px; padding: 6px; } #portrait-canvas { border: 0; border-radius: 0; }
+    .hud-info-col { gap: 4px; } .hud-info-row { gap: 0; }
+    #hud-name { display: flex; align-items: center; width: 160px; height: 34px; padding: 0 12px 2px; cursor: pointer; white-space: nowrap; overflow: hidden; }
+    #hud-energy { width: 160px; height: 24px; }
+    .hud-settings { margin: 2px 0 0 -68px; } #btn-settings { width: 148px; }
+    .hud-btn { height: 34px; padding: 0 12px 2px; white-space: nowrap; }
+    #settings-menu { top: calc(100% + 2px); width: 148px; gap: 2px; } #settings-menu .hud-btn { height: 28px; justify-content: space-between; } #settings-menu .hud-btn i { font-style: normal; color: var(--sb); }
+    #settings-menu.open { grid-template-columns: 1fr; }
+    .hud-build { position: relative; display: grid; } #build-list, #test-list { position: absolute; left: calc(100% + 2px); top: 0; display: none; grid-template-columns: 120px; gap: 2px; } #test-list { left: calc(100% + 124px); grid-template-columns: 150px; }
+    #build-list.open, body.tests #settings-menu.open #test-list { display: grid; }
+    .hud-mid { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; align-items: flex-start; gap: 6px; pointer-events: auto; }
+    .wood-pill { height: 34px; padding: 0 14px 2px; gap: 7px; font-size: 12px; text-shadow: none; } #hud-eggs { position: absolute; left: 0; top: 36px; height: 28px; }
+    .dot-indicator { width: 8px; height: 8px; border-radius: 0; box-shadow: none !important; }
+    .bag-btn { width: 44px; height: 52px; padding: 0; border: 0; background: none; cursor: pointer; position: relative; margin-top: -2px; } .bag-btn::after { content: ''; position: absolute; inset: -8px; } .bag-btn canvas { display: block; width: 44px; height: 52px; image-rendering: pixelated; pointer-events: none; }
+    .hud-toolbar { position: absolute; right: 0; top: 0; } #btn-map { width: 64px; padding: 0 0 2px; } body.mm-open #btn-map { visibility: hidden; }
+    #minimap-wrap { padding: 8px; transform-origin: 100% 0; } #minimap-wrap:active { transform: none; } #minimap-canvas { width: 160px; border: 0; outline: 0; border-radius: 0; }
+    #mm-min { position: absolute; right: 8px; bottom: 8px; width: 28px; height: 26px; padding: 0 0 2px; } #mm-min::after { content: ''; position: absolute; inset: -10px; }
+    #zone-toast { top: 72px; padding: 9px 16px 11px; font-size: 16px; }
+    #bigmap { background: rgba(10, 6, 3, 0.6); backdrop-filter: none; } .bm-frame, #bigmap .bm-frame { position: relative; display: block; padding: 8px; max-width: none; max-height: none; }
+    #bigmap-canvas, #bigmap #bigmap-canvas { width: min(calc(100vw - 110px), calc(100vh - 40px)); border: 0; outline: 0; border-radius: 0; }
+    #bm-close { position: absolute; right: -44px; top: 0; width: 38px; height: 38px; padding: 0 0 2px; }
+    #joy-zone { width: 108px; height: 108px; } #joy-base::before { display: none; } #joy-knob { width: 46px; height: 46px; }
+    .act-btn { --run: 70px; --act: 70px; --gap: 10px; } .touch-right-cluster { gap: 10px; }
+    #run-btn, .act-btn { font-size: 16px; text-shadow: var(--ts); width: 70px; height: 70px; padding: 0 0 2px; line-height: 14px; gap: 0; } .act-btn.long { font-size: 12px; line-height: 12px; }
+    .touch-circle-btn.pressed, .act-btn:active { transform: translateY(2px); filter: brightness(0.86); }
+    @keyframes ridePulse { 0%, 100% { transform: none; } 50% { transform: translateY(-2px); } } .act-btn.show.pulse { animation: actPop 0.22s cubic-bezier(0.2, 1.5, 0.4, 1), ridePulse 1.2s steps(2, jump-none) 0.22s infinite; }
+    #plow-panel, #erase-panel, #path-panel, #fence-panel { padding: 10px 14px 12px; } .path-mat { padding: 7px 4px 8px; } #bag-panel, #name-panel { position: absolute; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; background: rgba(10, 6, 3, 0.55); } #bag-panel.show, #name-panel.show { display: flex; }
+    #name-panel { align-items: flex-start; padding-top: 24px; } #name-panel .fp-box { width: 320px; height: auto; gap: 10px; padding: 16px; } #name-panel .fp-title { margin: 0; }
+    #name-in { width: 100%; height: 40px; box-sizing: border-box; padding: 0 10px; font: 16px 'Silkscreen', monospace; color: var(--pt); background: var(--p2); border: 3px solid var(--pr); outline: 0; user-select: text; -webkit-user-select: text; touch-action: auto; }
+    #bag-panel .fp-grid { --slot: 56px; grid-template-columns: repeat(8, 1fr); gap: 5px; } #bag-panel .fp-badge { font: 12px 'Silkscreen', monospace; right: 4px; } #bag-panel .fp-slot { width: auto; } #bag-panel .fp-slot canvas, #bag-panel .fp-pv canvas { max-width: none; max-height: none; } .fp-slot.empty { background: var(--p2); box-shadow: inset 2px 2px 0 var(--ps); cursor: default; }
+    @media (min-width: 900px) and (min-height: 600px) { .act-btn { --run: 84px; --act: 84px; } #run-btn, .act-btn { width: 84px; height: 84px; } #joy-zone { width: 132px; height: 132px; } #joy-knob { width: 56px; height: 56px; } }
+    @media (max-width: 780px) { #hud-zone-pill > span:nth-child(n+3) { display: none; } }
+    @media (max-width: 620px) { #bag-panel .fp-body { flex-direction: column; } #bag-panel .fp-box { height: 440px; } #bag-panel .fp-grid { --slot: 40px; grid-template-columns: repeat(6, 1fr); } #bag-panel .fp-info { width: auto; } #build-list { left: calc(100% + 2px); } .hud-mid { left: 8px; top: 116px; transform: none; } #minimap-canvas { width: 116px; } #hud-name, #hud-energy { width: 140px; } #zone-toast { top: 180px; } #hud.menu .hud-mid { visibility: hidden; }
+      #bigmap-canvas, #bigmap #bigmap-canvas { width: calc(100vw - 40px); } #bm-close { right: 0; top: -44px; } }
   </style>
 </head>
 <body>
@@ -890,32 +939,31 @@ window.PF = (function () {
 
         <div class="hud-info-col">
           <div class="hud-info-row">
-            <div class="wood-pill brand-pill">PIXEL FARM</div>
-            <div class="wood-pill" id="hud-zone-pill">
-              <span class="dot-indicator" id="tod-dot"></span>
-              <span id="hud-tod-label">DAY</span>
-              <span style="opacity:0.45;">|</span>
-              <span id="hud-zone-label">FARM CLEARING</span>
-            </div>
-            <div class="wood-pill" id="hud-eggs" style="display:none"></div>
+            <div id="hud-name" title="Your name">YOUR NAME</div>
           </div>
+          <div id="hud-energy" title="Energy of the day"></div>
           <div class="hud-info-row">
             <div class="hud-settings">
-              <button class="hud-btn" id="btn-settings" title="Settings" aria-expanded="false">&#x2699;&#xFE0E; SETTINGS</button>
+              <button class="hud-btn" id="btn-settings" title="Settings" aria-expanded="false">SETTINGS</button>
               <div id="settings-menu">
-                <button class="hud-btn" id="btn-tod" title="Cycle Time of Day (T)">&#x2600; TIME</button>
-                <button class="hud-btn" id="btn-hay" title="TEST: +5 straw (H)">HAY+</button>
-                <button class="hud-btn" id="btn-hen" title="TEST: a hen goes to lay an egg">TEST HEN</button>
-                <button class="hud-btn" id="btn-rain" title="TEST: rain now / back to the weather of the day">RAIN: AUTO</button>
-                <button class="hud-btn" id="btn-paths" title="Draw your own roads and paths">PATHS</button>
-                <button class="hud-btn" id="btn-fences" title="Put up fences and gates, piece by piece">FENCES</button>
-                <button class="hud-btn" id="btn-erase" title="Remove plowed land or a haystack (X)">ERASE</button>
-                <button class="hud-btn active" id="btn-zoom" title="Cycle Zoom: 1.0x / 1.5x / 2.2x (Z)">1.5x</button>
-                <button class="hud-btn active" id="btn-sfx" title="Toggle Nature Audio">SFX: ON</button>
-                <button class="hud-btn active" id="btn-light" title="The farmer's light at night (L)">LIGHT: ON</button>
-                <div class="hud-skins">
-                  <button class="hud-btn" id="btn-skins" title="The farmer's clothes" aria-expanded="false">SKINS</button>
-                  <div id="skins-list"></div>
+                <div class="hud-build">
+                  <button class="hud-btn" id="btn-build" title="Paths, fences, erase" aria-expanded="false"><span>BUILD</span></button>
+                  <div id="build-list">
+                    <button class="hud-btn" id="btn-paths" title="Draw your own roads and paths">PATHS</button>
+                    <button class="hud-btn" id="btn-fences" title="Put up fences and gates, piece by piece">FENCES</button>
+                    <button class="hud-btn" id="btn-erase" title="Remove plowed land or a haystack (X)">ERASE</button>
+                  </div>
+                </div>
+                <button class="hud-btn" id="btn-sfx" title="Toggle Nature Audio"><span>SOUND</span><i>ON</i></button>
+                <button class="hud-btn" id="btn-zoom" title="Cycle Zoom: 1.0x / 1.5x / 2.2x (Z)"><span>ZOOM</span><i>1.5x</i></button>
+                <button class="hud-btn" id="btn-light" title="The farmer's light at night (L)"><span>LIGHT</span><i>ON</i></button>
+                <button class="hud-btn" id="btn-theme" title="The colours of the buttons and windows"><span>THEME</span><i></i></button>
+                <!-- TESTS: only for the maker: hold SETTINGS for a second to show / hide them -->
+                <div id="test-list">
+                  <button class="hud-btn" id="btn-tod" title="TEST: 3 hours on (T)">TIME +3H</button>
+                  <button class="hud-btn" id="btn-hay" title="TEST: +5 straw (H)">HAY +5</button>
+                  <button class="hud-btn" id="btn-hen" title="TEST: a hen goes to lay an egg">TEST HEN</button>
+                  <button class="hud-btn" id="btn-rain" title="TEST: rain now / back to the weather of the day">RAIN: AUTO</button>
                 </div>
               </div>
             </div>
@@ -923,13 +971,24 @@ window.PF = (function () {
         </div>
       </div>
 
+      <div class="hud-mid">
+        <div class="wood-pill" id="hud-zone-pill">
+          <span class="dot-indicator" id="tod-dot"></span>
+          <span id="hud-tod-label">DAY</span>
+          <span style="opacity:0.45;">|</span>
+          <span id="hud-zone-label">FARM CLEARING</span>
+        </div>
+        <button class="bag-btn" id="btn-bag" type="button" title="Bag (I)" aria-label="Bag"><canvas id="bag-pic" width="22" height="26"></canvas></button>
+        <div class="wood-pill" id="hud-eggs" style="display:none"></div>
+      </div>
+
       <div class="hud-top-right">
         <div class="hud-toolbar">
-          <button class="hud-btn active" id="btn-map" title="Toggle Minimap (M)">MAP</button>
+          <button class="hud-btn" id="btn-map" title="Show the small map">MAP</button>
         </div>
         <div id="minimap-wrap" class="open" title="Open the map">
           <canvas id="minimap-canvas" width="240" height="180"></canvas>
-          <span class="mm-hint">&#x2922; MAP</span>
+          <button class="hud-btn" id="mm-min" type="button" title="Back to the button" aria-label="Make the map small">-</button>
         </div>
       </div>
     </div>
@@ -937,12 +996,8 @@ window.PF = (function () {
     <!-- v0.55: FULL MAP (tap the minimap) -->
     <div id="bigmap">
       <div class="bm-frame">
-        <div class="bm-head"><span>PIXEL FARM &middot; MAP</span><button id="bm-close" title="Close (M / Esc)">&#x2715;</button></div>
+        <button id="bm-close" type="button" title="Close (M / Esc)">X</button>
         <canvas id="bigmap-canvas" width="960" height="960"></canvas>
-        <div class="bm-legend">
-          <span><i class="lg lg-you"></i>YOU</span><span><canvas class="lgc" data-k="hen" width="20" height="18"></canvas>HEN</span><span><canvas class="lgc" data-k="rooster" width="20" height="18"></canvas>ROOSTER</span>
-          <span><canvas class="lgc" data-k="horse" width="30" height="20"></canvas>HORSE</span><span><i class="lg lg-view"></i>SCREEN</span>
-        </div>
       </div>
     </div>
 
@@ -989,6 +1044,17 @@ window.PF = (function () {
         </div>
       </div>
     </div>
+    <!-- v0.227: the bag and the player's name -->
+    <div id="bag-panel">
+      <div class="fp-box">
+        <div class="fp-head"><div class="fp-secs"><button class="fp-sec on" type="button">BAG</button></div><span class="fp-title" id="bag-count"></span><button class="fp-x" id="bag-close" type="button">X</button></div>
+        <div class="fp-body">
+          <div class="fp-main"><div class="fp-grid" id="bag-grid"></div></div>
+          <div class="fp-info"><div class="fp-pv" id="bag-pv"></div><div class="fp-name" id="bag-name"></div><div class="fp-chips" id="bag-chips"></div><div class="fp-desc" id="bag-desc"></div></div>
+        </div>
+      </div>
+    </div>
+    <div id="name-panel"><div class="fp-box"><span class="fp-title">YOUR NAME</span><input id="name-in" type="text" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false"><button class="fp-btn ok" id="name-ok" type="button">OK</button></div></div>
     <div id="place-overlay"></div>
     <!-- v0.180: STYLE HOUSE - the house outside, part by part -->
     <div id="ext-panel">
