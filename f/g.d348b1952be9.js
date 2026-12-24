@@ -11736,6 +11736,12 @@
   const DOG_BLACK_LIE_B64 = "@17:11";
   const DOG_BLACK_SNIFF_B64 = "@17:12";
   const DOG_BLACK_SLEEP_B64 = "@18:0";
+  // v0.224 HIS FRONT VIEW (his four videos of 2026-12-23 23:23-23:34, prompts 12-15): trot, run (two leaps), standing and panting, sitting down and panting.
+  // Cut by tools/dog_front.py on the side view's scale. Still to come: the calm walk (prompt 16), so a dog that walks calmly or rests with his mouth closed is still seen from the side.
+  const DOG_BLACK_FRONT_TROT_B64 = "@18:1";
+  const DOG_BLACK_FRONT_RUN_B64 = "@18:2";
+  const DOG_BLACK_FRONT_STANDPANT_B64 = "@18:3";
+  const DOG_BLACK_FRONT_SITPANT_B64 = "@18:4";
   // v0.193 THE DOG'S BRAIN (his order: "behaviour must be realistic, no boring repetition; he is not a machine following at the same
   // distance"). Three moods: FOLLOW (on the farmer's trail, never through fences or water), REST (stands, looks at him, sits down, pants,
   // closes his mouth once rested) and WANDER (when the farmer stays still a long time: calm walks to spots near him, pauses, comes back).
@@ -11751,14 +11757,19 @@
                 stc: { b64: DOG_BLACK_STANDCALM_B64, FW: 46, FH: 37, AX: 23, AY: 35, ms: 165, L: [[0, 12], [12, 18]] },      // the second breath: an ear moves
                 lie: { b64: DOG_BLACK_LIE_B64, FW: 56, FH: 35, AX: 28, AY: 33, ms: 150, way: 10, L: [[10, 16]] },
                 sniff: { b64: DOG_BLACK_SNIFF_B64, FW: 48, FH: 35, AX: 24, AY: 33, ms: 125, way: 9, L: [[9, 20]] },
-                sleep: { b64: DOG_BLACK_SLEEP_B64, FW: 56, FH: 30, AX: 28, AY: 28, ms: 230, way: 8, L: [[8, 14]] } };
-    const NW = 8, NT = 6, CLOSE = 24, PANT_S = 20, DOWN_S = { sit: 0.6, lie: 1.3, sniff: 1.0 }, NOD_S = 1.4;
+                sleep: { b64: DOG_BLACK_SLEEP_B64, FW: 56, FH: 30, AX: 28, AY: 28, ms: 230, way: 8, L: [[8, 14]] },
+                ftrot: { b64: DOG_BLACK_FRONT_TROT_B64, FW: 20, FH: 36, AX: 10, AY: 33, n: 8 },      // f...: seen from the front
+                frun: { b64: DOG_BLACK_FRONT_RUN_B64, FW: 22, FH: 37, AX: 11, AY: 34, n: 16 },
+                fstp: { b64: DOG_BLACK_FRONT_STANDPANT_B64, FW: 22, FH: 36, AX: 11, AY: 33, ms: 128, L: [[0, 26]] },
+                fsitp: { b64: DOG_BLACK_FRONT_SITPANT_B64, FW: 30, FH: 36, AX: 15, AY: 33, ms: 127, way: 8, L: [[8, 38]] } };
+    const FRONT = ['ftrot', 'frun', 'fstp', 'fsitp'], hasFront = () => FRONT.every((k) => G[k].img);
+    const NW = 8, NT = 6, CLOSE = 24, PANT_S = 20, DOWN_S = { sit: 0.6, lie: 1.3, sniff: 1.0 }, NOD_S = 1.4, BEHIND = 30, SEEN = 61;      // BEHIND, SEEN: coming toward us behind the farmer he keeps this much more distance, and never comes nearer than SEEN, or the farmer would hide him
     const rnd = (a, b) => a + Math.random() * (b - a);
-    let trail = [], dc = 0, fx = 0, fv = 0, px0 = 0, py0 = 0, clock = 0, wob = Math.random() * 9;
+    let trail = [], dc = 0, fx = 0, fy = 0, turnT = 0, fv = 0, px0 = 0, py0 = 0, clock = 0, wob = Math.random() * 9;
     const d = { x: 0, y: 0, face: 'right', v: 0, anim: 0, gait: 'stand', moving: false, pant: 0, placed: false,
                 mood: 'follow', pose: 'stand', poseT: 0, gap: 44, gapT: 0, stopT: 0, nextSniff: rnd(10, 22), walkT: 0,
                 restT: 0, sitAt: 2, wanderAt: 15, wt: null, pauseT: 0, sitT: 0,
-                act: 'sit', plan: 'sit', rests: 0, napAt: 1e9, nap: 0, napOn: false, napT: 0, nosed: false, then: null, inT: 0, idleT: 0, cl: 0 };   // act: what he goes down for; nap: 0 awake .. 1 asleep
+                act: 'sit', plan: 'sit', rests: 0, napAt: 1e9, nap: 0, napOn: false, napT: 0, nosed: false, then: null, inT: 0, idleT: 0, cl: 0, front: false };   // act: what he goes down for; nap: 0 awake .. 1 asleep; front: he is seen from the front (he comes toward us)
     for (const k in G) LATER.add(() => { let u = null; try { u = IMG(G[k].b64); } catch (e) { console.error(e); return; }
       const im = new Image(); im.onload = () => { G[k].img = im; }; im.src = u; });
     function restart() { const p = PLAYER.state; trail = [{ x: d.x, y: d.y, c: 0 }, { x: p.x, y: p.y, c: Math.max(0.01, Math.hypot(p.x - d.x, p.y - d.y)) }]; dc = 0; }
@@ -11775,13 +11786,13 @@
       return null;
     }
     // going down / getting up take DOWN_S; asleep he wakes first; he must be standing before he moves
-    function down(act) { d.act = G[act].img ? act : 'sit'; d.pose = 'down'; d.poseT = 0; d.sitT = 0; }
+    function down(act) { d.act = G[act].img ? act : 'sit'; if (d.act !== 'sit') d.front = false; d.pose = 'down'; d.poseT = 0; d.sitT = 0; }
     function stand() {
       if (d.nap > 0) { d.napOn = false; return false; }
       if (d.pose === 'sitting' || d.pose === 'down') { d.poseT = d.pose === 'down' ? DOWN_S[d.act] - d.poseT : 0; d.pose = 'up'; } return d.pose === 'stand'; }
     // the first rest: mostly he sits; the longer the farmer stays (and by night), the likelier he lies down; lying long enough he falls asleep
     function rest() {
-      const night = CLOCK.isNight(), n = d.rests++; d.mood = 'rest'; d.restT = 0; d.plan = Math.random() < (night ? 0.85 : n > 0 ? 0.65 : 0.12) ? 'lie' : 'sit';
+      const night = CLOCK.isNight(), n = d.rests++; fx = fy = 0; d.mood = 'rest'; d.restT = 0; d.plan = Math.random() < (night ? 0.85 : n > 0 ? 0.65 : 0.12) ? 'lie' : 'sit';
       const naps = d.plan === 'lie' && Math.random() < (night ? 1 : 0.6); d.napAt = naps ? (night ? rnd(6, 16) : rnd(18, 38)) : 1e9;
       d.sitAt = d.plan === 'lie' ? rnd(2, 6) : rnd(0.8, 4.5); d.wanderAt = d.plan === 'sit' ? rnd(12, 26) : naps ? d.napAt + (night ? rnd(200, 400) : rnd(50, 120)) : rnd(25, 50); }
     function quiet(dt) {   // the clocks of lying, sleeping and standing
@@ -11789,9 +11800,12 @@
       if (d.pose === 'sitting') d.sitT += dt; else d.napOn = false;
       if (d.napOn) { d.nap = Math.min(1, d.nap + dt / NOD_S); if (d.nap === 1) d.napT += dt; } else { d.nap = Math.max(0, d.nap - dt / (NOD_S * 0.7)); d.napT = 0; }
       if (d.pose !== 'stand' || d.moving) { d.idleT = 0; d.cl = 0; }
-      else { d.idleT += dt; const S = G.stc, len = S.L[d.cl][1] * S.ms / 1000; if (d.pant <= 0 && d.idleT >= len) { d.idleT -= len; d.cl = Math.random() < 0.25 ? 1 : 0; } }
+      else { d.idleT += dt; const S = G.stc, len = S.L[d.cl][1] * S.ms / 1000; if (d.pant <= 0 && !d.front && d.idleT >= len) { d.idleT -= len; d.cl = Math.random() < 0.25 ? 1 : 0; } }
     }
-    function look(px) { if (Math.abs(px - d.x) > 14 && d.pose === 'stand') d.face = px > d.x ? 'right' : 'left'; }
+    function look(px) {   // standing he turns to the farmer; toward us only while he pants (from the front he has no closed mouth yet)
+      if (d.pose !== 'stand') return; const ax = Math.abs(px - d.x), dy = PLAYER.state.y - d.y;
+      if (d.front ? dy < ax * 0.7 && ax > 14 : (d.pant > 0 && hasFront() && dy > 20 && dy > ax * 1.7)) d.front = !d.front;
+      if (ax > 14) d.face = px > d.x ? 'right' : 'left'; }
     function update(dt) {
       if (!d.placed) place();
       clock += dt;
@@ -11850,39 +11864,45 @@
       d.rests = 0;
       for (let k = trail.length - 1, n = 0; k > 0 && n < 240; k--, n++) if (trail[k].c > dc + 20 && Math.hypot(trail[k].x - d.x, trail[k].y - d.y) < 14) { dc = trail[k].c; break; }
       const end = trail[trail.length - 1].c, lag = end - dc;
-      if (lag > 340) dc = end - 220;   // left far behind (the farmer on horseback)
-      if (going) { d.walkT += dt; if ((d.nextSniff -= dt) <= 0 && d.walkT > 5 && lag < 110 && fv < 90) { d.stopT = rnd(2.4, 4.2); d.nosed = false; d.nextSniff = rnd(14, 34); } }
+      if (lag > 340 && straight > 260) dc = end - 220;   // left far behind (the farmer on horseback)
+      if (going) { d.walkT += dt; if ((d.nextSniff -= dt) <= 0 && !d.front && d.walkT > 5 && lag < 110 && fv < 90) { d.stopT = rnd(2.4, 4.2); d.nosed = false; d.nextSniff = rnd(14, 34); } }
       let vt = 0;
-      if (d.stopT <= 0 && straight > CLOSE) vt = Math.max(0, Math.min(230, (going ? fv : 0) + (lag - d.gap) * 2.4)) * (1 + 0.07 * Math.sin(clock * 0.9 + wob));
+      if (d.stopT <= 0 && straight > CLOSE) vt = Math.max(0, Math.min(230, (going && (mv > 0 || !d.front) ? fv : 0) + (lag - d.gap - (d.front ? BEHIND : 0)) * 2.4)) * (1 + 0.07 * Math.sin(clock * 0.9 + wob));
       if (vt > 0 && vt < 18 && !going) vt = lag - d.gap > 3 ? 18 : 0;
       d.v += (vt - d.v) * Math.min(1, dt * (vt < d.v ? 8 : 4)); if (vt === 0 && d.v < 4) d.v = 0;
-      dc = Math.max(dc, Math.min(dc + d.v * dt, end - CLOSE));
+      { const near = end - (d.front ? SEEN : CLOSE); if (d.front && dc + d.v * dt > near) d.v *= 1 - Math.min(1, dt * 14); dc = Math.max(dc, Math.min(dc + d.v * dt, near)); }
       while (trail.length > 2 && trail[1].c <= dc) trail.shift();
       const a = trail[0], b = trail[1] || a, t = b.c > a.c ? Math.max(0, Math.min(1, (dc - a.c) / (b.c - a.c))) : 1;
       const nx = a.x + (b.x - a.x) * t, ny = a.y + (b.y - a.y) * t;
-      if (dt > 0) fx += ((nx - d.x) / dt - fx) * Math.min(1, dt * 8);
+      if (dt > 0) { fx += ((nx - d.x) / dt - fx) * Math.min(1, dt * 8); fy += ((ny - d.y) / dt - fy) * Math.min(1, dt * 8); }
       { const jx = nx - d.x, jy = ny - d.y, J = Math.hypot(jx, jy), most = Math.max(1, d.v * dt * 1.7), f = J > most && J < 40 ? most / J : 1; d.x += jx * f; d.y += jy * f; }      // when the farmer turns back and passes him, his place on the trail moves up to 14 px: he goes there, he does not jump
       if (d.v === 0 && !going && d.stopT <= 0) rest();
       return finish(dt, true);
     }
     function finish(dt, onTrail) {
       d.moving = d.v > 3;
+      if (d.moving) {   // which side of him we see: from the front when he comes mostly downward; not to and fro on a slanting way
+        const want = onTrail && hasFront() && fy > 10 && (d.front ? fy > Math.abs(fx) * 0.9 : fy > Math.abs(fx) * 1.5);
+        if (want === d.front) turnT = Math.min(0, turnT + dt); else if (!onTrail || (turnT += dt) > 0.1) { d.front = want; turnT = -0.45; }      // having turned he keeps to it for a moment
+      } else turnT = Math.min(0, turnT + dt);
       if (!d.moving) d.gait = 'stand';
       else if (G.run.img && (d.gait === 'run' ? d.v > 92 : d.v > 112)) d.gait = 'run';
       else if (d.gait === 'trot' ? (d.v < 38 && d.pant <= 0) : (d.v < 50 && d.pant <= 0)) d.gait = 'walk';
       else d.gait = 'trot';
+      if (d.gait === 'walk' && d.front) d.gait = 'trot';
       if (d.gait === 'trot' || d.gait === 'run') d.pant = PANT_S; else d.pant = Math.max(0, d.pant - dt);   // he pants ~20 s after the effort
       if (d.moving) { d.anim += d.v * dt / (G[d.gait].stride / NW); if (onTrail) { if (fx > 12) d.face = 'right'; else if (fx < -12) d.face = 'left'; } }
     }
     // the picture now
     function frame() {
-      if (d.moving) return [G[d.gait], Math.floor(d.anim) % NW];
+      if (d.moving) { const F = d.front && G['f' + d.gait]; return F ? [F, Math.floor(d.anim) % F.n] : [G[d.gait], Math.floor(d.anim) % NW]; }
       if (d.pose !== 'stand') {
-        const sit = d.act === 'sit', S = sit ? (d.pant > 0 && G.sitp.img ? G.sitp : G.sit) : G[d.act], way = sit ? NT : S.way, n = sit ? NW : S.L[0][1];
+        const sit = d.act === 'sit', S = d.front ? G.fsitp : sit ? (d.pant > 0 && G.sitp.img ? G.sitp : G.sit) : G[d.act], way = S.way || NT, n = S.L ? S.L[0][1] : NW;
         if (S.img && d.pose !== 'sitting') { const k = Math.min(way - 1, Math.floor(d.poseT / DOWN_S[d.act] * way)); return [S, d.pose === 'down' ? k : way - 1 - k]; }
         if (S.img && d.nap > 0 && G.sleep.img) { const Z = G.sleep; return d.nap < 1 ? [Z, Math.min(Z.way - 1, Math.floor(d.nap * Z.way))] : [Z, Z.L[0][0] + Math.floor(d.napT * 1000 / Z.ms) % Z.L[0][1]]; }
         if (S.img) return [S, way + Math.floor(d.sitT * 1000 / S.ms) % n];
       }
+      if (d.front) return [G.fstp, Math.floor(d.idleT * 1000 / G.fstp.ms) % G.fstp.L[0][1]];
       const P = d.pant > 0 ? G.stp : G.stc; if (!P.img) return [d.pant > 0 && G.trot.img ? G.trot : G.walk, NW];
       const [k0, n] = P.L[d.pant > 0 ? 0 : d.cl]; return [P, k0 + Math.floor(d.idleT * 1000 / P.ms) % n];
     }
@@ -11890,9 +11910,9 @@
     function draw(g, cx, cy, lift) {
       let [S, k] = frame(); if (!S.img) { S = G.walk; k = NW; }
       const x = Math.round(d.x - cx), y = Math.round(d.y - cy) - lift;
-      const lay = d.act !== 'lie' || d.pose === 'stand' ? 0 : d.pose === 'sitting' ? 1 : d.pose === 'down' ? d.poseT / DOWN_S.lie : 1 - d.poseT / DOWN_S.lie, w = 12 + Math.round(10 * Math.max(0, Math.min(1, lay)));
+      const lay = d.act !== 'lie' || d.pose === 'stand' ? 0 : d.pose === 'sitting' ? 1 : d.pose === 'down' ? d.poseT / DOWN_S.lie : 1 - d.poseT / DOWN_S.lie, w = (d.front ? 8 : 12) + Math.round(10 * Math.max(0, Math.min(1, lay)));
       g.fillStyle = 'rgba(20, 30, 15, 0.22)'; g.fillRect(x - w, y - 1, w * 2, 2); g.fillRect(x - w + 3, y - 2, w * 2 - 6, 4);
-      if (d.face === 'right') { g.drawImage(S.img, k * S.FW, 0, S.FW, S.FH, x - S.AX, y - S.AY, S.FW, S.FH); return; }
+      if (d.front || d.face === 'right') { g.drawImage(S.img, k * S.FW, 0, S.FW, S.FH, x - S.AX, y - S.AY, S.FW, S.FH); return; }
       g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(S.img, k * S.FW, 0, S.FW, S.FH, -S.AX, -S.AY, S.FW, S.FH); g.restore();
     }
     function serialize() { return d.placed ? { x: Math.round(d.x * 10) / 10, y: Math.round(d.y * 10) / 10, face: d.face } : null; }
@@ -12333,8 +12353,17 @@
         box(g, x - 3 * k, y - 2 * k, 6 * k, 2 * k, '#8a5530'); box(g, x + 2 * k, y - 4 * k, 2 * k, 2 * k, '#8a5530');
         g.fillStyle = '#3b2414'; g.fillRect(x + 2 * k, y - 4 * k, k, k);
       }
-      function farmer(g, x, y, dir, k, time) {
-        const a = { up: -Math.PI / 2, down: Math.PI / 2, left: Math.PI, right: 0 }[dir] ?? Math.PI / 2;
+      // v0.226 (his remark): the arrow points every way he goes, the slanting ways too (it knew only four), and turns softly. Going: the true way over the ground; standing: the way he looks.
+      const WAY = { up: -Math.PI / 2, down: Math.PI / 2, left: Math.PI, right: 0, up_right: -Math.PI / 4, down_right: Math.PI / 4, up_left: -3 * Math.PI / 4, down_left: 3 * Math.PI / 4 };
+      const way = { a: null, x: 0, y: 0, t: -1, face: '' };
+      function heading(time) {
+        const p = PLAYER.state, dt = Math.min(0.1, Math.max(0, time - way.t)), dx = p.x - way.x, dy = p.y - way.y, L = Math.hypot(dx, dy), face = p.diag || p.dir; if (time === way.t) return way.a;
+        let to = way.to; if (L > 0.15 && L < 30) to = Math.atan2(dy, dx); else if (face !== way.face || to === undefined || L >= 30) to = WAY[face] ?? Math.PI / 2;
+        way.to = to; way.x = p.x; way.y = p.y; way.t = time; way.face = face;
+        if (way.a === null) way.a = to; const d = Math.atan2(Math.sin(to - way.a), Math.cos(to - way.a)); way.a += d * (1 - Math.exp(-dt * 16)); return way.a;
+      }
+      function farmer(g, x, y, k, time) {
+        const a = heading(time);
         const r = (3.4 + Math.sin(time * 4) * 0.8) * k;
         g.strokeStyle = 'rgba(255, 240, 168, 0.75)'; g.lineWidth = k; g.beginPath(); g.arc(x, y, r + 2.5 * k, 0, Math.PI * 2); g.stroke();
         g.save(); g.translate(x, y); g.rotate(a);
@@ -12369,7 +12398,7 @@
           const sp = CHICKENS.sprite(ck);
           if (!real(g, sp, ck.x * S - ox, ck.y * S - oy, sp && ck.face === 'right' && !sp._noFlip, 6)) chicken(g, ck.x * S - ox, ck.y * S - oy - k, k, ck.kind === 'rooster');
         }
-        farmer(g, pS.x * S - ox, (pS.y - 10) * S - oy, pS.dir, k, time);
+        farmer(g, pS.x * S - ox, (pS.y - 10) * S - oy, k, time);
       }
       function tint(g, w, h, tod) {
         if (tod.darkAlpha > 0.01) { g.fillStyle = `rgba(12, 20, 48, ${(tod.darkAlpha * 0.55).toFixed(3)})`; g.fillRect(0, 0, w, h); }
@@ -12441,7 +12470,7 @@
       document.getElementById('minimap-wrap').addEventListener('click', () => setOpen(true));
       document.getElementById('bm-close').addEventListener('click', (e) => { e.stopPropagation(); setOpen(false); });
       big.addEventListener('click', (e) => { if (e.target === big) setOpen(false); });
-      return { drawMini, drawBig, isOpen: () => open, setOpen, snapshot: (tod) => { snapshot(tod); sig = signature(); snapT = performance.now(); } };
+      return { drawMini, drawBig, heading: () => way.a, isOpen: () => open, setOpen, snapshot: (tod) => { snapshot(tod); sig = signature(); snapT = performance.now(); } };
     })();
 
     function render(time, tod, minimapOpen) {
@@ -12997,7 +13026,7 @@
      water play until their files come). */
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
-  SND_LIB.night_crickets = "@18:1";
+  SND_LIB.night_crickets = "@18:5";
   // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
   SND_LIB.frog = "@19:0";
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
