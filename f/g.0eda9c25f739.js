@@ -9609,7 +9609,7 @@
     }
 
     function hud() {
-      const el = document.getElementById('hud-eggs'), s = (hand || eggs.length ? 'BASKET ' + (eggs.length - (held >= 0 ? 1 : 0)) + '/' + MAX : '') + (total ? (hand || eggs.length ? ' \u00b7 ' : '') + 'EGGS ' + total : '');
+      const el = document.getElementById('hud-eggs'), s = (hand || eggs.length ? 'BASKET ' + (eggs.length - (held >= 0 ? 1 : 0)) + '/' + MAX : '');      // v0.227: the eggs at home are in the bag's window
       if (el.textContent !== s) { el.textContent = s; el.style.display = s ? '' : 'none'; }
     }
     const serialize = () => ({ hand, eggs: eggs.join(''), total });
@@ -9618,7 +9618,7 @@
       hand = !!d.hand; total = d.total > 0 ? Math.floor(d.total) : 0;
       eggs = String(d.eggs || '').split('').filter((c) => c === '0' || c === '1').slice(0, MAX).map(Number);
     }
-    return { inHand: () => hand, carry, switchSprite, SWITCH, drawDoor, drawGround, pushDraw, now, run, stand, arrived, work, workSprite, hud, serialize, restore, HOME, MAX, state: () => ({ hand, eggs, total }) };
+    return { inHand: () => hand, carry, switchSprite, SWITCH, drawDoor, drawGround, pushDraw, now, run, stand, arrived, work, workSprite, hud, serialize, restore, HOME, MAX, picture, state: () => ({ hand, eggs, total }) };
   })();
 
   /* ===========================================================================
@@ -9838,7 +9838,7 @@
         const a = list[n], k = a.now();
         if (k === a.key) continue;
         a.key = k;
-        if (k) a.el.innerHTML = a.labels[k].map((w) => `<span>${w}</span>`).join('');
+        if (k) { a.el.innerHTML = a.labels[k].map((w) => `<span>${w}</span>`).join(''); a.el.classList.toggle('long', a.labels[k].some((w) => w.length > 4)); }
         a.el.classList.toggle('pulse', !!k && k !== a.calm);
         a.el.classList.toggle('show', !!k);
       }
@@ -12353,8 +12353,17 @@
         box(g, x - 3 * k, y - 2 * k, 6 * k, 2 * k, '#8a5530'); box(g, x + 2 * k, y - 4 * k, 2 * k, 2 * k, '#8a5530');
         g.fillStyle = '#3b2414'; g.fillRect(x + 2 * k, y - 4 * k, k, k);
       }
-      function farmer(g, x, y, dir, k, time) {
-        const a = { up: -Math.PI / 2, down: Math.PI / 2, left: Math.PI, right: 0 }[dir] ?? Math.PI / 2;
+      // v0.226 (his remark): the arrow points every way he goes, the slanting ways too (it knew only four), and turns softly. Going: the true way over the ground; standing: the way he looks.
+      const WAY = { up: -Math.PI / 2, down: Math.PI / 2, left: Math.PI, right: 0, up_right: -Math.PI / 4, down_right: Math.PI / 4, up_left: -3 * Math.PI / 4, down_left: 3 * Math.PI / 4 };
+      const way = { a: null, x: 0, y: 0, t: -1, face: '' };
+      function heading(time) {
+        const p = PLAYER.state, dt = Math.min(0.1, Math.max(0, time - way.t)), dx = p.x - way.x, dy = p.y - way.y, L = Math.hypot(dx, dy), face = p.diag || p.dir; if (time === way.t) return way.a;
+        let to = way.to; if (L > 0.15 && L < 30) to = Math.atan2(dy, dx); else if (face !== way.face || to === undefined || L >= 30) to = WAY[face] ?? Math.PI / 2;
+        way.to = to; way.x = p.x; way.y = p.y; way.t = time; way.face = face;
+        if (way.a === null) way.a = to; const d = Math.atan2(Math.sin(to - way.a), Math.cos(to - way.a)); way.a += d * (1 - Math.exp(-dt * 16)); return way.a;
+      }
+      function farmer(g, x, y, k, time) {
+        const a = heading(time);
         const r = (3.4 + Math.sin(time * 4) * 0.8) * k;
         g.strokeStyle = 'rgba(255, 240, 168, 0.75)'; g.lineWidth = k; g.beginPath(); g.arc(x, y, r + 2.5 * k, 0, Math.PI * 2); g.stroke();
         g.save(); g.translate(x, y); g.rotate(a);
@@ -12389,7 +12398,7 @@
           const sp = CHICKENS.sprite(ck);
           if (!real(g, sp, ck.x * S - ox, ck.y * S - oy, sp && ck.face === 'right' && !sp._noFlip, 6)) chicken(g, ck.x * S - ox, ck.y * S - oy - k, k, ck.kind === 'rooster');
         }
-        farmer(g, pS.x * S - ox, (pS.y - 10) * S - oy, pS.dir, k, time);
+        farmer(g, pS.x * S - ox, (pS.y - 10) * S - oy, k, time);
       }
       function tint(g, w, h, tod) {
         if (tod.darkAlpha > 0.01) { g.fillStyle = `rgba(12, 20, 48, ${(tod.darkAlpha * 0.55).toFixed(3)})`; g.fillRect(0, 0, w, h); }
@@ -12443,25 +12452,18 @@
         actors(g, 0, 0, 2.2 * clamp(k / 1.5, 1, 2), time);
         compass(g, W - 16, 16);
       }
-      function legendIcons() {   // v0.56: the legend shows the real animals, like the map
-        const SP = PIXEL_ATLAS.sprites;
-        for (const c of document.querySelectorAll('#bigmap .lgc')) {
-          const k = c.dataset.k, set = k === 'horse' ? SP.horse_idle12 : SP[k + '_walk8'];
-          const spr = set && set[0]; if (!spr) continue;
-          const g = c.getContext('2d'), sc = Math.min(c.width / spr.width, c.height / spr.height);
-          g.clearRect(0, 0, c.width, c.height); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-          g.drawImage(spr, (c.width - spr.width * sc) / 2, (c.height - spr.height * sc) / 2, spr.width * sc, spr.height * sc);
-        }
-      }
-      function setOpen(v) {
-        open = !!v; big.classList.toggle('open', open);
-        if (open) legendIcons();
-        if (open) bigC.focus?.();
+      function setOpen(v) {   // v0.227: it grows out of the small map (or its button) and goes back into it; no list of signs beside it any more
+        v = !!v; if (v === open) return; open = v;
+        const F = big.querySelector('.bm-frame'), mini = document.getElementById('minimap-wrap'), from = () => { const a = (mini.offsetWidth ? mini : document.getElementById('btn-map')).getBoundingClientRect(), b = F.getBoundingClientRect(); return 'translate(' + (a.left + a.width / 2 - b.left - b.width / 2) + 'px, ' + (a.top + a.height / 2 - b.top - b.height / 2) + 'px) scale(' + a.width / b.width + ', ' + a.height / b.height + ')'; };
+        F.getAnimations().concat(big.getAnimations()).forEach((a) => a.cancel());
+        const dim = [{ backgroundColor: 'rgba(10, 6, 3, 0)' }, { backgroundColor: 'rgba(10, 6, 3, 0.6)' }];
+        if (open) { big.classList.add('open'); F.animate([{ transform: from() }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.04)' }); big.animate(dim, { duration: 280 }); bigC.focus?.(); }
+        else { big.animate(dim.slice().reverse(), { duration: 200 }); F.animate([{ transform: 'none' }, { transform: from() }], { duration: 200, easing: 'ease-in' }).onfinish = () => { if (!open) big.classList.remove('open'); }; }
       }
       document.getElementById('minimap-wrap').addEventListener('click', () => setOpen(true));
       document.getElementById('bm-close').addEventListener('click', (e) => { e.stopPropagation(); setOpen(false); });
       big.addEventListener('click', (e) => { if (e.target === big) setOpen(false); });
-      return { drawMini, drawBig, isOpen: () => open, setOpen, snapshot: (tod) => { snapshot(tod); sig = signature(); snapT = performance.now(); } };
+      return { drawMini, drawBig, heading: () => way.a, isOpen: () => open, setOpen, snapshot: (tod) => { snapshot(tod); sig = signature(); snapT = performance.now(); } };
     })();
 
     function render(time, tod, minimapOpen) {
@@ -13285,6 +13287,105 @@
     return { update, play, croak, has: (k) => !!SND_LIB[k], setRain: (v) => { RAIN = Math.max(0, Math.min(1, v)); }, debug, nearestWater, LOOPS, CALLS };
   })();
 
+  /* v0.227: UI - the look of all buttons, bars and frames (his orders of 2026-12-24). It draws them as true pixel pictures and lays them under the page's own buttons, so a button of any
+     size, new ones too, has the same wood, corners and light. THEME: SETTINGS > THEME changes the colours, nothing else. A new kind of button = one more selector in BOX or DISC.
+     Also here: the player's name (tap the board beside his picture), the bar of the day's energy (full until its rules are settled with the farming), the bag and its window. */
+  const UI_BAG_B64 = "@24:1";      // his own bag (Gemini, assets/ui/bag_v1_1000153325.jpg, tools/ui_bag.py): 22 x 26
+  const UI = (() => {
+    const $ = (i) => document.getElementById(i); let U = 1.5;            // U: css px of one art pixel = a whole number of the screen's own pixels, so every pixel is even on every phone
+    function unit() { const d = window.devicePixelRatio || 1, big = Math.min(innerWidth, innerHeight) >= 600 ? 2 : 1.45; U = Math.max(1, Math.round(big * d)) / d; document.body.style.setProperty('--u', U + 'px'); }
+    const BOX = '#hud-zone-pill, #hud-eggs, #hud-name, #zone-toast, #portrait-frame, #minimap-wrap, .hud-btn, .bm-frame, #bm-close, #plow-panel, #erase-panel, #path-panel, #fence-panel, .plow-chip, .plow-act, .path-mat, .fence-arrow';
+    const DISC = '.touch-circle-btn', ONE = '#joy-knob', RING = '#joy-base', ALL = [BOX, DISC, ONE, RING].join(', ');
+    const INK = { dark: { o: '#3a2215', h: '#97663f', f: '#6e4429', g: '#663e25', d: '#50301d', bed: '#38200f', bar: ['#efcf80', '#d6a147', '#a5732f'] },
+                  light: { o: '#94693f', h: '#fbf1d3', f: '#eedcb1', g: '#e6d1a2', d: '#cfae78', bed: '#bf9c69', bar: ['#b5d183', '#88b152', '#648a3a'] } };
+    let theme = 'dark', name = '', energy = 1; const made = new Map();
+    const canvas = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = fn(x, y); if (k) { g.fillStyle = k; g.fillRect(x, y, 1, 1); } } return c; };
+    const CUT = [3, 1, 1];                                              // the stepped corner: how many pixels are missing in its four rows
+    const board = (w, h) => { const C = CUT; return (x, y) => { const v = Math.min(y, h - 1 - y), u = Math.min(x, w - 1 - x); return v >= 0 && u >= 0 && (v >= C.length || u >= C[v]); }; };
+    const disc = (w) => (x, y) => Math.hypot(x + 0.5 - w / 2, y + 0.5 - w / 2) <= w / 2;
+    function grain(w, h) {                                              // a few quiet lines of wood near the ends, never behind the word; the same for a size every time
+      let q = w * 131 + h * 17 + 7; const r = () => (q = (q * 16807) % 2147483647) / 2147483647, G = new Set();
+      for (let y = 4; y < h - 3; y += 3 + Math.floor(r() * 3)) { const n = 3 + Math.floor(r() * 5), x = r() < 0.5 ? 3 + Math.floor(r() * 3) : w - 4 - n - Math.floor(r() * 3); for (let i = 0; i < n; i++) G.add(y * w + x + i); }
+      return G;
+    }
+    function wood(ins, w, h, down) {                                    // a thin line, one soft light above, one shade below, a little grain; down = pressed / chosen
+      const K = INK[theme], G = grain(w, h);
+      return canvas(w, h, (x, y) => {
+        if (!ins(x, y)) return 0;
+        if (!ins(x + 1, y) || !ins(x - 1, y) || !ins(x, y + 1) || !ins(x, y - 1)) return K.o;
+        if (down) return K.d;
+        return !ins(x, y + 2) ? K.d : !ins(x, y - 2) ? K.h : G.has(y * w + x) ? K.g : K.f;
+      });
+    }
+    function flat(w) { const K = INK[theme], ins = disc(w); return canvas(w, w, (x, y) => !ins(x, y) ? 0 : !ins(x + 1, y) || !ins(x - 1, y) || !ins(x, y + 1) || !ins(x, y - 1) ? K.o : K.f); }                 // the knob: one colour only (his word 01:41)
+    function ring(w) { const K = INK[theme]; return canvas(w, w, (x, y) => { const d = Math.hypot(x + 0.5 - w / 2, y + 0.5 - w / 2) - w / 2; return d > 0 ? 0 : d > -1 ? K.o : d > -3 ? K.f : d > -4 ? K.o : 0; }); }   // a thin hoop, one colour, the farm is seen through it
+    function paint(el) {
+      const w = Math.round(el.offsetWidth / U), h = Math.round(el.offsetHeight / U); if (w < 6 || h < 6) return;
+      const kind = el.matches(DISC) ? 'disc' : el.matches(ONE) ? 'one' : el.matches(RING) ? 'ring' : 'box', down = el.matches('#btn-settings.active, #btn-build.active, .plow-chip.on, .path-mat.on, .fence-arrow.hit');
+      const id = [theme, kind, w, h, down, U].join();
+      if (el._px === id) return; el._px = id;
+      if (!made.has(id)) { if (made.size > 240) made.clear(); made.set(id, 'url(' + (kind === 'disc' ? wood(disc(w), w, w, down) : kind === 'one' ? flat(w) : kind === 'ring' ? ring(w) : wood(board(w, h), w, h, down)).toDataURL() + ')'); }
+      el.classList.add('pxb'); el.style.setProperty('background-image', made.get(id), 'important'); el.style.setProperty('background-size', w * U + 'px ' + (kind === 'box' ? h : w) * U + 'px', 'important');
+    }
+    const BOLT = ['..##', '.##.', '.###', '###.', '..#.', '.#..', '#...'];
+    function bar() {                                                    // the energy: small blocks that go out one after the other
+      const el = $('hud-energy'), K = INK[theme], w = Math.round(el.offsetWidth / U) || 70, h = 11, c = wood(board(w, h), w, h, false), g = c.getContext('2d'), X = 12, W = w - X - 4, H = h - 5, dot = (x, y, k) => { g.fillStyle = k; g.fillRect(x, y, 1, 1); };
+      g.fillStyle = K.o; g.fillRect(X - 1, 3, W + 2, H); g.fillStyle = K.bed; g.fillRect(X, 4, W, H - 2);
+      const n = Math.floor((W + 1) / 5), full = energy <= 0 ? 0 : Math.max(1, Math.round(n * energy)), x0 = X + Math.floor((W - n * 5 + 1) / 2);
+      for (let i = 0; i < full; i++) K.bar.forEach((k, r) => { g.fillStyle = k; g.fillRect(x0 + i * 5, r === 0 ? 4 : r === 1 ? 5 : 1 + H, 4, r === 1 ? H - 4 : 1); });
+      const on = (x, y) => (BOLT[y] || '')[x] === '#';
+      for (let y = -1; y < 8; y++) for (let x = -1; x < 5; x++) if (on(x, y)) dot(5 + x, 2 + y, y < 3 ? '#fbe7a6' : '#eebc4c'); else if (on(x + 1, y) || on(x - 1, y) || on(x, y + 1) || on(x, y - 1)) dot(5 + x, 2 + y, K.o);
+      el.style.background = 'url(' + c.toDataURL() + ') 0 0 / ' + w * U + 'px ' + h * U + 'px no-repeat'; el.style.imageRendering = 'pixelated';
+    }
+    const show = (id, v) => { const b = $(id); if (b.lastElementChild) b.lastElementChild.textContent = v; };      // the value at the right of a line of the menu
+    // while he goes, the boards above fade so that the farm is alone; they come back a moment after he stops
+    let still = 1; function tick(dt) { const p = PLAYER.state, go = p.moving || Math.hypot(...Object.values(INPUT.getMoveVector())) > 0.2; still = go ? 0 : still + dt; const w = document.body.classList; if (go !== w.contains('walking') && (go || still > 0.35)) w.toggle('walking', go); }
+    function repaint() { document.querySelectorAll(ALL).forEach(paint); bar(); }
+    function setTheme(t) { theme = t === 'light' ? 'light' : 'dark'; document.body.classList.toggle('t-light', theme === 'light'); repaint(); show('btn-theme', theme === 'light' ? 'CREAM' : 'WOOD'); }
+    function setName(n) { name = String(n || '').replace(/\s+/g, ' ').trim().slice(0, 12); $('hud-name').textContent = name || 'YOUR NAME'; const el = $('hud-name'); el.style.letterSpacing = name.length > 9 ? 'calc(var(--u) * -1)' : ''; }
+
+    // ---- the bag: what the farmer really has with him or in store
+    const EGG = ['...oo...', '..ohho..', '.ohhmmo.', '.ohmmmo.', 'ohmmmmmo', 'ohmmmmso', 'ommmmmso', '.ommmso.', '..oooo..'];
+    function egg() { const T = NESTS.TONE[1]; return canvas(8, 9, (x, y) => EGG[y][x] === '.' ? 0 : T[EGG[y][x]]); }
+    function things() {
+      const b = BASKET.state(), r = [];
+      if (b.eggs.length + b.total > 0) r.push({ n: b.eggs.length + b.total, name: b.eggs.length + b.total === 1 ? 'EGG' : 'EGGS', pic: egg(), chips: ['AT HOME ' + b.total, 'IN THE BASKET ' + b.eggs.length], text: 'FRESH FROM YOUR HENS.' });
+      if (b.hand) r.push({ n: 1, name: 'EGG BASKET', pic: BASKET.picture(), chips: ['HOLDS ' + BASKET.MAX + ' EGGS', 'IN YOUR HAND'], text: 'TAKE IT TO THE COOP AND COLLECT THE EGGS.' });
+      return r;
+    }
+    const big = (src, box) => { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); const z = Math.max(1, Math.floor(Math.min(box[0] / c.width, box[1] / c.height))); c.style.width = c.width * z + 'px'; c.style.height = c.height * z + 'px'; return c; };
+    let sel = 0;
+    function drawBag() {
+      const L = things(), G = $('bag-grid'); sel = Math.min(sel, Math.max(0, L.length - 1)); G.textContent = ''; $('bag-count').textContent = L.length + ' / 24';
+      for (let i = 0; i < 24; i++) { const d = document.createElement('button'), t = L[i]; d.type = 'button'; d.className = 'fp-slot' + (t ? i === sel ? ' sel' : '' : ' empty');
+        if (t) { d.append(big(t.pic, [40, 40])); if (t.n > 1) { const s = document.createElement('span'); s.className = 'fp-badge'; s.textContent = t.n; d.append(s); } d.addEventListener('click', () => { sel = i; drawBag(); }); }
+        G.append(d); }
+      const t = L[sel], P = $('bag-pv'); P.textContent = ''; $('bag-chips').textContent = ''; if (t) P.append(big(t.pic, [150, 90]));
+      $('bag-name').textContent = t ? t.name : 'YOUR BAG IS EMPTY'; $('bag-desc').textContent = t ? t.text : 'WHAT YOU GATHER ON THE FARM WILL BE HERE.';
+      (t ? t.chips : []).forEach((x) => { const s = document.createElement('span'); s.className = 'fp-chip'; s.textContent = x; $('bag-chips').append(s); });
+    }
+    const opened = () => $('bag-panel').classList.contains('show') || $('name-panel').classList.contains('show');
+    function open(id, v) { $(id).classList.toggle('show', v); document.body.classList.toggle('fp-open', v); }
+    function askName() { const i = $('name-in'); i.value = name; open('name-panel', true); i.focus(); }
+    function closeAll() { open('bag-panel', false); open('name-panel', false); $('name-in').blur(); }
+
+    LATER.add(() => { let u; try { u = IMG(UI_BAG_B64); } catch (e) { console.error(e); return; }
+      const im = new Image(), c = $('bag-pic'); im.onload = () => { c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); }; im.src = u; });
+    function init() {
+      unit(); for (const [k, v] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) $('joy-zone').addEventListener(k, () => $('joy-zone').classList.toggle('held', v));
+      const ro = new ResizeObserver((l) => l.forEach((e) => paint(e.target))), watch = (el) => { if (!el._w) { el._w = 1; ro.observe(el); paint(el); } };
+      document.querySelectorAll(ALL).forEach(watch);
+      new MutationObserver((l) => { for (const m of l) { if (m.type === 'attributes') { if (m.target._w) paint(m.target); } else for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.matches(ALL)) watch(n); n.querySelectorAll(ALL).forEach(watch); } } }).observe($('stage'), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+      $('hud-name').addEventListener('click', () => { AUDIO.unlock(); askName(); });
+      const done = () => { setName($('name-in').value); closeAll(); GAME.save(); };
+      $('name-ok').addEventListener('click', done); for (const k of ['keydown', 'keyup', 'keypress']) $('name-in').addEventListener(k, (e) => { e.stopPropagation(); if (k === 'keydown' && e.key === 'Enter') done(); if (k === 'keydown' && e.key === 'Escape') closeAll(); });
+      $('btn-bag').addEventListener('click', () => { AUDIO.unlock(); AUDIO.playClothRustle(); sel = 0; drawBag(); open('bag-panel', true); });
+      $('bag-close').addEventListener('click', closeAll); for (const p of ['bag-panel', 'name-panel']) $(p).addEventListener('pointerdown', (e) => { if (e.target.id === p) closeAll(); });
+      setName(name); setTheme(theme); window.addEventListener('resize', () => { unit(); repaint(); });
+    }
+    return { init, tick, show, setTheme, setName, theme: () => theme, serialize: () => ({ theme, name }), restore: (d) => { if (!d) return; setName(d.name); setTheme(d.theme); }, opened, closeAll, setEnergy: (v) => { energy = Math.max(0, Math.min(1, v)); bar(); } };
+  })();
+
   const GAME = (() => {
     let started = false;
     let zoomIndex = 1; // Start at 1.5x Classic so the custom pixel-art farmer shines!
@@ -13352,7 +13453,7 @@
           dog: DOG.serialize(),   // v0.187
           fences: FENCES.serialize(),   // v0.205: [type, kind, i, j, state] each
           paths: PATHS.serialize(),   // v0.197: his roads: [material, width, x, y, x, y...] each
-          ui: { zoom: zoomIndex, minimap: minimapOpen, skin: SKINS.id(), light: lightOn }
+          ui: Object.assign({ zoom: zoomIndex, minimap: minimapOpen, light: lightOn }, UI.serialize())
         };
         localStorage.setItem(SAVE_KEY, JSON.stringify(data));
       } catch (e) { /* storage full / blocked: the game keeps running without saving */ }
@@ -13375,7 +13476,7 @@
       if (d.ui) {
         if (Number.isInteger(d.ui.zoom) && d.ui.zoom >= 0 && d.ui.zoom < CONFIG.ZOOMS.length) zoomIndex = d.ui.zoom;
         if (typeof d.ui.minimap === 'boolean') minimapOpen = d.ui.minimap;
-        if (d.ui.skin) SKINS.set(d.ui.skin);   // v0.68
+        UI.restore(d.ui);   // v0.227: theme and name. No skins in the game for now (his decision 2026-12-24): SKINS stays in the code, always classic
         if (typeof d.ui.light === 'boolean') lightOn = d.ui.light;   // v0.72
       }
       if (d.horse && isFinite(d.horse.x) && isFinite(d.horse.y)) {
@@ -13406,31 +13507,29 @@
       zoomIndex = (zoomIndex + 1) % CONFIG.ZOOMS.length;
       RENDERER.setZoomIndex(zoomIndex);
       const z = CONFIG.ZOOMS[zoomIndex];
-      const btn = document.getElementById('btn-zoom');
-      btn.textContent = z.label;
-      btn.classList.toggle('active', zoomIndex > 0);
+      UI.show('btn-zoom', z.label);
       showZoneToast(`ZOOM: ${z.label} (${z.name.toUpperCase()})`);
     }
 
+    // v0.227 (his wish 00:41): the button grows into the small map and the map goes back into its button
     function toggleMinimap() {
       minimapOpen = !minimapOpen;
-      document.getElementById('minimap-wrap').classList.toggle('open', minimapOpen);
-      document.getElementById('btn-map').classList.toggle('active', minimapOpen);
+      const m = document.getElementById('minimap-wrap'), b = document.getElementById('btn-map'), small = () => 'scale(' + b.offsetWidth / m.offsetWidth + ', ' + b.offsetHeight / m.offsetHeight + ')';
+      m.getAnimations().forEach((a) => a.cancel());
+      if (minimapOpen) { m.classList.add('open'); document.body.classList.add('mm-open'); m.animate([{ transform: small() }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.12)' }); }
+      else m.animate([{ transform: 'none' }, { transform: small() }], { duration: 170, easing: 'ease-in' }).onfinish = () => { m.classList.remove('open'); document.body.classList.remove('mm-open'); };
+      saveGame();
     }
 
     function toggleSound() {
       AUDIO.unlock();
       const on = AUDIO.toggle();
-      const btn = document.getElementById('btn-sfx');
-      btn.textContent = on ? 'SFX: ON' : 'SFX: OFF';
-      btn.classList.toggle('active', on);
+      UI.show('btn-sfx', on ? 'ON' : 'OFF');
     }
 
     // v0.72: the light around the farmer at night can be switched off (some players like the night dark)
     function showLight() {
-      const btn = document.getElementById('btn-light');
-      btn.textContent = lightOn ? 'LIGHT: ON' : 'LIGHT: OFF';
-      btn.classList.toggle('active', lightOn);
+      UI.show('btn-light', lightOn ? 'ON' : 'OFF');
     }
     function toggleLight() { lightOn = !lightOn; showLight(); showZoneToast(lightOn ? 'LIGHT: ON' : 'LIGHT: OFF'); saveGame(); }
 
@@ -13460,17 +13559,19 @@
       document.getElementById('btn-hay').addEventListener('click', () => { AUDIO.unlock(); if (HAY.add(5)) saveGame(); });   // v0.40: TEST ONLY until threshing
       document.getElementById('btn-zoom').addEventListener('click', () => { AUDIO.unlock(); cycleZoom(); });
       document.getElementById('btn-map').addEventListener('click', () => { AUDIO.unlock(); toggleMinimap(); });
+      document.getElementById('mm-min').addEventListener('click', (e) => { e.stopPropagation(); toggleMinimap(); });
+      document.getElementById('btn-theme').addEventListener('click', () => { AUDIO.unlock(); UI.setTheme(UI.theme() === 'dark' ? 'light' : 'dark'); saveGame(); });
       document.getElementById('btn-sfx').addEventListener('click', toggleSound);
       document.getElementById('btn-light').addEventListener('click', () => { AUDIO.unlock(); toggleLight(); });
       showLight();
       {   // v0.65: the settings menu: its button opens / closes it; a tap on the farm or choosing ERASE (it needs the screen) closes it
         const sb = document.getElementById('btn-settings'), sm = document.getElementById('settings-menu');
-        const kb = document.getElementById('btn-skins'), kl = document.getElementById('skins-list');   // v0.68
-        const skinsOpen = (v) => { kl.classList.toggle('open', v); kb.classList.toggle('active', v); kb.setAttribute('aria-expanded', v); };
-        kb.addEventListener('click', () => { AUDIO.unlock(); skinsOpen(!kl.classList.contains('open')); });
-        SKINS.bind((k) => { AUDIO.unlock(); showZoneToast('SKIN: ' + k.name); saveGame(); });
-        const setOpen = (v) => { sm.classList.toggle('open', v); sb.classList.toggle('active', v); sb.setAttribute('aria-expanded', v); document.getElementById('hud').classList.toggle('menu', v); if (!v) skinsOpen(false); };
-        sb.addEventListener('click', () => { AUDIO.unlock(); setOpen(!sm.classList.contains('open')); });
+        const bb = document.getElementById('btn-build'), bl = document.getElementById('build-list'), buildOpen = (v) => { bl.classList.toggle('open', v); bb.classList.toggle('active', v); bb.setAttribute('aria-expanded', v); };
+        bb.addEventListener('click', () => { AUDIO.unlock(); buildOpen(!bl.classList.contains('open')); });
+        const setOpen = (v) => { sm.classList.toggle('open', v); sb.classList.toggle('active', v); sb.setAttribute('aria-expanded', v); document.getElementById('hud').classList.toggle('menu', v); if (!v) buildOpen(false); };
+        let hold = 0, held = false; sb.addEventListener('pointerdown', () => { held = false; hold = setTimeout(() => { held = true; document.body.classList.toggle('tests'); setOpen(true); }, 1000); });
+        for (const n of ['pointerup', 'pointercancel', 'pointerleave']) sb.addEventListener(n, () => clearTimeout(hold));
+        sb.addEventListener('click', () => { AUDIO.unlock(); if (held) { held = false; return; } setOpen(!sm.classList.contains('open')); });
         document.getElementById('btn-erase').addEventListener('click', () => setOpen(false));
         document.getElementById('btn-fences').addEventListener('click', () => setOpen(false)); document.getElementById('btn-paths').addEventListener('click', () => setOpen(false));   // v0.197
         document.getElementById('btn-hen').addEventListener('click', () => { AUDIO.unlock(); setOpen(false); showZoneToast(NESTS.test()); });   // v0.80: TEST ONLY
@@ -13478,8 +13579,8 @@
       }
 
       document.getElementById('minimap-wrap').classList.toggle('open', minimapOpen);
-      document.getElementById('btn-map').classList.toggle('active', minimapOpen);
-      document.getElementById('btn-zoom').textContent = CONFIG.ZOOMS[zoomIndex].label;
+      document.body.classList.toggle('mm-open', minimapOpen); UI.init();
+      UI.show('btn-zoom', CONFIG.ZOOMS[zoomIndex].label);
       applyTodUI();
 
       window.addEventListener('resize', () => RENDERER.resize());
@@ -13491,6 +13592,8 @@
         if (code === 'Enter' || code === 'Space') enterFarm();
         return;
       }
+      if (UI.opened()) { if (code === 'Escape' || code === 'KeyI') UI.closeAll(); return; }
+      if (code === 'KeyI') { document.getElementById('btn-bag').click(); return; }
       if (code === 'KeyT') cycleTimeOfDay();
       else if (code === 'KeyM') RENDERER.MAP.setOpen(!RENDERER.MAP.isOpen());   // v0.55: M opens / closes the full map
       else if (code === 'Escape' && RENDERER.MAP.isOpen()) RENDERER.MAP.setOpen(false);
@@ -13529,7 +13632,7 @@
         else if (PLOW.active()) PLOW.update(dt);   // v0.39: marking / plowing - the farmer does not walk by himself
         else PLAYER.update(dt);
         RIDE.update(dt);
-        ACTIONS.update();   // v0.66
+        ACTIONS.update(); UI.tick(dt);   // v0.66, v0.228
         HAY.update(dt);   // v0.40
         WADE.track('farmer', PLAYER.state.x, PLAYER.state.y, PLAYER.state.mounted ? 'horse' : 'farmer', dt);   // v0.46
         WADE.track('horse', HORSE.x, HORSE.y, 'horse', dt);
@@ -13545,7 +13648,6 @@
           hudTimer = 0;
           applyTodUI();
           const zone = WORLD_GEN.getZoneName(PLAYER.state.x, PLAYER.state.y);
-          document.getElementById('hud-zone-label').textContent = zone;
           if (zone !== lastZone) {
             lastZone = zone;
             showZoneToast(zone);
