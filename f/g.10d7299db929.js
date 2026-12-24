@@ -4,6 +4,9 @@
      bytes in pack files, the ground is already painted (world file), and window.PF (a few lines in index.html) fetches them; here they are
      '@pack:n' references. In this single file PF does not exist and everything works as before. */
   const PF = window.PF || null;
+  // v0.243 (his order 2026-12-24 16:24: the web version is only for trying, make it light and open straight into the farm): LIGHT = the published site;
+  // this file opened by itself stays the full game (?light=1 tries the light way here, ?full=1 the full way on the site)
+  const LIGHT = PF ? !/[?&]full=1/.test(location.search) : /[?&]light=1/.test(location.search);
   // v0.153 (his note: the first seconds after opening were heavy): every picture the game loads is counted until it is decoded and
   // prepared (its onload has run), so ENTER waits on the title screen until all the work is done instead of doing it while he plays
   const PEND = { n: 0 };
@@ -1485,9 +1488,9 @@
     // (Gemini video from horse_front_v4_start_16x9.png, 14 frames = one stride, same scale and colour as the other views) and,
     // until its standing video is made, the start picture standing still; the seat = the farmer ridden on the magenta horse
     // (reins taken out in Gemini, tools/seat_from_magenta.py), drawn over the horse; two reins drawn by the code.
-    const HORSE_FRONT_WALK14_B64 = "@5:0";
-    const HORSE_FRONT_STAND_B64 = "@5:1";
-    const FARMER_SEAT_FRONT_B64 = "@5:2";
+    const HORSE_FRONT_WALK14_B64 = "";
+    const HORSE_FRONT_STAND_B64 = "";
+    const FARMER_SEAT_FRONT_B64 = "";
     function loadSeatFront() {
       const w = new Image(), st = new Image(), se = new Image(); let n = 0;
       const done = () => {
@@ -1542,7 +1545,7 @@
     }
 
     // ---- v0.15: HORSE alone, FRONT view (facing the camera) - 12 frames, 56x74, seamless 2.0s breathing loop ----
-    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@5:3";
+    const CUSTOM_HORSE_FRONT_IDLE_B64 = "@5:0";
     function loadHorseFront() {
       const img = new Image();
       img.onload = () => {
@@ -1559,7 +1562,7 @@
     }
 
     // ---- v0.18: HORSE alone, BACK view (tail toward the camera) - 12 frames, 56x74, seamless 2.25s breathing loop. Loaded but NOT drawn yet: it goes live together with the rider-from-behind sheets ----
-    const CUSTOM_HORSE_BACK_IDLE_B64 = "@5:4";
+    const CUSTOM_HORSE_BACK_IDLE_B64 = "@5:1";
     function loadHorseBack() {
       const img = new Image();
       img.onload = () => {
@@ -1576,7 +1579,7 @@
     }
 
     // ---- v0.19: farmer RIDING the horse, BACK view (facing away from the camera) - 12 frames, 56x78 (taller than the front: the hat reaches higher), seamless 2.67s breathing loop ----
-    const CUSTOM_RIDER_BACK_IDLE_B64 = "@5:5";
+    const CUSTOM_RIDER_BACK_IDLE_B64 = "@5:2";
     function loadRiderBack() {
       const img = new Image();
       img.onload = () => {
@@ -1593,19 +1596,19 @@
     }
 
     // ---- v0.20: farmer RIDING the horse WALKING, BACK view - 26 frames, 56x78, seamless gait loop (26 video frames = 1.08s at source speed) ----
-    const CUSTOM_RIDER_BACK_WALK_B64 = "@6:0";
+    const CUSTOM_RIDER_BACK_WALK_B64 = "@5:3";
     const CUSTOM_HOUSE_B64 = "@1:11";
     // v0.33: chicken coop (static picture), 142x129, 1 game pixel per Gemini pixel-art block
     const CUSTOM_COOP_B64 = "@1:12";
     // v0.40: HAYSTACK - 6 stages (stage 0 = thinnest straw from Gemini try 1, 1..5 = try 3), 1 game px per Gemini block,
     // tools/build_haystack.py. _ax/_ay = centre / bottom row of the pile body (loose straws may lie below it), _bw = body width there.
     const HAY_B64 = [
-      "@7:0",
-      "@7:1",
-      "@7:2",
-      "@7:3",
-      "@7:4",
-      "@7:5"
+      "@6:0",
+      "@6:1",
+      "@6:2",
+      "@6:3",
+      "@6:4",
+      "@6:5"
     ];
     const HAY_ANCH = [[18, 4, 32], [11, 9, 19], [18, 19, 26], [23, 24, 33], [24, 38, 38], [44, 61, 52]];
     function loadHay() {
@@ -1628,7 +1631,7 @@
     }
     // v0.41: FOREST - Gemini trees / plants / rocks, 1 game px per Gemini block (tools/build_flora_js.py): name -> [png, ax, ay, tw, w, h]
     // (ax, ay) = the point standing on the ground, tw = trunk / base width. Loaded into sprites['fl_' + name].
-    const FLORA_B64 = {"bush_berry1":["@7:6",34,43,55,69,47],"bush_berry2":["@7:7",28,39,44,55,43],"bush_green1":["@7:8",35,43,49,62,47],"bush_green2":["@7:9",24,30,38,48,34],"bush_white":["@7:10",34,46,56,71,50],"bush_yellow":["@7:11",30,41,48,61,45],"buttercup1":["@7:12",8,11,13,17,13],"buttercup2":["@7:13",10,15,16,21,17],"clover1":["@7:14",8,11,12,16,13],"clover2":["@7:15",12,17,19,24,19],"clover_patch":["@7:16",20,16,32,41,18],"cornflower1":["@7:17",6,11,9,12,13],"cornflower2":["@7:18",10,19,18,23,21],"daisy1":["@7:19",6,11,10,13,13],"daisy2":["@7:20",10,20,17,22,22],"fern_full":["@7:21",29,45,48,60,49],"fern_small":["@7:22",14,23,21,27,27],"fern_wide":["@7:23",32,33,45,57,37],"grass_mid":["@7:24",20,29,32,41,31],"grass_short":["@7:25",15,17,24,30,19],"grass_tall":["@7:26",20,42,36,45,44],"grass_wild1":["@7:27",6,10,9,12,12],"grass_wild2":["@7:28",10,15,16,20,17],"poppy1":["@7:29",8,12,12,15,14],"poppy2":["@7:30",10,20,16,21,22],"young_birch":["@7:31",15,51,24,31,55],"young_maple":["@7:32",18,51,29,37,55],"young_oak":["@7:33",16,48,25,32,52],"young_pine":["@7:34",18,49,28,36,53],"birch_big1":["@7:35",38,125,17,79,131],"birch_big2":["@7:36",48,125,22,98,131],"birch_big3":["@7:37",29,122,12,60,127],"birch_mid1":["@7:38",26,96,12,64,101],"birch_mid2":["@7:39",32,95,17,63,100],"birch_mid3":["@7:40",39,97,25,79,102],"birch_small1":["@7:41",19,77,8,38,81],"birch_small2":["@7:42",26,67,15,52,70],"birch_small3":["@7:43",21,64,12,48,67],"maple_big1":["@7:44",42,123,17,84,128],"maple_big2":["@7:45",46,122,23,95,127],"maple_big3":["@7:46",42,123,20,98,128],"maple_mid1":["@7:47",48,95,27,97,99],"maple_mid2":["@7:48",34,103,20,85,108],"maple_mid3":["@7:49",32,108,13,65,113],"maple_small1":["@7:50",20,61,7,41,64],"maple_small2":["@7:51",29,61,12,59,64],"maple_small3":["@7:52",20,61,10,40,64],"oak_big1":["@7:53",48,121,33,100,126],"oak_big2":["@7:54",48,123,40,97,128],"oak_big3":["@7:55",39,121,18,78,126],"oak_mid1":["@7:56",34,99,27,79,104],"oak_mid2":["@7:57",46,99,27,94,104],"oak_mid3":["@7:58",34,99,20,68,104],"oak_small1":["@7:59",22,71,12,45,75],"oak_small2":["@7:60",22,71,10,45,75],"oak_small3":["@7:61",29,68,12,59,71],"pine_big1":["@7:62",34,125,23,70,131],"pine_big2":["@7:63",42,125,30,83,131],"pine_big3":["@7:64",32,126,20,71,132],"pine_mid1":["@7:65",34,105,18,68,110],"pine_mid2":["@7:66",34,105,20,68,110],"pine_mid3":["@7:67",36,106,23,69,111],"pine_small1":["@7:68",24,72,17,50,76],"pine_small2":["@7:69",15,81,12,31,85],"pine_small3":["@7:70",24,72,17,50,76],"oak_try1":["@7:71",82,123,68,163,129],"birch3":["@7:72",16,60,4,35,61],"willow1":["@7:73",53,125,53,106,126],"willow2":["@7:74",25,95,15,71,96],"willow3":["@8:0",20,61,6,45,62],"sapling_oak":["",8,39,18,18,40],"sapling_spruce":["",8,32,18,18,33],"sapling_birch":["",8,41,17,17,42],"sapling_maple":["",8,38,18,18,39],"sapling_willow":["",8,33,17,17,34],"berry_bush":["",20,35,42,42,36],"flower_bush":["",20,35,42,42,36],"fern":["",20,35,41,41,36],"stump":["@8:1",21,26,43,43,27],"mush_brown":["@8:2",4,7,10,10,8],"mush_red":["@8:3",5,9,11,11,10],"rock_moss":["@8:4",6,8,13,13,9],"pebbles":["@8:5",4,7,10,10,8],"flowers_yellow":["",6,8,12,12,9],"flowers_purple":["",6,8,12,12,9],"grass_tuft":["",6,10,12,12,11],"branch":["@8:6",6,10,12,12,11],"log_mossy":["@8:7",14,18,28,28,19],"log_hollow":["@8:8",12,18,25,25,19],"stump_broken":["@8:9",12,27,25,25,28],"root_upturned":["@8:10",16,31,32,32,32],"rock_big1":["@8:11",16,27,33,33,28],"rock_big2":["@8:12",14,29,30,30,30],"rock_big3":["@8:13",20,15,42,42,16],"rock_big4":["@8:14",18,26,36,36,27],"rock_big5":["@8:15",16,24,33,33,25],"rock_big6":["@8:16",18,28,37,37,29],"rock_round":["@8:17",4,6,8,8,7],"rock_flat":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAFCAYAAAB4ka1VAAAAkklEQVR4Xi2NQQqCQABF34wJRYusuUUrbxHerkVBumkXdJVaFBijIigRgdE2EGNyQust/ubB+4I/QbCwSEHT1FTVE33RolP9hNHKmrcB0SKtBUeisytRvEGEy7UdTYfoJMObjJHOgCQtcF2XvCyR2/2Ow/GEUgpvprjdH6R5wYeWV938Ljrmvm9NbcChr6TxuXdfYYM4Bo8+AOUAAAAASUVORK5CYII=",4,4,8,8,5],"rock_cracked":["@8:18",6,10,13,13,11],"rock_mossy":["@8:19",4,5,9,9,6],"rock_mossy_fern":["@8:20",6,9,13,13,10],"rock_sandy":["@8:21",4,6,9,9,7],"rock_pebbles4":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAYAAAD+Bd/7AAAAoUlEQVR4XmNgYGBgYOXk/C8eJvsfxEYHLIxsTP8z8ksYXrx7x7CaYSqDQYH2/4nMZgyXLjxk6Pt2mYERpIOZgen/X6Z/DAz/GBjVOTn+Z9hYMHz9zcIw/fNRBkbNdPX/tVJeDHvPv2DY/HUfw6vdLxkZRBkg1r1mYGR6dPsWw53nnxkevn/DwP2LEyy+qzGbodbbEZuTICDESeu/o5E62BQACPs14QD7giYAAAAASUVORK5CYII=",4,5,8,8,6],"rock_wet_dark":["@8:22",5,7,11,11,8],"rock_pointed":["@8:23",4,6,8,8,7],"rock_pair_grass":["@8:24",4,7,10,10,8]};
+    const FLORA_B64 = {"bush_berry1":["@6:6",34,43,55,69,47],"bush_berry2":["@6:7",28,39,44,55,43],"bush_green1":["@6:8",35,43,49,62,47],"bush_green2":["@6:9",24,30,38,48,34],"bush_white":["@6:10",34,46,56,71,50],"bush_yellow":["@6:11",30,41,48,61,45],"buttercup1":["@6:12",8,11,13,17,13],"buttercup2":["@6:13",10,15,16,21,17],"clover1":["@6:14",8,11,12,16,13],"clover2":["@6:15",12,17,19,24,19],"clover_patch":["@6:16",20,16,32,41,18],"cornflower1":["@6:17",6,11,9,12,13],"cornflower2":["@6:18",10,19,18,23,21],"daisy1":["@6:19",6,11,10,13,13],"daisy2":["@6:20",10,20,17,22,22],"fern_full":["@6:21",29,45,48,60,49],"fern_small":["@6:22",14,23,21,27,27],"fern_wide":["@6:23",32,33,45,57,37],"grass_mid":["@6:24",20,29,32,41,31],"grass_short":["@6:25",15,17,24,30,19],"grass_tall":["@6:26",20,42,36,45,44],"grass_wild1":["@6:27",6,10,9,12,12],"grass_wild2":["@6:28",10,15,16,20,17],"poppy1":["@6:29",8,12,12,15,14],"poppy2":["@6:30",10,20,16,21,22],"young_birch":["@6:31",15,51,24,31,55],"young_maple":["@6:32",18,51,29,37,55],"young_oak":["@6:33",16,48,25,32,52],"young_pine":["@6:34",18,49,28,36,53],"birch_big1":["@6:35",38,125,17,79,131],"birch_big2":["@6:36",48,125,22,98,131],"birch_big3":["@6:37",29,122,12,60,127],"birch_mid1":["@6:38",26,96,12,64,101],"birch_mid2":["@6:39",32,95,17,63,100],"birch_mid3":["@6:40",39,97,25,79,102],"birch_small1":["@6:41",19,77,8,38,81],"birch_small2":["@6:42",26,67,15,52,70],"birch_small3":["@6:43",21,64,12,48,67],"maple_big1":["@6:44",42,123,17,84,128],"maple_big2":["@6:45",46,122,23,95,127],"maple_big3":["@6:46",42,123,20,98,128],"maple_mid1":["@6:47",48,95,27,97,99],"maple_mid2":["@6:48",34,103,20,85,108],"maple_mid3":["@6:49",32,108,13,65,113],"maple_small1":["@6:50",20,61,7,41,64],"maple_small2":["@6:51",29,61,12,59,64],"maple_small3":["@6:52",20,61,10,40,64],"oak_big1":["@6:53",48,121,33,100,126],"oak_big2":["@6:54",48,123,40,97,128],"oak_big3":["@6:55",39,121,18,78,126],"oak_mid1":["@6:56",34,99,27,79,104],"oak_mid2":["@6:57",46,99,27,94,104],"oak_mid3":["@6:58",34,99,20,68,104],"oak_small1":["@6:59",22,71,12,45,75],"oak_small2":["@6:60",22,71,10,45,75],"oak_small3":["@6:61",29,68,12,59,71],"pine_big1":["@6:62",34,125,23,70,131],"pine_big2":["@6:63",42,125,30,83,131],"pine_big3":["@6:64",32,126,20,71,132],"pine_mid1":["@6:65",34,105,18,68,110],"pine_mid2":["@6:66",34,105,20,68,110],"pine_mid3":["@6:67",36,106,23,69,111],"pine_small1":["@6:68",24,72,17,50,76],"pine_small2":["@6:69",15,81,12,31,85],"pine_small3":["@6:70",24,72,17,50,76],"oak_try1":["@6:71",82,123,68,163,129],"birch3":["@6:72",16,60,4,35,61],"willow1":["@6:73",53,125,53,106,126],"willow2":["@6:74",25,95,15,71,96],"willow3":["@7:0",20,61,6,45,62],"sapling_oak":["",8,39,18,18,40],"sapling_spruce":["",8,32,18,18,33],"sapling_birch":["",8,41,17,17,42],"sapling_maple":["",8,38,18,18,39],"sapling_willow":["",8,33,17,17,34],"berry_bush":["",20,35,42,42,36],"flower_bush":["",20,35,42,42,36],"fern":["",20,35,41,41,36],"stump":["@7:1",21,26,43,43,27],"mush_brown":["@7:2",4,7,10,10,8],"mush_red":["@7:3",5,9,11,11,10],"rock_moss":["@7:4",6,8,13,13,9],"pebbles":["@7:5",4,7,10,10,8],"flowers_yellow":["",6,8,12,12,9],"flowers_purple":["",6,8,12,12,9],"grass_tuft":["",6,10,12,12,11],"branch":["@7:6",6,10,12,12,11],"log_mossy":["@7:7",14,18,28,28,19],"log_hollow":["@7:8",12,18,25,25,19],"stump_broken":["@7:9",12,27,25,25,28],"root_upturned":["@7:10",16,31,32,32,32],"rock_big1":["@7:11",16,27,33,33,28],"rock_big2":["@7:12",14,29,30,30,30],"rock_big3":["@7:13",20,15,42,42,16],"rock_big4":["@7:14",18,26,36,36,27],"rock_big5":["@7:15",16,24,33,33,25],"rock_big6":["@7:16",18,28,37,37,29],"rock_round":["@7:17",4,6,8,8,7],"rock_flat":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAFCAYAAAB4ka1VAAAAkklEQVR4Xi2NQQqCQABF34wJRYusuUUrbxHerkVBumkXdJVaFBijIigRgdE2EGNyQust/ubB+4I/QbCwSEHT1FTVE33RolP9hNHKmrcB0SKtBUeisytRvEGEy7UdTYfoJMObjJHOgCQtcF2XvCyR2/2Ow/GEUgpvprjdH6R5wYeWV938Ljrmvm9NbcChr6TxuXdfYYM4Bo8+AOUAAAAASUVORK5CYII=",4,4,8,8,5],"rock_cracked":["@7:18",6,10,13,13,11],"rock_mossy":["@7:19",4,5,9,9,6],"rock_mossy_fern":["@7:20",6,9,13,13,10],"rock_sandy":["@7:21",4,6,9,9,7],"rock_pebbles4":["iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAYAAAD+Bd/7AAAAoUlEQVR4XmNgYGBgYOXk/C8eJvsfxEYHLIxsTP8z8ksYXrx7x7CaYSqDQYH2/4nMZgyXLjxk6Pt2mYERpIOZgen/X6Z/DAz/GBjVOTn+Z9hYMHz9zcIw/fNRBkbNdPX/tVJeDHvPv2DY/HUfw6vdLxkZRBkg1r1mYGR6dPsWw53nnxkevn/DwP2LEyy+qzGbodbbEZuTICDESeu/o5E62BQACPs14QD7giYAAAAASUVORK5CYII=",4,5,8,8,6],"rock_wet_dark":["@7:22",5,7,11,11,8],"rock_pointed":["@7:23",4,6,8,8,7],"rock_pair_grass":["@7:24",4,7,10,10,8]};
     function loadFlora() {
       for (const name in FLORA_B64) {
         const f = FLORA_B64[name]; if (!f[0]) continue;      // v0.222: an old plant, only a name for a place (FOREST.plants)
@@ -1649,7 +1652,7 @@
     }
     // v0.44: pen gate opening / closing (Gemini Neon video, 1:1 on the Gemini pixel grid, tools/build_gate.py): 23 frames 58x54,
     // 0 closed, 1-3 latch up, 4-11 swing OUT (toward the camera, strap hinges on the left), 12 open, 13-20 swing back, 21-22 latch down.
-    const GATE_ANIM_B64 = "@6:1";
+    const GATE_ANIM_B64 = "@5:4";
     function loadGateAnim() {
       const img = new Image();
       img.onload = () => { const W = 58, H = img.height; sprites.gate_anim = []; for (let k = 0; k < 23; k++) sprites.gate_anim.push(make(W, H, (g) => { g.drawImage(img, k * W, 0, W, H, 0, 0, W, H); })); };
@@ -1660,14 +1663,14 @@
     // the game's dark outline added, so he looks exactly like the game farmer): 51 frames 59x65 at 12 fps; the gate in it lines
     // up with the gate sheet at x+2; gate_open_flat = the open gate alone (door edge-on at its left post); farmer_hold = him
     // alone in the last frame (shown, standing, until the player moves - no jump at the hand-over).
-    const GATE_CLIP_B64 = "@6:2";
-    const GATE_OPEN_FLAT_B64 = "@6:3";
-    const FARMER_HOLD0_B64 = "@6:4";
+    const GATE_CLIP_B64 = "@5:5";
+    const GATE_OPEN_FLAT_B64 = "@5:6";
+    const FARMER_HOLD0_B64 = "@5:7";
     // v0.58: the gate from INSIDE the pen (tools/build_gate_inside2.py): the gate leaf drawn from the game's own gate picture,
     // the farmer = the game sprite with one arm from Gemini 1000145088 (him alone): opening = his arm pushes, closing = it pulls
-    const GATE_IN_OPEN_B64 = "@6:5";
-    const GATE_IN_CLOSE_B64 = "@6:6";
-    const FARMER_HOLD_B64 = "@9:0";
+    const GATE_IN_OPEN_B64 = "@5:8";
+    const GATE_IN_CLOSE_B64 = "@5:9";
+    const FARMER_HOLD_B64 = "@8:0";
     function loadGateClip() {
       const img = new Image();
       img.onload = () => { const W = 59, H = img.height; sprites.gate_clip = []; for (let k = 0; k < 51; k++) sprites.gate_clip.push(make(W, H, (g) => { g.drawImage(img, k * W, 0, W, H, 0, 0, W, H); })); };
@@ -1689,81 +1692,81 @@
     }
     // v0.59: the farmer going into / coming out of the coop (tools/build_coop_door.py): 88x77 frames over the coop picture
     // (pixels equal to the coop are transparent), 12 fps; enter 108 frames, exit 84 frames
-    const COOP_ENTER_B64 = "@9:1";
-    const COOP_EXIT_B64 = "@9:2";
+    const COOP_ENTER_B64 = "@8:1";
+    const COOP_EXIT_B64 = "@8:2";
     // v0.60: the inside of the coop (Gemini, tools/clean_coop_interior.py + tools/coop_interior_to_game.py): 301x168 game pixels
     // (v0.60b: sampled 0.55x so the crates and nests fit the farmer's size; same pixel size as the farm)
-    const COOP_ROOM_B64 = "@9:3";
+    const COOP_ROOM_B64 = "@8:3";
     // v0.146: the house (living room, empty) and its furniture, all on one grid (tools/house_room_to_game.py)
-    const HOUSE_ROOM_B64 = "@10:0";   // v0.148: the straight room (no perspective), even bright light, empty fireplace
+    const HOUSE_ROOM_B64 = "@9:0";   // v0.148: the straight room (no perspective), even bright light, empty fireplace
     // v0.157: the room in LAYERS (tools/house_layers.py): shell = frame + baseboard, the back door and the fireplace as their own pieces,
     // and seamless floor / wall tiles that fill the room cell by cell (HOUSE.compose)
-    const HOUSE_SHELL_B64 = "@10:1";
-    const HOUSE_DOOR_B64 = "@10:2";
-    const DOOR_WHITE_B64 = "@10:3";   // v0.168: modern white panel door with a brass knob (tools/house_layers.py door)
-    const HOUSE_FIRE_B64 = "@10:4";
-    const TILE_FLOOR_WOOD_B64 = "@11:0";
-    const TILE_WALL_WOOD_B64 = "@11:1";
-    const TILE_FLOOR_WHITE_B64 = "@11:2";   // v0.159: modern cream ceramic tiles, 16 px each = one paint cell (tools/house_layers.py grid)
-    const TILE_WALL_BLUE_B64 = "@11:3";   // v0.161: modern blue-grey board and batten, one batten per 16 px strip
-    const TILE_FLOOR_COBBLE_B64 = "@11:4";   // v0.163: rustic cobblestone (mortar warmed by the code)
-    const TILE_WALL_FLOWERS_B64 = "@11:5";   // v0.163: cream wallpaper with small roses
-    const TILE_FLOOR_PINK_B64 = "@11:6";   // v0.164: pastel pink + cream checker (8 px tiles, 2 per paint cell)
-    const TILE_WALL_PINK_B64 = "@11:7";   // v0.164: pastel pink wallpaper, thin stripes and little white hearts
-    const TILE_FLOOR_HERRING_B64 = "@11:8";   // v0.165: light oak herringbone parquet, 128 px (the game's animal drawing style: dark outlines, rich shading)
-    const TILE_WALL_GARDEN_B64 = "@11:9";   // v0.165: sage green wall with climbing roses, 128 px so the roses keep their petals
-    const FURN_BED_B64 = "@11:10";   // v0.149: the straight bed (Stardew view)
-    const FURN_BED_SLEEP_B64 = "@11:11";   // v0.149: the farmer asleep in it
-    const FURN_BED_SIDE_B64 = "@11:12";   // v0.151: the bed crosswise (headboard left)
-    const FURN_BED_SIDE_SLEEP_B64 = "@11:13";
-    const FURN_TVSTAND_B64 = "@11:14";   // v0.154: the TV table (51x21), Gemini on green tvstand_alone_green_1000149992.jpg
-    const FURN_TV_B64 = "@11:15";   // v0.154: the old black TV (42x51), tv_alone_green_1000149991.jpg
-    const FURN_SOFA_FRONT_B64 = "@11:16";   // v0.156: the green sofa, 4 ways (front 69x41, side 31x65 + its mirror, back 69x35)
-    const FURN_SOFA_SIDE_B64 = "@11:17";
-    const FURN_SOFA_BACK_B64 = "@11:18";
+    const HOUSE_SHELL_B64 = "@9:1";
+    const HOUSE_DOOR_B64 = "@9:2";
+    const DOOR_WHITE_B64 = "@9:3";   // v0.168: modern white panel door with a brass knob (tools/house_layers.py door)
+    const HOUSE_FIRE_B64 = "@9:4";
+    const TILE_FLOOR_WOOD_B64 = "@10:0";
+    const TILE_WALL_WOOD_B64 = "@10:1";
+    const TILE_FLOOR_WHITE_B64 = "@10:2";   // v0.159: modern cream ceramic tiles, 16 px each = one paint cell (tools/house_layers.py grid)
+    const TILE_WALL_BLUE_B64 = "@10:3";   // v0.161: modern blue-grey board and batten, one batten per 16 px strip
+    const TILE_FLOOR_COBBLE_B64 = "@10:4";   // v0.163: rustic cobblestone (mortar warmed by the code)
+    const TILE_WALL_FLOWERS_B64 = "@10:5";   // v0.163: cream wallpaper with small roses
+    const TILE_FLOOR_PINK_B64 = "@10:6";   // v0.164: pastel pink + cream checker (8 px tiles, 2 per paint cell)
+    const TILE_WALL_PINK_B64 = "@10:7";   // v0.164: pastel pink wallpaper, thin stripes and little white hearts
+    const TILE_FLOOR_HERRING_B64 = "@10:8";   // v0.165: light oak herringbone parquet, 128 px (the game's animal drawing style: dark outlines, rich shading)
+    const TILE_WALL_GARDEN_B64 = "@10:9";   // v0.165: sage green wall with climbing roses, 128 px so the roses keep their petals
+    const FURN_BED_B64 = "@10:10";   // v0.149: the straight bed (Stardew view)
+    const FURN_BED_SLEEP_B64 = "@10:11";   // v0.149: the farmer asleep in it
+    const FURN_BED_SIDE_B64 = "@10:12";   // v0.151: the bed crosswise (headboard left)
+    const FURN_BED_SIDE_SLEEP_B64 = "@10:13";
+    const FURN_TVSTAND_B64 = "@10:14";   // v0.154: the TV table (51x21), Gemini on green tvstand_alone_green_1000149992.jpg
+    const FURN_TV_B64 = "@10:15";   // v0.154: the old black TV (42x51), tv_alone_green_1000149991.jpg
+    const FURN_SOFA_FRONT_B64 = "@10:16";   // v0.156: the green sofa, 4 ways (front 69x41, side 31x65 + its mirror, back 69x35)
+    const FURN_SOFA_SIDE_B64 = "@10:17";
+    const FURN_SOFA_BACK_B64 = "@10:18";
     // v0.173: the rugs (Gemini, one green sheet assets/house/rugs/rugs_set1_green_1000150303.jpg, drawn from straight above; rebuilt on its
     // true pixel grid (6.55 px) and reduced 1.5x with flat colours (the runner 1.75x, so turned it fits the first room's floor); ROTATE turns them 90 degrees by the code: _r)
-    const RUG_BRAIDED_B64 = "@11:19";
-    const RUG_RED_B64 = "@11:20";
-    const RUG_PINK_B64 = "@11:21";
-    const RUG_ROSES_B64 = "@11:22";
-    const RUG_RUNNER_B64 = "@11:23";
+    const RUG_BRAIDED_B64 = "@10:19";
+    const RUG_RED_B64 = "@10:20";
+    const RUG_PINK_B64 = "@10:21";
+    const RUG_ROSES_B64 = "@10:22";
+    const RUG_RUNNER_B64 = "@10:23";
     // v0.175: the two pots (Gemini, white, assets/house/plants/pots_white_green_1000150365.jpg; 26x26 and 16x16 (v0.176: 12 was too small to read) + a dark outline by the code);
     // the HOUSE recolours them (POT_COLORS) like the doors
-    const POT_BIG_B64 = "@11:24";
-    const POT_SMALL_B64 = "@11:25";
+    const POT_BIG_B64 = "@10:24";
+    const POT_SMALL_B64 = "@10:25";
     // v0.179: plush toys (Gemini assets/house/plush/plush_try1_green_1000150452.jpg; his choice: only the two bears and the bunny for now;
     // rebuilt on the 8.6 px grid, reduced with the eyes, nose and mouth kept dark: tools/house_plush_cut.py) - 32, 20 and 24 px tall
-    const PLUSH_BEAR_BIG_B64 = "@11:26";
-    const PLUSH_BEAR_B64 = "@11:27";
-    const PLUSH_BUNNY_B64 = "@11:28";
+    const PLUSH_BEAR_BIG_B64 = "@10:26";
+    const PLUSH_BEAR_B64 = "@10:27";
+    const PLUSH_BUNNY_B64 = "@10:28";
     // v0.176: the six plants, four growth pictures each (Gemini: the pot four times with the plant growing, assets/house/plants/plant_*_green_*.jpg;
     // cut on the pot grid - the pot found by its white rows, 1 game pixel = pot height / 26 (big) or / 16 (small) - and over the pot only plant colours kept;
     // v0.178 (his note: the trunk looked outside the pot, behind it): trunks and stems are kept down into the soil (tools/house_plants_cut.py)
-    const PLANT_MONSTERA_1_B64 = "@11:29";
-    const PLANT_MONSTERA_2_B64 = "@11:30";
-    const PLANT_MONSTERA_3_B64 = "@11:31";
-    const PLANT_MONSTERA_4_B64 = "@11:32";
+    const PLANT_MONSTERA_1_B64 = "@10:29";
+    const PLANT_MONSTERA_2_B64 = "@10:30";
+    const PLANT_MONSTERA_3_B64 = "@10:31";
+    const PLANT_MONSTERA_4_B64 = "@10:32";
     const PLANT_ROSES_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAYAAABxeg0vAAAATklEQVR4XmNgwALq56b9T2sJ+w+SyuqMAdNEgfTOUEzFMdY6/yNtdP6HWmiiSKY46mMo9jdVw22bi6HifxdDJRQF8dZaEH6MpTZunWgAAEqrGLNxy3CAAAAAAElFTkSuQmCC";
-    const PLANT_ROSES_2_B64 = "@11:33";
-    const PLANT_ROSES_3_B64 = "@11:34";
-    const PLANT_ROSES_4_B64 = "@11:35";
-    const PLANT_LEMON_1_B64 = "@11:36";
-    const PLANT_LEMON_2_B64 = "@11:37";
-    const PLANT_LEMON_3_B64 = "@11:38";
-    const PLANT_LEMON_4_B64 = "@11:39";
+    const PLANT_ROSES_2_B64 = "@10:33";
+    const PLANT_ROSES_3_B64 = "@10:34";
+    const PLANT_ROSES_4_B64 = "@10:35";
+    const PLANT_LEMON_1_B64 = "@10:36";
+    const PLANT_LEMON_2_B64 = "@10:37";
+    const PLANT_LEMON_3_B64 = "@10:38";
+    const PLANT_LEMON_4_B64 = "@10:39";
     const PLANT_CACTUS_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAoAAAACCAYAAABhYU3QAAAAPklEQVR4XmNgQAML9jT/L5mW9h9dnCXaWuc/IwMTg4w4L8MtZgaG+89fMHz+/hWsrjLA6v+9Nx8ZGP8yMAAASD8Te+MDEQMAAAAASUVORK5CYII=";
-    const PLANT_CACTUS_2_B64 = "@11:40";
-    const PLANT_CACTUS_3_B64 = "@11:41";
-    const PLANT_CACTUS_4_B64 = "@11:42";
+    const PLANT_CACTUS_2_B64 = "@10:40";
+    const PLANT_CACTUS_3_B64 = "@10:41";
+    const PLANT_CACTUS_4_B64 = "@10:42";
     const PLANT_TULIP_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAECAYAAAC3OK7NAAAAW0lEQVR4XmNgQAK5vYH/YdzCvhA4GyuYtDHjf+P8WAxFLMiq04N8/t958ILhyYOvGIYwxlkb/P/H8IdBQoSHgYHhH8MDSW6GNTP2M4JUFvla/X/z4QvD7z//GACQ9SDmoFigJgAAAABJRU5ErkJggg==";
-    const PLANT_TULIP_2_B64 = "@12:0";
-    const PLANT_TULIP_3_B64 = "@12:1";
-    const PLANT_TULIP_4_B64 = "@12:2";
+    const PLANT_TULIP_2_B64 = "@11:0";
+    const PLANT_TULIP_3_B64 = "@11:1";
+    const PLANT_TULIP_4_B64 = "@11:2";
     const PLANT_LAVENDER_1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAGCAYAAAD68A/GAAAAXElEQVR4XmNgQALuuc7/kfnIgAWZE+XpyaAoqfT/zdv3DD7uZgwJbmWMuDRSDhijbXX+MzIwMYgK8jAwMPxj6N90Amxdgb/NfyaG/wyv3n5i+PkXzQWl/pY4PQMA0cgXqM2BRcsAAAAASUVORK5CYII=";
     const PLANT_LAVENDER_2_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAHCAYAAAA8sqwkAAAAoklEQVR4XmNgQALu2SH/Qdw5m7v+T9/WA2bbZduBaRhghDFKZ5f/v3jhGsMz1g8M/lpWDG/ffmFgZ2Nk+PaDkeHmq4sMzMzsDPv7djPCNYBAYV/pf0YWFobvn78x/P//h+H6o0cM3o6mDGWRdSjq4KBjRT3c+qqZVShOIRswRtvq////l4FBUoSLoXfTcaxWJ9rq/f/xn5GBGZ81FQEWWJ0EAKATOJ73szVvAAAAAElFTkSuQmCC";
-    const PLANT_LAVENDER_3_B64 = "@12:3";
-    const PLANT_LAVENDER_4_B64 = "@12:4";
+    const PLANT_LAVENDER_3_B64 = "@11:3";
+    const PLANT_LAVENDER_4_B64 = "@11:4";
     function loadCoopDoor() {
       for (const [key, src] of [['house_room', HOUSE_ROOM_B64], ['house_shell', HOUSE_SHELL_B64], ['house_door', HOUSE_DOOR_B64], ['door_white', DOOR_WHITE_B64], ['house_fire', HOUSE_FIRE_B64], ['tile_floor_wood', TILE_FLOOR_WOOD_B64], ['tile_wall_wood', TILE_WALL_WOOD_B64], ['tile_floor_white', TILE_FLOOR_WHITE_B64], ['tile_wall_blue', TILE_WALL_BLUE_B64], ['tile_floor_cobble', TILE_FLOOR_COBBLE_B64], ['tile_wall_flowers', TILE_WALL_FLOWERS_B64], ['tile_floor_pink', TILE_FLOOR_PINK_B64], ['tile_wall_pink', TILE_WALL_PINK_B64], ['tile_floor_herring', TILE_FLOOR_HERRING_B64], ['tile_wall_garden', TILE_WALL_GARDEN_B64], ['furn_bed', FURN_BED_B64], ['furn_bed_sleep', FURN_BED_SLEEP_B64], ['furn_bed_side', FURN_BED_SIDE_B64], ['furn_bed_side_sleep', FURN_BED_SIDE_SLEEP_B64], ['furn_tvstand', FURN_TVSTAND_B64], ['furn_tv', FURN_TV_B64], ['furn_sofa_front', FURN_SOFA_FRONT_B64], ['furn_sofa_side', FURN_SOFA_SIDE_B64], ['furn_sofa_back', FURN_SOFA_BACK_B64], ['rug_braided', RUG_BRAIDED_B64], ['rug_red', RUG_RED_B64], ['rug_pink', RUG_PINK_B64], ['rug_roses', RUG_ROSES_B64], ['rug_runner', RUG_RUNNER_B64], ['pot_big', POT_BIG_B64], ['pot_small', POT_SMALL_B64], ['plush_bear_big', PLUSH_BEAR_BIG_B64], ['plush_bear', PLUSH_BEAR_B64], ['plush_bunny', PLUSH_BUNNY_B64], ['plant_monstera_1', PLANT_MONSTERA_1_B64], ['plant_monstera_2', PLANT_MONSTERA_2_B64], ['plant_monstera_3', PLANT_MONSTERA_3_B64], ['plant_monstera_4', PLANT_MONSTERA_4_B64], ['plant_roses_1', PLANT_ROSES_1_B64], ['plant_roses_2', PLANT_ROSES_2_B64], ['plant_roses_3', PLANT_ROSES_3_B64], ['plant_roses_4', PLANT_ROSES_4_B64], ['plant_lemon_1', PLANT_LEMON_1_B64], ['plant_lemon_2', PLANT_LEMON_2_B64], ['plant_lemon_3', PLANT_LEMON_3_B64], ['plant_lemon_4', PLANT_LEMON_4_B64], ['plant_cactus_1', PLANT_CACTUS_1_B64], ['plant_cactus_2', PLANT_CACTUS_2_B64], ['plant_cactus_3', PLANT_CACTUS_3_B64], ['plant_cactus_4', PLANT_CACTUS_4_B64], ['plant_tulip_1', PLANT_TULIP_1_B64], ['plant_tulip_2', PLANT_TULIP_2_B64], ['plant_tulip_3', PLANT_TULIP_3_B64], ['plant_tulip_4', PLANT_TULIP_4_B64], ['plant_lavender_1', PLANT_LAVENDER_1_B64], ['plant_lavender_2', PLANT_LAVENDER_2_B64], ['plant_lavender_3', PLANT_LAVENDER_3_B64], ['plant_lavender_4', PLANT_LAVENDER_4_B64]]) {   // v0.146 (+ v0.151, v0.154, v0.156)
         const im = new Image(); im.onload = () => {
@@ -1780,12 +1783,12 @@
       }
     }
     // v0.89: the farmer with his egg basket, always in his LEFT hand (tools/build_carry.py, build_egg_take.py, build_basket_atlas.py)
-    const CARRY_B64 = "@12:5";
-    const CARRY_EGGS_B64 = "@12:6";
-    const TAKE_B64 = "@12:7";
-    const TAKE_EGGS_B64 = "@12:8";
-    const DOOR_B64 = "@12:9";        // v0.91: the basket over the coop door clips
-    const DOOR_EGGS_B64 = "@12:10";
+    const CARRY_B64 = "@11:5";
+    const CARRY_EGGS_B64 = "@11:6";
+    const TAKE_B64 = "@11:7";
+    const TAKE_EGGS_B64 = "@11:8";
+    const DOOR_B64 = "@11:9";        // v0.91: the basket over the coop door clips
+    const DOOR_EGGS_B64 = "@11:10";
     function loadBasket() {
       const ways = ['down', 'up', 'right', 'left', 'up_right', 'up_left', 'down_right', 'down_left'];
       const cells = (img, x, y, w, h, n, ax, ay) => Array.from({ length: n }, (_, k) => { const c = make(w, h, (g) => { g.drawImage(img, x + k * w, y, w, h, 0, 0, w, h); }); c._ax = ax; c._ay = ay; return c; });
@@ -1805,13 +1808,13 @@
     }
     // v0.34: pen fence pieces (from the Gemini fence picture, 1:1 pixel grid, shortened to 38px by removing rows - tools/build_fence.py)
     const FENCE_B64 = {
-      back: "@8:25",
-      front: "@8:26",
-      frontOpen: "@8:27",
-      sideLt: "@8:28",
-      sideLb: "@8:29",
-      sideRt: "@8:30",
-      sideRb: "@8:31"
+      back: "@7:25",
+      front: "@7:26",
+      frontOpen: "@7:27",
+      sideLt: "@7:28",
+      sideLb: "@7:29",
+      sideRt: "@7:30",
+      sideRb: "@7:31"
     };
     function loadFence() {
       for (const k in FENCE_B64) {
@@ -1844,9 +1847,9 @@
     }
 
     // ---- v0.15: farmer RIDING the horse, FRONT view - 12 frames, 56x74, seamless 1.46s breathing loop ----
-    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@12:11";
+    const CUSTOM_RIDER_FRONT_IDLE_B64 = "@11:11";
     // v0.16: farmer RIDING the horse WALKING, FRONT view (facing the camera) - 28 frames, 56x74, seamless gait loop (28 video frames = 1.17s at source speed)
-    const CUSTOM_RIDER_FRONT_WALK_B64 = "@12:12";
+    const CUSTOM_RIDER_FRONT_WALK_B64 = "@11:12";
     function loadRiderFrontWalk() {
       const img = new Image();
       img.onload = () => {
@@ -1879,40 +1882,40 @@
 
     // ---- v0.25: chickens (hen and rooster) - side view facing LEFT (right = mirrored), from Gemini in-place videos ----
     // each sheet = 8 walk frames + 6 run frames in one row; frame 0 = standing pose until the peck videos arrive
-    const CUSTOM_HEN_SIDE_RUN_B64 = "@8:32";   // v0.94
-    const CUSTOM_HEN_FRONTDIAG_RUN_B64 = "@8:33";   // v0.95
-    const CUSTOM_ROOSTER_FRONTDIAG_WALK_B64 = "@8:34";   // v0.96
-    const CUSTOM_ROOSTER_FRONTDIAG_PECK_B64 = "@8:35";   // v0.97
-    const CUSTOM_ROOSTER_FRONTDIAG_RUN_B64 = "@8:36";   // v0.100
-    const CUSTOM_HEN_BACKDIAG_PECK_B64 = "@8:37";
-    const CUSTOM_HEN_BACKDIAG_RUN_B64 = "@8:38";
-    const CUSTOM_HEN_BACKDIAG_WALK_B64 = "@8:39";   // v0.101
-    const CUSTOM_ROOSTER_BACKDIAG_WALK_B64 = "@8:40";   // v0.106
-    const CUSTOM_ROOSTER_BACKDIAG_PECK_B64 = "@8:41";   // v0.107
-    const CUSTOM_ROOSTER_BACKDIAG_RUN_B64 = "@8:42";   // v0.108
-    const CUSTOM_HEN_B64 = "@8:43";
+    const CUSTOM_HEN_SIDE_RUN_B64 = "@7:32";   // v0.94
+    const CUSTOM_HEN_FRONTDIAG_RUN_B64 = "@7:33";   // v0.95
+    const CUSTOM_ROOSTER_FRONTDIAG_WALK_B64 = "@7:34";   // v0.96
+    const CUSTOM_ROOSTER_FRONTDIAG_PECK_B64 = "@7:35";   // v0.97
+    const CUSTOM_ROOSTER_FRONTDIAG_RUN_B64 = "@7:36";   // v0.100
+    const CUSTOM_HEN_BACKDIAG_PECK_B64 = "@7:37";
+    const CUSTOM_HEN_BACKDIAG_RUN_B64 = "@7:38";
+    const CUSTOM_HEN_BACKDIAG_WALK_B64 = "@7:39";   // v0.101
+    const CUSTOM_ROOSTER_BACKDIAG_WALK_B64 = "@7:40";   // v0.106
+    const CUSTOM_ROOSTER_BACKDIAG_PECK_B64 = "@7:41";   // v0.107
+    const CUSTOM_ROOSTER_BACKDIAG_RUN_B64 = "@7:42";   // v0.108
+    const CUSTOM_HEN_B64 = "@7:43";
     // v0.26: rooster stand (1) + peck (16) + look around (10) frames, 32x27, from the rooster peck video (12 fps: every 2nd video frame)
-    const CUSTOM_ROOSTER_PECK_B64 = "@13:0";
+    const CUSTOM_ROOSTER_PECK_B64 = "@12:0";
     // v0.27: hen stand (1) + peck (11) + look around (8) frames, 24x23, from the hen peck video (12 fps)
-    const CUSTOM_HEN_PECK_B64 = "@13:1";
-    const CUSTOM_ROOSTER_B64 = "@13:2";
+    const CUSTOM_HEN_PECK_B64 = "@12:1";
+    const CUSTOM_ROOSTER_B64 = "@12:2";
     // v0.30: back-view chicken sheets (Gemini back stills -> in-place videos 1000144504/06 walk, 1000144509/10 peck)
-    const CUSTOM_HEN_BACK_WALK_B64 = "@13:3";
-    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@13:4";
-    const CUSTOM_HEN_BACK_PECK_B64 = "@13:5";
+    const CUSTOM_HEN_BACK_WALK_B64 = "@12:3";
+    const CUSTOM_ROOSTER_BACK_WALK_B64 = "@12:4";
+    const CUSTOM_HEN_BACK_PECK_B64 = "@12:5";
     // v0.31: back-view RUN sheets (6 frames, videos 1000144609 hen / 1000144610 rooster)
-    const CUSTOM_HEN_BACK_RUN_B64 = "@13:6";
-    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@13:7";
+    const CUSTOM_HEN_BACK_RUN_B64 = "@12:6";
+    const CUSTOM_ROOSTER_BACK_RUN_B64 = "@12:7";
     // v0.32: FRONT view (walking toward the camera) - hen only so far (videos 1000144620 walk, 1000144621/22 peck+look)
-    const CUSTOM_HEN_FRONT_WALK_B64 = "@13:8";
-    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@13:9";   // v0.74 (video 1000146458)
-    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@13:10";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
-    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@13:11";   // v0.76 (video 1000146460)
-    const CUSTOM_HEN_FRONT_RUN_B64 = "@13:12";   // v0.77 (video 1000146462)
-    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@13:13";   // v0.78: 8 walk + 1 standing (video 1000146464)
-    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@13:14";   // v0.93
-    const CUSTOM_HEN_FRONT_PECK_B64 = "@13:15";
-    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@13:16";
+    const CUSTOM_HEN_FRONT_WALK_B64 = "@12:8";
+    const CUSTOM_ROOSTER_FRONT_WALK_B64 = "@12:9";   // v0.74 (video 1000146458)
+    const CUSTOM_ROOSTER_FRONT_PECK_B64 = "@12:10";   // v0.75 (video 1000146459, bowed deeper by tools/bow_rooster_front_peck.py)
+    const CUSTOM_ROOSTER_FRONT_RUN_B64 = "@12:11";   // v0.76 (video 1000146460)
+    const CUSTOM_HEN_FRONT_RUN_B64 = "@12:12";   // v0.77 (video 1000146462)
+    const CUSTOM_HEN_FRONTDIAG_WALK_B64 = "@12:13";   // v0.78: 8 walk + 1 standing (video 1000146464)
+    const CUSTOM_HEN_FRONTDIAG_PECK_B64 = "@12:14";   // v0.93
+    const CUSTOM_HEN_FRONT_PECK_B64 = "@12:15";
+    const CUSTOM_ROOSTER_BACK_PECK_B64 = "@12:16";
     function loadChickens() {
       const one = (b64, FW, FH, AX, AY, key) => {
         const img = new Image();
@@ -2026,12 +2029,12 @@
      =========================================================================== */
   const SKINS = (() => {
     const FW = 48, FH = 60;
-    const FARMER_PARTS_B64 = "@13:17";
-    const FARMER_PARTS_B64_GATE = "@14:0";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
-    const FARMER_PARTS_B64_COOP = "@14:1";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
-    const FARMER_PARTS_B64_RIDER = "@14:2";   // v0.71: riding (side, back, front: standing then walking)
-    const FARMER_PARTS_B64_PLOW = "@14:3";   // v0.73: plowing (the U-turn; below it side, front, back)
-    const FARMER_PARTS_B64_BASKET = "@14:4";   // v0.89
+    const FARMER_PARTS_B64 = "@12:17";
+    const FARMER_PARTS_B64_GATE = "@13:0";   // v0.69: the pen gate (outside clip 51 x 59x65; under it inside open 19 and close 17 x 61x74, the two standing pictures 24x55)
+    const FARMER_PARTS_B64_COOP = "@13:1";   // v0.70: the coop door (going in 108, under it coming out 84 x 88x77)
+    const FARMER_PARTS_B64_RIDER = "@13:2";   // v0.71: riding (side, back, front: standing then walking)
+    const FARMER_PARTS_B64_PLOW = "@13:3";   // v0.73: plowing (the U-turn; below it side, front, back)
+    const FARMER_PARTS_B64_BASKET = "@13:4";   // v0.89
     const MAPS = [FARMER_PARTS_B64, FARMER_PARTS_B64_GATE, FARMER_PARTS_B64_COOP, FARMER_PARTS_B64_RIDER, FARMER_PARTS_B64_PLOW, FARMER_PARTS_B64_BASKET];
     // sprites (second name = its mirror), frame size, part map, place of the first frame in it (the others follow to the right)
     const SHEETS = ['right_walk8|left_walk8', 'right_idle6|left_idle6', 'down_walk8', 'down_idle6', 'up_walk8', 'up_idle6',
@@ -4765,10 +4768,10 @@
   })();
 
   // v0.39: plowing team sheets (Gemini videos -> game pixels, 255-colour PNGs; originals in assets/plow/)
-  const PLOW_SIDE_B64 = "@15:0";
-  const PLOW_TURN_B64 = "@15:1";
-  const PLOW_FRONT_B64 = "@15:2";
-  const PLOW_BACK_B64 = "@15:3";   // TEMPORARY: try1 (horse beside the farmer), redo after 12:00
+  const PLOW_SIDE_B64 = "@14:0";
+  const PLOW_TURN_B64 = "@14:1";
+  const PLOW_FRONT_B64 = "@14:2";
+  const PLOW_BACK_B64 = "@14:3";   // TEMPORARY: try1 (horse beside the farmer), redo after 12:00
 
   /* v0.39: FARMLAND + PLOW
      FARMLAND: the plowed ground of the whole farm, in cells of 3x6 px (one 6px row = one furrow line, the same rows
@@ -7366,13 +7369,13 @@
   const GATECLIP = (() => {
     const N = 51, FPS = 12, OX = 133, OY = 2;          // 12 fps = the video's own speed (every 2nd frame), so the sound stays in sync
     const FEET0 = [39, 63], FEET1 = [39, 63];            // v0.48: he never steps - his feet end where they start
-    const SND = "@15:4";
+    const SND = "@14:4";
     // v0.57: from inside the pen (the farmer faces the camera behind the gate): closing = the clip, opening = backwards
     const IN = { NO: 19, NC: 17, OX: 133, OY: -18, FEET: [31, 59], MOVE: 7, SHUT: 14 };   // v0.58: MOVE: the gate starts to swing; SHUT: it hits the post
-    const SND_IN_CREAK = "@16:0";
-    const SND_IN_KNOCK = "@16:1";
-    const SND_CREAK = "@16:2";
-    const SND_CLICK = "@16:3";
+    const SND_IN_CREAK = "@15:0";
+    const SND_IN_KNOCK = "@15:1";
+    const SND_CREAK = "@15:2";
+    const SND_CLICK = "@15:3";
     // v0.205: the gate he works at: the pen's own, or one the player put up (FENCES)
     const PENS = { id: null, rx: PEN.x0 + 13, y: PEN.yFront, back: PEN.yBack, get open() { return PEN.gateOpen; }, set open(v) { PEN.gateOpen = v; }, busy: () => GATE.busy() };
     let G = PENS;
@@ -7479,8 +7482,8 @@
      Sound: only the door (latch, creak open, creak shut, latch) - tools/coop_door_audio.py. */
   const COOPDOOR = (() => {
     const FPS = 12, OX = 30, OY = 58, FX = 98, FY = 130;
-    const SND_ENTER = "@16:4";
-    const SND_EXIT = "@16:5";
+    const SND_ENTER = "@15:4";
+    const SND_EXIT = "@15:5";
     let phase = 'off', t = 0, target = null;   // off | walk | enter | inside | exit
     const x0 = () => COOP.x - COOP.ax, y0 = () => COOP.y - COOP.ay;
     const spot = () => ({ x: x0() + FX, y: y0() + FY });
@@ -8892,17 +8895,17 @@
     const HOUSE_PARTS_RLE = "03s.8e.07k.8g.07i.85.18.85.07g.86.18.86.07e.85.1c.85.07c.86.1c.86.07a.85.1g.85.079.85.1g.86.077.85.1j.85.075.85.1k.86.072.86.1n.85.01n.5u.04j.86.1o.86.01l.5w.04h.86.1r.85.01j.5y.04f.86.1s.86.01i.5y.04e.86.1u.86.01h.5y.04d.85.1x.86.01g.5y.04c.86.1y.86.01f.5y.04b.85.112.85.01e.5y.04a.86.112.86.01d.5y.049.85.116.85.01c.5y.048.86.116.86.01b.5y.047.85.11a.85.01a.5y.046.86.11a.86.019.5y.045.85.11e.85.018.5y.044.86.11e.86.017.5y.043.85.11i.85.016.5y.042.86.11i.86.015.5y.041.85.11m.85.014.5y.81.01b.82u.11m.816.03.5y.8o.0n.82t.11q.817.5y.8p.0l.82u.11q.817.5y.8q.0j.82t.11u.815.5y.8r.0h.82u.11u.814.5z.11.8r.0f.85.15m.511.1o.85.0d.86.15s.5q.1t.85.0c.85.15u.5r.1t.85.0b.85.15u.5r.1t.85.0b.85.15u.5r.1u.85.0a.85.15u.5s.1t.85.0a.85.15u.5s.1s.85.0b.85.15u.5s.1s.85.0b.85.15u.5o.11.52.1u.85.0b.85.15t.5s.1r.86.0d.85.15s.5s.1r.85.0e.85.15s.5s.1r.85.0e.85.15s.5s.1r.85.0e.85.13n.21.124.5s.1r.85.0e.85.13m.23.123.5s.1r.85.0d.85.13m.25.122.5s.1r.86.0b.85.13m.27.121.5s.1t.85.0a.85.13l.29.11z.5t.1s.85.0b.85.13k.2b.11z.5r.1t.85.0b.85.13k.2c.11x.5t.1s.85.0b.85.13j.2d.11y.5s.1s.85.0b.85.13i.2f.11x.5s.1s.85.0b.85.13h.2h.11w.5s.1s.85.0b.85.13g.2j.11v.5s.1s.85.0b.85.13f.2l.11u.5s.1s.85.0b.85.139.3w.11p.5s.1s.85.0b.85.139.34.71.31.71.31.71.3j.71.33.11p.5s.1s.85.0b.85.139.3w.11p.5r.1t.85.0b.85.139.31.72.31.71.3p.71.31.11p.5r.1u.85.0a.85.139.32.71.3t.11p.52.13.55.11.56.12.51.13.53.1u.85.0a.85.13a.71.3u.71.21.11s.52.12.51.11c.85.08.85.13b.3w.22.139.85.07.85.13a.21.3w.23.138.85.07.85.139.22.38.76.34.76.38.23.138.85.07.85.138.23.36.78.34.78.36.24.137.85.07.85.137.24.36.78.34.78.36.25.136.85.07.85.136.25.36.78.34.78.36.26.135.85.07.85.135.26.31.71.34.78.34.78.36.27.134.85.06.85.135.27.36.78.34.78.36.28.134.85.04.85.136.27.37.77.34.78.36.29.134.85.03.85.135.28.36.78.34.78.36.2a.133.85.03.85.134.29.36.78.34.78.36.2b.132.85.03.85.133.2a.3w.2c.131.85.03.85.132.2b.3u.71.31.2d.130.85.03.85.131.2c.3w.2e.12z.85.03.85.130.2d.3w.2f.12y.85.03.85.12z.2e.36.78.34.78.36.2f.12y.85.03.85.12y.2f.37.77.34.77.37.2g.12x.85.03.85.12x.2g.36.78.34.78.36.2h.12w.85.02.86.12w.2h.36.78.34.78.36.2i.12v.86.01.84.12y.2h.36.78.34.78.36.2j.12w.89.12x.2i.36.78.34.78.36.2k.12v.89.12w.2j.36.78.34.78.36.2l.12u.89.12v.2k.37.77.34.78.36.2m.12t.89.12u.2l.3o.71.37.2n.12s.89.12t.2m.3w.2o.12r.89.12s.2n.3w.2p.12q.89.12r.2o.3w.2q.12p.89.12q.2p.32.71.3r.71.31.2r.12o.89.12p.2q.3w.2r.12o.89.12p.22e.12n.89.12o.22g.12m.89.12n.22i.12l.89.12m.22k.12k.89.12l.22m.12j.89.12k.22o.12j.86.17u.85.17u.85.17u.85.17u.85.17u.85.17u.85.17u.85.17u.85.17u.85.17u.85.17u.87.17r.88.17q.89.226.13g.224.84.02.83.226.13g.224.83.04.84.224.13g.222.84.06.83.25.3c.21n.13g.21l.3d.24.83.08.88.3b.21n.13g.21l.3c.87.0h.3b.21n.13g.21l.3c.0o.3b.21n.13g.21l.3c.0o.3b.21n.13g.21l.3c.0o.3b.21n.13g.21l.3c.0o.3b.21n.13g.21l.3c.0o.3b.21n.12.33b.13.21l.3c.0o.3b.21p.33b.21o.3c.0o.3b.21p.33b.21o.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.28.33b.28.317.29.3c.0o.3b.2a.317.29.3e.2h.31j.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.31j.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.31j.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.31j.2g.3e.2a.317.29.3c.0o.3b.2a.3e.71.32.72.38.72.3e.29.3e.2h.31j.2g.3e.2a.3d.72.38.72.32.72.3e.29.3c.0o.3b.2a.38.7b.37.78.39.29.3e.2h.36.416.37.22.7d.21.3e.2a.38.78.37.7b.39.29.3c.0o.3b.2a.38.7c.36.78.39.29.3e.2h.36.416.37.27.74.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.36.78.39.29.3e.2h.36.416.37.27.74.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.73.21.79.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.7d.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.25.76.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.25.76.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.25.76.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.25.76.25.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.23.7c.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.23.7a.23.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.7c.22.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.7a.21.71.22.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.3a.79.36.78.3a.29.3e.2h.36.416.37.23.7a.23.3e.2a.3a.77.36.79.3b.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.23.7a.23.3e.2a.3o.71.3i.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.23.7a.23.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.23.7a.23.3e.2a.317.29.3c.0o.3b.2a.3a.7a.35.78.3a.29.3e.2h.36.416.37.22.76.21.73.21.72.21.3e.2a.39.78.36.79.3b.29.3c.0o.3b.2a.39.7b.35.78.3a.29.3e.2h.36.416.37.22.76.21.73.21.72.21.3e.2a.39.78.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.76.21.76.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.23.77.21.72.23.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.31.71.33.79.39.29.3e.2h.36.416.37.22.7c.22.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.31.71.33.79.39.29.3e.2h.36.416.37.23.79.24.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.71.21.77.22.72.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.22.71.2a.72.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.24.72.21.78.21.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.416.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.411.72.43.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.410.73.43.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7c.35.79.39.29.3e.2h.36.4v.76.45.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.38.7b.36.79.39.29.3e.2h.36.4v.76.45.37.2g.3e.2a.38.79.36.7b.39.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.4z.71.46.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.4z.73.44.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.4z.74.43.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.2a.317.29.3e.2h.36.416.37.2g.3e.2a.317.29.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0o.3b.21q.3e.2h.36.416.37.2g.3e.21q.3c.0m.61.3c.21q.3e.2h.36.416.37.2g.3e.21q.3d.0l.61.3c.21q.3e.2h.36.416.37.2g.3e.21q.3d.0l.61.3c.21q.3e.2h.36.416.37.2g.3e.21q.3d.0l.61.3c.21q.3e.2h.36.416.37.2g.3e.21q.3d.0j.63.3c.61q.3e.6h.37.615.37.6g.3e.61q.3c.63.0h.64.3b.61q.3e.6h.37.615.37.6g.3e.61q.3b.64.0h.65.38.61s.3e.6j.32.61e.31.6g.3e.61s.38.65.0h.65.38.61s.3e.62g.3e.61s.38.65.0h.625.3e.62g.3e.625.0h.625.3e.62g.3e.625.0h.627.3b.62h.3c.627.0h.627.3b.62h.3c.627.0h.627.3c.62g.3c.627.0h.627.3c.62h.3b.627.0h.627.3c.62h.3b.627.0h.627.3c.62h.3b.627.0h.627.3a.62k.3a.627.0h.627.3a.62k.3a.627.0h.629.38.62l.37.629.0h.67i.0h.67i.0h.67i.0h.67i.0h.67i.0h.67i.0i.67g.0k.67e.02k.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04j.63g.04l.63c.04n.63c.05c.61y.061.61y.061.61y.061.61y.061.61y.062.61x.063.61u.066.61t.0j1";
     // v0.181: the material layers (each = the house picture of a Gemini variant, only inside its part's zone)
     const EXT_LAYER_B64 = {
-      roof_slate: "@16:6",
-      roof_shingles: "@16:7",
-      roof_thatch: "@16:8",
-      walls_walnut: "@16:9",
-      walls_white: "@16:10",
-      walls_fieldstone: "@16:11",
-      walls_brick: "@16:12",
-      door_sage: "@16:13",
-      door_navy: "@16:14",
-      door_oak: "@16:15",
-      door_red: "@16:16",
+      roof_slate: "",
+      roof_shingles: "",
+      roof_thatch: "",
+      walls_walnut: "",
+      walls_white: "",
+      walls_fieldstone: "",
+      walls_brick: "",
+      door_sage: "",
+      door_navy: "",
+      door_oak: "",
+      door_red: "",
     };
     // ---- v0.180/v0.181: the house OUTSIDE (his wish: "customise anything in it, professionally, so we change the house as we want, and beat
     // Stardew by far"). v0.180 recoloured each part by code - he refused it: "no robotic random colours, a change that looks NATURAL".
@@ -10221,7 +10224,7 @@
   /* v0.82: CLOUDS - the shadows of the clouds on the land (they were plain ovals). One big seamless picture of the sky (1280 x 960,
      made by tools/build_clouds.py): irregular cumulus clouds with billowing edges and scraps that broke off. It drifts over the farm
      with the wind. The edge of a shadow is soft (the sun is not a point): 8 bands of whole pixels, so it stays pixel art. */
-  const CLOUDS_B64 = "@17:0";
+  const CLOUDS_B64 = "@15:6";
   const CLOUDS = (() => {
     const TW = 1280, TH = 960;
     const WIND = { x: 8.5, y: 2.2 };                       // px a second
@@ -10256,7 +10259,7 @@
   /* v0.85: BANKS - what lives along the water: clumps of reeds and cattails swaying in the wind (a gust walks through them), stones
      the current breaks on, stones along the shore, round lily leaves with their blossoms in the quiet water. Pictures: tools/build_banks.py;
      the stones are the forest's. Own RNG, so it is the same river every time. */
-  const BANKS_B64 = "@17:1";
+  const BANKS_B64 = "@16:0";
   const BANKS = (() => {
     const RW = 44, RH = 56, FR = 12, LEAF = [[0, 21, 14], [22, 17, 12], [40, 17, 12], [58, 13, 10], [72, 11, 9]], FLOWERS = [[84, 13, 9], [98, 13, 9]];
     let sheet = null;
@@ -10621,8 +10624,8 @@
     return { leafMask, sunAt, drawTree, air, tick, gustAt: gust, size: () => cache.size, setSnap: (f) => { SNAP_OK = f; }, _gust: () => { if (!speed) next = 0; return leaves.length; } };
   })();
 
-  const TROUT_B64 = "@17:2";   // v0.125: assets/lake/leap/trout_leap_sheet.png
-  const LAKE_B64 = "@17:3";
+  const TROUT_B64 = "@16:1";   // v0.125: assets/lake/leap/trout_leap_sheet.png
+  const LAKE_B64 = "@16:2";
   const LAKE_CELLS = {"dead1":[0,0,66,93,55,85],"dead2":[67,0,53,77,20,71],"dead3":[121,0,46,60,8,55],"post_lamp":[168,0,18,37,4,35],"boat":[77,94,63,22,31,20],"post":[210,94,9,18,4,16],"frog1":[103,119,11,8,5,6],"frog2":[115,119,11,8,5,6],"frog3":[127,119,15,7,7,5],"leaf00":[143,119,3,3,1,1],"leaf01":[147,119,4,3,1,1],"leaf02":[152,119,3,3,1,1],"leaf10":[156,119,3,3,1,1],"leaf11":[160,119,4,3,1,1],"leaf12":[165,119,3,3,1,1],"leaf20":[169,119,3,3,1,1],"leaf21":[173,119,4,3,1,1],"leaf22":[178,119,3,3,1,1],"leaf30":[182,119,3,3,1,1],"leaf31":[186,119,4,3,1,1],"leaf32":[191,119,3,3,1,1]};   // tools/build_lake.py: x, y, w, h, anchor
   /* v0.104: LAKELIFE - the forest lake's own things (dead trees, the jetty's posts and lantern, the boat) and all that moves there */
   const LAKELIFE = (() => {
@@ -11722,32 +11725,37 @@
   // Stage 1 (his choice, 15% of the week left): side view only, facing right in the sheet (left = mirrored): 8 walk frames (video
   // 1000150604, loop 202-224 of 25 frames) + 1 standing frame, 46x35, feet at (23, 33), tools/build_dog.py (scale 0.04777 = 30 px tall).
   // He follows the farmer ON THE FARMER'S OWN PATH (a trail of his steps), so he never cuts through fences, water or the house.
-  const DOG_BLACK_SIDE_B64 = "@17:4";
+  const DOG_BLACK_SIDE_B64 = "@16:3";
   // v0.190 (his note: "the way it follows the farmer is not professional; that calm walk is how a dog walks ALONE"): a real dog keeps up
   // with a walking man at a TROT (mouth open, panting), runs when he runs (the run sheet comes next), and only WALKS calmly when he is
   // rested and just adjusting his place. Trot: video 1000150610 (loop 159-180 of 24 frames, frame 0 = standing and panting), 48x35, feet (24, 33).
-  const DOG_BLACK_TROT_B64 = "@17:5";
+  const DOG_BLACK_TROT_B64 = "@16:4";
   // v0.191: the RUN (gallop), video 1000150611 (loop 217-233 of 18 frames), 54x35, feet (27, 33), same scale 0.04777
-  const DOG_BLACK_RUN_B64 = "@17:6";
+  const DOG_BLACK_RUN_B64 = "@16:5";
   // v0.193 SITTING: 6 frames sitting down + 8 frames sitting (loop). Panting: video 1000150616 (down 26-51, loop 96-118 of 25 frames),
   // 48x36 feet (24, 34); mouth closed (rested): video 1000150605 (down 28-53, loop 81-99 of 21; that video's dog is 5% smaller, so scale
   // 0.05016), 48x35 feet (24, 33). Both placed on the trot's anchor (tools/dog_clip.py), so standing -> sitting never jumps.
-  const DOG_BLACK_SITPANT_B64 = "@17:7";
-  const DOG_BLACK_SIT_B64 = "@17:8";
+  const DOG_BLACK_SITPANT_B64 = "@16:6";
+  const DOG_BLACK_SIT_B64 = "@16:7";
   // v0.223 HIS QUIET MOMENTS (his five videos of 2026-12-23, prompts 7-11): he breathes while he stands (panting after a run, calmly when rested, now and then
   // an ear moves), sniffs the ground, lies down, sleeps. All cut by tools/dog_rest.py on the trot's own anchor. Each = a way in (backwards: the way out) + loops [first, how many].
-  const DOG_BLACK_STANDPANT_B64 = "@17:9";
-  const DOG_BLACK_STANDCALM_B64 = "@17:10";
-  const DOG_BLACK_LIE_B64 = "@17:11";
-  const DOG_BLACK_SNIFF_B64 = "@17:12";
-  const DOG_BLACK_SLEEP_B64 = "@18:0";
+  const DOG_BLACK_STANDPANT_B64 = "@16:8";
+  const DOG_BLACK_STANDCALM_B64 = "@16:9";
+  const DOG_BLACK_LIE_B64 = "@16:10";
+  const DOG_BLACK_SNIFF_B64 = "@16:11";
+  const DOG_BLACK_SLEEP_B64 = "@16:12";
   // v0.224 HIS FRONT VIEW (his four videos of 2026-12-23 23:23-23:34, prompts 12-15): trot, run (two leaps), standing and panting, sitting down and panting.
   // Cut by tools/dog_front.py on the side view's scale. Still to come: the calm walk (prompt 16), so a dog that walks calmly or rests with his mouth closed is still seen from the side.
-  const DOG_BLACK_FRONT_WALK_B64 = "@18:1";
-  const DOG_BLACK_FRONT_TROT_B64 = "@18:2";
-  const DOG_BLACK_FRONT_RUN_B64 = "@18:3";
-  const DOG_BLACK_FRONT_STANDPANT_B64 = "@18:4";
-  const DOG_BLACK_FRONT_SITPANT_B64 = "@18:5";
+  const DOG_BLACK_BACK_RUN_B64 = "@16:13";
+  const DOG_BLACK_BACK_SIT_B64 = "@16:14";
+  const DOG_BLACK_BACK_WALK_B64 = "@16:15";
+  const DOG_BLACK_BACK_TROT_B64 = "@16:16";
+  const DOG_BLACK_BACK_STAND_B64 = "@16:17";
+  const DOG_BLACK_FRONT_WALK_B64 = "@17:0";
+  const DOG_BLACK_FRONT_TROT_B64 = "@17:1";
+  const DOG_BLACK_FRONT_RUN_B64 = "@17:2";
+  const DOG_BLACK_FRONT_STANDPANT_B64 = "@17:3";
+  const DOG_BLACK_FRONT_SITPANT_B64 = "@17:4";
   // v0.193 THE DOG'S BRAIN (his order: "behaviour must be realistic, no boring repetition; he is not a machine following at the same
   // distance"). Three moods: FOLLOW (on the farmer's trail, never through fences or water), REST (stands, looks at him, sits down, pants,
   // closes his mouth once rested) and WANDER (when the farmer stays still a long time: calm walks to spots near him, pauses, comes back).
@@ -11764,19 +11772,24 @@
                 lie: { b64: DOG_BLACK_LIE_B64, FW: 56, FH: 35, AX: 28, AY: 33, ms: 150, way: 10, L: [[10, 16]] },
                 sniff: { b64: DOG_BLACK_SNIFF_B64, FW: 48, FH: 35, AX: 24, AY: 33, ms: 125, way: 9, L: [[9, 20]] },
                 sleep: { b64: DOG_BLACK_SLEEP_B64, FW: 56, FH: 30, AX: 28, AY: 28, ms: 230, way: 8, L: [[8, 14]] },
+                brun: { b64: DOG_BLACK_BACK_RUN_B64, FW: 24, FH: 35, AX: 12, AY: 33, n: 16 },
+                bsit: { b64: DOG_BLACK_BACK_SIT_B64, FW: 32, FH: 38, AX: 16, AY: 34, ms: 125, way: 12, down: 1.3, L: [[12, 32]] },
+                bwalk: { b64: DOG_BLACK_BACK_WALK_B64, FW: 16, FH: 35, AX: 8, AY: 33, n: 8 },      // v0.241, b...: seen from behind
+                btrot: { b64: DOG_BLACK_BACK_TROT_B64, FW: 18, FH: 36, AX: 9, AY: 33, n: 16 },
+                bst: { b64: DOG_BLACK_BACK_STAND_B64, FW: 22, FH: 35, AX: 11, AY: 33, ms: 131, L: [[0, 30]] },
                 fwalk: { b64: DOG_BLACK_FRONT_WALK_B64, FW: 22, FH: 36, AX: 11, AY: 33, n: 8 },      // v0.240: the calm walk; picture 8 = he stands, mouth closed
                 ftrot: { b64: DOG_BLACK_FRONT_TROT_B64, FW: 20, FH: 36, AX: 10, AY: 33, n: 8 },      // f...: seen from the front
                 frun: { b64: DOG_BLACK_FRONT_RUN_B64, FW: 22, FH: 37, AX: 11, AY: 34, n: 16 },
                 fstp: { b64: DOG_BLACK_FRONT_STANDPANT_B64, FW: 22, FH: 36, AX: 11, AY: 33, ms: 128, L: [[0, 26]] },
                 fsitp: { b64: DOG_BLACK_FRONT_SITPANT_B64, FW: 30, FH: 36, AX: 15, AY: 33, ms: 127, way: 8, L: [[8, 38]] } };
-    const FRONT = ['fwalk', 'ftrot', 'frun', 'fstp', 'fsitp'], hasFront = () => FRONT.every((k) => G[k].img);
+    const FRONT = ['fwalk', 'ftrot', 'frun', 'fstp', 'fsitp'], hasFront = () => FRONT.every((k) => G[k].img), BACK = ['bwalk', 'btrot', 'brun', 'bst', 'bsit'], hasBack = () => BACK.every((k) => G[k].img);
     const NW = 8, NT = 6, CLOSE = 24, PANT_S = 20, DOWN_S = { sit: 0.6, lie: 1.3, sniff: 1.0 }, NOD_S = 1.4, BEHIND = 30, SEEN = 61;      // BEHIND, SEEN: coming toward us behind the farmer he keeps this much more distance, and never comes nearer than SEEN, or the farmer would hide him
     const rnd = (a, b) => a + Math.random() * (b - a);
     let trail = [], dc = 0, fx = 0, fy = 0, turnT = 0, fv = 0, px0 = 0, py0 = 0, clock = 0, wob = Math.random() * 9;
     const d = { x: 0, y: 0, face: 'right', v: 0, anim: 0, gait: 'stand', moving: false, pant: 0, placed: false,
                 mood: 'follow', pose: 'stand', poseT: 0, gap: 44, gapT: 0, stopT: 0, nextSniff: rnd(10, 22), walkT: 0,
                 restT: 0, sitAt: 2, wanderAt: 15, wt: null, pauseT: 0, sitT: 0,
-                act: 'sit', plan: 'sit', rests: 0, napAt: 1e9, nap: 0, napOn: false, napT: 0, nosed: false, then: null, inT: 0, idleT: 0, cl: 0, front: false };   // act: what he goes down for; nap: 0 awake .. 1 asleep; front: he is seen from the front (he comes toward us)
+                act: 'sit', plan: 'sit', rests: 0, napAt: 1e9, nap: 0, napOn: false, napT: 0, nosed: false, then: null, inT: 0, idleT: 0, cl: 0, front: false, back: false };   // act: what he goes down for; nap: 0 awake .. 1 asleep; front: he is seen from the front (he comes toward us)
     for (const k in G) LATER.add(() => { let u = null; try { u = IMG(G[k].b64); } catch (e) { console.error(e); return; }
       const im = new Image(); im.onload = () => { G[k].img = im; }; im.src = u; });
     function restart() { const p = PLAYER.state; trail = [{ x: d.x, y: d.y, c: 0 }, { x: p.x, y: p.y, c: Math.max(0.01, Math.hypot(p.x - d.x, p.y - d.y)) }]; dc = 0; }
@@ -11792,26 +11805,28 @@
         if (Math.hypot(x - d.x, y - d.y) > 18 && free(x, y) && lineFree(d.x, d.y, x, y)) return { x, y }; }
       return null;
     }
+    const downS = () => d.back && d.act === 'sit' ? G.bsit.down : DOWN_S[d.act];      // v0.242: from behind he sits down slower, as in the video
     // going down / getting up take DOWN_S; asleep he wakes first; he must be standing before he moves
-    function down(act) { d.act = G[act].img ? act : 'sit'; if (d.act !== 'sit' || d.pant <= 0) d.front = false; d.pose = 'down'; d.poseT = 0; d.sitT = 0; }
+    function down(act) { d.act = G[act].img ? act : 'sit'; if (d.act !== 'sit' || d.pant <= 0) d.front = false; if (d.act !== 'sit') d.back = false; d.pose = 'down'; d.poseT = 0; d.sitT = 0; }
     function stand() {
       if (d.nap > 0) { d.napOn = false; return false; }
-      if (d.pose === 'sitting' || d.pose === 'down') { d.poseT = d.pose === 'down' ? DOWN_S[d.act] - d.poseT : 0; d.pose = 'up'; } return d.pose === 'stand'; }
+      if (d.pose === 'sitting' || d.pose === 'down') { d.poseT = d.pose === 'down' ? downS() - d.poseT : 0; d.pose = 'up'; } return d.pose === 'stand'; }
     // the first rest: mostly he sits; the longer the farmer stays (and by night), the likelier he lies down; lying long enough he falls asleep
     function rest() {
       const night = CLOCK.isNight(), n = d.rests++; fx = fy = 0; d.mood = 'rest'; d.restT = 0; d.plan = Math.random() < (night ? 0.85 : n > 0 ? 0.65 : 0.12) ? 'lie' : 'sit';
       const naps = d.plan === 'lie' && Math.random() < (night ? 1 : 0.6); d.napAt = naps ? (night ? rnd(6, 16) : rnd(18, 38)) : 1e9;
       d.sitAt = d.plan === 'lie' ? rnd(2, 6) : rnd(0.8, 4.5); d.wanderAt = d.plan === 'sit' ? rnd(12, 26) : naps ? d.napAt + (night ? rnd(200, 400) : rnd(50, 120)) : rnd(25, 50); }
     function quiet(dt) {   // the clocks of lying, sleeping and standing
-      if (d.pose === 'down' || d.pose === 'up') { d.poseT += dt * (d.pose === 'up' ? 1.2 : 1); if (d.poseT >= DOWN_S[d.act]) { d.pose = d.pose === 'down' ? 'sitting' : 'stand'; d.poseT = 0; d.idleT = 0; d.cl = 0; } }
+      if (d.pose === 'down' || d.pose === 'up') { d.poseT += dt * (d.pose === 'up' ? 1.2 : 1); if (d.poseT >= downS()) { d.pose = d.pose === 'down' ? 'sitting' : 'stand'; d.poseT = 0; d.idleT = 0; d.cl = 0; } }
       if (d.pose === 'sitting') d.sitT += dt; else d.napOn = false;
       if (d.napOn) { d.nap = Math.min(1, d.nap + dt / NOD_S); if (d.nap === 1) d.napT += dt; } else { d.nap = Math.max(0, d.nap - dt / (NOD_S * 0.7)); d.napT = 0; }
       if (d.pose !== 'stand' || d.moving) { d.idleT = 0; d.cl = 0; }
-      else { d.idleT += dt; const S = G.stc, len = S.L[d.cl][1] * S.ms / 1000; if (d.pant <= 0 && !d.front && d.idleT >= len) { d.idleT -= len; d.cl = Math.random() < 0.25 ? 1 : 0; } }
+      else { d.idleT += dt; const S = G.stc, len = S.L[d.cl][1] * S.ms / 1000; if (d.pant <= 0 && !d.front && !d.back && d.idleT >= len) { d.idleT -= len; d.cl = Math.random() < 0.25 ? 1 : 0; } }
     }
     function look(px) {   // standing he turns to the farmer; toward us only while he pants (from the front he has no closed mouth yet)
       if (d.pose !== 'stand') return; const ax = Math.abs(px - d.x), dy = PLAYER.state.y - d.y;
-      if (d.front ? dy < ax * 0.7 && ax > 14 : (d.pant > 0 && hasFront() && dy > 20 && dy > ax * 1.7)) d.front = !d.front;
+      if (d.front ? dy < ax * 0.7 && ax > 14 : (d.pant > 0 && hasFront() && dy > 20 && dy > ax * 1.7)) { d.front = !d.front; if (d.front) d.back = false; }
+      if (d.back ? -dy < ax * 0.7 && ax > 14 || dy > 20 : (!d.front && hasBack() && dy < -20 && -dy > ax * 1.7)) d.back = !d.back;      // the farmer is above him: we see him from behind
       if (ax > 14) d.face = px > d.x ? 'right' : 'left'; }
     function update(dt) {
       if (!d.placed) place();
@@ -11891,7 +11906,8 @@
       d.moving = d.v > 3;
       if (d.moving) {   // which side of him we see: from the front when he comes mostly downward; not to and fro on a slanting way
         const want = (onTrail || d.mood === 'wander') && hasFront() && fy > 10 && (d.front ? fy > Math.abs(fx) * 0.9 : fy > Math.abs(fx) * 1.5);
-        if (want === d.front) turnT = Math.min(0, turnT + dt); else if (!onTrail || (turnT += dt) > 0.1) { d.front = want; turnT = -0.45; }      // having turned he keeps to it for a moment
+        const wantB = !want && (onTrail || d.mood === 'wander') && hasBack() && fy < -10 && -fy > Math.abs(fx) * (d.back ? 0.9 : 1.5);
+        if (want === d.front && wantB === d.back) turnT = Math.min(0, turnT + dt); else if (!onTrail || (turnT += dt) > 0.1) { d.front = want; d.back = wantB; turnT = -0.45; }      // having turned he keeps to it for a moment
       } else turnT = Math.min(0, turnT + dt);
       if (!d.moving) d.gait = 'stand';
       else if (G.run.img && (d.gait === 'run' ? d.v > 92 : d.v > 112)) d.gait = 'run';
@@ -11902,13 +11918,14 @@
     }
     // the picture now
     function frame() {
-      if (d.moving) { const F = d.front && G['f' + d.gait]; return F ? [F, Math.floor(d.anim) % F.n] : [G[d.gait], Math.floor(d.anim) % NW]; }
+      if (d.moving) { const F = d.front ? G['f' + d.gait] : d.back && (G['b' + d.gait] || G.btrot); return F ? [F, Math.floor(d.anim) % F.n] : [G[d.gait], Math.floor(d.anim) % NW]; }
       if (d.pose !== 'stand') {
-        const sit = d.act === 'sit', S = d.front ? G.fsitp : sit ? (d.pant > 0 && G.sitp.img ? G.sitp : G.sit) : G[d.act], way = S.way || NT, n = S.L ? S.L[0][1] : NW;
-        if (S.img && d.pose !== 'sitting') { const k = Math.min(way - 1, Math.floor(d.poseT / DOWN_S[d.act] * way)); return [S, d.pose === 'down' ? k : way - 1 - k]; }
+        const sit = d.act === 'sit', S = d.back && sit ? G.bsit : d.front ? G.fsitp : sit ? (d.pant > 0 && G.sitp.img ? G.sitp : G.sit) : G[d.act], way = S.way || NT, n = S.L ? S.L[0][1] : NW;
+        if (S.img && d.pose !== 'sitting') { const k = Math.min(way - 1, Math.floor(d.poseT / downS() * way)); return [S, d.pose === 'down' ? k : way - 1 - k]; }
         if (S.img && d.nap > 0 && G.sleep.img) { const Z = G.sleep; return d.nap < 1 ? [Z, Math.min(Z.way - 1, Math.floor(d.nap * Z.way))] : [Z, Z.L[0][0] + Math.floor(d.napT * 1000 / Z.ms) % Z.L[0][1]]; }
         if (S.img) return [S, way + Math.floor(d.sitT * 1000 / S.ms) % n];
       }
+      if (d.back) return [G.bst, Math.floor(d.idleT * 1000 / G.bst.ms) % G.bst.L[0][1]];
       if (d.front && d.pant <= 0) { if (d.idleT < 0.6) return [G.fwalk, G.fwalk.n]; d.front = false; }      // calm he stands a moment as he came, then turns to the side (no video of calm standing from the front yet)
       if (d.front) return [G.fstp, Math.floor(d.idleT * 1000 / G.fstp.ms) % G.fstp.L[0][1]];
       const P = d.pant > 0 ? G.stp : G.stc; if (!P.img) return [d.pant > 0 && G.trot.img ? G.trot : G.walk, NW];
@@ -11918,9 +11935,9 @@
     function draw(g, cx, cy, lift) {
       let [S, k] = frame(); if (!S.img) { S = G.walk; k = NW; }
       const x = Math.round(d.x - cx), y = Math.round(d.y - cy) - lift;
-      const lay = d.act !== 'lie' || d.pose === 'stand' ? 0 : d.pose === 'sitting' ? 1 : d.pose === 'down' ? d.poseT / DOWN_S.lie : 1 - d.poseT / DOWN_S.lie, w = (d.front ? 8 : 12) + Math.round(10 * Math.max(0, Math.min(1, lay)));
+      const lay = d.act !== 'lie' || d.pose === 'stand' ? 0 : d.pose === 'sitting' ? 1 : d.pose === 'down' ? d.poseT / DOWN_S.lie : 1 - d.poseT / DOWN_S.lie, w = (d.front || d.back ? 8 : 12) + Math.round(10 * Math.max(0, Math.min(1, lay)));
       g.fillStyle = 'rgba(20, 30, 15, 0.22)'; g.fillRect(x - w, y - 1, w * 2, 2); g.fillRect(x - w + 3, y - 2, w * 2 - 6, 4);
-      if (d.front || d.face === 'right') { g.drawImage(S.img, k * S.FW, 0, S.FW, S.FH, x - S.AX, y - S.AY, S.FW, S.FH); return; }
+      if (d.front || d.back || d.face === 'right') { g.drawImage(S.img, k * S.FW, 0, S.FW, S.FH, x - S.AX, y - S.AY, S.FW, S.FH); return; }
       g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(S.img, k * S.FW, 0, S.FW, S.FH, -S.AX, -S.AY, S.FW, S.FH); g.restore();
     }
     function serialize() { return d.placed ? { x: Math.round(d.x * 10) / 10, y: Math.round(d.y * 10) / 10, face: d.face } : null; }
@@ -12345,8 +12362,25 @@
         hg.drawImage(off, 0, 0, W * S, H * S);
         base = h;
       }
+      // v0.243, the light version: the same picture made in 36 small pieces, one a frame (all at once it stopped the game for a third of a second)
+      const NP = 6; let job = null, part = null;
+      function begin() {
+        const h = document.createElement('canvas'); h.width = CONFIG.WORLD_W * S; h.height = CONFIG.WORLD_H * S; const g = h.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+        if (base) g.drawImage(base, 0, 0); else { g.fillStyle = '#5f7a34'; g.fillRect(0, 0, h.width, h.height); }
+        job = { g, k: 0 }; base = h;
+      }
+      function piece(tod) {
+        const w = CONFIG.WORLD_W / NP, h = CONFIG.WORLD_H / NP, x = job.k % NP * w, y = Math.floor(job.k / NP) * h;
+        if (!part) { part = document.createElement('canvas'); part.width = w; part.height = h; }
+        const g = part.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, w, h);
+        const sv = [ctx, viewW, viewH, camX, camY];
+        ctx = g; viewW = w; viewH = h; camX = x; camY = y; SNAP = true;
+        try { render(0.6, tod, false); } finally { [ctx, viewW, viewH, camX, camY] = sv; SNAP = false; }
+        job.g.drawImage(part, x * S, y * S, w * S, h * S); if (++job.k === NP * NP) job = null;
+      }
       function ensure(tod) {
-        const now = performance.now(), sg = signature();
+        const now = performance.now(), sg = signature() + (LIGHT ? '|' + LATER.ready() : '');      // light: taken again once all pictures are there
+        if (LIGHT) { if (job) piece(tod); else if (!base || (sg !== sig && now - snapT > 4000)) { sig = sg; snapT = now; begin(); } return; }
         if (!base || (sg !== sig && now - snapT > 4000)) { snapshot(tod); sig = sg; snapT = now; }
       }
       // --- markers (pixel shapes with a dark outline, so they read on any ground) ---
@@ -13017,19 +13051,19 @@
      water play until their files come). */
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
-  SND_LIB.night_crickets = "@18:6";
+  SND_LIB.night_crickets = "@18:0";
   // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
-  SND_LIB.frog = "@19:0";
+  SND_LIB.frog = "@18:1";
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
-  SND_LIB.river = "@19:1";
-  SND_LIB.river_mouth = "@20:0";
+  SND_LIB.river = "@19:0";
+  SND_LIB.river_mouth = "@19:1";
   // v0.119: the lake - Pixabay (freesound_community #59256, gentle lapping close to the bank), one natural 45 s loop (v0.120: 69-114 s, the calm part without the low knocks)
-  SND_LIB.lake = "@21:0";
-  SND_LIB.trees = "@22:0";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
+  SND_LIB.lake = "@20:0";
+  SND_LIB.trees = "@20:1";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
   // v0.136: rain - Pixabay boons_freak #188158 (steady heavy rain outdoors, 4-44 s; the few sharp ticks lowered) / freesound_community #29298
   // (rain on a window, heard from inside: the rain on the coop roof, 5-27 s; its 60 Hz hum and low rumble filtered out)
-  SND_LIB.rain = "@23:0";
-  SND_LIB.rain_on_coop_roof = "@24:0";
+  SND_LIB.rain = "@20:2";
+  SND_LIB.rain_on_coop_roof = "@20:3";
   // v0.119: lake_lap removed (the user: bad, not in harmony with the game - 20 single laps at random sounded broken)
   // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
   const AMBIENCE = (() => {
@@ -13112,7 +13146,7 @@
       return { g, lp, pan };
     }
     const used = {}, keyOf = new WeakMap(); let gcT = 0;
-    const buf = (key) => { if (!SND_LIB[key]) return null; used[key] = gT; const b = AUDIO.sampleBuf('amb_' + key, SND_LIB[key]); if (b) keyOf.set(b, key); return b; };
+    const buf = (key) => { if (!SND_LIB[key] || (PF && PF.here && !PF.here(SND_LIB[key]))) return null; used[key] = gT; const b = AUDIO.sampleBuf('amb_' + key, SND_LIB[key]); if (b) keyOf.set(b, key); return b; };
     const BIG = ['night_crickets', 'day_meadow', 'wind', 'rain', 'river', 'river_mouth', 'lake', 'trees', 'rain_on_coop_roof'];   // v0.118: 40 s loops (15 MB each, decoded): freed after 40 s unheard
 
     const live = {};
@@ -13288,7 +13322,7 @@
   /* v0.227: UI - the look of all buttons, bars and frames (his orders of 2026-12-24). It draws them as true pixel pictures and lays them under the page's own buttons, so a button of any
      size, new ones too, has the same wood, corners and light. v0.234: the windows too (WIN the board of a window, TRAY its sunken beds, SLOT the squares). A new kind of button = one more selector in BOX or DISC.
      Also here: the player's name (tap the board beside his picture), the bar of the day's energy (full until its rules are settled with the farming), the bag and its window. */
-  const UI_BAG_B64 = "@24:1";      // his own bag (Gemini, assets/ui/bag_v1_1000153325.jpg, tools/ui_bag.py): 22 x 26
+  const UI_BAG_B64 = "@17:5";      // his own bag (Gemini, assets/ui/bag_v1_1000153325.jpg, tools/ui_bag.py): 22 x 26
   const UI = (() => {
     const $ = (i) => document.getElementById(i); let U = 1.5;            // U: css px of one art pixel = a whole number of the screen's own pixels, so every pixel is even on every phone
     function unit() { const d = window.devicePixelRatio || 1, big = Math.min(innerWidth, innerHeight) >= 600 ? 2 : 1.45; U = Math.max(1, Math.round(big * d)) / d; document.body.style.setProperty('--u', U + 'px'); }
@@ -13619,7 +13653,7 @@
       if (started) return;
       // v0.153: still preparing pictures -> wait here (button shows LOADING n%), then open the farm smooth from the first second
       const b = document.getElementById('btn-enter');
-      if (!LATER.ready() && !(waitFrom && performance.now() - waitFrom > 25000)) {   // never more than 25 s, whatever happens
+      if (!LIGHT && !LATER.ready() && !(waitFrom && performance.now() - waitFrom > 25000)) {   // never more than 25 s, whatever happens
         AUDIO.unlock(); if (!waitFrom) waitFrom = performance.now();
         if (!waitT) waitT = setInterval(() => { if (LATER.ready() || performance.now() - waitFrom > 25000) { clearInterval(waitT); waitT = null; enterFarm(); } else b.textContent = 'LOADING ' + LATER.progress() + '%'; }, 120);
         b.textContent = 'LOADING ' + LATER.progress() + '%';
@@ -13630,7 +13664,7 @@
       document.getElementById('title-overlay').classList.add('hidden');
       document.getElementById('hud').classList.add('visible');
       INPUT.updateTouchVisibility(true);
-      showZoneToast('WELCOME TO PIXEL FARM');
+      if (!LIGHT) showZoneToast('WELCOME TO PIXEL FARM');
     }
 
     function bindUI() {
@@ -13794,7 +13828,7 @@
       LATER.add(() => WATER.start());
       requestAnimationFrame((ts) => { frame(ts); LATER.go(); });
       window.PF_UP = 1;
-      if (window.PF_ENTER) enterFarm();   // v0.67: ENTER was tapped while the farm was still loading
+      if (window.PF_ENTER || LIGHT) { enterFarm(); if (LIGHT) for (const n of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(n, () => AUDIO.unlock(), { capture: true, once: true }); }      // the browser gives sound only after the first touch   // v0.67: ENTER was tapped while the farm was still loading
     }
 
     return { boot, started: () => started, showToast: showZoneToast, save: saveGame };
