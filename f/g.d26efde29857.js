@@ -9778,7 +9778,7 @@
     const busy = () => st.mountPhase !== 'none' || PATHS.active() || FENCES.active() || PLOW.active() || GATECLIP.active() || COOPDOOR.active() || HOUSE.active();
     const list = {
       ride: {
-        id: 'ride-btn', labels: { ride: ['RIDE'], off: ['GET', 'OFF'] }, calm: 'off',
+        id: 'ride-btn', labels: { ride: ['RIDE'], off: ['OFF'] }, calm: 'off',
         now: () => busy() ? null : (st.mounted ? 'off' : (RIDE.near() && !BASKET.inHand() ? 'ride' : null)),   // v0.89: not with the basket
         run: () => RIDE.toggle()
       },
@@ -9788,7 +9788,7 @@
         run: null   // PLOW listens to its own button
       },
       door: {
-        id: 'door-btn', labels: { open: ['OPEN', 'GATE'], close: ['CLOSE', 'GATE'], enter: ['ENTER', 'COOP'], house: ['ENTER', 'HOUSE'], exit: ['EXIT'] }, calm: 'exit',
+        id: 'door-btn', labels: { open: ['OPEN'], close: ['CLOSE'], enter: ['ENTER'], house: ['ENTER'], exit: ['EXIT'] }      /* v0.239: one plain word on every button (his word 05:59) */, calm: 'exit',
         now: () => {
           if (COOPDOOR.inside()) return COOPROOM.phase() === 'free' ? 'exit' : null;
           if (HOUSE.visible()) return HOUSE.phase() === 'free' && !HOUSE.panelOpen() ? 'exit' : null;   // v0.146
@@ -9801,17 +9801,17 @@
         run: (k) => { if (k === 'open' || k === 'close') { if (RIDE.atGate()) RIDE.toggleGate(); else FENCES.toggleGate(); } else if (k === 'house' || HOUSE.visible()) HOUSE.toggle(); else COOPDOOR.toggle(st); }
       },
       basket: {   // v0.89
-        id: 'basket-btn', labels: { take: ['TAKE', 'BASKET'], put: ['PUT', 'DOWN'], collect: ['COLLECT'], full: ['BASKET', 'FULL'] }, calm: 'full',
+        id: 'basket-btn', labels: { take: ['TAKE'], put: ['PUT'], collect: ['PICK'], full: ['FULL'] }, calm: 'full',
         now: () => busy() && !COOPDOOR.inside() ? null : BASKET.now(),
         run: (k) => BASKET.run(k)
       },
       furn: {   // v0.146: inside the house
-        id: 'furn-btn', labels: { furn: ['FURNI-', 'TURE'] }, calm: 'furn',
+        id: 'furn-btn', labels: { furn: ['DECOR'] }, calm: 'furn',
         now: () => HOUSE.visible() && HOUSE.phase() === 'free' && !HOUSE.panelOpen() ? 'furn' : null,
         run: () => HOUSE.openPanel()
       },
       style: {   // v0.180: in front of the house, outside: STYLE HOUSE
-        id: 'style-btn', labels: { style: ['STYLE', 'HOUSE'] }, calm: 'style',
+        id: 'style-btn', labels: { style: ['STYLE'] }, calm: 'style',
         now: () => !busy() && !st.mounted && !HOUSE.extOpen() && HOUSE.canStyle(st) ? 'style' : null,
         run: () => HOUSE.openExt()
       },
@@ -12448,13 +12448,12 @@
         }
         actors(g, 0, 0, 2.2 * clamp(k / 1.5, 1, 2), time);
       }
-      function setOpen(v) {   // v0.227: it grows out of the small map (or its button) and goes back into it; no list of signs beside it any more
+      function setOpen(v) {   // v0.237 (his word 05:36): it appears and goes in its own place, quick and soft; it no longer grows out of the small map
         v = !!v; if (v === open) return; open = v;
-        const F = big.querySelector('.bm-frame'), mini = document.getElementById('minimap-wrap'), from = () => { const a = (mini.offsetWidth ? mini : document.getElementById('btn-map')).getBoundingClientRect(), b = F.getBoundingClientRect(); return 'translate(' + (a.left + a.width / 2 - b.left - b.width / 2) + 'px, ' + (a.top + a.height / 2 - b.top - b.height / 2) + 'px) scale(' + a.width / b.width + ', ' + a.height / b.height + ')'; };
+        const F = big.querySelector('.bm-frame'), off = { transform: 'scale(0.95)', opacity: 0 }, on = { transform: 'none', opacity: 1 }, dim = [{ backgroundColor: 'rgba(10, 6, 3, 0)' }, { backgroundColor: 'rgba(10, 6, 3, 0.6)' }];
         F.getAnimations().concat(big.getAnimations()).forEach((a) => a.cancel());
-        const dim = [{ backgroundColor: 'rgba(10, 6, 3, 0)' }, { backgroundColor: 'rgba(10, 6, 3, 0.6)' }];
-        if (open) { big.classList.add('open'); F.animate([{ transform: from() }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.04)' }); big.animate(dim, { duration: 280 }); bigC.focus?.(); }
-        else { big.animate(dim.slice().reverse(), { duration: 200 }); F.animate([{ transform: 'none' }, { transform: from() }], { duration: 200, easing: 'ease-in' }).onfinish = () => { if (!open) big.classList.remove('open'); }; }
+        if (open) { big.classList.add('open'); F.animate([off, on], { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' }); big.animate(dim, { duration: 180 }); }
+        else { big.animate(dim.slice().reverse(), { duration: 130, fill: 'forwards' }); F.animate([on, off], { duration: 130, easing: 'ease-in', fill: 'forwards' }).onfinish = () => { if (open) return; big.classList.remove('open'); F.getAnimations().concat(big.getAnimations()).forEach((a) => a.cancel()); }; }
       }
       document.getElementById('minimap-wrap').addEventListener('click', () => setOpen(true));
       document.getElementById('bm-close').addEventListener('click', (e) => { e.stopPropagation(); setOpen(false); });
@@ -13291,7 +13290,7 @@
     const $ = (i) => document.getElementById(i); let U = 1.5;            // U: css px of one art pixel = a whole number of the screen's own pixels, so every pixel is even on every phone
     function unit() { const d = window.devicePixelRatio || 1, big = Math.min(innerWidth, innerHeight) >= 600 ? 2 : 1.45; U = Math.max(1, Math.round(big * d)) / d; document.body.style.setProperty('--u', U + 'px'); }
     const FRAME = '#portrait-frame, #minimap-wrap, .bm-frame';          // a picture in a frame
-    const BOX = '#hud-zone-pill, #hud-eggs, #hud-name, #zone-toast, .hud-btn, #bm-close, #plow-panel, #erase-panel, #path-panel, #fence-panel, .plow-chip, .plow-act, .path-mat, .fence-arrow';
+    const BOX = '#hud-zone-pill, #hud-eggs, #hud-name, #zone-toast, .hud-btn, #plow-panel, #erase-panel, #path-panel, #fence-panel, .plow-chip, .plow-act, .path-mat, .fence-arrow';
     const DISC = '.touch-circle-btn', ONE = '#joy-knob', RING = '#joy-base';
     const K = { o: '#3a2215', h: '#97663f', f: '#6e4429', g: '#663e25', d: '#50301d', bed: '#38200f', bar: ['#efcf80', '#d6a147', '#a5732f'], bolt: ['#fbe7a6', '#eebc4c'] };
     let name = '', energy = 1, spot = null; const made = new Map();
@@ -13302,7 +13301,7 @@
     const L = '#3a2215', S = '#4c2d1b', P = '#9b6a43', Q = '#8b5c39', GO = '#f2c14e', CHOSEN = { rings: [L, L, GO], f: '#865634', br: S };
     const LN = '#5a4019', SQ = [];                                      // the light window: SQ = square corners
     const WINDOWS = [
-      ['.bw', { c: [1], rings: ['#a0683f', '#83492a', '#4e2b12'], f: '#f6e0b5' }], ['.bag-cell.sel, #name-in', { c: SQ, rings: [LN], f: '#fcebc4' }], ['.bag-cell, #bag-pv, #bag-close', { c: SQ, rings: [LN], f: '#dcc496' }], ['#name-ok', { c: SQ, rings: [LN], f: K.bar[1], tl: K.bar[0], br: K.bar[2] }],
+      ['.bw', { c: BEND, rings: [K.o, K.f, K.o], wood: 2, f: '#f6e0b5' }], ['.bag-cell.sel, #name-in', { c: SQ, rings: [LN], f: '#fcebc4' }], ['.bag-cell, #bag-pv, .x-close', { c: SQ, rings: [LN], f: '#dcc496' }], ['.kb-key.down', { c: SQ, rings: [LN], f: '#fcebc4' }], ['.kb-key', { c: SQ, rings: [LN], f: '#dcc496', tl: '#eddab0', br: '#c0a470' }], ['#name-ok', { c: SQ, rings: [LN], f: K.bar[1], tl: K.bar[0], br: K.bar[2] }],
       ['.fp-box, #seed-bar, #paint-bar, #place-bar', { c: BEND, rings: [L, L, S, S, L], f: '#6e4429', g: '#663e25' }],
       ['.fp-slot.sel, .fp-sec.on, .fp-cat.on, .ex-card.sel', CHOSEN],
       ['.fp-main', { c: CUT, rings: [Q, Q], f: '#5b3720', g: '#55331d', tl: S }], ['.fp-info', { c: CUT, rings: [Q, Q], f: '#5b3720', g: '#55331d', tl: '#87593a', br: S }],
@@ -13318,7 +13317,7 @@
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) D[y * w + x] = ins(x, y) ? 9 : 0;
       for (let k = 1; k <= n; k++) { const N = D.slice(); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(x, y) === 9 && WAYS4.some(([a, b]) => at(x + a, y + b) === k - 1)) N[y * w + x] = k; D = N; }
       const G = q.g ? grain(w, h) : null, rim = (x, y) => at(x, y) === n;
-      return canvas(w, h, (x, y) => { const k = at(x, y); return !k ? 0 : k < 9 ? q.rings[k - 1] : q.br && (rim(x, y + 1) || rim(x + 1, y)) ? q.br : q.tl && (rim(x, y - 1) || rim(x - 1, y)) ? q.tl : G && G.has(y * w + x) ? q.g : q.f; });
+      return canvas(w, h, (x, y) => { const k = at(x, y); return !k ? 0 : k === q.wood ? (at(x, y - 1) === k - 1 ? K.h : at(x, y + 1) === k - 1 ? K.d : K.f) : k < 9 ? q.rings[k - 1] : q.br && (rim(x, y + 1) || rim(x + 1, y)) ? q.br : q.tl && (rim(x, y - 1) || rim(x - 1, y)) ? q.tl : G && G.has(y * w + x) ? q.g : q.f; });
     }
     const disc = (w) => (x, y) => Math.hypot(x + 0.5 - w / 2, y + 0.5 - w / 2) <= w / 2;
     function grain(w, h) {                                              // short lines of wood all over the board (his word 02:20), quiet; the same for a size every time
@@ -13394,7 +13393,14 @@
         G.append(d); }
       const t = L[sel], P = $('bag-pv'); P.textContent = ''; if (t) P.append(big(t.pic, 48)); $('bag-name').textContent = t ? t.name : 'EMPTY'; $('bag-n').textContent = t ? 'X' + t.n : '';
     }
-    // v0.236: the compass, 23 x 27, for both maps: a wooden ring, a dark face, a star with the north in red, the N on its own little board
+    // v0.237: the small map's north sign, 9 x 12: a red arrow over the N, nothing more, so that it never hides the map (his word 05:36)
+    function sign(A) {                                                 // the signs that lie on the small map: light pixels with one dark line round them
+      const k = { r: '#f5704a', d: '#c9402a', n: '#ffeec4' }, on = (x, y) => A[y] && A[y][x] && A[y][x] !== '.';
+      return canvas(9, A.length, (x, y) => on(x, y) ? k[A[y][x]] : [-1, 0, 1].some((a) => [-1, 0, 1].some((b) => on(x + a, y + b))) ? K.o : 0);
+    }
+    function north() { const c = sign(['.........', '....r....', '...rrd...', '..rrrdd..', '.........', '.........', '..n...n..', '..nn..n..', '..n.n.n..', '..n..nn..', '..n...n..', '.........']); c.className = 'px-north'; return c; }
+    const away = () => sign(['.........', '...nnnn..', '.....nn..', '....n.n..', '...n..n..', '..n......', '.........']);      // the small map goes away, up to its corner
+    // v0.236: the compass, 23 x 27, for the big map: a wooden ring, a dark face, a star with the north in red, the N on its own little board
     function compass() {
       const c = document.createElement('canvas'), n = 23, m = 11, cy = 15; c.width = n; c.height = n + 4; c.className = 'px-compass'; const g = c.getContext('2d'), R = (x, y, w, h, k) => { g.fillStyle = k; g.fillRect(x, y, w, h); };
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const d = Math.hypot(x - m, y - m); if (d <= 11.4) R(x, y + 4, 1, 1, d > 10.3 ? K.o : d > 9.3 ? (y < 7 ? K.h : y > 15 ? K.d : K.f) : d > 8.4 ? K.o : K.bed); }
@@ -13420,8 +13426,22 @@
     function openBag() { AUDIO.playClothRustle(); sel = 0; drawBag(); open('bag-panel', true); }
     const opened = () => $('bag-panel').classList.contains('show') || $('name-panel').classList.contains('show');
     function open(id, v) { $(id).classList.toggle('show', v); document.body.classList.toggle('fp-open', v); }
-    function askName() { const i = $('name-in'); i.value = name; open('name-panel', true); i.focus(); }
-    function closeAll() { open('bag-panel', false); open('name-panel', false); $('name-in').blur(); }
+    // v0.237: the name is written with the game's own small keyboard, letters only; the phone's keyboard never comes (his word 05:36). On a computer its keys write too
+    let typed = '', hold = 0;
+    const show1 = () => { $('name-in').textContent = typed; }, write = (k) => { typed = k === 'DEL' ? typed.slice(0, -1) : (typed + k).slice(0, 12); show1(); };
+    function keyboard() {
+      const B = $('name-kb'), up = () => { clearTimeout(hold); B.querySelectorAll('.down').forEach((b) => b.classList.remove('down')); };
+      ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM<'].forEach((q) => { const row = document.createElement('div'); row.className = 'kb-row'; B.append(row);
+        for (const ch of q) { const b = document.createElement('button'), k = ch === '<' ? 'DEL' : ch; b.type = 'button'; b.className = 'kb-key' + (k === 'DEL' ? ' wide' : ''); b.setAttribute('aria-label', k === 'DEL' ? 'Delete' : k);
+          if (k === 'DEL') b.innerHTML = '<svg viewBox="0 0 11 7" shape-rendering="crispEdges"><path d="M3 0h1v7h-1zM2 1h1v5h-1zM1 2h1v3h-1zM0 3h11v1h-11z"/></svg>'; else b.textContent = k;
+          b.addEventListener('pointerdown', (e) => { e.preventDefault(); up(); b.classList.add('down'); write(k); if (k === 'DEL') { const again = () => { write(k); hold = setTimeout(again, 90); }; hold = setTimeout(again, 420); } });
+          row.append(b); } });
+      window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+      window.addEventListener('keydown', (e) => { if (!$('name-panel').classList.contains('show')) return; e.stopImmediatePropagation(); if (e.key === 'Enter') { e.preventDefault(); named(); } else if (e.key === 'Escape') closeAll(); else if (e.key === 'Backspace') { e.preventDefault(); write('DEL'); } else if (/^[a-z]$/i.test(e.key) && !e.ctrlKey && !e.metaKey) write(e.key.toUpperCase()); }, true);
+    }
+    const named = () => { setName(typed); closeAll(); GAME.save(); };
+    function askName() { typed = name.toUpperCase(); show1(); open('name-panel', true); }
+    function closeAll() { open('bag-panel', false); open('name-panel', false); clearTimeout(hold); }
 
     LATER.add(() => { let u; try { u = IMG(UI_BAG_B64); } catch (e) { console.error(e); return; }
       const im = new Image(), c = $('bag-pic'); im.onload = () => { c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); }; im.src = u; });
@@ -13434,9 +13454,8 @@
       document.querySelectorAll(ALL).forEach(watch);
       new MutationObserver((l) => { for (const m of l) { if (m.type === 'attributes') { if (m.target._w) paint(m.target); } else for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.matches(ALL)) watch(n); n.querySelectorAll(ALL).forEach(watch); } } }).observe($('stage'), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
       $('hud-name').addEventListener('click', () => { AUDIO.unlock(); askName(); });
-      const done = () => { setName($('name-in').value); closeAll(); GAME.save(); };
-      $('name-ok').addEventListener('click', done); for (const k of ['keydown', 'keyup', 'keypress']) $('name-in').addEventListener(k, (e) => { e.stopPropagation(); if (k === 'keydown' && e.key === 'Enter') done(); if (k === 'keydown' && e.key === 'Escape') closeAll(); });
-      $('minimap-wrap').append(compass()); document.querySelector('.bm-frame').append(compass());
+      keyboard(); $('name-ok').addEventListener('click', named);
+      $('minimap-wrap').append(north()); $('mm-min').append(away()); document.querySelector('.bm-frame').append(compass());
       bindBag(); new ResizeObserver(() => { if (!spot) placeBag(); }).observe($('hud-zone-pill'));
       $('bag-close').addEventListener('click', closeAll); for (const p of ['bag-panel', 'name-panel']) $(p).addEventListener('pointerdown', (e) => { if (e.target.id === p) closeAll(); });
       setName(name); repaint(); placeBag(); window.addEventListener('resize', () => { unit(); repaint(); placeBag(); });
