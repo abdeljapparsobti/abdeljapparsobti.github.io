@@ -10576,6 +10576,7 @@
       // how far each pixel is from the trunk (0..3): leaves right against it barely move, so nothing tears where wood meets leaves
       const D = new Uint8Array(w * h).fill(3); for (let i = 0; i < w * h; i++) if (T[i]) D[i] = 0;
       for (let r = 1; r < 3; r++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (D[i] <= r) continue; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const X = x + u, Y = y + v; if (X >= 0 && Y >= 0 && X < w && Y < h && D[Y * w + X] === r - 1) D[i] = r; } }
+      if (s._still) { out.fill(0); D.fill(0); }      // v0.263 (his order: "branches without leaves never move"): the evening light still falls on it, the wind never stirs it
       return { d, L: out, D, w, h };
     }
     // a picture's 18 frames are made a few at a time (never a stall when one walks into the woods); until then it is drawn still
@@ -11595,14 +11596,14 @@
   const WINTER_MAP = {"house|snow":[0,0,282,230,2,2],"house|light":[283,0,259,226,10,2],"jetty|snow":[543,0,148,169,0,6],"jetty|light":[692,0,143,150,2,11],"fl_pine_big3|snow":[836,0,63,128,4,0],"fl_birch_big2|bare":[900,0,97,127,1,4],"fl_pine_big2|snow":[0,231,79,127,2,0],"fl_birch_big1|bare":[80,231,76,127,1,4],"fl_pine_big1|snow":[157,231,63,127,4,0],"fl_maple_big3|bare":[221,231,90,126,5,2],"fl_maple_big1|bare":[312,231,77,126,4,2],"fl_birch_big2|snow":[390,231,90,125,8,2],"fl_willow1|bare":[481,231,104,124,1,2],"fl_oak_big2|bare":[586,231,91,124,3,4],"fl_oak_big3|bare":[678,231,71,124,3,2],"fl_birch_big3|bare":[750,231,60,124,0,3],"fl_oak_try1|bare":[811,231,149,123,7,6],"fl_oak_big1|bare":[0,359,95,123,3,3],"fl_willow1|snow":[96,359,93,122,7,0],"fl_maple_big2|bare":[190,359,85,121,4,6],"fl_oak_big2|snow":[276,359,85,120,4,4],"fl_oak_big3|snow":[362,359,70,120,4,3],"fl_birch_big3|snow":[433,359,59,117,1,7],"fl_oak_big1|snow":[493,359,90,112,7,9],"fl_maple_mid3|bare":[584,359,56,112,4,1],"fl_pine_mid3|snow":[641,359,63,107,4,0],"coop|snow":[705,359,142,106,0,15],"fl_pine_mid2|snow":[848,359,57,106,4,0],"coop|light":[0,483,122,105,14,16],"fl_birch_big1|snow":[123,483,68,105,5,21],"fl_pine_mid1|snow":[192,483,59,105,5,0],"fl_maple_mid2|bare":[252,483,73,104,6,4],"fl_maple_big2|snow":[326,483,70,104,13,20],"fl_oak_try1|snow":[397,483,131,103,15,17],"fl_oak_mid3|bare":[529,483,65,101,2,3],"fl_oak_mid2|bare":[595,483,90,100,2,4],"fl_oak_mid1|bare":[686,483,74,100,2,4],"fl_birch_mid3|bare":[761,483,77,99,1,3],"fl_maple_big1|snow":[839,483,72,98,7,27],"fl_birch_mid1|bare":[912,483,61,98,0,3],"fl_birch_mid2|bare":[0,589,61,98,1,2],"fl_oak_mid1|snow":[62,589,67,97,8,3],"fl_maple_mid1|bare":[130,589,85,96,7,3],"fl_willow2|bare":[216,589,69,94,1,2],"fl_oak_mid2|snow":[286,589,90,93,2,8],"fl_willow2|snow":[377,589,61,91,8,1],"fl_oak_mid3|snow":[439,589,59,91,6,10],"fl_maple_mid2|snow":[499,589,59,89,12,16],"fl_maple_big3|snow":[559,589,66,85,20,40],"fl_birch_mid1|snow":[626,589,56,85,3,11],"sbridge|snow":[683,589,220,80,15,0],"fl_birch_mid2|snow":[904,589,59,80,2,16],"fl_birch_small1|bare":[964,589,34,80,2,1],"fl_maple_mid1|snow":[0,688,90,79,4,17],"fl_birch_mid3|snow":[91,688,62,78,8,19],"fl_pine_small1|snow":[154,688,42,72,3,0],"fl_oak_small2|bare":[197,688,39,72,3,3],"fl_maple_mid3|snow":[237,688,38,72,13,38],"fl_pine_small3|snow":[276,688,32,72,2,0],"fl_oak_small1|bare":[309,688,38,70,3,5],"fl_oak_small3|bare":[348,688,56,68,2,3],"fl_oak_small2|snow":[405,688,28,68,6,2],"fl_birch_small2|bare":[434,688,48,66,2,4],"fl_oak_small1|snow":[483,688,38,66,3,6],"fl_birch_small1|snow":[522,688,34,66,2,10],"fl_birch_small3|bare":[557,688,46,65,1,2],"fl_willow3|bare":[604,688,43,62,1,0],"fl_pine_small2|snow":[648,688,23,62,3,0],"fl_maple_small1|bare":[672,688,31,60,3,4],"fl_maple_small2|bare":[704,688,54,59,3,5],"fl_birch_small2|snow":[759,688,47,58,2,7],"fl_maple_small3|bare":[807,688,33,58,2,6],"sbridge|light":[0,768,220,55,15,-1],"fl_bush_white|bare":[221,768,64,55,3,-4],"fl_oak_small3|snow":[286,768,50,55,5,13],"fl_birch_small3|snow":[337,768,41,55,5,7],"fl_young_pine|bare":[379,768,36,53,0,0],"fl_bush_berry1|bare":[416,768,62,52,4,-5],"fl_young_maple|bare":[479,768,31,52,4,3],"fl_young_birch|bare":[511,768,30,52,1,3],"fl_bush_green1|bare":[542,768,55,51,4,-4],"fl_bush_yellow|bare":[598,768,55,50,3,-5],"fl_young_oak|bare":[654,768,29,50,2,2],"fl_bush_berry2|bare":[684,768,49,48,3,-5],"fl_maple_small2|snow":[734,768,38,48,10,14],"fl_bush_white|snow":[773,768,62,46,4,2],"fl_fern_full|bare":[836,768,58,46,1,3],"fl_bush_berry1|snow":[895,768,58,45,6,-2],"fl_bush_green1|snow":[954,768,52,45,6,-1],"fl_bush_yellow|snow":[0,824,53,42,4,0],"fl_bush_berry2|snow":[54,824,47,41,5,-1],"fl_young_pine|snow":[102,824,31,41,2,0],"fl_young_birch|snow":[134,824,11,40,10,11],"fl_bush_green2|bare":[146,824,41,38,4,-4],"fl_willow3|snow":[188,824,27,36,8,0],"fl_fern_wide|bare":[216,824,57,35,1,2],"fl_young_maple|snow":[274,824,17,33,11,17],"fl_bush_green2|snow":[292,824,39,30,5,-1],"fl_young_oak|snow":[332,824,24,30,7,15],"fl_maple_small3|snow":[357,824,17,30,12,32],"fl_fern_full|snow":[375,824,54,28,3,8],"fl_rock_big1|snow":[430,824,29,27,1,0],"fl_root_upturned|snow":[460,824,28,27,2,2],"fl_rock_big6|snow":[489,824,31,26,3,0],"fl_stump_broken|snow":[521,824,21,25,2,0],"fl_stump|snow":[543,824,32,24,4,-2],"fl_rock_big2|snow":[576,824,22,23,4,0],"fl_fern_wide|snow":[599,824,42,22,6,5],"fl_maple_small1|snow":[642,824,29,22,7,18],"fl_fern_small|bare":[672,824,34,21,-3,5],"fl_log_hollow|snow":[707,824,23,18,1,-1],"fl_rock_big5|snow":[731,824,28,15,2,0],"fl_rock_big4|snow":[760,824,29,13,5,0],"fl_log_mossy|snow":[790,824,25,13,2,0],"fl_rock_big3|snow":[816,824,36,12,4,0],"fl_fern_small|snow":[853,824,21,12,4,4],"fl_branch|snow":[875,824,10,8,0,1],"fl_pebbles|snow":[886,824,9,7,1,-1],"fl_rock_moss|snow":[896,824,11,5,1,-1],"fl_rock_cracked|snow":[908,824,10,5,1,-1],"fl_rock_pair_grass|snow":[919,824,8,4,1,3],"fl_rock_round|snow":[928,824,6,4,1,-1],"fl_rock_wet_dark|snow":[935,824,9,3,1,0],"fl_rock_mossy_fern|snow":[945,824,7,3,2,0],"fl_rock_mossy|snow":[953,824,7,3,1,0],"fl_rock_sandy|snow":[961,824,7,3,1,0],"fl_rock_flat|snow":[969,824,6,3,1,0],"fl_rock_pebbles4|snow":[976,824,6,3,1,-1],"fl_rock_pointed|snow":[983,824,4,3,2,-1]};
   /* v0.261: SNOW - THE WINTER (his order of 2026-12-25: "bring the snow over in a style that fits the world, professional and warm"). Nothing of the summer is replaced: winter is a
      second state of the same world. Two numbers rule it: w (0 summer .. 1 winter, slow) and amt (how much snow lies, 0 .. 1). It snows, amt grows; it thaws, amt falls; every picture follows.
-     - the ground: pieces of 96 px. The painted ground below shows through; its grass turns straw. Snow lies first in the hollows and between the blades, last on the roads, under the crowns and
-       where people and animals tread. Five steps of colour, light from the upper left, the lit side warm.
+     - the ground: pieces of 96 px. v0.264 (his word: patches of different size, raised, not sharp, the land stays visible; drawn as in Gemini's ground_patches_1000154278.jpg): the snow lies in
+       cushions, large ones first, some middle, few small. One smooth field over the whole world says where; more snow = every cushion grows outwards and neighbours join; never more than two thirds.
      - trees, bushes, rocks...: the leafless and the snow layers drawn in Gemini (assets/trees/winter, packed by tools/winter_web.py); less snow = each heap shrunk to its core; two patterns a kind.
      - what has no layer of its own (fences, haystacks, the boat, dead trees): a cap of snow on whatever lies open to the sky, by the same rule of colours.
      - air: slow flakes in three depths, breath, snow slipping off a branch in a gust, footprints that fill again, the windows' light on the snow. */
   const SNOW = (() => {
-    const CH = 96, LV = 28, SURF = CONFIG.SURF, W = CONFIG.WORLD_W, H = CONFIG.WORLD_H, S = () => PIXEL_ATLAS.sprites;
-    const TONE = [[178, 195, 224], [205, 217, 236], [221, 229, 242], [234, 238, 245], [246, 244, 243]];      // ground snow, shade -> light (the lit side a little warm)
+    const CH = 96, LV = 40, SURF = CONFIG.SURF, W = CONFIG.WORLD_W, H = CONFIG.WORLD_H, S = () => PIXEL_ATLAS.sprites;
+    const TONE = [[203, 217, 238], [222, 233, 247], [230, 238, 249], [238, 243, 251], [250, 252, 255]];      // ground snow, shade -> light (the lit side a little warm)
     const WHITE = [250, 252, 255], PALE = [222, 233, 247], BLUE = [176, 196, 226], RIM = [92, 112, 156];         // snow on things, as in the pictures
     const STRAW = [[66, 60, 40], [88, 79, 49], [112, 100, 60], [136, 122, 73], [160, 144, 88], [184, 167, 108]];
     const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -11619,10 +11620,10 @@
       else if (amt < 0.04) w = Math.max(0, w - dt / 6);                                   // first the snow goes, then it turns green
       if (goal !== null) { const d = goal - amt, s = dt * 0.13; if (Math.abs(d) <= s) { amt = goal; goal = null; } else amt += Math.sign(d) * s; }
       else if (!on) amt = Math.max(0, amt - dt / 8);
-      else amt = clamp(amt + fall * dt / (first > 0 ? 95 : 190) - (fall < 0.05 && amt > 0.3 ? dt / 2600 : 0) - rain * dt / 90, 0, 1);
+      else amt = clamp(amt + fall * dt / (first > 0 ? 75 : 190) - (fall < 0.05 && amt > 0.3 ? dt / 2600 : 0) - rain * dt / 90, 0, 1);
       if (w > 0.02) tracks(dt);
     }
-    function season(v) { on = v; quick = false; goal = null; if (v) { load(); if (amt < 0.1) { amt = 0.02; } first = 75; } else { force = false; first = 0; } }
+    function season(v) { on = v; quick = false; goal = null; if (v) { load(); if (amt < 0.1) { amt = 0.02; } first = 60; } else { force = false; first = 0; } }
     const wants = () => force || first > 0;
     const depth = () => amt * w;
 
@@ -11641,55 +11642,74 @@
           if (!c) continue; for (let j = Math.floor((c[1] - c[2]) / CH); j <= Math.floor((c[1] + c[2]) / CH); j++) for (let i = Math.floor((c[0] - c[2]) / CH); i <= Math.floor((c[0] + c[2]) / CH); i++) { const k = j * 100 + i; if (!crowns.has(k)) crowns.set(k, []); crowns.get(k).push(c); } } }
       return crowns.get(Math.floor(Y / CH) * 100 + Math.floor(X / CH)) || [];
     }
+    // where the snow stays lying: a smooth field, so every border is one soft line. Large slow shapes rule it (two noises, turned and bent, so nothing runs along the picture's axes), a little of a finer one gives bays and a few small cushions
+    function raw(x, y) {
+      const bx = (vnoise(x + 1500, y + 300, 110) - 0.5) * 44, by = (vnoise(x + 200, y + 1900, 110) - 0.5) * 34, X = x + bx, Y = (y + by) * 1.42;
+      const N = (a, b, s) => (vnoise(a, b, s) + vnoise(a + s * 0.5 + 400, b + s * 0.5 + 800, s)) * 0.5;      // two grids, half a step apart: round shapes, no corners
+      return N(X * 0.8 + Y * 0.6 + 3000, Y * 0.8 - X * 0.6 + 5000, 104) * 0.46 + N(X * 0.5 - Y * 0.87 + 7000, Y * 0.5 + X * 0.87 + 3000, 58) * 0.33 + N(X * 0.95 + Y * 0.3 + 900, Y * 0.95 - X * 0.3 + 4000, 36) * 0.2 + (vnoise(x + 60, y * 1.3 + 20, 9) - 0.5) * 0.014;
+    }
+    function less(x, y) {                                                                    // where it does not stay: roads, trodden earth, under crowns, at the water, on plowed land
+      x = clamp(Math.round(x), 0, W - 1); y = clamp(Math.round(y), 0, H - 1); const G = WORLD_GEN.groundAt(x, y); let q = 0.13 * (1 - sm(-10, 14, G.dr)) + G.worn * 0.05 + 0.5 * (1 - sm(0, 13, G.dw));
+      if (PATHS.at(x, y) > 1) q += 0.12; if (FARMLAND.isOn(Math.floor(x / FARMLAND.CW), Math.floor(y / FARMLAND.CH)) || WHEAT.inside(x, y)) q += 0.09;
+      for (const c of crownsNear(x, y)) { const e = Math.hypot((x - c[0]) / c[2], (y - c[1]) / (c[2] * 0.5)); if (e < 1.5) q += c[3] * 0.26 * (1 - sm(0.2, 1.5, e)); } return q;
+    }
+    let RANK = null; const cover = (a) => 0.67 * Math.pow(clamp(a, 0, 1), 0.72);           // how much of the land is white
+    function line(a) {                                                                        // the height of the field above which it lies, for this amount
+      if (!RANK) { const v = [], rnd = createRNG(26401); while (v.length < 6000) { const x = Math.floor(rnd() * W), y = Math.floor(rnd() * H); if (WORLD_GEN.getSurfaceType(x, y) !== SURF.WATER) v.push(raw(x, y)); } RANK = v.sort((p, q) => p - q); }
+      if (a < 0.015) return 9; return RANK[clamp(Math.floor((1 - cover(a)) * 6000), 0, 5999)];
+    }
+    // a small bare hole in the middle of the snow looks like an eye: it is closed (looked for on the coarse map of the world, once for each amount)
+    let HQ = -1, HM = null;
+    function holes(q) {
+      if (HQ === q) return HM; coarse(); const n = W / FK, m = H / FK, h = line(q / LV), M = new Uint8Array(n * m), seen = new Uint8Array(n * m), st = []; HQ = q; HM = M; if (h > 8) return M;
+      for (let i = 0; i < n * m; i++) { if (seen[i] || FT[i] > h) continue; const c = []; let wet = false; st.push(i); seen[i] = 1; while (st.length) { const k = st.pop(), x = k % n; if (c.length < 60) c.push(k); else wet = true; if (FT[k] === -9 || x === 0 || x === n - 1 || k < n || k >= n * m - n) { wet = true; } for (const [d, ok] of [[-1, x > 0], [1, x < n - 1], [-n, k >= n], [n, k < n * m - n]]) if (ok && !seen[k + d] && FT[k + d] <= h) { seen[k + d] = 1; st.push(k + d); } }
+        if (!wet) for (const k of c) for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const e = k + a + b * n; if (e >= 0 && e < n * m) M[e] = 1; } }
+      return M;
+    }
+    const closed = (M, x, y) => M[Math.floor(y / FK) * (W / FK) + Math.floor(x / FK)] === 1;
+    const covered = (x, y) => raw(x, y) - less(x, y) > line(amt) || closed(holes(Math.round(amt * LV)), x, y);
     function piece(i, j) { let g = half && half.k === j * 100 + i ? half.g : make(i, j), v; if (half && half.g === g) half = null; do v = g.next(); while (!v.done); return v.value; }
     let half = null;                                                                       // the piece being made ahead, a few rows a frame
     function* make(i, j) {
       const X = i * CH, Y = j * CH, n = CH * CH, c = cvs(CH, CH), g = c.getContext('2d', { willReadFrequently: true });
       g.drawImage(WORLD_GEN.getTerrainCanvas(), X, Y, CH, CH, 0, 0, CH, CH); PATHS.draw(g, X, Y, CH, CH); FARMLAND.draw(g, X, Y, CH, CH); WHEAT.drawSoil(g, X, Y, CH, CH);
-      const d = g.getImageData(0, 0, CH, CH).data, base = new Uint8ClampedArray(n * 3), T = new Float32Array(n), kind = new Uint8Array(n), tone = new Float32Array(n), bl = new Uint8Array(n);
-      const M = 26, D = new Float32Array(M * M), Wn = new Float32Array(M * M), hw = CH + 4, hh = new Float32Array(hw * hw);
-      for (let b = 0; b < M; b++) for (let a = 0; a < M; a++) { const x = clamp(X + a * 4, 0, W - 1), y = clamp(Y + b * 4, 0, H - 1), G = WORLD_GEN.groundAt(x, y); D[b * M + a] = TURF.density(x, y, G.dw, G.dr, G.farm, G.worn, 0); Wn[b * M + a] = Math.max(G.worn, G.farm * 0.35); }
+      const d = g.getImageData(0, 0, CH, CH).data, base = new Uint8ClampedArray(n * 3), T = new Float32Array(n), kind = new Uint8Array(n), tone = new Float32Array(n), M = 29, L = new Float32Array(M * M), F = new Float32Array(FW * FW);
+      for (let b = 0; b < M; b++) { if (b % 10 === 9) yield; for (let a = 0; a < M; a++) L[b * M + a] = less(X - FM + a * 4, Y - FM + b * 4); }
+      const RN = FW / 2 + 1, R = new Float32Array(RN * RN); for (let b = 0; b < RN; b++) { if (b % 12 === 11) yield; for (let a = 0; a < RN; a++) R[b * RN + a] = raw(X - FM + a * 2, Y - FM + b * 2); }
+      for (let y = 0; y < FW; y++) for (let x = 0; x < FW; x++) { const a = x >> 2, b = y >> 2, u = (x & 3) / 4, v = (y & 3) / 4, k = b * M + a, q = (L[k] * (1 - u) + L[k + 1] * u) * (1 - v) + (L[k + M] * (1 - u) + L[k + M + 1] * u) * v; const e = (y >> 1) * RN + (x >> 1), s = (x & 1) / 2, z = (y & 1) / 2; F[y * FW + x] = (R[e] * (1 - s) + R[e + 1] * s) * (1 - z) + (R[e + RN] * (1 - s) + R[e + RN + 1] * s) * z - q; }
       yield;
-      for (let y = 0; y < hw; y++) { if (y % 34 === 33) yield; for (let x = 0; x < hw; x++) { const x1 = X + x - 2, y1 = Y + y - 2; hh[y * hw + x] = vnoise(x1 + 300 + y1 * 0.4, y1 * 1.9 + 900, 52) * 0.7 + vnoise(x1 + 70 + y1 * 0.2, y1 * 1.7 + 41, 21) * 0.3; } }
-      const near = crownsNear(X, Y);
-      for (let y = 0; y < CH; y++) { if (y % 12 === 0) yield; for (let x = 0; x < CH; x++) {
+      for (let y = 0; y < CH; y++) for (let x = 0; x < CH; x++) {
         const k = y * CH + x, wx = X + x, wy = Y + y; if (wx >= W || wy >= H) { kind[k] = 9; continue; }
-        const sf = WORLD_GEN.getSurfaceType(wx, wy), r = d[k * 4], gg = d[k * 4 + 1], b = d[k * 4 + 2], lum = r * 0.3 + gg * 0.59 + b * 0.11;
-        const n1 = vnoise(wx + 517, wy * 1.35 + 210, 40) * 0.5 + vnoise(wx + 33, wy * 1.3 + 700, 15) * 0.32 + vnoise(wx + 88, wy * 1.2 + 15, 5) * 0.18;
-        if (sf === SURF.WATER) {
+        if (WORLD_GEN.getSurfaceType(wx, wy) === SURF.WATER) {
           if (FOREST_LAKE.still(wx, wy) < 0.3) { kind[k] = 9; continue; }
-          kind[k] = 1; T[k] = -WORLD_GEN.getWaterDist(wx, wy) / (4 + n1 * 21); tone[k] = vnoise(wx * 0.6 + wy * 0.9, wy * 1.8 - wx * 0.5 + 900, 7); if (T[k] > 1.2) kind[k] = 9; continue;
+          kind[k] = 1; T[k] = -WORLD_GEN.getWaterDist(wx, wy) / (4 + vnoise(wx + 517, wy * 1.35 + 210, 24) * 21); tone[k] = vnoise(wx * 0.6 + wy * 0.9, wy * 1.8 - wx * 0.5 + 900, 7); if (T[k] > 1.2) kind[k] = 9; continue;
         }
-        const m = Math.min(M - 1, (y + 2) >> 2) * M + Math.min(M - 1, (x + 2) >> 2), dens = D[m], worn = Wn[m], dr = WORLD_GEN.getRoadDist(wx, wy);
-        const own = PATHS.at(wx, wy) > 1, soil = FARMLAND.isOn(Math.floor(wx / FARMLAND.CW), Math.floor(wy / FARMLAND.CH));
-        let q = 0.05 + clamp((n1 - 0.24) / 0.52, 0, 1) * 0.4 + dens * 0.07 + worn * 0.17;
-        if (own) q += 0.24; else if (dr < 0) q += 0.12 + 0.16 * sm(0.35, 0.8, vnoise(wx + 5, wy + 9, 12)) + (dr < -5 && dr > -13 ? 0.1 : 0);      // the road is trodden: it is covered last
-        q += clamp((lum - 118) / 60, -0.6, 1) * (soil ? 0.2 : isGrass(r, gg, b) ? 0.11 : 0.05) + (hash2D(wx, wy) / 255 - 0.5) * 0.045;            // the tips of the blades and the ridges of a field stay out longest
-        if (sf === SURF.BANK) q += 0.3;
-        for (const c of near) { const e = Math.hypot((wx - c[0]) / c[2], (wy - c[1]) / (c[2] * 0.44)); if (e < 1.25) q += c[3] * (1 - sm(0.25, 1.25, e + (n1 - 0.5) * 0.7)); }
-        T[k] = q; const z = dull(r, gg, b, 0.62 + 0.34 * clamp((n1 - 0.3) * 2.6, 0, 1)); base[k * 3] = z[0]; base[k * 3 + 1] = z[1]; base[k * 3 + 2] = z[2];
-        const a = (y + 2) * hw + x + 2; tone[k] = 3.02 + (hh[a + hw * 2 + 2] - hh[a - hw * 2 - 2]) * 8.6 + (hh[a] - 0.5) * 0.6;
-        if (!own && !soil && dr > 2 && sf !== SURF.BANK) { const thin = TURF.blade(wx, wy, dens * 0.13); if (thin) bl[k] = (TURF.blade(wx, wy, dens * 0.035) ? 16 : 0) + 1 + clamp(Math.floor((thin[1] - 80) / 17), 0, 4); }
-      } }
-      const o = { X, Y, T, kind, tone, base, bl, cv: null, q: -1, use: t }; P.set(j * 100 + i, o); return o;
-    }
-    // one pixel: [r, g, b, a] at this amount of snow (a = amt)
-    function pix(p, k, a) {
-      const kd = p.kind[k]; if (kd === 9) return null; const T = p.T;
-      if (kd === 1) {                                                                          // ice, only along the shore of still water
-        const u = T[k] / Math.max(0.01, Math.pow(a, 0.7)); if (a < 0.12 || u > 1) return null; const s = p.tone[k]; return u > 0.88 ? [236, 245, 250, 235] : u < 0.2 + (s - 0.5) * 0.3 ? [224, 233, 244, 255] : s > 0.7 ? [222, 236, 245, 228] : s < 0.24 ? [168, 196, 218, 215] : [190, 213, 230, 220];
+        const z = dull(d[k * 4], d[k * 4 + 1], d[k * 4 + 2], 0.34); base[k * 3] = z[0]; base[k * 3 + 1] = z[1]; base[k * 3 + 2] = z[2];
       }
-      const e = a - T[k], b = k * 3; if (e < 0) { const sh = k >= CH && p.kind[k - CH] === 0 && a > T[k - CH] ? 0.84 : 1; return [p.base[b] * sh, p.base[b + 1] * sh, p.base[b + 2] * sh, 255]; }      // just below the edge of the snow: its thin shade
-      const x = k % CH, y = (k / CH) | 0, z = p.bl[k];
-      if (z && e < 0.62 && (z > 16 || e < 0.2)) { const c = STRAW[Math.min(5, (z & 15))]; return [c[0], c[1], c[2], 255]; }                   // a blade stands out of it
-      if (k + CH < T.length && a < T[k + CH]) return [...TONE[0], 255];                          // its lower lip
-      let v = p.tone[k]; if (k >= CH && a < T[k - CH]) v = Math.max(v, 3.6); if (e < 0.05) v = Math.min(v, 2.4) - 0.5; else if (e < 0.12) v -= 0.25;
-      if (e > 0.1 && v > 2 && v < 4 && hash2D(p.X + x + 7, p.Y + y + 3) === 9 && hash2D(p.X + x, p.Y + y) < 90) v = 4;                 // here and there a grain that glitters
-      const c = TONE[clamp(Math.floor(v), 0, 4)]; return [c[0], c[1], c[2], 255];
+      const o = { X, Y, T, kind, tone, base, F, cv: null, q: -1, use: t }; P.set(j * 100 + i, o); return o;
     }
+    const FM = 8, FW = CH + 16;                                                              // the field reaches 8 px over the piece's border: the sides and shadows of a cushion run on without a seam
+    const TOP = [251, 252, 255], SOFT = [241, 245, 252], DIP = [231, 239, 249], SIDE = [220, 231, 246], LOW = [180, 199, 228], BLADE = [[92, 108, 52], [126, 138, 72]];
+    // one pixel of a cushion or of the ground beside it; IN(x, y) = does snow lie there; wx, wy = its place in the world. null = bare ground without shadow
+    function cushion(IN, x, y, wx, wy, e) {
+      if (IN(x, y)) {
+        let dn = 1; while (dn < 9 && IN(x, y + dn)) dn++; const rt = !IN(x + 1, y) ? 1 : !IN(x + 2, y) ? 2 : 3, thick = IN(x, y - 8) ? 1 : 0;
+        if (dn <= 3 && vnoise(wx + 77, wy + 5, 15) > 0.7 && hash2D(wx, 7) < 120 && dn <= 1 + (hash2D(wx, 3) % 3)) return BLADE[dn === 1 ? 0 : 1];      // a few blades stand before its foot
+        if (dn <= 1 + thick) return LOW; if (rt === 1 && dn < 9 && !IN(x + 1, y + 1)) return LOW; if (dn <= 3 + thick * 2 || rt === 1) return SIDE; if (dn <= 5 + thick * 2 || rt === 2) return SOFT;
+        if (e < 0.035) return TOP; const z = vnoise(wx * 0.8 + wy * 0.35 + 40, wy * 1.75 - wx * 0.2 + 600, 33) * 0.7 + vnoise(wx + 700, wy * 1.5 + 90, 14) * 0.3; return z < 0.2 ? DIP : z < 0.29 ? SOFT : TOP;      // shallow hollows on top of the large ones
+      }
+      return IN(x, y - 1) || IN(x - 1, y - 1) ? 0.66 : IN(x, y - 2) || IN(x - 1, y) || IN(x - 1, y - 2) ? 0.82 : 1;
+    }
+    function ice(u0, s, a) { const u = u0 / Math.max(0.01, Math.pow(a, 0.7)); if (a < 0.12 || u > 1) return null; return u > 0.88 ? [236, 245, 250, 235] : u < 0.2 + (s - 0.5) * 0.3 ? [224, 233, 244, 255] : s > 0.7 ? [222, 236, 245, 228] : s < 0.24 ? [168, 196, 218, 215] : [190, 213, 230, 220]; }
     function paint(p, q) {
-      if (!p.cv) p.cv = cvs(CH, CH); const g = p.cv.getContext('2d'), im = g.createImageData(CH, CH), o = im.data, a = q / LV;
-      for (let k = 0; k < CH * CH; k++) { const c = pix(p, k, a); if (!c) continue; const i = k * 4; o[i] = c[0]; o[i + 1] = c[1]; o[i + 2] = c[2]; o[i + 3] = c[3]; }
+      if (!p.cv) p.cv = cvs(CH, CH); const g = p.cv.getContext('2d'), im = g.createImageData(CH, CH), o = im.data, a = q / LV, h = line(a), F = p.F, Q = holes(q), A = new Uint8Array(FW * FW), IN = (x, y) => A[(y + FM) * FW + x + FM] === 1;
+      for (let y = 0; y < FW; y++) for (let x = 0; x < FW; x++) A[y * FW + x] = F[y * FW + x] > h || closed(Q, clamp(p.X + x - FM, 0, W - 1), clamp(p.Y + y - FM, 0, H - 1)) ? 1 : 0;
+      for (let y = 8; y < FW - 8; y++) for (let x = 8; x < FW - 8; x++) { const k = y * FW + x; if (A[k]) continue; let l = 0, r = 0, u = 0, v = 0; for (let e = 1; e <= 8; e++) { l |= A[k - e]; r |= A[k + e]; u |= A[k - e * FW]; v |= A[k + e * FW]; } if (l & r & u & v & 1) A[k] = 3; }
+      for (let k = 0; k < A.length; k++) if (A[k] === 3) A[k] = 1;      // specks of bare ground too small for the map are closed here
+      for (let y = 0; y < CH; y++) for (let x = 0; x < CH; x++) {
+        const k = y * CH + x, i = k * 4, kd = p.kind[k]; if (kd === 9) continue; if (kd === 1) { const c = ice(p.T[k], p.tone[k], a); if (c) { o[i] = c[0]; o[i + 1] = c[1]; o[i + 2] = c[2]; o[i + 3] = c[3]; } continue; }
+        const c = cushion(IN, x, y, p.X + x, p.Y + y, F[(y + FM) * FW + x + FM] - h), b = k * 3; if (c.length) { o[i] = c[0]; o[i + 1] = c[1]; o[i + 2] = c[2]; } else { o[i] = p.base[b] * c; o[i + 1] = p.base[b + 1] * c; o[i + 2] = p.base[b + 2] * c; } o[i + 3] = 255;
+      }
       g.putImageData(im, 0, 0); p.q = q;
     }
     function ground(g, cx, cy, vw, vh, snap) {
@@ -11708,14 +11728,15 @@
     }
     // for the map: the whole world once, coarse
     let FT = null, FC = null, FQ = -1; const FK = 6;
+    function coarse() { if (FT) return; const n = W / FK, m = H / FK; FT = new Float32Array(n * m); for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) { const wx = x * FK + 3, wy = y * FK + 3; FT[y * n + x] = WORLD_GEN.getSurfaceType(wx, wy) === SURF.WATER ? -9 : raw(wx, wy) - less(wx, wy); } }
     function far(g, cx, cy) {
       const n = W / FK, m = H / FK, q = Math.round(amt * 8);
-      if (!FT) { FT = new Float32Array(n * m); for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) { const wx = x * FK + 3, wy = y * FK + 3, sf = WORLD_GEN.getSurfaceType(wx, wy); FT[y * n + x] = sf === SURF.WATER ? 9 : 0.08 + vnoise(wx + 517, wy * 1.35 + 210, 40) * 0.5 + (WORLD_GEN.getRoadDist(wx, wy) < 0 ? 0.3 : 0); } }
-      if (FQ !== q) { FQ = q; if (!FC) FC = cvs(n, m); const h = FC.getContext('2d'), im = h.createImageData(n, m), o = im.data, a = q / 8;
-        for (let i = 0; i < FT.length; i++) { const T = FT[i]; if (T === 9) continue; const c = a > T ? (a > T + 0.2 ? [232, 237, 245, 255] : [212, 222, 238, 235]) : [150, 134, 84, 150]; o[i * 4] = c[0]; o[i * 4 + 1] = c[1]; o[i * 4 + 2] = c[2]; o[i * 4 + 3] = c[3]; } h.putImageData(im, 0, 0); }
+      coarse();
+      if (FQ !== q) { FQ = q; if (!FC) FC = cvs(n, m); const h = FC.getContext('2d'), im = h.createImageData(n, m), o = im.data, a = line(q / 8);
+        for (let i = 0; i < FT.length; i++) { const T = FT[i]; if (T === -9) continue; const c = T > a ? [246, 249, 253, 255] : [116, 116, 66, 110]; o[i * 4] = c[0]; o[i * 4 + 1] = c[1]; o[i * 4 + 2] = c[2]; o[i * 4 + 3] = c[3]; } h.putImageData(im, 0, 0); }
       g.save(); g.globalAlpha = w; g.imageSmoothingEnabled = true; g.drawImage(FC, -cx, -cy, W, H); g.restore();
     }
-    const at = (x, y) => { const p = P.get(Math.floor(y / CH) * 100 + Math.floor(x / CH)); if (!p) return -1; const k = Math.floor(y - p.Y) * CH + Math.floor(x - p.X); return p.kind[k] ? -1 : amt - p.T[k]; };      // how deep it lies here, < 0 = none
+    const at = (x, y) => { const p = P.get(Math.floor(y / CH) * 100 + Math.floor(x / CH)); if (!p) return -1; const X = Math.floor(x - p.X), Y = Math.floor(y - p.Y); return p.kind[Y * CH + X] ? -1 : p.F[(Y + FM) * FW + X + FM] - line(amt); };      // > 0: snow lies here
 
     // ---- less snow out of a full layer: every heap shrinks to its core, unevenly; its lower edge and its line are drawn again ----
     function cut(m, much, seed) {      // m = place in the atlas -> {d, w, h}
@@ -11756,21 +11777,17 @@
       let base = 0; const low = new Int16Array(W1).fill(-1); for (let x = 0; x < W1; x++) for (let y = H1 - 1; y >= 0; y--) if (o[(y * W1 + x) * 4 + 3] > 120) { low[x] = y; if (y > base) base = y; break; }
       for (let x = 0; x < W1; x++) { if (low[x] < base - 7) continue; const n = Math.round((a * 4.2 + 0.4) * (0.45 + vnoise(x + seed * 13, 5, 6)) * (low[x] < base - 4 ? 0.6 : 1)); for (let q = 0; q < n; q++) { const i = ((low[x] - q) * W1 + x) * 4; if (i < 0) break; const c = q === n - 1 ? [243, 245, 249] : TONE[2]; o[i] = c[0]; o[i + 1] = c[1]; o[i + 2] = c[2]; } }
     }
-    function twigs(o, W1, H1) {                                                               // what the wind stirs in a leafless crown: thin wood and the snow on it, never the trunk
-      const L = new Uint8Array(W1 * H1), op = (x, y) => x >= 0 && y >= 0 && x < W1 && y < H1 && o[(y * W1 + x) * 4 + 3] > 120;
-      for (let y = 0; y < H1 * 0.62; y++) { let run = 0; for (let x = 0; x <= W1; x++) { if (op(x, y)) { run++; continue; } if (run) { let mid = x - 1 - (run >> 1), v = 1; for (let k = 1; k < 7 && op(mid, y - k); k++) v++; for (let k = 1; k < 7 && op(mid, y + k); k++) v++; const thin = Math.min(run, v) < 4; for (let k = x - run; k < x; k++) L[y * W1 + k] = thin ? 1 : 0; } run = 0; } }
-      return L;
-    }
+    const lies = (it) => { const q = Math.round(amt * LV); if (it._cq !== q) { it._cq = q; it._cv = covered(it.bx || it.cx || it.x, it.by || it.cy || it.y); } return it._cv; };      // does it stand in snow
     // a tree, a bush, a rock...: { cv, dx, dy }; null = not there in winter; undefined = nothing made (as in summer)
     function thing(key, it) {
-      if (w < 0.01 || !atlas) return undefined; if (NONE.test(key)) return null;
-      const src = S()[key]; if (!src || !src.width) return undefined; const k = key.replace(/^lk_willow/, 'fl_willow'), v = pat(it), tree = it.type === 'tree', q = tree ? much(0.03, 0.8) : much(0.04, 0.72), f = Math.round(amt * 5) / 5, id = key + '|' + v + '|' + q + '|' + f;
-      const r = keep(id, () => build(key, k, src, v, q * (v ? 0.9 : 1), f, tree)); if (r) it._wk = [id, r]; else if (it._wk && it._wk[1].src === key && made.has(it._wk[0])) return it._wk[1]; else { const raw = WINTER_MAP[k + '|bare']; if (!raw) return undefined; const u = made.get(key + '|raw') || { v: (() => { const c = cvs(src.width, src.height + 12); c.getContext('2d').drawImage(atlas, raw[0], raw[1], raw[2], raw[3], raw[4], 12 + raw[5], raw[2], raw[3]); return { cv: c, dx: 0, dy: -12, src: key }; })() }; u.use = t; made.set(key + '|raw', u); it._wk = [key + '|raw', u.v]; return it._wk[1]; } return r || undefined;
+      if (w < 0.01 || !atlas) return undefined; if (NONE.test(key) || (/grass_(short|wild)/.test(key) && lies(it))) return null;
+      const src = S()[key]; if (!src || !src.width) return undefined; const k = key.replace(/^lk_willow/, 'fl_willow'), v = pat(it), tree = it.type === 'tree', q = tree ? much(0.03, 0.8) : much(0.04, 0.72), f = lies(it) ? Math.round(amt * 5) / 5 + 0.2 : 0, id = key + '|' + v + '|' + q + '|' + f;
+      const r = keep(id, () => build(key, k, src, v, q * (v ? 0.9 : 1), f, tree)); if (r) it._wk = [id, r]; else if (it._wk && it._wk[1].src === key && made.has(it._wk[0])) return it._wk[1]; else { const raw = WINTER_MAP[k + '|bare']; if (!raw) return undefined; const u = made.get(key + '|raw') || { v: (() => { const c = cvs(src.width, src.height + 12); c.getContext('2d').drawImage(atlas, raw[0], raw[1], raw[2], raw[3], raw[4], 12 + raw[5], raw[2], raw[3]); c._still = true; return { cv: c, dx: 0, dy: -12, src: key }; })() }; u.use = t; made.set(key + '|raw', u); it._wk = [key + '|raw', u.v]; return it._wk[1]; } return r || undefined;
     }
     function build(key, k, src, v, q, f, tree) {
       const PX = 4, PY = 12, bare = WINTER_MAP[k + '|bare'], sn = WINTER_MAP[k + '|snow'], c = cvs(src.width + PX * 2, src.height + PY), g = c.getContext('2d', { willReadFrequently: true });
       if (bare) g.drawImage(atlas, bare[0], bare[1], bare[2], bare[3], PX + bare[4], PY + bare[5], bare[2], bare[3]); else g.drawImage(src, PX, PY);
-      const grass = GRASS.exec(key); let leaf = null;
+      const grass = GRASS.exec(key);
       if (grass) {                                                                              // the high grass dries and stands out of the snow
         const im = g.getImageData(0, 0, c.width, c.height), d = im.data, deep = f < 0.05 ? 0 : Math.round(2 + f * (grass[1] === 'tall' ? 15 : grass[1] === 'mid' ? 14 : grass[1] === 'wild' ? 17 : 21)), base = c.height;
         for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) { const i = (y * c.width + x) * 4; if (!d[i + 3]) continue; const z = base - y; if (z < deep - 1 + vnoise(x + v * 40, 9, 4) * 3) { d[i + 3] = 0; continue; } const e = dull(d[i], d[i + 1], d[i + 2], 0.95); d[i] = e[0] * 1.1; d[i + 1] = e[1] * 1.08; d[i + 2] = e[2]; }
@@ -11780,8 +11797,8 @@
       }
       if (sn && q > 0.01) g.drawImage(lay(sn, cut(sn, q, v * 2 + 1 + (key.length % 5))), PX + sn[4], PY + sn[5]);
       else if (!sn && !grass && q > 0.05) { const p = cap(c, q, v + 1, 3); g.drawImage(p.cv, 0, p.dy); }
-      if (!grass) { const im = g.getImageData(0, 0, c.width, c.height); if (f > 0.05 && !/^lk_dead/.test(key)) foot(im.data, c.width, c.height, f, v + key.length); if (bare && tree) leaf = twigs(im.data, c.width, c.height); g.putImageData(im, 0, 0); }
-      if (leaf) c._leafL = leaf; return { cv: c, dx: -PX, dy: -PY, src: key };
+      if (!grass) { const im = g.getImageData(0, 0, c.width, c.height); if (f > 0.05 && !/^lk_dead/.test(key)) foot(im.data, c.width, c.height, f, v + key.length); g.putImageData(im, 0, 0); }
+      if (bare || /^lk_dead/.test(key)) c._still = true; return { cv: c, dx: -PX, dy: -PY, src: key };
     }
     // only the snow, laid over a thing the game draws itself: [ [canvas, dx, dy], ... ]
     function over(name, seed) {
@@ -11797,19 +11814,21 @@
     }
     // the grassy, earthy ends of the bridge's picture lie in the same snow as the ground around them
     function ends(s, X, Y) {
-      const q = Math.round(amt * 9), e = keep('ends|' + q, () => { const c = cvs(s.width, s.height), g = c.getContext('2d'); g.drawImage(s, 0, 0); const im = g.getImageData(0, 0, c.width, c.height), d = im.data, a = q / 9;
-        for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) { const i = (y * c.width + x) * 4; if (d[i + 3] < 8 || Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) < 34) continue; const wx = X + x, wy = Y + y, n = vnoise(wx + 517, wy * 1.35 + 210, 40) * 0.5 + vnoise(wx + 33, wy * 1.3 + 700, 15) * 0.32 + vnoise(wx + 88, wy * 1.2 + 15, 5) * 0.18, T = 0.22 + clamp((n - 0.24) / 0.52, 0, 1) * 0.4 + clamp((d[i + 1] - 118) / 60, -0.6, 1) * 0.08;
-          let z; if (a > T) z = TONE[clamp(Math.floor(2.4 + (vnoise(wx + 70, wy * 1.5 + 41, 12) - 0.5) * 3.4), 0, 4)]; else z = dull(d[i], d[i + 1], d[i + 2], 0.8); d[i] = z[0]; d[i + 1] = z[1]; d[i + 2] = z[2]; }
+      const q = Math.round(amt * 20), e = keep('ends|' + q, () => { const c = cvs(s.width, s.height), g = c.getContext('2d'); g.drawImage(s, 0, 0); const im = g.getImageData(0, 0, c.width, c.height), d = im.data, h = line(q / 20), seen = new Map(), IN = (x, y) => { const k = y * 4096 + x; let v = seen.get(k); if (v === undefined) seen.set(k, v = raw(x, y) - less(x, y) > h); return v; };
+        for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) { const i = (y * c.width + x) * 4; if (d[i + 3] < 8 || Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) < 34) continue; const wx = X + x, wy = Y + y, u = dull(d[i], d[i + 1], d[i + 2], 0.34), m = cushion(IN, wx, wy, wx, wy, raw(wx, wy) - less(wx, wy) - h), z = m.length ? m : u.map((v) => v * m); d[i] = z[0]; d[i + 1] = z[1]; d[i + 2] = z[2]; }
         g.putImageData(im, 0, 0); return { cv: c }; }); if (e) last.ends = e; return w > 0.5 && (e || last.ends) ? (e || last.ends).cv : s;
     }
 
     // ---- footprints: they fill again, faster while it snows ----
     const prints = [], walk = new Map();
+    // v0.262 (his remark: "they vanish before my eyes"): nothing on the screen is ever taken away; his own prints and the animals' have each their own room, and only far ones make place
+    const MAX = [1400, 500, 500, 700], num = (k) => { let n = 0; for (const p of prints) if (p.k === k) n++; return n; };
+    function room(k) { if (prints.length < 1200 || num(k) < MAX[k]) return; const v = cam || [0, 0, 0, 0], i = prints.findIndex((p) => p.k === k && (p.x < v[0] - 60 || p.y < v[1] - 60 || p.x > v[0] + (v[2] || 0) + 60 || p.y > v[1] + (v[3] || 0) + 60)); if (i >= 0) prints.splice(i, 1); }
     function tracks(dt) {
-      for (let i = prints.length - 1; i >= 0; i--) if ((prints[i].a += dt * (1 + fall * 5) / 170) >= 1) prints.splice(i, 1);
+      const da = dt * (1 / 1500 + fall / 260); for (let i = prints.length - 1; i >= 0; i--) if ((prints[i].a += da) >= 1) prints.splice(i, 1);      // only new snow fills them, slowly, each one fading softly
       if (amt < 0.08) return; const step = (key, x, y, len, kind, side) => {
         const o = walk.get(key) || walk.set(key, { x, y, d: 0, s: 1 }).get(key), dx = x - o.x, dy = y - o.y, l = Math.hypot(dx, dy); o.x = x; o.y = y; if (l > 30) return; o.d += l; if (o.d < len) return; o.d = 0; o.s = -o.s;
-        const ux = dx / (l || 1), uy = dy / (l || 1), px = x - uy * side * o.s, py = y + ux * side * 0.6 * o.s; if (WORLD_GEN.getSurfaceType(px, py) === SURF.BRIDGE || at(px, py) < 0.03) return; if (prints.length > 520) prints.shift(); prints.push({ x: Math.round(px), y: Math.round(py), a: 0, k: kind, v: Math.abs(uy) > Math.abs(ux) });
+        const ux = dx / (l || 1), uy = dy / (l || 1), px = x - uy * side * o.s, py = y + ux * side * 0.6 * o.s; if (WORLD_GEN.getSurfaceType(px, py) === SURF.BRIDGE || at(px, py) <= 0 || at(px, py + 3) <= 0) return; room(kind); prints.push({ x: Math.round(px), y: Math.round(py), a: 0, k: kind, v: Math.abs(uy) > Math.abs(ux) });
       };
       const p = PLAYER.state; if (!p.mounted) step('f', p.x, p.y, 10, 0, 3); step('h', HORSE.x, HORSE.y, 9, 1, 4); if (DOG.state.placed) step('d', DOG.state.x, DOG.state.y, 6, 2, 2); for (const c of CHICKENS.list) step(c, c.x, c.y, 5, 3, 1);
     }
@@ -11826,7 +11845,7 @@
     const PIC = [[[0, 0]], [[0, 0], [1, 0], [0, 1], [1, 1]], [[1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [3, 1], [0, 2], [1, 2], [2, 2], [3, 2], [1, 3], [2, 3]]];
     function sky(g, cx, cy, vw, vh, time) {
       const dt = lastT < 0 ? 0 : clamp(time - lastT, 0, 0.05); lastT = time; const n = Math.round(fall * 250 * (vw * vh) / (432 * 240)); while (flakes.length < n) flakes.push(flake({}, vw, vh, fall < 0.75)); if (flakes.length > n) flakes.length = n;
-      if (cam) { const mx = cx - cam[0], my = cy - cam[1]; if (Math.abs(mx) < 60 && Math.abs(my) < 60) for (const f of flakes) { const q = [0.85, 1, 1.15][f.z]; f.x -= mx * q; f.y -= my * q; } } cam = [cx, cy]; if (!flakes.length) return;
+      if (cam) { const mx = cx - cam[0], my = cy - cam[1]; if (Math.abs(mx) < 60 && Math.abs(my) < 60) for (const f of flakes) { const q = [0.85, 1, 1.15][f.z]; f.x -= mx * q; f.y -= my * q; } } cam = [cx, cy, vw, vh]; if (!flakes.length) return;
       const wind = 5 + 4 * Math.sin(t * 0.13) + 22 * WIND.gustAt(cx + vw / 2, cy + vh / 2);
       for (const f of flakes) {
         f.y += f.vy * dt; f.x += wind * (0.6 + f.z * 0.3) * dt; if (f.y > f.end || f.y > vh + 8) flake(f, vw, vh, true); if (f.x > vw + 34) f.x -= vw + 64; else if (f.x < -34) f.x += vw + 64; if (f.y < -40) f.y += vh + 40;
@@ -11862,13 +11881,13 @@
     function warm(g, x, y, r, a) { g.save(); g.globalCompositeOperation = 'multiply'; const q = g.createRadialGradient(x, y, 2, x, y, r); q.addColorStop(0, `rgba(255, 196, 112, ${a.toFixed(3)})`); q.addColorStop(0.5, `rgba(255, 178, 96, ${(a * 0.72).toFixed(3)})`); q.addColorStop(1, 'rgba(255, 170, 90, 0)'); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); }
     let turn = 0;
     function tick(cx, cy, vw, vh) { budget = 2; if (w > 0.01 && atlas && cx !== undefined) { const l = WORLD_GEN.getProps(), m = 150; budget = 1; for (let i = 0; i < 90 && budget > 0; i++) { const q = l[turn = (turn + 1) % l.length]; if ((q.type === 'tree' || q.type === 'flora') && q.x < cx + vw + m && q.x + q.w > cx - m && q.y < cy + vh + m && q.y + q.h > cy - m) thing(q.spriteKey, q); } budget = Math.max(budget, 0) + 1; } if (made.size > 260) for (const [k, e] of made) if (t - e.use > 25) made.delete(k); }
-    LATER.add(() => { if (on) load(); });
-    const hides = (k) => w > 0.4 && (NONE.test(k) || (amt > 0.6 && /grass_(short|wild)/.test(k)));      // no shadow of what lies under the snow
+    LATER.add(() => { if (on) load(); }); LATER.add(() => { coarse(); line(0.5); });      // made ready while nothing happens
+    const hides = (k, it) => w > 0.4 && (NONE.test(k) || (GRASS.test(k) && lies(it)));      // no shadow of what lies under the snow
     return { hides, update, season, ground, drawPrints, sky, air, lights, tick, thing, lie, capOn, ends, at, wants, load,
       w: () => w, amt: () => amt, fall: () => fall, on: () => on, sig: () => w > 0.5 ? 1 + Math.round(amt * 5) : 0, all: (v) => { busy = v; },
       dry, warm, toggle: () => { force = !force; if (force && !on) season(true); if (!force) first = 0; return force; }, forced: () => force, to: (v) => { if (!on) season(true); first = 0; goal = v; },
       serialize: () => ({ on, amt: Math.round(amt * 100) / 100 }), restore: (o) => { if (!o || !o.on) return; on = true; quick = true; amt = clamp(+o.amt || 0, 0, 1); },
-      _set: (o) => { if ('w' in o) w = o.w; if ('amt' in o) { amt = o.amt; goal = null; } if ('fall' in o) { fall = o.fall; } first = 0; }, _n: () => [P.size, made.size, flakes.length, prints.length] };
+      _set: (o) => { if ('w' in o) w = o.w; if ('amt' in o) { amt = o.amt; goal = null; } if ('fall' in o) { fall = o.fall; } first = 0; }, _n: () => [P.size, made.size, flakes.length, prints.length, num(0)] };
   })();
 
   const WEATHER = (() => {
@@ -11895,8 +11914,8 @@
     }
     function update(dt) {
       t += dt;
-      const [wc0, wr0] = wanted(), cold = SNOW.on() && !force, wc = cold && SNOW.wants() ? 1 : wc0, wr = cold ? 0 : wr0;      // v0.261: in winter the day's rain falls as snow
-      SNOW.update(dt, cold && cloud > 0.4 ? Math.max(SNOW.wants() ? 0.9 : 0, wr0) : 0, rain); gloom = cold ? 0.45 : 1;
+      const [wc0, wr0] = wanted(), cold = SNOW.on(), wc = cold && (SNOW.wants() || force) ? 1 : wc0, wr = cold ? 0 : wr0;      // v0.261: in winter the day's rain falls as snow
+      SNOW.update(dt, cold && cloud > 0.4 ? Math.max(SNOW.wants() ? 0.9 : 0, wr0) : 0, rain); gloom = cold ? 0.08 : 1;
       const swell = 0.78 + 0.22 * Math.sin(t * 0.11) * Math.sin(t * 0.047 + 1.3);         // gusts: the rain swells and eases
       cloud += (wc - cloud) * Math.min(1, dt / 6);
       const want = cloud > 0.55 ? wr * swell : 0;
@@ -11911,7 +11930,7 @@
     }
     // the light: darker and cooler under the clouds; no sunset glow, no butterflies, fireflies hide from the rain
     function adjust(tod) {
-      if (SNOW.w() > 0) { const k = 1 - SNOW.w(); tod.butterflies *= k; tod.fireflies *= k; tod.darkAlpha *= 1 - 0.16 * SNOW.w(); }
+      if (SNOW.w() > 0) { const k = 1 - SNOW.w(); tod.butterflies *= k; tod.fireflies *= k; tod.darkAlpha *= 1 - 0.27 * SNOW.w(); }
       if (cloud < 0.005) return tod;
       tod.cloudAlpha = Math.max(tod.cloudAlpha, 0.1) + 0.2 * cloud * gloom;
       tod.tintAlpha *= 1 - 0.7 * cloud * gloom;
@@ -12110,6 +12129,7 @@
 
     // ---- drawing ----
     function drawGround(ctx, cx, cy, vw, vh) {   // the soaked ground, puddles, rings, splashes: under everything standing
+      if (SNOW.w() > 0.5) return;      // v0.262: in winter no wet, dark ground, no pools, no rings
       if (wet > 0.01) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgba(120, 112, 108, ${(0.32 * wet).toFixed(3)})`; ctx.fillRect(0, 0, vw, vh); ctx.restore(); }
       drawPools(ctx, cx, cy, vw, vh);
       for (const r of rings) {
@@ -12501,12 +12521,12 @@
         if (p.x + (p.w || 40) < cx - 8 || p.x > cx + vw + 8 || p.y + (p.h || 40) < cy - 30 || p.y > cy + vh + 30) continue;
         if (p.type === 'tree') { const c = crownOf((p.canopyW || p.w) * 0.74); L.drawImage(c, Math.round(p.cx - cx + 2 - c.width / 2), Math.round(p.cy - cy - c.height / 2)); }
         else if (p.type === 'house' || p.type === 'coop' || p.type === 'fence' || p.type === 'penpiece' || (p.type === 'fpiece' && p.foot) || (p.type === 'flora' && p.w >= 12) || p.type === 'stone' || p.type === 'boulder') {
-          if (p.type === 'flora' && (SNOW.hides(p.spriteKey) || PATHS.hides(p.bx, p.by) || FARMLAND.isOn(Math.floor(p.bx / FARMLAND.CW), Math.floor(p.by / FARMLAND.CH)))) continue;
+          if (p.type === 'flora' && (SNOW.hides(p.spriteKey, p) || PATHS.hides(p.bx, p.by) || FARMLAND.isOn(Math.floor(p.bx / FARMLAND.CW), Math.floor(p.by / FARMLAND.CH)))) continue;
           const f = footOf(p.spriteKey); if (f) L.drawImage(f, Math.round(p.x - cx), Math.round(p.y - cy));
         }
       }
       L.fillStyle = '#000'; for (const q of seen) { const w = 4 + q.k, x = q.x - cx - (w >> 1) + 1, y = q.y - cy; L.fillRect(x, y, w, 1); for (let u = 1; u < w - 1; u += 2) L.fillRect(x + u, y + 1, 1, 1); }
-      if (SNOW.w() > 0.02) { L.globalCompositeOperation = 'source-atop'; L.fillStyle = `rgba(46, 70, 132, ${(Math.min(1, SNOW.amt() * 1.6) * SNOW.w()).toFixed(2)})`; L.fillRect(0, 0, vw, vh); L.globalCompositeOperation = 'source-over'; }      // v0.261: on snow a shadow is blue
+      if (SNOW.w() > 0.02) { L.globalCompositeOperation = 'source-atop'; L.fillStyle = `rgba(30, 44, 88, ${(0.7 * SNOW.w()).toFixed(2)})`; L.fillRect(0, 0, vw, vh); L.globalCompositeOperation = 'source-over'; }      // v0.261: on snow a shadow is blue
       g.globalAlpha = 0.27 * (1 - (tod && tod.darkAlpha || 0) * 0.75) * (tod && tod._wet ? 0.65 : 1); g.drawImage(layer, 0, 0); g.globalAlpha = 1;
     }
     return { pushDraw, draw, shadows, count: () => { let n = 0; for (const c of cells.values()) n += c.length; return n; } };
@@ -13334,7 +13354,7 @@
       }
 
       // 8. Drifting cloud shadows (v0.82: real cloud shapes)
-      if (tod.cloudAlpha > 0.01) CLOUDS.draw(ctx, cx, cy, viewW, viewH, time, tod.cloudAlpha * (1 - 0.55 * SNOW.w()));
+      if (tod.cloudAlpha > 0.01) CLOUDS.draw(ctx, cx, cy, viewW, viewH, time, tod.cloudAlpha * (1 - SNOW.w()));
       if (!SNAP) SNOW.sky(ctx, cx, cy, viewW, viewH, time);      // v0.261
       if (!SNAP) WEATHER.drawSky(ctx, viewW, viewH);   // v0.124: the grey of the rain clouds, the falling rain
 
@@ -13366,8 +13386,8 @@
 
     function renderLighting(cx, cy, time, tod) {
       const flat = 1 - 0.85 * SNOW.w();      // a flat tint would lie on white snow like a fog: in winter the evening colours it instead
-      { const k = SNOW.w() * (1 - Math.min(1, tod.darkAlpha * 2.2)); if (k > 0.02) { ctx.fillStyle = `rgba(255, 206, 138, ${(0.085 * k).toFixed(3)})`; ctx.fillRect(0, 0, viewW, viewH); }
-        const e = SNOW.w() * tod.tintAlpha; if (e > 0.005) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgba(255, 200, 172, ${Math.min(0.92, e * 3.2).toFixed(3)})`; ctx.fillRect(0, 0, viewW, viewH); ctx.restore(); } }      // v0.261: the low, golden sun of a winter's day
+      { const k = SNOW.w() * (1 - Math.min(1, tod.darkAlpha * 2.2)); if (k > 0.02) { ctx.fillStyle = `rgba(255, 206, 138, ${(0.045 * k).toFixed(3)})`; ctx.fillRect(0, 0, viewW, viewH); }
+        const e = SNOW.w() * tod.tintAlpha; if (e > 0.005) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgba(255, 214, 196, ${Math.min(0.8, e * 2.6).toFixed(3)})`; ctx.fillRect(0, 0, viewW, viewH); ctx.restore(); } }      // v0.261: the low, golden sun of a winter's day
       if (tod.tintAlpha > 0.005) {
         const [r, g, b] = tod.tint;
         ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${tod.tintAlpha * flat})`;
