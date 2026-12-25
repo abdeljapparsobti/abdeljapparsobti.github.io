@@ -616,6 +616,13 @@
       playNoiseBurst(0.2, 'bandpass', 1500, 500, 0.9, vol * 0.5);
     }
 
+    // v0.254: his recording. It falls back: the whole splash; it leaps out: the same, short, higher and soft (as in his film)
+    function playFish(vol, out) {
+      if (!ctx || !enabled || !SND_LIB.fish_splash) return; const buf = sampleBuf('fish_splash', SND_LIB.fish_splash); if (!buf || vol < 0.004) return;
+      try { const t0 = ctx.currentTime, src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buf; src.connect(g); g.connect(outBus() || masterGain); g.gain.setValueAtTime(vol, t0);
+        if (out) { src.playbackRate.value = 1.3; g.gain.setValueAtTime(vol, t0 + 0.2); g.gain.linearRampToValueAtTime(0.0001, t0 + 0.42); src.start(t0, 0.16, 0.6); } else src.start(t0); } catch (e) {}
+    }
+
     function playWater() {   // v0.175: watering a pot - a short pour and a drop
       playNoiseBurst(0.55, 'bandpass', 1300, 800, 0.9, 0.09);
       playNoiseBurst(0.4, 'highpass', 2600, 1800, 0.7, 0.035);
@@ -693,7 +700,7 @@
     // a phone that wants a touch before it plays again gets it from the first touch
     window.addEventListener('pointerup', () => { away = false; if (ctx && ctx.state !== 'running' && !document.hidden) hush(); }, true);
 
-    return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, playCroak, playPlop, playWater, toggle, loadSample, playSample, state: () => ctx ? ctx.state : 'none',
+    return { unlock, updateAmbience, playFootstep, playGrassRustle, playClothRustle, playCroak, playPlop, playFish, playWater, toggle, loadSample, playSample, state: () => ctx ? ctx.state : 'none',
       ctx: () => ctx, outBus, roomBus, setInside, sampleBuf, dropSample, synth, setRainSynth };   // v0.110: for AMBIENCE
   })();
 
@@ -4506,6 +4513,52 @@
   })();
 
 
+  /* v0.255: SOIL - how plowed earth looks, the same everywhere: the wheat beds, a field, a single row (his wish 2026-12-25, after a picture he likes: the earth
+     of its beds; drawn anew in our colours and for our camera). Along the edge the plow has thrown up a low wall of clods, inside lies dark crumbly earth in
+     broad soft furrows with a clod here and there. Every clod is a small round body with its light from the upper left and its dark side, in eight clear steps
+     of brown. The edge is never straight: clods lie a little outside, blades of grass come in. A single row is so narrow that both walls meet.
+     paint(on, X, Y, W, H) -> ImageData of that piece of the world; on(x, y) = is this pixel plowed. The same place always looks the same. */
+  const SOIL = (() => {
+    const TONE = [[41, 27, 18], [55, 36, 24], [68, 45, 29], [81, 55, 35], [97, 67, 42], [115, 81, 51], [135, 97, 61], [156, 116, 75]], PAD = 17;
+    const h2 = (x, y) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+    const LEAF = [[52, 84, 40], [78, 116, 46], [112, 148, 58]];
+    function paint(on, X, Y, W, H) {
+      const w = W + PAD * 2, h = H + PAD * 2, x0 = X - PAD, y0 = Y - PAD, N = w * h, m = new Uint8Array(N), din = new Float32Array(N), dout = new Float32Array(N), t = new Int8Array(N).fill(-1), out = new ImageData(W, H), o = out.data;
+      let any = false; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (on(x0 + x, y0 + y)) { m[y * w + x] = 1; any = true; } if (!any) return out;
+      const run = (d, v) => {   // the distance to the nearest pixel whose mask is v
+        for (let k = 0; k < N; k++) d[k] = m[k] === v ? 0 : 99;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; let a = d[k]; if (x) a = Math.min(a, d[k - 1] + 1); if (y) { a = Math.min(a, d[k - w] + 1); if (x) a = Math.min(a, d[k - w - 1] + 1.4); if (x < w - 1) a = Math.min(a, d[k - w + 1] + 1.4); } d[k] = a; }
+        for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const k = y * w + x; let a = d[k]; if (x < w - 1) a = Math.min(a, d[k + 1] + 1); if (y < h - 1) { a = Math.min(a, d[k + w] + 1); if (x) a = Math.min(a, d[k + w - 1] + 1.4); if (x < w - 1) a = Math.min(a, d[k + w + 1] + 1.4); } d[k] = a; }
+      };
+      run(din, 0); run(dout, 1);
+      // the earth itself: dark, crumbly, in broad furrows (one every 12 px, as wide as the plow)
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const k = y * w + x, wx = x0 + x, wy = y0 + y, d = din[k] = (m[k] ? din[k] - 0.5 : 0.5 - dout[k]) + (vnoise(wx + 40, wy + 90, 15) - 0.5) * 3.6 + (vnoise(wx + 7, wy + 300, 6) - 0.5) * 2; if (d < 1.4) continue;
+        const f = 0.5 + 0.5 * Math.cos((wy - 2 + (vnoise(wx, wy, 24) - 0.5) * 5) * Math.PI / 6), n = h2(wx, wy), patch = vnoise(wx + 900, wy * 1.3 + 40, 9);
+        let c = d < 6 ? 1.7 : 2 + f * 1.5; c += (patch - 0.5) * 1.5; if (n < 0.1) c -= 1; else if (n > 0.93) c += 1.2; t[k] = clamp(Math.round(c), 0, 5);
+      }
+      // the clods, from the back to the front: big ones close together in the wall, small ones strewn inside
+      const lumps = [], strew = (sx, sy, seed, take) => { for (let j = Math.floor(y0 / sy) - 1; j * sy < y0 + h + sy; j++) for (let i = Math.floor(x0 / sx) - 1; i * sx < x0 + w + sx; i++) {
+        const u = i * 9 + seed, v = j * 9 + seed, cx = (i + 0.1 + h2(u, v) * 0.8 + (j & 1) * 0.5) * sx, cy = (j + 0.15 + h2(u + 1, v) * 0.7) * sy, qx = Math.round(cx) - x0, qy = Math.round(cy) - y0; if (qx < 0 || qy < 0 || qx >= w || qy >= h) continue;
+        const r = take(din[qy * w + qx], h2(u + 2, v), h2(u + 3, v)); if (r) lumps.push([cx - x0, cy - y0, r, h2(u + 4, v)]); } };
+      strew(5, 4, 11, (d, a, b) => d > 0.4 && d < 6.4 && a < 0.94 ? 2.1 + b * 1.7 : 0);
+      strew(9, 7, 503, (d, a, b) => d >= 7.5 && a < 0.36 ? 1.3 + b * 1.3 : 0);
+      lumps.sort((a, b) => a[1] - b[1]);
+      for (const [cx, cy, r, a] of lumps) { const ry = r * 0.78;
+        for (let y = Math.max(0, Math.floor(cy - ry - 1)); y <= Math.min(h - 1, Math.ceil(cy + ry + 1)); y++) for (let x = Math.max(0, Math.floor(cx - r - 1)); x <= Math.min(w - 1, Math.ceil(cx + r + 1)); x++) {
+          const u = (x - cx) / r, v = (y - cy) / ry, q = u * u + v * v + (h2(x0 + x, y0 + y) - 0.5) * 0.35, k = y * w + x;
+          if (q > 1) { if (u + v > 0.5 && q < 1.9) t[k] = t[k] >= 0 ? Math.max(0, t[k] - 1) : -2; continue; }                  // its shadow, to the lower right
+          const l = -(u * 0.75 + v); t[k] = clamp(Math.round(4 + l * 1.9 + (a - 0.5) * 1.1), 1, 7); } }
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = t[(y + PAD) * w + x + PAD], q = (y * W + x) * 4; if (c === -1) continue; const p = c === -2 ? [20, 20, 12] : TONE[c]; o[q] = p[0]; o[q + 1] = p[1]; o[q + 2] = p[2]; o[q + 3] = c === -2 ? 92 : 255; }
+      // the grass comes in from the edge
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const d = din[y * w + x], wx = x0 + x, wy = y0 + y; if (d < -0.6 || d > 2.2 || h2(wx + 77, wy + 5) > (vnoise(wx + 210, wy + 60, 8) > 0.55 ? 0.2 : 0.03)) continue;
+        const n = 2 + Math.floor(h2(wx, wy + 31) * 3), lean = h2(wx + 31, wy) < 0.35 ? -1 : h2(wx + 31, wy) > 0.65 ? 1 : 0;
+        for (let i = 0; i < n; i++) { const px = x - PAD + (i > n / 2 ? lean : 0), py = y - PAD - i; if (px < 0 || py < 0 || px >= W || py >= H) continue; const c = LEAF[i === 0 ? 0 : i === n - 1 ? 2 : 1], q = (py * W + px) * 4; o[q] = c[0]; o[q + 1] = c[1]; o[q + 2] = c[2]; o[q + 3] = 255; } }
+      return out;
+    }
+    return { paint, PAD };
+  })();
+
   /* ===========================================================================
      SECTION 6: PARTICLES — DUST, LEAVES, BUTTERFLIES, POLLEN & FIREFLIES
      =========================================================================== */
@@ -4536,7 +4589,7 @@
       es: '#4b8131', em: '#68a243', el: '#86bb55', eh: '#a8d273', aw: '#b6d68c', core: '#213d1a' };
     const GREEN = { d: '#2f6a2a', m: '#4c933a', l: '#6fb94c', t: '#92d562', core: '#24461e' };
 
-    let defs = null, soil = null, seeds = null;
+    let defs = null, seeds = null;
     const cache = new Map();
     const rows = [];
     let rustleCd = 0, gustT = 0;
@@ -4645,23 +4698,10 @@
 
     function build() {
       defs = makeDefs();
-      // plowed soil: a ridge under every plant row, dark furrows between, ragged edges (same for every plot)
-      const w = PW + 4, h = PH + 9, top = 6;
-      soil = document.createElement('canvas'); soil.width = w; soil.height = h;
-      seeds = document.createElement('canvas'); seeds.width = w; seeds.height = h;
-      const g = soil.getContext('2d'), sg = seeds.getContext('2d');
-      const rnd = mkRnd(4242);
-      const shade = ['#93704a', '#7d5b3c', '#6b4c31', '#5a3d26', '#5a3d26', '#6b4c31'];   // offset from a row line: -1, 0, +1..+4
-      for (let y = 0; y < h; y++) {
-        const cut = (y < 2 || y > h - 3) ? 2 + Math.floor(rnd() * 2) : Math.floor(rnd() * 2);
-        const o = (((y - top + 1) % ROW_GAP) + ROW_GAP) % ROW_GAP;
-        for (let x = cut; x < w - cut; x++) {
-          const r = rnd();
-          g.fillStyle = r < 0.1 ? '#8c6643' : (r < 0.17 ? '#523823' : shade[o]);
-          g.fillRect(x, y, 1, 1);
-          if (o === 1 && x > 3 && x < w - 4 && rnd() < 0.22) { sg.fillStyle = rnd() < 0.5 ? '#e0cc90' : '#c9ad6a'; sg.fillRect(x, y, 1, 1); }
-        }
-      }
+      // the plowed earth (SOIL), every bed a little different; the grains lie in rows
+      for (const p of plots) { const c = document.createElement('canvas'); c.width = PW + 16; c.height = PH + 20; c.getContext('2d').putImageData(SOIL.paint((x, y) => x >= p.x0 - 2 && x < p.x1 + 2 && y >= p.y0 - 5 && y < p.y1 + 4, p.x0 - 8, p.y0 - 11, c.width, c.height), 0, 0); p.soil = c; }
+      seeds = document.createElement('canvas'); seeds.width = PW; seeds.height = PH; const sg = seeds.getContext('2d'), rnd = mkRnd(4242);
+      for (let y = 1; y < PH; y += ROW_GAP) for (let x = 2; x < PW - 2; x++) if (rnd() < 0.22) { sg.fillStyle = rnd() < 0.5 ? '#e0cc90' : '#c9ad6a'; sg.fillRect(x, y, 1, 1); }
     }
 
     function generate(props) {
@@ -4746,12 +4786,12 @@
     }
 
     function drawSoil(g, cx, cy, viewW, viewH) {
-      if (!soil) return;
+      if (!seeds) return;
       refreshStages();
       for (const p of plots) {
-        const sx = Math.round(p.x0 - 2 - cx), sy = Math.round(p.y0 - 6 - cy);
-        if (sx > viewW || sy > viewH || sx + soil.width < 0 || sy + soil.height < 0) continue;
-        g.drawImage(soil, sx, sy);
+        const sx = Math.round(p.x0 - cx), sy = Math.round(p.y0 - cy);
+        if (sx - 8 > viewW || sy - 11 > viewH || sx + PW + 8 < 0 || sy + PH + 9 < 0) continue;
+        g.drawImage(p.soil, sx - 8, sy - 11);
         if (p.stage === 0 || p.stage === 1) g.drawImage(seeds, sx, sy);
       }
     }
@@ -4789,7 +4829,6 @@
     const mask = new Uint8Array(GW * GH);
     const okCache = new Int8Array(GW * GH).fill(-1);
     const chunks = new Map();
-    const SHADE = ['#93704a', '#7d5b3c', '#6b4c31', '#5a3d26', '#5a3d26', '#6b4c31'];   // ridge, slope, furrow
     const MARGIN = { water: 12, road: 5 };   // v0.47: grass left between the field and the water / the road (px)
     const hash = (x, y) => {
       let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0;
@@ -4833,20 +4872,17 @@
       return c;
     }
 
+    // v0.255: the earth is painted by SOIL; a change only marks its surroundings, they are painted when they are in view
+    const dirty = new Map(), plowed = (x, y) => x >= 0 && y >= 0 && isOn(Math.floor(x / CW), Math.floor(y / CH));
     function paintCell(i, j) {
-      if (i < 0 || j < 0 || i >= GW || j >= GH) return;
-      const x = i * CW, y = j * CH, c = chunkAt(x, y), g = c._g, lx = x - c._x, ly = y - c._y;
-      g.clearRect(lx, ly, CW, CH);
-      if (!isOn(i, j)) return;
-      const L = !isOn(i - 1, j), R = !isOn(i + 1, j), U = !isOn(i, j - 1), D = !isOn(i, j + 1);
-      for (let yy = 0; yy < CH; yy++) {
-        for (let xx = 0; xx < CW; xx++) {
-          const wx = x + xx, wy = y + yy, h = hash(wx, wy);
-          if ((L && xx === 0 && h < 0.45) || (R && xx === CW - 1 && h < 0.45) || (U && yy === 0 && h < 0.55) || (D && yy === CH - 1 && h < 0.3)) continue;
-          g.fillStyle = h < 0.08 ? '#8c6643' : (h > 0.93 ? '#523823' : SHADE[(wy + 1) % 6]);
-          g.fillRect(lx + xx, ly + yy, 1, 1);
-        }
-      }
+      const x0 = Math.max(0, i * CW - SOIL.PAD), y0 = Math.max(0, j * CH - SOIL.PAD), x1 = Math.min(W, (i + 1) * CW + SOIL.PAD), y1 = Math.min(H, (j + 1) * CH + SOIL.PAD);
+      for (let b = Math.floor(y0 / CHUNK); b * CHUNK < y1; b++) for (let a = Math.floor(x0 / CHUNK); a * CHUNK < x1; a++) {
+        const key = b * CPR + a, X = a * CHUNK, Y = b * CHUNK, r = dirty.get(key), u = Math.max(x0, X), v = Math.max(y0, Y), p = Math.min(x1, X + CHUNK), q = Math.min(y1, Y + CHUNK);
+        if (r) { r[0] = Math.min(r[0], u); r[1] = Math.min(r[1], v); r[2] = Math.max(r[2], p); r[3] = Math.max(r[3], q); } else dirty.set(key, [u, v, p, q]); }
+    }
+    function freshen(cx, cy, vw, vh) {
+      for (const [key, [x0, y0, x1, y1]] of dirty) { const X = (key % CPR) * CHUNK, Y = Math.floor(key / CPR) * CHUNK; if (X > cx + vw || Y > cy + vh || X + CHUNK < cx || Y + CHUNK < cy) continue;
+        const c = chunkAt(X, Y); c._g.putImageData(SOIL.paint(plowed, x0, y0, x1 - x0, y1 - y0), x0 - X, y0 - Y); dirty.delete(key); }
     }
 
     // plowed ground replaces the tall grass tufts that stood on it
@@ -4869,6 +4905,7 @@
     }
 
     function draw(g, cx, cy, vw, vh) {
+      if (dirty.size) freshen(cx, cy, vw, vh);
       for (const c of chunks.values()) {
         const sx = c._x - cx, sy = c._y - cy;
         if (sx > vw || sy > vh || sx + CHUNK < 0 || sy + CHUNK < 0) continue;
@@ -10210,7 +10247,9 @@
       for (let j = Math.ceil((cy - OY) / MY); ny(j) < cy + vh; j++) for (let i = Math.ceil((cx - OX) / MX / 4) * 4; nx(i) < cx + vw; i += 4) { if (i < 0 || j < 0 || i > NX || j > NY || WORLD_GEN.getWaterDist(nx(i), ny(j)) < 6) continue; g.fillRect(nx(i) - cx - 1, ny(j) - cy - 1, 2, 2); }
     }
     return {
-      init, open, close, undo, update, withProps, draw, drawMark, drawArrow, hits, free, nearGate, toggleGate, settle, active: () => on, view: () => on ? view : null, version: () => ver + (on ? 0.5 : 0), count: () => E.size, serialize: pack,
+      init, open, close, undo, update, withProps, draw, drawMark, drawArrow, hits, free, nearGate, toggleGate, settle, active: () => on, view: () => on ? view : null, version: () => ver + (on ? 0.5 : 0),
+      boxes: () => [...E.values()].map((e) => e.k ? [nx(e.i) - 6, ny(e.j) - 44, 12, MY + 48] : [nx(e.i) - 6, ny(e.j) - FH, e.n * MX + 12, FH + 4]),      // v0.254: what their pictures cover
+      count: () => E.size, serialize: pack,
       restore: (l) => {
         E = unpack(l); const add = [];                              // v0.210: uprights with one piece missing between two others looked closed but had a hole: closed now
         for (const e of E.values()) if (e.k && get(1, e.i, e.j + 2) && !get(1, e.i, e.j + 1)) add.push(Object.assign({}, e, { j: e.j + 1 })); for (const e of add) setIn(E, e); changed();
@@ -10845,6 +10884,7 @@
       for (let k = 0; k <= 4; k++) { const px = x + dx * k / 4; if (!(from === 'pond' ? inPond(px, y, 0.8) : inLake(px, y))) return false; }
       if (!pads) pads = WORLD_GEN.getProps().filter((p) => p.type === 'lily').map((p) => [p.x + p.w / 2, p.y + p.h / 2]);
       for (const q of pads) for (const X of [x, x + dx]) if (Math.abs(q[0] - X) < 11 && Math.abs(q[1] - y) < 8) return false;   // not out of, nor into, a lily pad
+      AUDIO.playFish(0);                                                                         // made ready
       leap = { x, y, dx, h, T: 0.62 + h * 0.012, u: a, a, b: 1 - a, from, out: false, in: false, dripIn: 0 };
       ring(x, y, 7, 0, 0.9); ring(x, y, 4, 0.15, 0.8);   // the swirl just before it breaks out
       return true;
@@ -10867,14 +10907,15 @@
         f.a += f.turn * dt; const sp = f.v * (f.dash > 0 || f.go ? 4.5 : 1), nx = f.x + Math.cos(f.a) * sp * dt, ny = f.y + Math.sin(f.a) * sp * 0.75 * dt;
         if (inPond(nx, ny, 0.66)) { f.x = nx; f.y = ny; } else f.a += 2.4 * dt;
         f.ph += dt * (f.dash > 0 || f.go ? 18 : 6.5);
-        if (f.go && (f.go -= dt) <= 0) { f.go = 0; if (start(f.x, f.y, Math.cos(f.a) < 0 ? -1 : 1, 'pond')) { f.hide = 1; leap.fish = f; AUDIO.playPlop(0.05 * loud(f.x, f.y)); } }
+        if (f.go && (f.go -= dt) <= 0) { f.go = 0; if (start(f.x, f.y, Math.cos(f.a) < 0 ? -1 : 1, 'pond')) { f.hide = 1; leap.fish = f; } }
       }
       if (leap) {
         const L = leap, was = L.u; L.u += dt / L.T;
         const x = L.x + L.dx * Math.max(0, Math.min(1, L.u)), zz = z(L, L.u), P2 = PLAYER.state;
-        if (!L.out && was < 0 && L.u >= 0) { L.out = true; ring(L.x, L.y, 12); ring(L.x, L.y, 7, 0.18); spray(L.x, L.y, 9, 40, 6); AUDIO.playPlop(0.13 * loud(L.x, L.y)); }
+        if (!L.out && was < 0 && L.u >= 0) { L.out = true; ring(L.x, L.y, 12); ring(L.x, L.y, 7, 0.18); spray(L.x, L.y, 9, 40, 6); AUDIO.playFish(0.12 * loud(L.x, L.y), true); }
         if (L.out && L.u < 0.45 && (L.dripIn -= dt) < 0) { L.dripIn = 0.04 + rnd() * 0.06; const tail = x - Math.sign(L.dx) * 8; drops.push({ x: tail + (rnd() - 0.5) * 3, y: L.y, z: Math.max(1, zz - 4), vx: -L.dx / L.T * 0.2 + (rnd() - 0.5) * 8, vz: 6 + rnd() * 10 }); }
-        if (!L.in && was < 1 && L.u >= 1) { L.in = true; const xd = L.x + L.dx; ring(xd, L.y, 16); ring(xd, L.y, 10, 0.2); ring(xd, L.y, 22, 0.45, 2.1); spray(xd, L.y, 15, 58, 8); foam.push({ x: xd, y: L.y, age: 0 }); AUDIO.playPlop(0.26 * loud(xd, L.y)); }
+        if (!L.heard && L.u >= 1 - 0.2 / L.T) { L.heard = true; AUDIO.playFish(0.5 * loud(L.x + L.dx, L.y)); }      // begun so that its splash falls on the dive
+        if (!L.in && was < 1 && L.u >= 1) { L.in = true; const xd = L.x + L.dx; ring(xd, L.y, 16); ring(xd, L.y, 10, 0.2); ring(xd, L.y, 22, 0.45, 2.1); spray(xd, L.y, 15, 58, 8); foam.push({ x: xd, y: L.y, age: 0 }); }
         if (L.u >= L.b) { if (L.fish) { const f = L.fish; f.x = L.x + L.dx; f.y = L.y; f.hide = 0; f.fade = 0.2; f.a = L.dx < 0 ? Math.PI + (rnd() - 0.5) * 0.8 : (rnd() - 0.5) * 0.8; } leap = null; }
       } else {
         if (fish && pondNear && (pondIn -= dt * (P.y > P0.cy - 200 && P.y < P0.cy + 200 ? 1 : 0.6) / keen) < 0) {
@@ -11640,10 +11681,26 @@
     // ---- v0.249: pools of rain, in the game's own water (his words 2026-12-25: "they must belong to the game") ----
     // A few low places, no two alike. After an hour of rain water begins to stand in them, afterwards it goes slowly. It is a thin film of the lake's own painted
     // water, paler, laid OVER the ground, so it fits whatever the player made of it, and one sees the ground through its edge. No bank, no shadow: it is no hole. No white.
-    const PC = 96, PM = 4, POOL = new Map(), OUT = 9;
+    const PC = 96, PM = 4, POOL = new Map(), OUT = 9, CLEAR = 14;      // CLEAR: so far a pool stays from the picture of any building or fence
     const h2 = (x, y) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
     const levelNow = () => 1.12 * Math.pow(stand, 0.75);
-    let LOWS = null;
+    let LOWS = null, SPARE = [], ACT = null, seenWet = '', seenDry = '';
+    const beside = (o, [X, Y, W, H]) => o.x + o.R > X - CLEAR && o.x - o.R < X + W + CLEAR && o.y + o.R > Y - CLEAR && o.y - o.R < Y + H + CLEAR && o.wet.some(([x, y]) => x > X - CLEAR && x < X + W + CLEAR && y > Y - CLEAR && y < Y + H + CLEAR);
+    // v0.256 (his idea: "they must not vanish for good; at the next rain one forms somewhere else in or near the farm, away from the buildings, so that we always see them"):
+    // a pool whose place is built over, fenced in or plowed moves: while the land is dry its water chooses another low spot of the farm, the nearest that is free
+    const nearFence = (o, B) => B.some((b) => beside(o, b));
+    function taken(o, B) { if (o.banned || nearFence(o, B) || HAY.stacks.some((h) => beside(o, [h.x - 24, h.y - 30, 48, 34]))) return true; let n = 0; for (const [x, y] of o.wet) if (dug(x, y)) n++; return n > o.wet.length * 0.12; }
+    function places() {   // which pools there are now
+      const f = Math.floor(FENCES.version()) + '|' + FENCES.count();
+      if (ACT && stand >= 0.01) {   // water is standing: a pool only gives way to a new fence, the new one waits for the next rain
+        if (f === seenWet) return ACT; seenWet = f; const B = FENCES.boxes(), l = ACT.filter((o) => !nearFence(o, B)); if (l.length < ACT.length) { ACT = l; seenDry = ''; POOL.clear(); } return ACT; }
+      const sig = f + '|' + FARMLAND.count() + '|' + PATHS.version() + '|' + HAY.stacks.length; if (ACT && sig === seenDry) return ACT; seenDry = sig; seenWet = f;
+      const B = FENCES.boxes(), all = lows(), l = all.filter((o) => !taken(o, B));
+      for (const o of all) if (!l.includes(o)) {
+        const free = SPARE.filter((q) => !l.includes(q) && !taken(q, B)).sort((a, b) => Math.hypot(a.x - o.x, a.y - o.y) - Math.hypot(b.x - o.x, b.y - o.y));
+        for (const gap of [230, 170, 120]) { const q = free.find((q) => l.every((z) => Math.hypot(z.x - q.x, (z.y - q.y) * 1.25) >= gap)); if (q) { l.push(q); break; } } }
+      if (!ACT || l.length !== ACT.length || l.some((o) => !ACT.includes(o))) { ACT = l; POOL.clear(); } return ACT;
+    }
     function lows() {
       if (LOWS) return LOWS; LOWS = []; let k = 4711; const rnd = () => { k = (k * 16807) % 2147483647; return k / 2147483647; }, A = WHEAT.AREA;
       const fits = (x, y) => { if (x < 40 || y < 50 || x > CONFIG.WORLD_W - 40 || y > CONFIG.WORLD_H - 40) return false; const sf = WORLD_GEN.getSurfaceType(x, y);
@@ -11654,21 +11711,37 @@
       for (let n = 0; n < 26000; n++) { const x = Math.round(60 + rnd() * (CONFIG.WORLD_W - 120)), y = Math.round(70 + rnd() * (CONFIG.WORLD_H - 130)); if (!fits(x, y) || WORLD_GEN.getSurfaceType(x, y) === SURF.DIRT) continue;
         const a = mean(x, y, 8); if (a > 0.42) continue; const b = mean(x, y, 17), c = mean(x, y, 46); if (b > 0.52 || c - a < 0.12) continue; all.push({ x, y, s: (c - a) - b * 0.4 + rnd() * 0.12 }); }
       all.sort((a, b) => b.s - a.s);
-      for (const o of all) { if (LOWS.length >= 15) break; if (LOWS.some((q) => Math.hypot(q.x - o.x, (q.y - o.y) * 1.25) < 300)) continue;
+      const make = (o) => {
         const rx = 19 + Math.pow(rnd(), 1.4) * 27, ry = rx * (0.44 + rnd() * 0.16); let ok = true; for (let i = 0; i < 12 && ok; i++) ok = fits(o.x + Math.cos(i * 0.5236) * rx * 1.05, o.y + Math.sin(i * 0.5236) * ry * 1.05) && ![70, 130].some((r) => WORLD_GEN.getSurfaceType(o.x + Math.cos(i * 0.5236) * r, o.y + Math.sin(i * 0.5236) * r) === SURF.BRIDGE);
-        if (ok) LOWS.push({ x: o.x, y: o.y, rx, ry, low: mean(o.x, o.y, 7), need: rnd() * 0.16, seed: rnd() * 900, R: rx * 1.7 }); }
+        return ok ? { x: o.x, y: o.y, rx, ry, low: mean(o.x, o.y, 7), need: rnd() * 0.16, seed: rnd() * 900, R: rx * 1.7 } : null; };
+      for (const o of all) { if (LOWS.length >= 15) break; if (LOWS.some((q) => Math.hypot(q.x - o.x, (q.y - o.y) * 1.25) < 300)) continue; const q = make(o); if (q) LOWS.push(q); }
+      // the spare ones: in the farm and close around it (FARM), a good step from each other
+      const FARM = [260, 180, 1470, 1080]; SPARE = [];
+      for (const o of all) { if (SPARE.length >= 45) break; if (o.x < FARM[0] || o.y < FARM[1] || o.x > FARM[2] || o.y > FARM[3] || SPARE.some((q) => Math.hypot(q.x - o.x, (q.y - o.y) * 1.25) < 62) || LOWS.some((q) => Math.hypot(q.x - o.x, q.y - o.y) < 40)) continue; const q = make(o); if (q) SPARE.push(q); }
+      // v0.253: a pool that reaches a road or the yard lies on bare, even earth: there it needs its own shape (hollow) and a broad rim of mud (paint)
+      // (the meadow's own bare spots count as yard too, so: a road under it, or hardly any grass at its shore)
+      const walls = [[FARMHOUSE.x - FARMHOUSE.ax, FARMHOUSE.y - FARMHOUSE.ay, FARMHOUSE.w, FARMHOUSE.h], [PEN.x0, PEN.yBack - 53, PEN.x1 - PEN.x0, PEN.yFront - PEN.yBack + 55]];
+      for (const o of [...LOWS, ...SPARE]) {
+        let road = 0, bare = 0; for (const f of [0.5, 1, 1.35]) for (let i = 0; i < 16; i++) { const x = Math.round(o.x + Math.cos(i * 0.3927) * o.rx * f), y = Math.round(o.y + Math.sin(i * 0.3927) * o.ry * f); if (WORLD_GEN.getSurfaceType(x, y) === SURF.DIRT) road++; if (f > 1 && g(x, y) < 0.25) bare++; } o.earth = road > 0 || bare > 5;
+        o.wet = []; for (let y = Math.round(o.y - o.R); y < o.y + o.R; y += 4) for (let x = Math.round(o.x - o.R); x < o.x + o.R; x += 4) if (hollow(o, x, y) < 1.12) o.wet.push([x, y]);
+        o.banned = o.wet.length < 40 || walls.some((b) => beside(o, b)); }      // v0.254: never near the house, the coop or the pen
       return LOWS;
     }
+    const WIDE = [[0, 0], [-6, 0], [6, 0], [0, -4], [0, 4], [-12, 0], [12, 0], [0, -8], [0, 8], [-9, -6], [9, -6], [-9, 6], [9, 6]];
     function hollow(o, x, y) {   // 0 = the deepest place, 1 = the highest shore the water ever reaches: the barer the ground the lower it lies, and it rises away from the middle
       const r2 = Math.pow((x - o.x) / o.rx, 2) + Math.pow((y - o.y) / o.ry, 2); if (r2 > 2.6) return OUT; const g = WORLD_GEN.grassAt, X = clamp(x, 4, CONFIG.WORLD_W - 5), Y = clamp(y, 4, CONFIG.WORLD_H - 5);
+      if (o.earth) {   // the step from grass to road is spread wide, so the shore crosses it in one soft line; it rises steeper outside, so the water always ends at a shore of its own
+        let a = 0; for (const [u, w] of WIDE) a += g(clamp(X + u, 4, CONFIG.WORLD_W - 5), clamp(Y + w, 4, CONFIG.WORLD_H - 5));
+        return Math.max(0, a / WIDE.length - o.low) * 0.55 + r2 * 0.4 + Math.pow(Math.max(0, r2 - 0.9), 2) * 0.26 + (vnoise(x + o.seed, y * 1.7 + 300, 23) - 0.5) * 0.75 + (vnoise(x + o.seed + 50, y * 1.6, 9) - 0.5) * 0.3 + 0.16 + o.need;
+      }
       const D = (g(X, Y) * 2 + g(X - 3, Y) + g(X + 3, Y) + g(X, Y - 2) + g(X, Y + 2)) / 6;
       return (D - o.low) * 1.5 + r2 * 0.3 + (vnoise(x * 0.8 + y * 0.9 + o.seed, y * 1.5 - x * 0.45 + 700, 19) - 0.5) * 0.62 + (vnoise(x + o.seed, y * 1.7, 7) - 0.5) * 0.18 + 0.14 + o.need;
     }
     function piece(ci, cj) {
       const key = cj * 100 + ci; let P = POOL.get(key); if (P) return P;
-      const X = ci * PC, Y = cj * PC - PM, W = PC, H = PC + PM * 2, near = lows().filter((o) => o.x + o.R > X && o.x - o.R < X + W && o.y + o.R * 0.6 > Y && o.y - o.R * 0.6 < Y + H); let v = null;
+      const X = ci * PC, Y = cj * PC - PM, W = PC, H = PC + PM * 2, near = places().filter((o) => o.x + o.R > X && o.x - o.R < X + W && o.y + o.R * 0.6 > Y && o.y - o.R * 0.6 < Y + H); let v = null;
       if (near.length) { v = new Float32Array(W * H).fill(OUT); for (const o of near) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const z = hollow(o, X + x, Y + y); if (z < v[y * W + x]) v[y * W + x] = z; } }
-      P = { X, Y, W, H, v, q: -1, cv: null }; POOL.set(key, P); return P;
+      P = { X, Y, W, H, v, earth: near.some((o) => o.earth), q: -1, cv: null }; POOL.set(key, P); return P;
     }
     const DEPTH = 0.62;                                                                            // so much below the water's face counts as deep
     const dug = (x, y) => FARMLAND.isOn(Math.floor(x / FARMLAND.CW), Math.floor(y / FARMLAND.CH)) || PATHS.at(x, y) > 1;      // plowed earth and laid paths stay above it
@@ -11698,10 +11771,10 @@
         // the edge is as ragged as the ground itself: its dark and its light pixels, its blades, stand in the water or do not
         const gk = (Yy * W + x) * 4, lum = P.gr[gk] * 0.35 + P.gr[gk + 1] * 0.65, grain = (lum - 98) / 60, n = h2(wx, wy) - 0.5, e = d - grain * 0.13 + n * 0.09;
         if (e < 0) {   // soaked mud around it, darker towards the water, running out into the grass
-          if (e < -0.42) continue; const m = e > -0.12 ? 2 : e > -0.26 ? 1 : 0; c = [44, 31, 17, [38, 74, 112][m]]; }
+          const bare = P.earth && P.gr[gk] > P.gr[gk + 1] + 4, u = (vnoise(wx + 60, wy * 1.4 + 20, 10) - 0.35) * 0.9 + n * 0.22; if (e < (bare ? -0.95 - u : -0.42)) continue; const m = e > -0.12 ? 2 : e > -0.26 ? 1 : 0; c = bare ? [52, 36, 22, e > -0.3 - u * 0.5 ? 128 : e > -0.62 - u * 0.8 ? 92 : 50] : [44, 31, 17, [38, 74, 112][m]]; }
         else {   // thin and brownish at the edge, the pale sky in the middle; the ground's own grain stays in it
-          const t4 = (fold(wy, L.h) * L.w + fold(wx, L.w)) * 4, z = e < 0.12 ? 0 : e < 0.3 ? 1 : e < 0.58 ? 2 : 3, sk = z > 1 && vnoise(wx * 0.4 + 40, wy * 2.4 + 9, 9) + n * 0.12 > 0.64 ? 1 : 0, w = [0.25, 0.6, 0.86, 1][z];
-          c = [(L.d[t4] * 0.34 + 32) * w + 62 * (1 - w) + sk * 16 + n * 9, (L.d[t4 + 1] * 0.46 + 28) * w + 58 * (1 - w) + sk * 17 + n * 9, (L.d[t4 + 2] * 0.28 + 38) * w + 40 * (1 - w) + sk * 17 + n * 9, [150, 178, 204, 218][z]];
+          const t4 = (fold(wy, L.h) * L.w + fold(wx, L.w)) * 4, z = e < 0.12 ? 0 : e < 0.3 ? 1 : e < 0.58 ? 2 : 3, w = [0.25, 0.6, 0.86, 1][z];
+          c = [(L.d[t4] * 0.34 + 32) * w + 62 * (1 - w) + n * 9, (L.d[t4 + 1] * 0.46 + 28) * w + 58 * (1 - w) + n * 9, (L.d[t4 + 2] * 0.28 + 38) * w + 40 * (1 - w) + n * 9, [150, 178, 204, 218][z]];
         }
         P.any = true; o[k] = c[0]; o[k + 1] = c[1]; o[k + 2] = c[2]; o[k + 3] = c[3];
       }
@@ -11715,6 +11788,7 @@
       g.putImageData(out, 0, 0); P.q = q;
     }
     function drawPools(ctx, cx, cy, vw, vh) {
+      if (LOWS || stand >= 0.01) places();                                                        // the first search belongs to LATER, not to the first frame
       const NI = Math.ceil(CONFIG.WORLD_W / PC), NJ = Math.ceil(CONFIG.WORLD_H / PC), i0 = Math.max(0, Math.floor(cx / PC)), i1 = Math.min(NI - 1, Math.floor((cx + vw) / PC)), j0 = Math.max(0, Math.floor(cy / PC)), j1 = Math.min(NJ - 1, Math.floor((cy + vh) / PC));
       if (stand < 0.01 && wet < 0.5) { for (const P of POOL.values()) if (P.cv) forget(P); return; }
       const q = Math.round(levelNow() * 60), far = (P) => P.X > cx + vw + PC * 2 || P.X < cx - PC * 3 || P.Y > cy + vh + PC * 2 || P.Y < cy - PC * 3; let room = 1;      // one piece of work in a frame: so the phone never stops for it
@@ -13135,6 +13209,8 @@
   // (rain on a window, heard from inside: the rain on the coop roof, 5-27 s; its 60 Hz hum and low rumble filtered out)
   SND_LIB.rain = "@20:2";
   SND_LIB.rain_on_coop_roof = "@20:3";
+  // v0.254: the leaping fish - Pixabay freesound_community #6213, the user's file (24 Dec 2026, first heard in his film): the water breaks 0.2 s after its start
+  SND_LIB.fish_splash = "@21:0";
   // v0.119: lake_lap removed (the user: bad, not in harmony with the game - 20 single laps at random sounded broken)
   // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
   const AMBIENCE = (() => {
