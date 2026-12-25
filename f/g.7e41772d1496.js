@@ -11647,37 +11647,38 @@
     function lows() {
       if (LOWS) return LOWS; LOWS = []; let k = 4711; const rnd = () => { k = (k * 16807) % 2147483647; return k / 2147483647; }, A = WHEAT.AREA;
       const fits = (x, y) => { if (x < 40 || y < 50 || x > CONFIG.WORLD_W - 40 || y > CONFIG.WORLD_H - 40) return false; const sf = WORLD_GEN.getSurfaceType(x, y);
-        return (sf === SURF.GRASS || sf === SURF.YARD || sf === SURF.DIRT) && WORLD_GEN.getWaterDist(x, y) > 14 && !(x > A.x0 - 12 && x < A.x1 + 12 && y > A.y0 - 14 && y < A.y1 + 10) && !(x > FARMHOUSE.x - FARMHOUSE.ax - 10 && x < FARMHOUSE.x - FARMHOUSE.ax + FARMHOUSE.w + 10 && y > FARMHOUSE.y - FARMHOUSE.h && y < FARMHOUSE.y + 26) && !(x > PEN.x0 - 8 && x < PEN.x1 + 8 && y > PEN.yBack - 90 && y < PEN.yFront + 12) && !WORLD_GEN.hitsStatic(x - 5, y - 4, 10, 8, true); };
-      // five ways water lies: a long rut, a broad pool, a crescent, one with small ones beside it, one with arms; each turned, stretched and bent in its own way
-      const build = (kind, x, y, big, turn) => { const L = [], put = (a, b, rx, ry) => { const c = Math.cos(turn), q = Math.sin(turn); L.push([x + (a * c - b * q) * big, y + (a * q + b * c) * 0.52 * big, rx * big, ry * big * 0.52]); };
-        if (kind === 0) { const n = 4 + Math.floor(rnd() * 3), bend = (rnd() - 0.5) * 0.9; for (let i = 0; i < n; i++) { const u = i - (n - 1) / 2; put(u * 13, u * u * bend * 3 + (rnd() - 0.5) * 5, 11 + rnd() * 5, 6 + rnd() * 5); } }
-        else if (kind === 1) { put(0, 0, 25, 19); for (let i = 0; i < 5; i++) { const a = rnd() * 6.28, r = 14 + rnd() * 9; put(Math.cos(a) * r, Math.sin(a) * r * 0.8, 9 + rnd() * 9, 8 + rnd() * 8); } }
-        else if (kind === 2) { const span = 1.9 + rnd() * 0.9, r = 25 + rnd() * 8; for (let i = 0; i < 6; i++) { const a = -span / 2 + span * i / 5, w = 1 - Math.abs(i - 2.5) / 5; put(Math.cos(a) * r - r * 0.7, Math.sin(a) * r, 8 + w * 8, 7 + w * 7); } }
-        else if (kind === 3) { put(0, 0, 17 + rnd() * 7, 14 + rnd() * 5); for (let i = 0, n = 2 + Math.floor(rnd() * 3); i < n; i++) { const a = rnd() * 6.28, r = 38 + rnd() * 14; put(Math.cos(a) * r, Math.sin(a) * r, 5 + rnd() * 6, 5 + rnd() * 5); } }
-        else { put(0, 0, 14, 12); for (let k = 0, a = rnd() * 6.28; k < 3; k++, a += 1.7 + rnd() * 0.8) for (let i = 1, n = 1 + Math.floor(rnd() * 3); i <= n; i++) put(Math.cos(a) * i * 12, Math.sin(a) * i * 12, 11 - i * 1.6, 9 - i * 1.4); }
-        return L; };
-      let made = 0;
-      for (let n = 0; n < 30000 && LOWS.length < 15; n++) {
-        const x = 60 + rnd() * (CONFIG.WORLD_W - 120), y = 70 + rnd() * (CONFIG.WORLD_H - 130), road = WORLD_GEN.getSurfaceType(x, y) !== SURF.GRASS, kind = made % 5, big = 0.7 + rnd() * 0.75, turn = kind === 0 ? (rnd() - 0.5) * 1.3 : rnd() * 6.28;
-        if ((made % 3 === 0) !== road || LOWS.some((o) => Math.hypot(o.x - x, (o.y - y) * 1.25) < 330) || !fits(x, y)) continue;      // one of three on trodden earth, the others in the grass; far from each other
-        const lobes = build(kind, x, y, big, turn); let ok = true;
-        for (const [a, b, rx, ry] of lobes) for (const [u, v] of [[-1, 0], [1, 0], [0, -1], [0, 1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) if (!fits(a + u * rx * 1.1, b + v * ry * 1.15)) ok = false;
-        if (ok) { LOWS.push({ x, y, lobes, need: rnd() * 0.3, seed: rnd() * 900, R: 85 * big }); made++; }
-      }
+        return (sf === SURF.GRASS || sf === SURF.YARD || sf === SURF.DIRT) && WORLD_GEN.getWaterDist(x, y) > 34 && !(x > A.x0 - 12 && x < A.x1 + 12 && y > A.y0 - 14 && y < A.y1 + 10) && !(x > FARMHOUSE.x - FARMHOUSE.ax - 10 && x < FARMHOUSE.x - FARMHOUSE.ax + FARMHOUSE.w + 10 && y > FARMHOUSE.y - FARMHOUSE.h && y < FARMHOUSE.y + 26) && !(x > PEN.x0 - 8 && x < PEN.x1 + 8 && y > PEN.yBack - 90 && y < PEN.yFront + 12) && !(x > STONE_BRIDGE.x - 130 && x < STONE_BRIDGE.x + STONE_BRIDGE.w + 130 && y > STONE_BRIDGE.bandTop - 110 && y < STONE_BRIDGE.bandBot + 110) && !WORLD_GEN.hitsStatic(x - 5, y - 4, 10, 8, true); };
+      // v0.251: water gathers in the bare spots the meadow already has: such a spot, bare in the middle and grown round about, fairly round, far from the next one
+      const g = WORLD_GEN.grassAt, mean = (x, y, r) => { let a = g(x, y), n = 1; for (let i = 0; i < 10; i++) { const q = i * 0.628; a += g(clamp(Math.round(x + Math.cos(q) * r), 1, CONFIG.WORLD_W - 2), clamp(Math.round(y + Math.sin(q) * r * 0.55), 1, CONFIG.WORLD_H - 2)); n++; } return a / n; };
+      const all = [];
+      for (let n = 0; n < 26000; n++) { const x = Math.round(60 + rnd() * (CONFIG.WORLD_W - 120)), y = Math.round(70 + rnd() * (CONFIG.WORLD_H - 130)); if (!fits(x, y) || WORLD_GEN.getSurfaceType(x, y) === SURF.DIRT) continue;
+        const a = mean(x, y, 8); if (a > 0.42) continue; const b = mean(x, y, 17), c = mean(x, y, 46); if (b > 0.52 || c - a < 0.12) continue; all.push({ x, y, s: (c - a) - b * 0.4 + rnd() * 0.12 }); }
+      all.sort((a, b) => b.s - a.s);
+      for (const o of all) { if (LOWS.length >= 15) break; if (LOWS.some((q) => Math.hypot(q.x - o.x, (q.y - o.y) * 1.25) < 300)) continue;
+        const rx = 19 + Math.pow(rnd(), 1.4) * 27, ry = rx * (0.44 + rnd() * 0.16); let ok = true; for (let i = 0; i < 12 && ok; i++) ok = fits(o.x + Math.cos(i * 0.5236) * rx * 1.05, o.y + Math.sin(i * 0.5236) * ry * 1.05) && ![70, 130].some((r) => WORLD_GEN.getSurfaceType(o.x + Math.cos(i * 0.5236) * r, o.y + Math.sin(i * 0.5236) * r) === SURF.BRIDGE);
+        if (ok) LOWS.push({ x: o.x, y: o.y, rx, ry, low: mean(o.x, o.y, 7), need: rnd() * 0.16, seed: rnd() * 900, R: rx * 1.7 }); }
+      // v0.253: a pool that reaches a road or the yard lies on bare, even earth: there it needs its own shape (hollow) and a broad rim of mud (paint)
+      // (the meadow's own bare spots count as yard too, so: a road under it, or hardly any grass at its shore)
+      for (const o of LOWS) { let road = 0, bare = 0; for (const f of [0.5, 1, 1.35]) for (let i = 0; i < 16; i++) { const x = Math.round(o.x + Math.cos(i * 0.3927) * o.rx * f), y = Math.round(o.y + Math.sin(i * 0.3927) * o.ry * f); if (WORLD_GEN.getSurfaceType(x, y) === SURF.DIRT) road++; if (f > 1 && g(x, y) < 0.25) bare++; } o.road = road; o.bare = bare; o.earth = road > 0 || bare > 5; }
       return LOWS;
     }
-    function hollow(o, x, y) {   // 0 = the deepest place, 1 = the highest shore the water ever reaches
-      let z = 0; const wob = 1 + (vnoise(x * 0.9 + y * 0.8 + 31 + o.seed, y * 1.5 - x * 0.5 + 977, 13) - 0.5) * 0.62 + (vnoise(x + 400, y * 1.7 + 9, 5) - 0.5) * 0.16;
-      for (const [a, b, rx, ry] of o.lobes) { const q = Math.pow((x - a) / rx, 2) + Math.pow((y - b) / ry, 2); z += Math.exp(-q * 1.15); }      // round hollows that run softly into each other
-      return z < 0.02 ? OUT : Math.sqrt(-Math.log(Math.min(1, z)) / 1.15) * wob + o.need;
+    const WIDE = [[0, 0], [-6, 0], [6, 0], [0, -4], [0, 4], [-12, 0], [12, 0], [0, -8], [0, 8], [-9, -6], [9, -6], [-9, 6], [9, 6]];
+    function hollow(o, x, y) {   // 0 = the deepest place, 1 = the highest shore the water ever reaches: the barer the ground the lower it lies, and it rises away from the middle
+      const r2 = Math.pow((x - o.x) / o.rx, 2) + Math.pow((y - o.y) / o.ry, 2); if (r2 > 2.6) return OUT; const g = WORLD_GEN.grassAt, X = clamp(x, 4, CONFIG.WORLD_W - 5), Y = clamp(y, 4, CONFIG.WORLD_H - 5);
+      if (o.earth) {   // the step from grass to road is spread wide, so the shore crosses it in one soft line; it rises steeper outside, so the water always ends at a shore of its own
+        let a = 0; for (const [u, w] of WIDE) a += g(clamp(X + u, 4, CONFIG.WORLD_W - 5), clamp(Y + w, 4, CONFIG.WORLD_H - 5));
+        return Math.max(0, a / WIDE.length - o.low) * 0.55 + r2 * 0.4 + Math.pow(Math.max(0, r2 - 0.9), 2) * 0.26 + (vnoise(x + o.seed, y * 1.7 + 300, 23) - 0.5) * 0.75 + (vnoise(x + o.seed + 50, y * 1.6, 9) - 0.5) * 0.3 + 0.16 + o.need;
+      }
+      const D = (g(X, Y) * 2 + g(X - 3, Y) + g(X + 3, Y) + g(X, Y - 2) + g(X, Y + 2)) / 6;
+      return (D - o.low) * 1.5 + r2 * 0.3 + (vnoise(x * 0.8 + y * 0.9 + o.seed, y * 1.5 - x * 0.45 + 700, 19) - 0.5) * 0.62 + (vnoise(x + o.seed, y * 1.7, 7) - 0.5) * 0.18 + 0.14 + o.need;
     }
     function piece(ci, cj) {
       const key = cj * 100 + ci; let P = POOL.get(key); if (P) return P;
       const X = ci * PC, Y = cj * PC - PM, W = PC, H = PC + PM * 2, near = lows().filter((o) => o.x + o.R > X && o.x - o.R < X + W && o.y + o.R * 0.6 > Y && o.y - o.R * 0.6 < Y + H); let v = null;
       if (near.length) { v = new Float32Array(W * H).fill(OUT); for (const o of near) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const z = hollow(o, X + x, Y + y); if (z < v[y * W + x]) v[y * W + x] = z; } }
-      P = { X, Y, W, H, v, q: -1, cv: null }; POOL.set(key, P); return P;
+      P = { X, Y, W, H, v, earth: near.some((o) => o.earth), q: -1, cv: null }; POOL.set(key, P); return P;
     }
-    const DEPTH = 1;                                                                            // so much below the water's face counts as deep
+    const DEPTH = 0.62;                                                                            // so much below the water's face counts as deep
     const dug = (x, y) => FARMLAND.isOn(Math.floor(x / FARMLAND.CW), Math.floor(y / FARMLAND.CH)) || PATHS.at(x, y) > 1;      // plowed earth and laid paths stay above it
     function pool(x, y) {   // how deep it stands here: below 0 dry, 1 = deep
       if (stand < 0.01 || x < 0 || y < 0 || x >= CONFIG.WORLD_W || y >= CONFIG.WORLD_H) return -1;
@@ -11695,26 +11696,27 @@
     }
     const fold = (v, n) => { v = ((v % (n * 2)) + n * 2) % (n * 2); return v < n ? v : n * 2 - 1 - v; };      // laid side by side mirrored: no seam
     function paint(P, q) {
+      if (!P.gr) P.gr = WORLD_GEN.getTerrainCanvas().getContext('2d').getImageData(P.X, Math.max(0, P.Y), P.W, P.H).data;
       const { W, H, v, X, Y } = P, L = lake(), top = q / 60; if (!P.cv) { P.cv = document.createElement('canvas'); P.cv.width = W; P.cv.height = PC; }
       const g = P.cv.getContext('2d'), out = g.createImageData(W, PC), o = out.data, dep = new Float32Array(W * H);
-      for (let k = 0; k < dep.length; k++) { const z = v[k], d = z >= OUT ? -9 : (top - z) / DEPTH; dep[k] = d > -0.4 && dug(X + k % W, Y + Math.floor(k / W)) ? -9 : d; }
+      for (let k = 0; k < dep.length; k++) { const z = v[k], d = z >= OUT ? -9 : (top - z) / DEPTH; dep[k] = d > -0.6 && dug(X + k % W, Y + Math.floor(k / W)) ? -9 : d; }
       P.any = false; const at = (x, y) => y < 0 || y >= H ? -9 : dep[y * W + x];
       for (let y = 0; y < PC; y++) for (let x = 0; x < W; x++) {
         const Yy = y + PM, d = at(x, Yy), wx = X + x, wy = Y + Yy, k = (y * W + x) * 4; let c = null;
-        const e = d + (h2(wx, wy) - 0.5) * 0.05;
-        if (d < 0) { if (e < -0.13) continue; c = [34, 34, 20, e > -0.06 ? 74 : 36]; }              // the ground around it, soaked
-        else {   // a thin film lying on the ground, no hole: one sees the ground through it at the edge, and the pale sky in the middle. No bank, no shadow
-          if (d < 0.1 && h2(wx, 31 + (wy >> 2)) < 0.34) { let up = 0; while (up < 3 && at(x, Yy + up + 1) >= 0) up++; if (up < 3 && up < 1 + h2(wx, 77) * 2) continue; }      // grass standing before the near edge
-          const t4 = (fold(wy, L.h) * L.w + fold(wx, L.w)) * 4, z = e < 0.1 ? 0 : e < 0.26 ? 1 : e < 0.5 ? 2 : 3;
-          const sky = z > 0 ? clamp((vnoise(wx * 0.4 + 40, wy * 2.4 + 9, 9) - 0.56) * 5, 0, 1) : 0, sk = sky > 0.66 ? 1 : sky > 0.2 ? 0.5 : 0;      // level streaks of pale sky, in two clear steps
-          c = [L.d[t4] * 0.4 + 44 + sk * 30, L.d[t4 + 1] * 0.5 + 44 + sk * 28, L.d[t4 + 2] * 0.32 + 48 + sk * 30, [92, 138, 172, 194][z]]; if (e < 0.035) c = [38, 58, 44, 120];
+        // the edge is as ragged as the ground itself: its dark and its light pixels, its blades, stand in the water or do not
+        const gk = (Yy * W + x) * 4, lum = P.gr[gk] * 0.35 + P.gr[gk + 1] * 0.65, grain = (lum - 98) / 60, n = h2(wx, wy) - 0.5, e = d - grain * 0.13 + n * 0.09;
+        if (e < 0) {   // soaked mud around it, darker towards the water, running out into the grass
+          const bare = P.earth && P.gr[gk] > P.gr[gk + 1] + 4, u = (vnoise(wx + 60, wy * 1.4 + 20, 10) - 0.35) * 0.9 + n * 0.22; if (e < (bare ? -0.95 - u : -0.42)) continue; const m = e > -0.12 ? 2 : e > -0.26 ? 1 : 0; c = bare ? [52, 36, 22, e > -0.3 - u * 0.5 ? 128 : e > -0.62 - u * 0.8 ? 92 : 50] : [44, 31, 17, [38, 74, 112][m]]; }
+        else {   // thin and brownish at the edge, the pale sky in the middle; the ground's own grain stays in it
+          const t4 = (fold(wy, L.h) * L.w + fold(wx, L.w)) * 4, z = e < 0.12 ? 0 : e < 0.3 ? 1 : e < 0.58 ? 2 : 3, w = [0.25, 0.6, 0.86, 1][z];
+          c = [(L.d[t4] * 0.34 + 32) * w + 62 * (1 - w) + n * 9, (L.d[t4 + 1] * 0.46 + 28) * w + 58 * (1 - w) + n * 9, (L.d[t4 + 2] * 0.28 + 38) * w + 40 * (1 - w) + n * 9, [150, 178, 204, 218][z]];
         }
         P.any = true; o[k] = c[0]; o[k + 1] = c[1]; o[k + 2] = c[2]; o[k + 3] = c[3];
       }
       // a few blades standing in the shallows, in small clumps
       const pix = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= PC) return; const k = (y * W + x) * 4; o[k] = c[0]; o[k + 1] = c[1]; o[k + 2] = c[2]; o[k + 3] = 255; };
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const d = dep[y * W + x], wx = X + x, wy = Y + y; if (d < 0.05 || d > 0.4 || h2(wx, wy) > (vnoise(wx + 90, wy * 1.5 + 60, 12) > 0.63 ? 0.13 : 0.004)) continue;
+        const d = dep[y * W + x], wx = X + x, wy = Y + y; if (d < 0.02 || d > 0.42 || h2(wx, wy) > (vnoise(wx + 90, wy * 1.5 + 60, 12) > 0.63 ? 0.13 : 0.004)) continue;
         const n = 2 + Math.floor(h2(wx + 9, wy) * 3.6), lean = h2(wx, wy + 9) < 0.3 ? -1 : h2(wx, wy + 9) > 0.7 ? 1 : 0; pix(x, y - PM, [26, 58, 48]);
         for (let i = 1; i <= n; i++) pix(x + (i > n * 0.6 ? lean : 0), y - PM - i, i === n ? [142, 172, 70] : i > n / 2 ? [98, 138, 54] : [62, 100, 46]);
       }
