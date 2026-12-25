@@ -4816,7 +4816,7 @@
       if (!defs || stage < 1) return;
       const oy = Math.round(row.sortY - cy) - (SH - 1);
       for (const st of row.stalks) {
-        g.drawImage(SNOW.dry(sprite(stage, st.v, Math.round(st.b), st.lit), 0.55), Math.round(st.x - cx) - AX, oy);
+        g.drawImage(sprite(stage, st.v, Math.round(st.b), st.lit), Math.round(st.x - cx) - AX, oy);
       }
     }
 
@@ -10488,7 +10488,7 @@
         if (p.wet & 4) g.fillRect(x + 27 + r, y + RH - 3, 5, 1);
         if (p.wet & 2) g.fillRect(x + 17, y + RH - 2, 10, 1);
       }
-      g.drawImage(SNOW.dry(sheet, 1), f * RW, p.v * RH, RW, RH, x, y, RW, RH);
+      g.drawImage(sheet, f * RW, p.v * RH, RW, RH, x, y, RW, RH);
     }
     function drawLily(g, p, cx, cy, time) {
       if (!sheet) return;
@@ -11182,7 +11182,7 @@
       const MC = MIRE.map((c, i) => { let q = c; for (const [nm, f] of [['dawn', 0.3], ['sunset', 0.4], ['night', 0.42]]) { const w = sky[nm] * f; if (w > 0) q = q.map((v, j) => v + (SKY[nm][i][j] * 0.8 - v) * w); } return rgb(q.map(Math.round)); });
       lutM = [null]; const mixc = (a, b, t) => { const f = (k) => Math.round(((a >>> k) & 255) * (1 - t) + ((b >>> k) & 255) * t); return ((255 << 24) | (f(16) << 16) | (f(8) << 8) | f(0)) >>> 0; };
       for (let z = 1; z < 5; z++) { const T = new Uint32Array(4096); for (let i = 0; i < 4096; i++) T[i] = mixc(lut[i], MC[steps[i]], z / 4); lutM.push(T); }
-      const dk = 1 - sky.night * 0.25, gd = sky.sunset * 0.25; WEED = (SNOW.w() > 0.5 ? [[116, 122, 84], [126, 131, 92], [106, 113, 80], [88, 96, 72]] : [[104, 144, 50], [112, 152, 56], [92, 132, 46], [76, 112, 44]]).map((c) => rgb([c[0] * dk + gd * 60, c[1] * dk, c[2] * dk].map(Math.round)));
+      const dk = 1 - sky.night * 0.25, gd = sky.sunset * 0.25; WEED = [[104, 144, 50], [112, 152, 56], [92, 132, 46], [76, 112, 44]].map((c) => rgb([c[0] * dk + gd * 60, c[1] * dk, c[2] * dk].map(Math.round)));
       const warm = Math.max(sky.sunset, sky.dawn * 0.8) * 0.9, mx = (a, b, c) => rgb([a, b, c].map((v, i) => Math.round(v + ([255, 224, 196][i] - v) * warm)));
       GC = [0, mx(233, 251, 250), mx(165, 223, 228), mx(116, 195, 212), A[7]]; G0 = mx(250, 255, 255); G1 = mx(190, 234, 238);
     }
@@ -11606,6 +11606,9 @@
      - trees, bushes, rocks...: the leafless and the snow layers drawn in Gemini (assets/trees/winter, packed by tools/winter_web.py); less snow = each heap shrunk to its core; two patterns a kind.
      - what has no layer of its own (fences, haystacks, the boat, dead trees): a cap of snow on whatever lies open to the sky, by the same rule of colours.
      - air: slow flakes in three depths, breath, snow slipping off a branch in a gust, footprints that fill again, the windows' light on the snow. */
+  // v0.268 (his decision 2026-12-25 20:33): for now the winter has NO snow; everything made for the snow is kept aside, whole, for later. This one switch: false = winter without snow, true = with it
+  // (?snow=1 in the address shows it any time). The state with snow is also kept as the commit b44527a (v0.267).
+  const SNOWY = /[?&]snow=1/.test(location.search);
   const SNOW = (() => {
     const CH = 96, LV = 40, SURF = CONFIG.SURF, W = CONFIG.WORLD_W, H = CONFIG.WORLD_H, S = () => PIXEL_ATLAS.sprites;
     const TONE = [[203, 217, 238], [222, 233, 247], [230, 238, 249], [238, 243, 251], [250, 252, 255]];      // ground snow, shade -> light (the lit side a little warm)
@@ -11619,7 +11622,7 @@
     function load() { if (asked) return; asked = true; const im = new Image(); im.onload = () => { const c = cvs(im.width, im.height); c.getContext('2d', { willReadFrequently: true }).drawImage(im, 0, 0); atlas = c; if (on && quick) w = 1; }; im.src = IMG(WINTER_ATLAS_B64); }
     let quick = false;
     function update(dt, want, rain) {
-      t += dt; if (first > 0) first -= dt;
+      t += dt; if (!SNOWY) { amt = 0; goal = null; first = 0; force = false; want = 0; } if (first > 0) first -= dt;
       fall += ((on ? want : 0) - fall) * Math.min(1, dt / (want > fall ? 5 : 4)); if (fall < 0.003 && !want) fall = 0;
       if (on) { if (atlas) w = Math.min(1, w + dt / 6); }
       else if (amt < 0.04) w = Math.max(0, w - dt / 6);                                   // first the snow goes, then it turns green
@@ -11641,7 +11644,7 @@
       return [0, 1, 2].map((c) => (A[c] + (B[c] - A[c]) * f) * k + [r * 0.86, g * 0.84, b * 0.95][c] * (1 - k));
     }
     // v0.266 (his brief 19:50): the open land in winter: natural olive on the dry places, deep forest green in the damp ones, never a grey green; the summer's own light and dark pixels stay
-    const OLIVE = [[50, 58, 30], [72, 80, 37], [96, 102, 45], [121, 124, 56], [147, 146, 72], [174, 168, 96]], DEEP = [[27, 50, 35], [38, 69, 42], [54, 90, 49], [76, 111, 57], [103, 133, 69], [136, 157, 90]];
+    const OLIVE = [[56, 62, 38], [78, 84, 47], [101, 105, 57], [125, 127, 70], [150, 149, 88], [177, 172, 112]], DEEP = [[37, 57, 44], [49, 75, 52], [66, 95, 61], [88, 115, 70], [114, 137, 84], [146, 162, 106]];
     function land(r, g, b, x, y) {
       if (!isGrass(r, g, b)) return [r * 0.93 + 3, g * 0.9 + 4, b * 0.88 + 9]; const l = r * 0.3 + g * 0.59 + b * 0.11, u = clamp((l - 58) / 100, 0, 1) * 4.999, i = Math.floor(u), f = u - i;
       const m = clamp((vnoise(x + 411, y * 1.3 + 77, 70) * 0.62 + vnoise(x + 90, y * 1.3 + 640, 24) * 0.38 - 0.32) * 2.7 + (r - g + 14) / 60, 0, 1); return [0, 1, 2].map((c) => { const p = OLIVE[i][c] + (OLIVE[i + 1][c] - OLIVE[i][c]) * f, q = DEEP[i][c] + (DEEP[i + 1][c] - DEEP[i][c]) * f; return (q + (p - q) * m) * 0.9 + (l * 0.82 + [0, 3, 9][c]) * 0.1; });
@@ -11656,14 +11659,14 @@
     // v0.265 (his word: "get rid of every sharp and straight edge"): where the snow stays lying is ONE field for the whole world, a value every 6 px, smoothed, and read through a cubic spline: whatever
     // is done to it (roads, crowns, the river, closing a hole) its borders can only bend, there is no corner and no straight cut in it. A little unevenness by hand comes on top.
     const FK = 6, FN = W / FK, FH = H / FK, CEL = FN * FH; let FT = null, WET = null, RANK = null, row = 0, tmp = null;
-    function raw(x, y) {
-      const bx = (vnoise(x + 1500, y + 300, 110) - 0.5) * 44, by = (vnoise(x + 200, y + 1900, 110) - 0.5) * 34, X = x + bx, Y = (y + by) * 1.4;
+    function raw(x, y) {      // v0.267: long, flowing drifts: the field is stretched along a wind that turns slowly over the land, so neighbours run into each other in one movement
+      const A = 0.42 + (vnoise(x + 4100, y + 700, 420) - 0.5) * 1.5, ca = Math.cos(A), sa = Math.sin(A), bx = (vnoise(x + 1500, y + 300, 130) - 0.5) * 46, by = (vnoise(x + 200, y + 1900, 130) - 0.5) * 38, X = x - 960 + bx, Y = (y - 960 + by) * 1.3, u = X * ca + Y * sa, v = Y * ca - X * sa;
       const N = (a, b, s) => (vnoise(a, b, s) + vnoise(a + s * 0.5 + 400, b + s * 0.5 + 800, s)) * 0.5;      // two grids, half a step apart: round shapes
-      return N(X * 0.8 + Y * 0.6 + 3000, Y * 0.8 - X * 0.6 + 5000, 104) * 0.44 + N(X * 0.5 - Y * 0.87 + 7000, Y * 0.5 + X * 0.87 + 3000, 58) * 0.32 + N(X * 0.95 + Y * 0.3 + 900, Y * 0.95 - X * 0.3 + 4000, 33) * 0.24;
+      return N(u * 0.62 + 5000, v * 1.12 + 7000, 98) * 0.5 + N(u * 0.7 + 9000, v * 1.1 + 4000, 54) * 0.31 + N(u * 0.86 + 3000, v + 9000, 32) * 0.19;
     }
     function less(x, y) {                                                                    // where it does not stay: roads, trodden earth, under crowns, at the water
       x = clamp(Math.round(x), 0, W - 1); y = clamp(Math.round(y), 0, H - 1); const G = WORLD_GEN.groundAt(x, y); let q = 0.12 * (1 - sm(-12, 18, G.dr)) + G.worn * 0.04 + 0.34 * (1 - sm(-4, 26, G.dw));
-      for (const c of crownsNear(x, y)) { const e = Math.hypot((x - c[0]) / c[2], (y - c[1]) / (c[2] * 0.55)); if (e < 1.6) q += c[3] * 0.2 * (1 - sm(0, 1.6, e)); } return q;
+      for (const c of crownsNear(x, y)) { const e = Math.hypot((x - c[0]) / c[2], (y - c[1]) / (c[2] * 0.55)); if (e < 1.6) q += c[3] * 0.2 * (1 - sm(0, 1.6, e)); const l = Math.hypot((x - c[0] - c[2] * 0.75) / (c[2] * 0.95), (y - c[1] - c[2] * 0.42) / (c[2] * 0.5)); if (l < 1) q -= 0.045 * (1 - sm(0.1, 1, l)); } return q;      // and behind everything that stands, away from the wind, a little drift
     }
     function coarse(rows) {                                                                  // made in small steps while nothing happens; asked for before that, the rest at once
       if (FT) return; if (!tmp) { tmp = new Float32Array(CEL); WET = new Uint8Array(CEL); }
@@ -11685,7 +11688,7 @@
     }
     const B3 = [0, 1, 2, 3, 4, 5].map((i) => { const t = i / 6; return [(1 - t) ** 3 / 6, (3 * t ** 3 - 6 * t * t + 4) / 6, (-3 * t ** 3 + 3 * t * t + 3 * t + 1) / 6, t ** 3 / 6]; });
     // the unevenness of a border drawn by hand: every point is looked up a few px beside its place, so the line itself swings, the same everywhere
-    const sway = (x, y) => [(vnoise(x * 0.8 + y * 0.6 + 60, y * 0.8 - x * 0.6 + 2520, 25) - 0.5) * 11 + (vnoise(x * 0.6 - y * 0.8 + 2760, y * 0.6 + x * 0.8 + 320, 11) - 0.5) * 5.5, (vnoise(x * 0.7 - y * 0.7 + 4060, y * 0.7 + x * 0.7 + 520, 25) - 0.5) * 11 + (vnoise(x * 0.9 + y * 0.44 + 760, y * 0.9 - x * 0.44 + 5320, 11) - 0.5) * 5.5];
+    const sway = (x, y) => [(vnoise(x * 0.8 + y * 0.6 + 60, y * 0.8 - x * 0.6 + 2520, 30) - 0.5) * 11 + (vnoise(x * 0.6 - y * 0.8 + 2760, y * 0.6 + x * 0.8 + 320, 11) - 0.5) * 5.5, (vnoise(x * 0.7 - y * 0.7 + 4060, y * 0.7 + x * 0.7 + 520, 30) - 0.5) * 11 + (vnoise(x * 0.9 + y * 0.44 + 760, y * 0.9 - x * 0.44 + 5320, 11) - 0.5) * 5.5];
     const PADS = 9;
     function swing(X, Y, w1, h1) { const D = new Float32Array(w1 * h1 * 2); for (let y = 0; y < h1; y++) for (let x = 0; x < w1; x++) { const s = sway(X + x, Y + y), k = (y * w1 + x) * 2; D[k] = s[0]; D[k + 1] = s[1]; } return D; }
     // the snow on a rectangle of whole pixels: { F = its height over the border, A = is there snow }; points and threads thinner than a brush are rounded off
@@ -11732,30 +11735,30 @@
     // one pixel of a cushion or of the ground beside it; IN(x, y) = does snow lie there; wx, wy = its place in the world. null = bare ground without shadow
     // (w = a mix of snow and ground: the corner of a step in the border is half covered, as a painter rounds it)
     function tuft(wx, wy) {                                                                  // a small tuft of grass that stands out where the snow is thin: which of its pixels is this
-      for (let b = 0; b < 2; b++) { const i = Math.floor(wx / 13), j = Math.floor(wy / 11) + b, h = hash2D(i + 900, j + 40); if (h > 26) continue; const cx = i * 13 + 4 + (h % 6), cy = j * 11 + 2 + (h >> 4), u = wx - cx, v = cy - wy; if (v < 0 || v > 4) continue;
+      for (let b = 0; b < 2; b++) { const i = Math.floor(wx / 13), j = Math.floor(wy / 11) + b, h = hash2D(i + 900, j + 40); if (h > 15) continue; const cx = i * 13 + 4 + (h % 6), cy = j * 11 + 2 + (h >> 4), u = wx - cx, v = cy - wy; if (v < 0 || v > 4) continue;
         const n = 3 + (h & 1); for (let k = 0; k < n; k++) { const l = 2 + (hash2D(wx - u + k, cy) % 3), lean = v > 1 ? (k === 0 ? -1 : k === n - 1 ? 1 : 0) : 0; if (u === k * 2 - 2 + lean && v <= l) return v >= l - 1 ? 2 : 1; } if (v === 0 && u >= -2 && u <= n * 2 - 3) return 3; }
       return 0;
     }
     function cushion(IN, x, y, wx, wy, e) {
       if (IN(x, y)) {
         if (e > 0.004 && e < 0.034) { const g = tuft(wx, wy); if (g) return g === 3 ? SIDE : BLADE[g - 1]; }
-        const dn = IN.deep ? IN.deep(x, y) : 9; if (dn > 8 && e > 0.034 && IN(x + 2, y) && IN(x + 1, y) && IN(x - 1, y) && IN(x, y - 1)) return top(wx, wy); const rt = !IN(x + 1, y) ? 1 : !IN(x + 2, y) ? 2 : 3, lf = !IN(x - 1, y), up = !IN(x, y - 1), thick = IN(x, y - 8) ? 1 : 0;
+        const dn = IN.deep ? IN.deep(x, y) : 9; if (dn > 8 && e > 0.034 && IN(x + 2, y) && IN(x + 1, y) && IN(x - 1, y) && IN(x, y - 1)) return top(wx, wy, e, IN.slope ? IN.slope(x, y) : 0); const rt = !IN(x + 1, y) ? 1 : !IN(x + 2, y) ? 2 : 3, lf = !IN(x - 1, y), up = !IN(x, y - 1), thick = IN(x, y - 8) ? 1 : 0;
         if (dn <= 3 && vnoise(wx + 77, wy + 5, 13) > 0.62 && hash2D(wx, 7) < 120 && dn <= 1 + (hash2D(wx, 3) % 3)) return BLADE[dn === 1 ? 0 : 1];      // a few blades stand before its foot
         if (up && (lf || rt === 1)) return EDGE; if (dn === 1 && (lf || rt === 1)) return LOW; if (dn <= 1 + thick) return LOW; if (rt === 1 && dn < 9 && !IN(x + 1, y + 1)) return LOW; if (dn <= 3 + thick * 2 || rt === 1) return SIDE; if (dn <= 5 + thick * 2 || rt === 2 || lf || up) return SOFT;
-        return e < 0.03 ? TOP : top(wx, wy);
+        return top(wx, wy, e, IN.slope ? IN.slope(x, y) : 0);
       }
       return IN(x, y - 1) || IN(x - 1, y - 1) ? 0.62 : IN(x, y - 2) || IN(x - 1, y) || IN(x - 1, y - 2) ? 0.8 : 1;
     }
     // the grass around a cushion is dusted: its light blades have caught a little, less and less outwards; so the snow runs out into the land and does not end like a sheet of paper
     const dust = (e, l, wx, wy) => { if (e < -0.055 || e > 0) return 0; const n = vnoise(wx + 31, wy * 1.3 + 77, 9) * 0.6 + vnoise(wx + 5, wy + 900, 3) * 0.4, q = (1 + e / 0.055) * 1.15 - n * 0.75 + (l - 92) / 130; return q > 0.86 ? 0.66 : q > 0.68 ? 0.4 : 0; };
-    function top(wx, wy) { const z = vnoise(wx * 0.8 + wy * 0.35 + 40, wy * 1.75 - wx * 0.2 + 600, 33) * 0.7 + vnoise(wx + 700, wy * 1.5 + 90, 14) * 0.3; return z < 0.24 ? DIP : z < 0.36 ? SOFT : TOP; }      // shallow hollows on top
+    function top(wx, wy, e, sl) { if (sl > 0.024) return sl > 0.04 ? DIP : SOFT; if (e < 0.03) return TOP; const z = vnoise(wx * 0.8 + wy * 0.35 + 40, wy * 1.75 - wx * 0.2 + 600, 33) * 0.7 + vnoise(wx + 700, wy * 1.5 + 90, 14) * 0.3; return z < 0.24 ? DIP : z < 0.36 ? SOFT : TOP; }      // shallow hollows on top
     const EDGE = [214, 224, 226]; EDGE.w = 0.55;
     function ice(u0, s, a) { const u = u0 / Math.max(0.01, Math.pow(a, 0.7)); if (a < 0.12 || u > 1) return null; return u > 0.88 ? [236, 245, 250, 235] : u < 0.2 + (s - 0.5) * 0.3 ? [224, 233, 244, 255] : s > 0.7 ? [222, 236, 245, 228] : s < 0.24 ? [168, 196, 218, 215] : [190, 213, 230, 220]; }
     function paint(p, q) {
-      if (!p.cv) p.cv = cvs(CH, CH); const g = p.cv.getContext('2d'), im = g.createImageData(CH, CH), o = im.data, a = q / LV, { F, A } = shape(q, p.X - FM, p.Y - FM, FW, FW, p.F), DN = deep(A, FW, FW), IN = (x, y) => A[(y + FM) * FW + x + FM] === 1; IN.deep = (x, y) => DN[(y + FM) * FW + x + FM];
+      if (!p.cv) p.cv = cvs(CH, CH); const g = p.cv.getContext('2d'), im = g.createImageData(CH, CH), o = im.data, a = q / LV, { F, A } = shape(q, p.X - FM, p.Y - FM, FW, FW, p.F), DN = deep(A, FW, FW), IN = (x, y) => A[(y + FM) * FW + x + FM] === 1; IN.deep = (x, y) => DN[(y + FM) * FW + x + FM]; IN.slope = (x, y) => { const k = (y + FM) * FW + x + FM; return F[k] - F[k + FW * 5 + 5]; };
       for (let y = 0; y < CH; y++) for (let x = 0; x < CH; x++) {
         const k = y * CH + x, i = k * 4, kd = p.kind[k]; if (kd === 9) continue; if (kd === 1) { const c = ice(p.T[k], p.tone[k], a); if (c) { o[i] = c[0]; o[i + 1] = c[1]; o[i + 2] = c[2]; o[i + 3] = c[3]; } continue; }
-        const c = cushion(IN, x, y, p.X + x, p.Y + y, F[(y + FM) * FW + x + FM]), b = k * 3; if (c.length) { const z = c.w || 1; o[i] = c[0] * z + p.base[b] * (1 - z); o[i + 1] = c[1] * z + p.base[b + 1] * (1 - z); o[i + 2] = c[2] * z + p.base[b + 2] * (1 - z); } else { const R = p.base[b] * c, G = p.base[b + 1] * c, B = p.base[b + 2] * c, u = c < 0.7 || p.base[b] > p.base[b + 1] + 6 ? 0 : dust(F[(y + FM) * FW + x + FM], p.base[b + 1], p.X + x, p.Y + y); o[i] = R + (232 - R) * u; o[i + 1] = G + (242 - G) * u; o[i + 2] = B + (250 - B) * u; } o[i + 3] = 255;
+        const c = cushion(IN, x, y, p.X + x, p.Y + y, F[(y + FM) * FW + x + FM]), b = k * 3; if (c.length) { const z = c.w || 1; o[i] = c[0] * z + p.base[b] * (1 - z); o[i + 1] = c[1] * z + p.base[b + 1] * (1 - z); o[i + 2] = c[2] * z + p.base[b + 2] * (1 - z); } else { const R = p.base[b] * c, G = p.base[b + 1] * c, B = p.base[b + 2] * c, u = c < 0.7 || p.base[b] > p.base[b + 1] + 6 || !(IN(x + 5, y) || IN(x - 5, y) || IN(x, y + 5) || IN(x, y - 6) || IN(x + 9, y + 3) || IN(x - 9, y - 3)) ? 0 : dust(F[(y + FM) * FW + x + FM], p.base[b + 1], p.X + x, p.Y + y); o[i] = R + (232 - R) * u; o[i + 1] = G + (242 - G) * u; o[i + 2] = B + (250 - B) * u; } o[i + 3] = 255;
       }
       g.putImageData(im, 0, 0); p.q = q;
     }
@@ -11818,15 +11821,6 @@
     const much = (lo, hi) => Math.round(sm(lo, hi, amt) * 7) / 7;
     // much of a kind has two patterns, and every tree its own of the two
     const pat = (it) => it._sn !== undefined ? it._sn : (it._sn = hash2D((it.bx || it.cx || it.x) | 0, (it.by || it.cy || it.y) | 0) & 3);
-    // the leafless wood: the summer's outline is nearly black, and a crown of thin twigs made of outline alone turns into a dark lump: thin dark twigs take the brown of their own tree, the bark a little more light, each of the four looks its own shade
-    function wood(g, W1, H1, v) {
-      const im = g.getImageData(0, 0, W1, H1), d = im.data, op = (x, y) => x >= 0 && y >= 0 && x < W1 && y < H1 && d[(y * W1 + x) * 4 + 3] > 120, B = [0, 0, 0]; let n = 0;
-      for (let i = 0; i < d.length; i += 4) { const l = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; if (d[i + 3] > 120 && l > 62 && l < 190) { B[0] += d[i]; B[1] += d[i + 1]; B[2] += d[i + 2]; n++; } } if (!n) return; const src = d.slice(), K = [[1.1, 1.08, 1.04], [1.16, 1.12, 1.06], [1.06, 1.05, 1.04], [1.13, 1.08, 1]][v & 3];
-      for (let y = 0; y < H1; y++) for (let x = 0; x < W1; x++) { const i = (y * W1 + x) * 4; if (src[i + 3] < 120) continue; const l = src[i] * 0.3 + src[i + 1] * 0.59 + src[i + 2] * 0.11;
-        if (l < 62) { let wide = 0; for (let e = -3; e <= 3; e++) wide += op(x + e, y) + op(x, y + e); const k = wide < 9 ? 0.62 : wide < 11 ? 0.42 : 0.16; for (let c = 0; c < 3; c++) d[i + c] = src[i + c] + (B[c] / n * 0.86 - src[i + c]) * k; }
-        else if (l < 200) for (let c = 0; c < 3; c++) d[i + c] = Math.min(255, src[i + c] * K[c] + 3); }
-      g.putImageData(im, 0, 0);
-    }
     const NONE = /buttercup|clover|cornflower|daisy|poppy|mush/, GRASS = /grass_(short|mid|tall|wild)/;
     function foot(o, W1, H1, a, seed) {                                                       // the snow lies up against its foot
       let base = 0; const low = new Int16Array(W1).fill(-1); for (let x = 0; x < W1; x++) for (let y = H1 - 1; y >= 0; y--) if (o[(y * W1 + x) * 4 + 3] > 120) { low[x] = y; if (y > base) base = y; break; }
@@ -11842,12 +11836,10 @@
     function build(key, k, src, v, q, f, tree) {
       const PX = 4, PY = 12, bare = WINTER_MAP[k + '|bare'], sn = WINTER_MAP[k + '|snow'], c = cvs(src.width + PX * 2, src.height + PY), g = c.getContext('2d', { willReadFrequently: true });
       if (bare) g.drawImage(atlas, bare[0], bare[1], bare[2], bare[3], PX + bare[4], PY + bare[5], bare[2], bare[3]); else g.drawImage(src, PX, PY);
-const grass = GRASS.exec(key); if (tree && (bare || /^lk_dead/.test(key))) wood(g, c.width, c.height, v);      if (grass) {                                                                              // the high grass dries and stands out of the snow
+const grass = GRASS.exec(key);      if (grass) {                                                                              // the high grass dries and stands out of the snow
         const im = g.getImageData(0, 0, c.width, c.height), d = im.data, deep = f < 0.05 ? 0 : Math.round(2 + f * (grass[1] === 'tall' ? 15 : grass[1] === 'mid' ? 14 : grass[1] === 'wild' ? 17 : 21)), base = c.height;
-        for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) { const i = (y * c.width + x) * 4; if (!d[i + 3]) continue; const z = base - y; if (z < deep - 1 + vnoise(x + v * 40, 9, 4) * 3) { d[i + 3] = 0; continue; } const e = dull(d[i], d[i + 1], d[i + 2], 0.95); d[i] = e[0] * 1.1; d[i + 1] = e[1] * 1.08; d[i + 2] = e[2]; }
+        for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) { const i = (y * c.width + x) * 4; if (!d[i + 3]) continue; const z = base - y; if (z < deep - 1 + vnoise(x + v * 40, 9, 4) * 3) { d[i + 3] = 0; continue; } }
         g.putImageData(im, 0, 0); if (q > 0.3) { const p = cap(c, q * 0.35, v + 3, 2); g.drawImage(p.cv, 0, p.dy); }
-      } else if (/rock|log|stump|pebbles/.test(key)) {                                          // the grass and the moss about a stone turn dull too, its thin green rim goes
-        const im = g.getImageData(0, 0, c.width, c.height), d = im.data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && isGrass(d[i], d[i + 1], d[i + 2])) { const e = dull(d[i], d[i + 1], d[i + 2], /mossy|moss/.test(key) ? 0.35 : 0.75); d[i] = e[0]; d[i + 1] = e[1]; d[i + 2] = e[2]; } g.putImageData(im, 0, 0);
       }
       if (sn && q > 0.01) g.drawImage(lay(sn, cut(sn, q, v * 2 + 1 + (key.length % 5))), PX + sn[4], PY + sn[5]);
       else if (!sn && !grass && q > 0.05) { const p = cap(c, q, v + 1, 3); g.drawImage(p.cv, 0, p.dy); }
@@ -11932,17 +11924,14 @@ const grass = GRASS.exec(key); if (tree && (bare || /^lk_dead/.test(key))) wood(
     function morning(g, cx, cy, vw, vh, tod) {
       const day = w * (1 - clamp(tod.darkAlpha * 2.4, 0, 1)); if (day < 0.02) return; if (!GOLD) sunMap(); const h = CLOCK.minuteOfDay() / 60, low = 0.62 + 0.38 * Math.max(1 - sm(8.5, 11.5, h), sm(15, 17.5, h)), snowing = 1 - 0.55 * fall;
       g.save(); g.imageSmoothingEnabled = true; const put = (c, op, a) => { g.globalCompositeOperation = op; g.globalAlpha = a; g.drawImage(c, cx / GK, cy / GK, vw / GK, vh / GK, 0, 0, vw, vh); };
-      put(COOL, 'multiply', 0.26 * day * low); put(GOLD, 'soft-light', 0.4 * day * low * snowing); put(GOLD, 'multiply', 0.11 * day * low * snowing); g.restore();
+      g.globalCompositeOperation = 'lighten'; g.globalAlpha = day; g.fillStyle = 'rgb(40, 38, 46)'; g.fillRect(0, 0, vw, vh);      // v0.267: the snow throws light back into the darkest places: thin twigs and outlines never fall to black
+      put(COOL, 'multiply', 0.22 * day * low); put(GOLD, 'soft-light', 0.4 * day * low * snowing); put(GOLD, 'multiply', 0.11 * day * low * snowing); g.restore();
     }
     // the light of the house on the snow
     function lights(tod) {
       const a = clamp((tod.darkAlpha - 0.06) / 0.3, 0, 1) * w; if (a < 0.03) return []; const x = FARMHOUSE.x - FARMHOUSE.ax, y = FARMHOUSE.y;
       return [{ x: x + 53, y: y - 62, r: 30, a }, { x: x + 236, y: y - 62, r: 30, a }, { x: x + 182, y: y - 60, r: 36, a: a * 0.8 }, { x: x + 40, y: y + 16, r: 62, a: a * 0.8, snow: 1 }, { x: x + 248, y: y + 16, r: 62, a: a * 0.8, snow: 1 }, { x: x + 145, y: y + 30, r: 58, a: a * 0.55, snow: 1 }];
     }
-    // what stays green in the summer's pictures (reeds, young wheat) dries: the same picture in the winter's colours
-    const dried = new WeakMap();
-    function dry(s, k) { if (w < 0.5 || !s) return s; let c = dried.get(s); if (!c) { c = cvs(s.width, s.height); const g = c.getContext('2d'); g.drawImage(s, 0, 0); const im = g.getImageData(0, 0, c.width, c.height), d = im.data;
-        for (let i = 0; i < d.length; i += 4) if (d[i + 3] && isGrass(d[i], d[i + 1], d[i + 2])) { const z = dull(d[i], d[i + 1], d[i + 2], 1); for (let q = 0; q < 3; q++) d[i + q] = d[i + q] * (1 - k) + z[q] * k; } g.putImageData(im, 0, 0); dried.set(s, c); } return c; }
     // warm light over the snow: white snow would burn out under added light, so it is coloured instead
     function warm(g, x, y, r, a) { g.save(); g.globalCompositeOperation = 'multiply'; const q = g.createRadialGradient(x, y, 2, x, y, r); q.addColorStop(0, `rgba(255, 196, 112, ${a.toFixed(3)})`); q.addColorStop(0.5, `rgba(255, 178, 96, ${(a * 0.72).toFixed(3)})`); q.addColorStop(1, 'rgba(255, 170, 90, 0)'); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); }
     let turn = 0;
@@ -11951,7 +11940,7 @@ const grass = GRASS.exec(key); if (tree && (bare || /^lk_dead/.test(key))) wood(
     const hides = (k, it) => w > 0.4 && (NONE.test(k) || (GRASS.test(k) && lies(it)));      // no shadow of what lies under the snow
     return { hides, update, season, ground, drawPrints, sky, air, lights, tick, thing, lie, capOn, ends, at, wants, load,
       w: () => w, amt: () => amt, fall: () => fall, on: () => on, sig: () => w > 0.5 ? 1 + Math.round(amt * 5) : 0, all: (v) => { busy = v; },
-      dry, warm, morning, toggle: () => { force = !force; if (force && !on) season(true); if (!force) first = 0; return force; }, forced: () => force, to: (v) => { if (!on) season(true); first = 0; goal = v; },
+      warm, morning, toggle: () => { force = !force; if (force && !on) season(true); if (!force) first = 0; return force; }, forced: () => force, to: (v) => { if (!on) season(true); first = 0; goal = v; },
       serialize: () => ({ on, amt: Math.round(amt * 100) / 100 }), restore: (o) => { if (!o || !o.on) return; on = true; quick = true; amt = clamp(+o.amt || 0, 0, 1); },
       _set: (o) => { if ('w' in o) w = o.w; if ('amt' in o) { amt = o.amt; goal = null; } if ('fall' in o) { fall = o.fall; } first = 0; }, _mask, _n: () => [P.size, made.size, flakes.length, prints.length, num(0)] };
   })();
@@ -11980,8 +11969,8 @@ const grass = GRASS.exec(key); if (tree && (bare || /^lk_dead/.test(key))) wood(
     }
     function update(dt) {
       t += dt;
-      const [wc0, wr0] = wanted(), cold = SNOW.on(), wc = cold && (SNOW.wants() || force) ? 1 : wc0, wr = cold ? 0 : wr0;      // v0.261: in winter the day's rain falls as snow
-      SNOW.update(dt, cold && cloud > 0.4 ? Math.max(SNOW.wants() ? 0.9 : 0, wr0) : 0, rain); gloom = cold ? 0.08 : 1;
+      const [wc0, wr0] = wanted(), cold = SNOWY && SNOW.on(), wc = cold && (SNOW.wants() || force) ? 1 : wc0, wr = cold ? 0 : wr0;      // v0.261: in winter the day's rain falls as snow
+      SNOW.update(dt, cold && cloud > 0.4 ? Math.max(SNOW.wants() ? 0.9 : 0, wr0) : 0, rain); gloom = cold ? 0.08 : 1 - 0.5 * SNOW.w();
       const swell = 0.78 + 0.22 * Math.sin(t * 0.11) * Math.sin(t * 0.047 + 1.3);         // gusts: the rain swells and eases
       cloud += (wc - cloud) * Math.min(1, dt / 6);
       const want = cloud > 0.55 ? wr * swell : 0;
@@ -12195,7 +12184,7 @@ const grass = GRASS.exec(key); if (tree && (bare || /^lk_dead/.test(key))) wood(
 
     // ---- drawing ----
     function drawGround(ctx, cx, cy, vw, vh) {   // the soaked ground, puddles, rings, splashes: under everything standing
-      if (SNOW.w() > 0.5) return;      // v0.262: in winter no wet, dark ground, no pools, no rings
+      if (SNOWY && SNOW.w() > 0.5) return;      // v0.262: in winter no wet, dark ground, no pools, no rings
       if (wet > 0.01) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgba(120, 112, 108, ${(0.32 * wet).toFixed(3)})`; ctx.fillRect(0, 0, vw, vh); ctx.restore(); }
       drawPools(ctx, cx, cy, vw, vh);
       for (const r of rings) {
@@ -12592,7 +12581,7 @@ const grass = GRASS.exec(key); if (tree && (bare || /^lk_dead/.test(key))) wood(
         }
       }
       L.fillStyle = '#000'; for (const q of seen) { const w = 4 + q.k, x = q.x - cx - (w >> 1) + 1, y = q.y - cy; L.fillRect(x, y, w, 1); for (let u = 1; u < w - 1; u += 2) L.fillRect(x + u, y + 1, 1, 1); }
-      if (SNOW.w() > 0.02) { L.globalCompositeOperation = 'source-atop'; L.fillStyle = `rgba(38, 66, 142, ${(0.86 * SNOW.w()).toFixed(2)})`; L.fillRect(0, 0, vw, vh); L.globalCompositeOperation = 'source-over'; }      // v0.261: on snow a shadow is blue
+      if (SNOW.w() > 0.02) { L.globalCompositeOperation = 'source-atop'; L.fillStyle = `rgba(38, 66, 142, ${((SNOWY ? 0.86 : 0.3) * SNOW.w()).toFixed(2)})`; L.fillRect(0, 0, vw, vh); L.globalCompositeOperation = 'source-over'; }      // v0.261: on snow a shadow is blue
       g.globalAlpha = 0.27 * (1 - (tod && tod.darkAlpha || 0) * 0.75) * (tod && tod._wet ? 0.65 : 1); g.drawImage(layer, 0, 0); g.globalAlpha = 1;
     }
     return { pushDraw, draw, shadows, count: () => { let n = 0; for (const c of cells.values()) n += c.length; return n; } };
@@ -13420,7 +13409,7 @@ const grass = GRASS.exec(key); if (tree && (bare || /^lk_dead/.test(key))) wood(
       }
 
       // 8. Drifting cloud shadows (v0.82: real cloud shapes)
-      if (tod.cloudAlpha > 0.01) CLOUDS.draw(ctx, cx, cy, viewW, viewH, time, tod.cloudAlpha * (1 - SNOW.w()));
+      if (tod.cloudAlpha > 0.01) CLOUDS.draw(ctx, cx, cy, viewW, viewH, time, tod.cloudAlpha * (1 - (SNOWY ? 1 : 0.5) * SNOW.w()));
       if (!SNAP) SNOW.sky(ctx, cx, cy, viewW, viewH, time);      // v0.261
       if (!SNAP) WEATHER.drawSky(ctx, viewW, viewH);   // v0.124: the grey of the rain clouds, the falling rain
 
@@ -14230,6 +14219,7 @@ const grass = GRASS.exec(key); if (tree && (bare || /^lk_dead/.test(key))) wood(
         const STEPS = [['NONE', 0], ['LIGHT', 0.3], ['MIDDLE', 0.62], ['DEEP', 1]]; let want = -1;
         const show = () => { const a = SNOW.amt(); UI.show('btn-season', SNOW.on() ? 'WINTER' : 'SUMMER'); UI.show('btn-snow', want >= 0 ? STEPS[want][0] : a < 0.06 ? 'NONE' : a < 0.46 ? 'LIGHT' : a < 0.82 ? 'MIDDLE' : 'DEEP'); UI.show('btn-snowfall', SNOW.forced() ? 'ON' : 'AUTO'); };
         const bind = (id, f) => document.getElementById(id).addEventListener('click', () => { AUDIO.unlock(); f(); show(); saveGame(); });
+        if (!SNOWY) for (const id of ['btn-snow', 'btn-snowfall']) document.getElementById(id).style.display = 'none';
         bind('btn-season', () => { want = -1; SNOW.season(!SNOW.on()); showZoneToast(SNOW.on() ? 'WINTER' : 'SUMMER'); });
         bind('btn-snow', () => { const a = SNOW.amt(); want = ((want >= 0 ? want : a < 0.06 ? 0 : a < 0.46 ? 1 : a < 0.82 ? 2 : 3) + 1) % 4; SNOW.to(STEPS[want][1]); showZoneToast('SNOW: ' + STEPS[want][0]); });
         bind('btn-snowfall', () => { want = -1; showZoneToast(SNOW.toggle() ? 'SNOWFALL' : 'SNOWFALL: AUTO'); });
