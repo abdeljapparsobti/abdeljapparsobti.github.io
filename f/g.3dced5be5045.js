@@ -3477,7 +3477,7 @@
     function ok(x, y, who) { return depth(x, y) <= LIM[who]; }
     // v0.216: never deeper than the way to the nearest dry spot (the bank's earth too), so the feet are already up when they reach the land
     function target(x, y, who) {
-      if (!wet(x, y)) { const q = WEATHER.pool(x, y); return q > 0.2 ? Math.min(3, 0.6 + q * 2) : 0; }      // v0.247: a pool of rain: to the ankles
+      if (!wet(x, y)) { return WEATHER.pool(x, y) > 0.16 ? 1 : 0; }      // v0.247: a pool of rain: just the soles
       const s = Math.min(SINK[who], depth(x, y) * 0.9);
       for (let r = 1; r * 0.9 < s; r++) for (let k = 0; k < 8; k++) if (!wet(x + RX[k] * r, y + RY[k] * r)) return r * 0.9;
       return s;
@@ -11530,12 +11530,12 @@
      - drops: slanted 1-px streaks in two layers (near: longer, brighter, faster; far: short and faint), the slant follows the wind;
      - every near drop lands: a tiny splash on the ground, a ring on the water;
      - the river and the lake: rings all over the surface, opening and fading, more as it rains harder;
-     - v0.247 pools: the water rises in the low places of the grass, muddy on bare earth, catches rings, and sinks slowly after;
+     - v0.249 pools: the lake's water rises in a few low places, catches rings, and sinks slowly after;
      - sound: AMBIENCE 'rain' when its file is there; until then a soft rain made by code (muffled inside the coop).
      The rain of a day is decided by its day number (the same after a reload). The RAIN button in SETTINGS forces it (test). */
   const WEATHER = (() => {
     const SURF = CONFIG.SURF;
-    let rain = 0, cloud = 0, wet = 0, force = 0, t = 0, slant = 0.25;
+    let rain = 0, cloud = 0, wet = 0, stand = 0, force = 0, t = 0, slant = 0.25;
     const frac = (v) => v - Math.floor(v), hash = (n) => frac(Math.sin(n * 12.9898 + 4.1) * 43758.5453);
     const sm = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
     // the day's rain: 40% of the days, starting 06:00-22:00, 60-180 game minutes, its own strength
@@ -11564,6 +11564,8 @@
       rain += (want - rain) * Math.min(1, dt / (want > rain ? 7 : 5));
       if (rain < 0.002 && want === 0) rain = 0;
       wet = Math.max(0, Math.min(1, wet + (rain > 0.05 ? dt * rain / 70 : -dt / 240)));   // soaks in ~1-2 min, dries in ~4 min
+      // v0.250: standing water: first the ground drinks for about an hour of the game; only then pools begin, and they need another hour and a half of good rain to fill. Afterwards they take five to six hours to go
+      if (rain > 0.12 && wet > 0.72) stand = Math.min(1, stand + dt * CLOCK.MIN_PER_SEC * rain / 80); else if (rain < 0.05) stand = Math.max(0, stand - dt * CLOCK.MIN_PER_SEC / 330);
       slant = 0.34 + 0.1 * Math.sin(t * 0.06) + 0.1 * rain;   // the wind drives it slanting
       AMBIENCE.setRain(rain);
       AUDIO.setRainSynth(SND_LIB.rain ? 0 : rain);
@@ -11623,7 +11625,7 @@
         if (Math.random() < k) { const x = cx + Math.random() * vw, y = cy + Math.random() * vh; if (WORLD_GEN.getSurfaceType(x, y) === SURF.WATER) ring(x, y, Math.random() < 0.3); }
         k -= 1;
       }
-      if (wet > 0.1) { for (let k = rain * 210 * dt; k > 0; k -= 1) if (Math.random() < k) { const x = cx + Math.random() * vw, y = cy + Math.random() * vh; if (inPuddle(x, y)) ring(x, y, Math.random() < 0.15, Math.random() < 0.6); }      // rings in the pools too
+      if (stand > 0.02) { for (let k = rain * 210 * dt; k > 0; k -= 1) if (Math.random() < k) { const x = cx + Math.random() * vw, y = cy + Math.random() * vh; if (inPuddle(x, y)) ring(x, y, Math.random() < 0.15, Math.random() < 0.6); }      // rings in the pools too
         const pl = PLAYER.state; if (!pl.mounted) tread('farmer', pl.x, pl.y); tread('horse', HORSE.x, HORSE.y); tread('dog', DOG.state.x, DOG.state.y); for (const c of CHICKENS.list) tread(c, c.x, c.y); }
       for (let i = rings.length - 1; i >= 0; i--) if ((rings[i].a += dt / rings[i].life) >= 1) rings.splice(i, 1);
       for (let i = splashes.length - 1; i >= 0; i--) if ((splashes[i].a += dt / 0.2) >= 1) splashes.splice(i, 1);
@@ -11635,94 +11637,103 @@
       if (splashes.length < 200) splashes.push({ x: Math.round(x), y: Math.round(y), a: 0, big: near });
     }
 
-    // ---- v0.247: flooded hollows (his wish 2026-12-25, after a picture he likes; drawn anew in our own colours) ----
-    // The land has low places. When it rains the water rises in them: first dark specks between the blades, then pools that grow and run together,
-    // with islands of grass left standing; dark and blue-green in the middle, thinner and thinner to the edge, blades standing in the shallows, a thin
-    // light along the far rim. On bare earth and roads the same water is muddy. Then it sinks again as slowly. Everything comes from one height field,
-    // so nothing is placed by hand and nothing repeats. Painted in pieces of 96 px, one piece anew in a frame at most.
-    const PC = 96, PM = 7, POOL = new Map(), OUT = 9;
+    // ---- v0.249: pools of rain, in the game's own water (his words 2026-12-25: "they must belong to the game") ----
+    // A few low places, no two alike. After an hour of rain water begins to stand in them, afterwards it goes slowly. It is a thin film of the lake's own painted
+    // water, paler, laid OVER the ground, so it fits whatever the player made of it, and one sees the ground through its edge. No bank, no shadow: it is no hole. No white.
+    const PC = 96, PM = 4, POOL = new Map(), OUT = 9;
     const h2 = (x, y) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-    const POOL_LOW = 0.255, POOL_RISE = 0.13, POOL_DEEP = 0.1;                                 // the height the water begins at, how much it rises, the depth that counts as deep
-    const surfaceOf = () => POOL_LOW + POOL_RISE * Math.min(1, Math.pow(wet, 0.8) * 1.05);
-    function hollow(x, y) {   // how high the ground lies here, 0 = lowest. Wider than deep, as everything lying on our ground
-      const wx = (vnoise(x + 60, y * 1.7 + 810, 29) - 0.5) * 24 + (vnoise(x + 7, y * 1.7 + 77, 9) - 0.5) * 7, wy = (vnoise(x + 820, y * 1.7 + 31, 27) - 0.5) * 24 + (vnoise(x + 99, y * 1.7 + 5, 8) - 0.5) * 6, X = x + wx, Y = y * 1.75 + wy;
-      const u = X * 0.84 + Y * 0.54 + 1300, w = Y * 0.84 - X * 0.54 + 2300, u2 = X * 0.42 - Y * 0.91 + 4100, w2 = X * 0.91 + Y * 0.42 + 900;      // the noises lie at different angles and are bent: no straight shores
-      return vnoise(u, w, 92) * 0.46 + vnoise(u2, w2, 40) * 0.31 + vnoise(u, w + 500, 16) * 0.16 + vnoise(u2 + 300, w2, 6) * 0.07 + (vnoise(x + 1500, y * 1.75 + 90, 330) - 0.42) * 0.16;
+    const levelNow = () => 1.12 * Math.pow(stand, 0.75);
+    let LOWS = null;
+    function lows() {
+      if (LOWS) return LOWS; LOWS = []; let k = 4711; const rnd = () => { k = (k * 16807) % 2147483647; return k / 2147483647; }, A = WHEAT.AREA;
+      const fits = (x, y) => { if (x < 40 || y < 50 || x > CONFIG.WORLD_W - 40 || y > CONFIG.WORLD_H - 40) return false; const sf = WORLD_GEN.getSurfaceType(x, y);
+        return (sf === SURF.GRASS || sf === SURF.YARD || sf === SURF.DIRT) && WORLD_GEN.getWaterDist(x, y) > 14 && !(x > A.x0 - 12 && x < A.x1 + 12 && y > A.y0 - 14 && y < A.y1 + 10) && !(x > FARMHOUSE.x - FARMHOUSE.ax - 10 && x < FARMHOUSE.x - FARMHOUSE.ax + FARMHOUSE.w + 10 && y > FARMHOUSE.y - FARMHOUSE.h && y < FARMHOUSE.y + 26) && !(x > PEN.x0 - 8 && x < PEN.x1 + 8 && y > PEN.yBack - 90 && y < PEN.yFront + 12) && !WORLD_GEN.hitsStatic(x - 5, y - 4, 10, 8, true); };
+      // five ways water lies: a long rut, a broad pool, a crescent, one with small ones beside it, one with arms; each turned, stretched and bent in its own way
+      const build = (kind, x, y, big, turn) => { const L = [], put = (a, b, rx, ry) => { const c = Math.cos(turn), q = Math.sin(turn); L.push([x + (a * c - b * q) * big, y + (a * q + b * c) * 0.52 * big, rx * big, ry * big * 0.52]); };
+        if (kind === 0) { const n = 4 + Math.floor(rnd() * 3), bend = (rnd() - 0.5) * 0.9; for (let i = 0; i < n; i++) { const u = i - (n - 1) / 2; put(u * 13, u * u * bend * 3 + (rnd() - 0.5) * 5, 11 + rnd() * 5, 6 + rnd() * 5); } }
+        else if (kind === 1) { put(0, 0, 25, 19); for (let i = 0; i < 5; i++) { const a = rnd() * 6.28, r = 14 + rnd() * 9; put(Math.cos(a) * r, Math.sin(a) * r * 0.8, 9 + rnd() * 9, 8 + rnd() * 8); } }
+        else if (kind === 2) { const span = 1.9 + rnd() * 0.9, r = 25 + rnd() * 8; for (let i = 0; i < 6; i++) { const a = -span / 2 + span * i / 5, w = 1 - Math.abs(i - 2.5) / 5; put(Math.cos(a) * r - r * 0.7, Math.sin(a) * r, 8 + w * 8, 7 + w * 7); } }
+        else if (kind === 3) { put(0, 0, 17 + rnd() * 7, 14 + rnd() * 5); for (let i = 0, n = 2 + Math.floor(rnd() * 3); i < n; i++) { const a = rnd() * 6.28, r = 38 + rnd() * 14; put(Math.cos(a) * r, Math.sin(a) * r, 5 + rnd() * 6, 5 + rnd() * 5); } }
+        else { put(0, 0, 14, 12); for (let k = 0, a = rnd() * 6.28; k < 3; k++, a += 1.7 + rnd() * 0.8) for (let i = 1, n = 1 + Math.floor(rnd() * 3); i <= n; i++) put(Math.cos(a) * i * 12, Math.sin(a) * i * 12, 11 - i * 1.6, 9 - i * 1.4); }
+        return L; };
+      let made = 0;
+      for (let n = 0; n < 30000 && LOWS.length < 15; n++) {
+        const x = 60 + rnd() * (CONFIG.WORLD_W - 120), y = 70 + rnd() * (CONFIG.WORLD_H - 130), road = WORLD_GEN.getSurfaceType(x, y) !== SURF.GRASS, kind = made % 5, big = 0.7 + rnd() * 0.75, turn = kind === 0 ? (rnd() - 0.5) * 1.3 : rnd() * 6.28;
+        if ((made % 3 === 0) !== road || LOWS.some((o) => Math.hypot(o.x - x, (o.y - y) * 1.25) < 330) || !fits(x, y)) continue;      // one of three on trodden earth, the others in the grass; far from each other
+        const lobes = build(kind, x, y, big, turn); let ok = true;
+        for (const [a, b, rx, ry] of lobes) for (const [u, v] of [[-1, 0], [1, 0], [0, -1], [0, 1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) if (!fits(a + u * rx * 1.1, b + v * ry * 1.15)) ok = false;
+        if (ok) { LOWS.push({ x, y, lobes, need: rnd() * 0.3, seed: rnd() * 900, R: 85 * big }); made++; }
+      }
+      return LOWS;
+    }
+    function hollow(o, x, y) {   // 0 = the deepest place, 1 = the highest shore the water ever reaches
+      let z = 0; const wob = 1 + (vnoise(x * 0.9 + y * 0.8 + 31 + o.seed, y * 1.5 - x * 0.5 + 977, 13) - 0.5) * 0.62 + (vnoise(x + 400, y * 1.7 + 9, 5) - 0.5) * 0.16;
+      for (const [a, b, rx, ry] of o.lobes) { const q = Math.pow((x - a) / rx, 2) + Math.pow((y - b) / ry, 2); z += Math.exp(-q * 1.15); }      // round hollows that run softly into each other
+      return z < 0.02 ? OUT : Math.sqrt(-Math.log(Math.min(1, z)) / 1.15) * wob + o.need;
     }
     function piece(ci, cj) {
       const key = cj * 100 + ci; let P = POOL.get(key); if (P) return P;
-      const X = ci * PC, Y = cj * PC, W = PC, H = PC + PM, v = new Float32Array(W * H), A = WHEAT.AREA; let low = OUT;
-      const no = new Float32Array(Math.ceil(W / 4) * Math.ceil(H / 4));                            // walls, trunks, stones: the ground rises a little towards them
-      for (let b = 0; b * 4 < H; b++) for (let a = 0; a * 4 < W; a++) { const x = X + a * 4 + 2, y = Y + b * 4 + 2; no[b * Math.ceil(W / 4) + a] = WORLD_GEN.hitsStatic(x - 2, y - 2, 4, 4, true) ? OUT : WORLD_GEN.hitsStatic(x - 7, y - 6, 14, 12, true) ? 0.05 : 0; }
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const wx = X + x, wy = Y + y; let z = OUT;
-        if (wx > 16 && wy > 26 && wx < CONFIG.WORLD_W - 16 && wy < CONFIG.WORLD_H - 16) {
-          const sf = WORLD_GEN.getSurfaceType(wx, wy);
-          if (sf === SURF.GRASS || sf === SURF.DIRT || sf === SURF.YARD) {
-            z = hollow(wx, wy) + no[(y >> 2) * Math.ceil(W / 4) + (x >> 2)] + (sf === SURF.GRASS ? 0 : 0.022);
-            const wd = WORLD_GEN.getWaterDist(wx, wy); if (wd < 22) z += (22 - wd) * 0.012;                                       // the banks are higher
-            const fd = Math.max(A.x0 - wx, wx - A.x1, A.y0 - wy, wy - A.y1); if (fd < 12) z += (12 - Math.max(0, fd)) * 0.02;       // the wheat field lies higher
-            if (z < low) low = z; } }
-        v[y * W + x] = z; }
-      P = { X, Y, W, H, v, low, q: -1, cv: null, rim: [], g: null }; POOL.set(key, P); return P;
+      const X = ci * PC, Y = cj * PC - PM, W = PC, H = PC + PM * 2, near = lows().filter((o) => o.x + o.R > X && o.x - o.R < X + W && o.y + o.R * 0.6 > Y && o.y - o.R * 0.6 < Y + H); let v = null;
+      if (near.length) { v = new Float32Array(W * H).fill(OUT); for (const o of near) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const z = hollow(o, X + x, Y + y); if (z < v[y * W + x]) v[y * W + x] = z; } }
+      P = { X, Y, W, H, v, q: -1, cv: null }; POOL.set(key, P); return P;
     }
-    // how deep it stands here: below 0 dry, 1 = deep
-    function pool(x, y) {
-      if (wet < 0.03 || x < 0 || y < 0 || x >= CONFIG.WORLD_W || y >= CONFIG.WORLD_H) return -1;
-      x = Math.round(x); y = Math.round(y); const P = piece(Math.floor(x / PC), Math.floor(y / PC)), z = P.v[(y - P.Y) * P.W + x - P.X];
-      if (z === undefined || z >= OUT || FARMLAND.isOn(Math.floor(x / FARMLAND.CW), Math.floor(y / FARMLAND.CH)) || PATHS.at(x, y)) return -1; return (surfaceOf() - z) / POOL_DEEP;
+    const DEPTH = 1;                                                                            // so much below the water's face counts as deep
+    const dug = (x, y) => FARMLAND.isOn(Math.floor(x / FARMLAND.CW), Math.floor(y / FARMLAND.CH)) || PATHS.at(x, y) > 1;      // plowed earth and laid paths stay above it
+    function pool(x, y) {   // how deep it stands here: below 0 dry, 1 = deep
+      if (stand < 0.01 || x < 0 || y < 0 || x >= CONFIG.WORLD_W || y >= CONFIG.WORLD_H) return -1;
+      x = Math.round(x); y = Math.round(y); const P = piece(Math.floor(x / PC), Math.floor(y / PC)); if (!P.v) return -1;
+      const z = P.v[(y - P.Y) * P.W + x - P.X]; return z === undefined || z >= OUT || dug(x, y) ? -1 : (levelNow() - z) / DEPTH;
     }
-    const inPuddle = (x, y) => pool(x, y) > 0.12;
-    // [thin, shallow, deeper, deep]: under grass, and on bare earth
-    const GREEN = [[86, 122, 74], [68, 114, 80], [50, 100, 80], [38, 86, 74], [30, 73, 67]], MUD = [[142, 106, 62], [122, 88, 52], [102, 74, 46], [88, 65, 43], [78, 60, 44]], COVER = [0.34, 0.56, 0.76, 0.9, 0.97];
-    function ground(P) {   // the painted ground under it, and how green it is around each pixel
-      const im = WORLD_GEN.getTerrainCanvas().getContext('2d').getImageData(P.X, P.Y, P.W, P.H).data, n = P.W * P.H, gr = new Float32Array(n), t = new Float32Array(n), R = 3;
-      for (let k = 0; k < n; k++) t[k] = clamp((im[k * 4 + 1] - im[k * 4]) / 14 + 0.35, 0, 1);
-      for (let y = 0; y < P.H; y++) for (let x = 0; x < P.W; x++) { let a = 0, c = 0; for (let b = -R; b <= R; b += 2) for (let d = -R; d <= R; d += 2) { const u = x + b, w = y + d; if (u >= 0 && w >= 0 && u < P.W && w < P.H) { a += t[w * P.W + u]; c++; } } const sf = WORLD_GEN.getSurfaceType(P.X + x, P.Y + y); gr[y * P.W + x] = sf === SURF.GRASS ? 0.72 + 0.28 * a / c : clamp(a / c * 1.5 - 0.35, 0, 1); }      // a bare spot in the meadow is no road: green water there, too
-      P.g = { im, gr };
+    const inPuddle = (x, y) => pool(x, y) > 0.2;
+    let LAKE = null;
+    function lake() {   // a piece of the lake as it is painted
+      if (LAKE) return LAKE; const w = 96, h = 64, deep = (x, y) => WORLD_GEN.getSurfaceType(x, y) === SURF.WATER && WORLD_GEN.getWaterDist(x, y) < -14; let at = null;
+      const T = WORLD_GEN.getTerrainCanvas().getContext('2d'); let most = -1;                     // of all such pieces the one with the liveliest pattern
+      for (let y = 1360; y < CONFIG.WORLD_H - h - 20; y += 24) for (let x = 400; x < 1500; x += 32) { let ok = true; for (let b = 0; b <= h && ok; b += 16) for (let a = 0; a <= w && ok; a += 16) ok = deep(x + a, y + b); if (!ok) continue;
+        const d = T.getImageData(x, y, w, h).data; let m = 0, q = 0, n = 0; for (let k = 0; k < d.length; k += 28) { const l = d[k + 1]; m += l; q += l * l; n++; } const va = q / n - (m / n) * (m / n); if (va > most) { most = va; at = [x, y]; } }
+      const [x, y] = at || [1000, 1500]; return (LAKE = { w, h, d: WORLD_GEN.getTerrainCanvas().getContext('2d').getImageData(x, y, w, h).data });
     }
+    const fold = (v, n) => { v = ((v % (n * 2)) + n * 2) % (n * 2); return v < n ? v : n * 2 - 1 - v; };      // laid side by side mirrored: no seam
     function paint(P, q) {
-      if (!P.g) ground(P); const { im, gr } = P.g, { W, H, v, X, Y } = P, top = POOL_LOW + POOL_RISE * q / 40;
-      if (!P.cv) { P.cv = document.createElement('canvas'); P.cv.width = W; P.cv.height = PC; }
+      const { W, H, v, X, Y } = P, L = lake(), top = q / 60; if (!P.cv) { P.cv = document.createElement('canvas'); P.cv.width = W; P.cv.height = PC; }
       const g = P.cv.getContext('2d'), out = g.createImageData(W, PC), o = out.data, dep = new Float32Array(W * H);
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x, wx = X + x, wy = Y + y; let d = (top - v[k]) / POOL_DEEP;
-        if (d > -0.6 && (FARMLAND.isOn(Math.floor(wx / FARMLAND.CW), Math.floor(wy / FARMLAND.CH)) || PATHS.at(wx, wy))) d = -9; dep[k] = d; }
-      const put = (x, y, r, gg, b, a) => { if (x < 0 || y < 0 || x >= W || y >= PC) return; const k = (y * W + x) * 4; o[k] = r; o[k + 1] = gg; o[k + 2] = b; o[k + 3] = a; };
-      P.rim = []; P.any = false;
+      for (let k = 0; k < dep.length; k++) { const z = v[k], d = z >= OUT ? -9 : (top - z) / DEPTH; dep[k] = d > -0.4 && dug(X + k % W, Y + Math.floor(k / W)) ? -9 : d; }
+      P.any = false; const at = (x, y) => y < 0 || y >= H ? -9 : dep[y * W + x];
       for (let y = 0; y < PC; y++) for (let x = 0; x < W; x++) {
-        const k = y * W + x, d = dep[k]; if (d < -0.34) continue; P.any = true;
-        const wx = X + x, wy = Y + y, G = gr[k], j = (h2(wx, wy) - 0.5) * 0.17 + (((wx + wy) & 1) - 0.5) * 0.09;       // the steps of depth run into each other pixel by pixel
-        if (d < 0) { if (d + j > (G < 0.5 ? -0.08 : -0.17)) put(x, y, 20 + 14 * (1 - G), 34 - 8 * (1 - G), 26 - 10 * (1 - G), d + j > -0.05 ? 92 - 34 * (1 - G) : 52 - 16 * (1 - G)); continue; }      // soaked, darker ground around it
-        const e = d + j, st = e < 0.16 ? 0 : e < 0.36 ? 1 : e < 0.6 ? 2 : e < 0.92 ? 3 : 4, a = GREEN[st], b = MUD[st], sky = st > 1 && vnoise(wx + 40, wy * 3.2, 15) > 0.63 ? 10 + 16 * (1 - G) : 0;      // a paler breath of sky on the open water
-        put(x, y, a[0] * G + b[0] * (1 - G) + sky, a[1] * G + b[1] * (1 - G) + sky, a[2] * G + b[2] * (1 - G) + sky * 1.2, 255 * COVER[st]);
+        const Yy = y + PM, d = at(x, Yy), wx = X + x, wy = Y + Yy, k = (y * W + x) * 4; let c = null;
+        const e = d + (h2(wx, wy) - 0.5) * 0.05;
+        if (d < 0) { if (e < -0.13) continue; c = [34, 34, 20, e > -0.06 ? 74 : 36]; }              // the ground around it, soaked
+        else {   // a thin film lying on the ground, no hole: one sees the ground through it at the edge, and the pale sky in the middle. No bank, no shadow
+          if (d < 0.1 && h2(wx, 31 + (wy >> 2)) < 0.34) { let up = 0; while (up < 3 && at(x, Yy + up + 1) >= 0) up++; if (up < 3 && up < 1 + h2(wx, 77) * 2) continue; }      // grass standing before the near edge
+          const t4 = (fold(wy, L.h) * L.w + fold(wx, L.w)) * 4, z = e < 0.1 ? 0 : e < 0.26 ? 1 : e < 0.5 ? 2 : 3;
+          const sky = z > 0 ? clamp((vnoise(wx * 0.4 + 40, wy * 2.4 + 9, 9) - 0.56) * 5, 0, 1) : 0, sk = sky > 0.66 ? 1 : sky > 0.2 ? 0.5 : 0;      // level streaks of pale sky, in two clear steps
+          c = [L.d[t4] * 0.4 + 44 + sk * 30, L.d[t4 + 1] * 0.5 + 44 + sk * 28, L.d[t4 + 2] * 0.32 + 48 + sk * 30, [92, 138, 172, 194][z]]; if (e < 0.035) c = [38, 58, 44, 120];
+        }
+        P.any = true; o[k] = c[0]; o[k + 1] = c[1]; o[k + 2] = c[2]; o[k + 3] = c[3];
       }
-      for (let y = 1; y < H; y++) for (let x = 0; x < W; x++) {   // the blades standing in the shallows, rooted in the water, in the ground's own green
-        const k = y * W + x, d = dep[k], G = gr[k]; if (d < 0.02 || d > 0.72 || G < 0.5) continue;
-        const wx = X + x, wy = Y + y, tuft = vnoise(wx + 17, wy * 1.6 + 400, 9), p = (d < 0.35 ? 0.2 : 0.08) * clamp((tuft - 0.34) * 3.4, 0, 1.5); if (h2(wx + 7000, wy + 3000) > p) continue;
-        const n = 2 + Math.floor(h2(wx, wy + 900) * 3.2 * (0.6 + tuft * 0.7)), lean = h2(wx + 50, wy) < 0.33 ? -1 : h2(wx + 50, wy) > 0.72 ? 1 : 0, q4 = k * 4, L = 1 + (h2(wx, wy) - 0.5) * 0.24;
-        const r = clamp(im[q4], 66, 122) * L, gg = clamp(im[q4 + 1], 92, 142) * L, b = clamp(im[q4 + 2], 30, 58) * L;
-        put(x, y, 16, 40, 40, 190);                                                                 // its foot, dark in the water
-        for (let i = 1; i <= n; i++) { const f = 0.68 + 0.62 * i / n; put(x + (i > n * 0.6 ? lean : 0), y - i, Math.min(214, r * f * 1.04), Math.min(216, gg * f), b * f, 255); }
+      // a few blades standing in the shallows, in small clumps
+      const pix = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= PC) return; const k = (y * W + x) * 4; o[k] = c[0]; o[k + 1] = c[1]; o[k + 2] = c[2]; o[k + 3] = 255; };
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const d = dep[y * W + x], wx = X + x, wy = Y + y; if (d < 0.05 || d > 0.4 || h2(wx, wy) > (vnoise(wx + 90, wy * 1.5 + 60, 12) > 0.63 ? 0.13 : 0.004)) continue;
+        const n = 2 + Math.floor(h2(wx + 9, wy) * 3.6), lean = h2(wx, wy + 9) < 0.3 ? -1 : h2(wx, wy + 9) > 0.7 ? 1 : 0; pix(x, y - PM, [26, 58, 48]);
+        for (let i = 1; i <= n; i++) pix(x + (i > n * 0.6 ? lean : 0), y - PM - i, i === n ? [142, 172, 70] : i > n / 2 ? [98, 138, 54] : [62, 100, 46]);
       }
-      for (let y = 1; y < PC; y++) for (let x = 0; x < W; x++) {   // the far rim: where it catches the light (drawn live, it glimmers)
-        const k = y * W + x; if (!(dep[k] >= 0.13 && dep[k - W] < 0.13 && dep[Math.min(W * H - 1, k + W * 5)] > 0.24)) continue;
-        const wx = X + x, wy = Y + y; if (vnoise(wx + 210, wy * 0.5 + 60, 17) > 0.47 && h2(wx, wy + 77) > 0.1) P.rim.push(x, y); }
       g.putImageData(out, 0, 0); P.q = q;
     }
     function drawPools(ctx, cx, cy, vw, vh) {
       const NI = Math.ceil(CONFIG.WORLD_W / PC), NJ = Math.ceil(CONFIG.WORLD_H / PC), i0 = Math.max(0, Math.floor(cx / PC)), i1 = Math.min(NI - 1, Math.floor((cx + vw) / PC)), j0 = Math.max(0, Math.floor(cy / PC)), j1 = Math.min(NJ - 1, Math.floor((cy + vh) / PC));
-      if (wet < 0.03 && cloud < 0.03) { for (const P of POOL.values()) if (P.cv) forget(P); return; }
-      const top = surfaceOf(), q = Math.round((top - POOL_LOW) / POOL_RISE * 40), far = (P) => P.X > cx + vw + PC * 2 || P.X < cx - PC * 3 || P.Y > cy + vh + PC * 2 || P.Y < cy - PC * 3; let room = 1;      // one piece of work in a frame: so the phone never stops for it
+      if (stand < 0.01 && wet < 0.5) { for (const P of POOL.values()) if (P.cv) forget(P); return; }
+      const q = Math.round(levelNow() * 60), far = (P) => P.X > cx + vw + PC * 2 || P.X < cx - PC * 3 || P.Y > cy + vh + PC * 2 || P.Y < cy - PC * 3; let room = 1;      // one piece of work in a frame: so the phone never stops for it
       const work = (i, j) => { let P = POOL.get(j * 100 + i); if (!P) { if (room < 1) return null; room--; P = piece(i, j); }
-        if (wet >= 0.03 && P.low <= top + POOL_DEEP * 0.4 && P.q !== q && room > 0) { room--; paint(P, q); } return P; };
+        if (P.v && stand >= 0.01 && P.q !== q && room > 0) { room--; paint(P, q); } return P; };
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const P = work(i, j); if (!P || !P.cv || !P.any || wet < 0.03) continue; ctx.drawImage(P.cv, P.X - cx, P.Y - cy);
-        for (let k = 0; k < P.rim.length; k += 2) { const x = P.X + P.rim[k], y = P.Y + P.rim[k + 1], a = 0.46 + 0.3 * Math.sin(t * 1.1 + x * 0.16 + y * 0.4); if (a > 0.08) { ctx.fillStyle = `rgba(206, 226, 218, ${a.toFixed(2)})`; ctx.fillRect(x - cx, y - cy, 1, 1); } }
+        const P = work(i, j); if (!P || !P.cv || !P.any || stand < 0.01) continue; ctx.drawImage(P.cv, P.X - cx, P.Y + PM - cy);
       }
       for (let j = Math.max(0, j0 - 1); j <= Math.min(NJ - 1, j1 + 1) && room > 0; j++) for (let i = Math.max(0, i0 - 1); i <= Math.min(NI - 1, i1 + 1) && room > 0; i++) if (i < i0 || i > i1 || j < j0 || j > j1) work(i, j);      // what comes next into view is ready before
       if (((t * 60) | 0) % 120 === 0) for (const P of POOL.values()) if (P.cv && far(P)) forget(P);
     }
-    function forget(P) { P.q = -1; P.cv = null; P.g = null; P.rim = []; P.any = false; }
+    function forget(P) { P.q = -1; P.cv = null; P.any = false; }
+    LATER.add(() => { lows(); lake(); });                                                        // made ready while nothing happens, not in the rain
     // whoever walks through leaves rings behind
     const trod = new Map();
     function tread(key, x, y, dt) {
@@ -11761,7 +11772,7 @@
       if (!drops.length) return;
       for (const d of drops) { const s = streak(d.len, d.near ? 1 : 0, slant); ctx.drawImage(s, Math.round(d.x - d.len * slant), Math.round(d.y - d.len)); }
     }
-    return { update, adjust, step, drawGround, drawSky, toggle: () => (force = force ? 0 : 1), forced: () => !!force, _test: (o) => { if ('wet' in o) wet = o.wet; if ('cloud' in o) cloud = o.cloud; if ('rain' in o) rain = o.rain; }, state: () => ({ rain: +rain.toFixed(2), cloud: +cloud.toFixed(2), wet: +wet.toFixed(2), drops: drops.length, rings: rings.length, puddles: POOL.size }), episode, pool };
+    return { update, adjust, step, drawGround, drawSky, toggle: () => (force = force ? 0 : 1), forced: () => !!force, _test: (o) => { if ('wet' in o) wet = o.wet; if ('cloud' in o) cloud = o.cloud; if ('rain' in o) rain = o.rain; if ('stand' in o) stand = o.stand; }, state: () => ({ rain: +rain.toFixed(2), cloud: +cloud.toFixed(2), wet: +wet.toFixed(2), stand: +stand.toFixed(2), drops: drops.length, rings: rings.length, puddles: POOL.size }), episode, pool };
   })();
 
   // v0.187: THE DOG (his companion, a black and white collie; brown/white and tricolour later with the same prompts, assets/dog/PROMPTS.md).
@@ -12787,7 +12798,8 @@
           };
           const hsF = WADE.sinkOf('horseF'), hsB = WADE.sinkOf('horseB');
           WATER.saw(rSpr || hSpr, HORSE.x, HORSE.y, hs, flip, 1);
-          if (narrow || dg || fd || frn || hsF === hsB) WADE.drawSunk(ctx, (narrow || dg || fd || frn) ? hs : hsF, hy, -4000, 8000, hfn, hx, (narrow || frn) ? 12 : ((dg || fd) ? 20 : 26), time, ridingMove);
+          if (hs > 0 && hs <= 3 && !(narrow || frn)) { WADE.drawSunk(ctx, hs, hy, -4000, 8000, hfn, 0, 0, time, false); const w = ((dg || fd) ? 0.7 : 1) * (faceL ? -1 : 1); WADE.ripple(ctx, hx + 16 * w, hy, 5, time, ridingMove); WADE.ripple(ctx, hx - 22 * w, hy, 5, time, ridingMove); }      // v0.248: in a pool of rain: a ring at the hooves, not one line under the whole horse
+          else if (narrow || dg || fd || frn || hsF === hsB) WADE.drawSunk(ctx, (narrow || dg || fd || frn) ? hs : hsF, hy, -4000, 8000, hfn, hx, (narrow || frn) ? 12 : ((dg || fd) ? 20 : 26), time, ridingMove);
           else {   // front legs in the water, hind legs still on the bank (or the other way): the body tilts
             const fwd = faceL ? -1 : 1;
             WADE.drawSunk(ctx, { a: hsB, b: hsF, xa: hx - fwd * 26, xb: hx + fwd * 14 }, hy, hx - 60, hx + 60, hfn, 0, 0, time, ridingMove);
