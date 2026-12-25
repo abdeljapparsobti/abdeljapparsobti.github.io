@@ -4513,17 +4513,23 @@
   })();
 
 
-  /* v0.255: SOIL - how plowed earth looks, the same everywhere: the wheat beds, a field, a single row (his wish 2026-12-25, after a picture he likes: the earth
-     of its beds; drawn anew in our colours and for our camera). Along the edge the plow has thrown up a low wall of clods, inside lies dark crumbly earth in
-     broad soft furrows with a clod here and there. Every clod is a small round body with its light from the upper left and its dark side, in eight clear steps
-     of brown. The edge is never straight: clods lie a little outside, blades of grass come in. A single row is so narrow that both walls meet.
-     paint(on, X, Y, W, H) -> ImageData of that piece of the world; on(x, y) = is this pixel plowed. The same place always looks the same. */
+  /* v0.258: SOIL - how plowed earth looks, the same everywhere: the wheat beds, a field, a single row. His words (2026-12-25): no balls of earth (v0.255); it must suit
+     our ground, its ends must not be straight, and next to each heaped line there must be room to plant (v0.257). So: it is our own earth, the brown of the roads and
+     bare spots, fresh and moist, and it meets the grass as they do, pixel by pixel. Every ROW px lies a low narrow bank, and between two banks a smooth darker bed for
+     the plants. Banks and beds end each where they like and run out into the grass. Light from the upper left.
+     v0.259 (his list of six): no two rows alike (height, width, wander, tone and gaps of its own); nine warm browns, paler dry places and darker hollows; small broken
+     bits of earth along the banks (2-4 px, angular, never round); a thin broken shade under each bank, never black; single touches of light on the crests; grain in
+     short strokes instead of loose pixels, so it is rich but calm. Same lines, same sizes.
+     paint(on, X, Y, W, H, ph) -> ImageData of that piece of the world; on(x, y) = is this pixel plowed; the banks lie on the lines y = ph + n * ROW. */
   const SOIL = (() => {
-    const TONE = [[41, 27, 18], [55, 36, 24], [68, 45, 29], [81, 55, 35], [97, 67, 42], [115, 81, 51], [135, 97, 61], [156, 116, 75]], PAD = 17;
+    const TONE = [[76, 50, 29], [89, 60, 34], [102, 70, 40], [116, 82, 46], [131, 95, 53], [146, 109, 61], [161, 124, 70], [175, 139, 81], [190, 155, 95]], PAD = 28, ROW = 12;
     const h2 = (x, y) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-    const LEAF = [[52, 84, 40], [78, 116, 46], [112, 148, 58]];
-    function paint(on, X, Y, W, H) {
-      const w = W + PAD * 2, h = H + PAD * 2, x0 = X - PAD, y0 = Y - PAD, N = w * h, m = new Uint8Array(N), din = new Float32Array(N), dout = new Float32Array(N), t = new Int8Array(N).fill(-1), out = new ImageData(W, H), o = out.data;
+    const sm = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
+    // the broken bits, drawn by hand, angular: 4 = the lit edge, 3 = lit, 2 = its body, 1 = its dark side, . = nothing
+    const BITS = ['.443/43221/.2211', '443./3322/.211', '.43./4322/3211', '4332/3221', '443/332/.21', '.433/43221/22111', '43./3322/1211', '4433./.32221/..111', '43/32/.1'].map((b) => b.split('/'));
+    const strokes = (x, y) => h2(Math.floor((x + h2(y, 5) * 40) / 2), y) - 0.5;                      // grain in strokes of two pixels
+    function paint(on, X, Y, W, H, ph) {
+      const w = W + PAD * 2, h = H + PAD * 2, x0 = X - PAD, y0 = Y - PAD, N = w * h, m = new Uint8Array(N), din = new Float32Array(N), dout = new Float32Array(N), z = new Float32Array(N), cov = new Float32Array(N), L = new Uint8Array(N), R = new Uint8Array(N), out = new ImageData(W, H), o = out.data;
       let any = false; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (on(x0 + x, y0 + y)) { m[y * w + x] = 1; any = true; } if (!any) return out;
       const run = (d, v) => {   // the distance to the nearest pixel whose mask is v
         for (let k = 0; k < N; k++) d[k] = m[k] === v ? 0 : 99;
@@ -4531,29 +4537,36 @@
         for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const k = y * w + x; let a = d[k]; if (x < w - 1) a = Math.min(a, d[k + 1] + 1); if (y < h - 1) { a = Math.min(a, d[k + w] + 1); if (x) a = Math.min(a, d[k + w - 1] + 1.4); if (x < w - 1) a = Math.min(a, d[k + w + 1] + 1.4); } d[k] = a; }
       };
       run(din, 0); run(dout, 1);
-      // the earth itself: dark, crumbly, in broad furrows (one every 12 px, as wide as the plow)
+      for (let y = 0; y < h; y++) { for (let x = 0, n = 99; x < w; x++) { const k = y * w + x; n = m[k] ? Math.min(99, n + 1) : 0; L[k] = n; } for (let x = w - 1, n = 99; x >= 0; x--) { const k = y * w + x; n = m[k] ? Math.min(99, n + 1) : 0; R[k] = n; } }      // how far to the row's left and right end
+      const lay = new Float32Array(N);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const k = y * w + x, wx = x0 + x, wy = y0 + y, d = din[k] = (m[k] ? din[k] - 0.5 : 0.5 - dout[k]) + (vnoise(wx + 40, wy + 90, 15) - 0.5) * 3.6 + (vnoise(wx + 7, wy + 300, 6) - 0.5) * 2; if (d < 1.4) continue;
-        const f = 0.5 + 0.5 * Math.cos((wy - 2 + (vnoise(wx, wy, 24) - 0.5) * 5) * Math.PI / 6), n = h2(wx, wy), patch = vnoise(wx + 900, wy * 1.3 + 40, 9);
-        let c = d < 6 ? 1.7 : 2 + f * 1.5; c += (patch - 0.5) * 1.5; if (n < 0.1) c -= 1; else if (n > 0.93) c += 1.2; t[k] = clamp(Math.round(c), 0, 5);
+        const k = y * w + x, wx = x0 + x, wy = y0 + y; let d = m[k] ? din[k] - 0.5 : 0.5 - dout[k]; if (d < -3) continue;
+        let q = k; if (!m[k]) for (const t of [1, -1, 2, -2, 3, -3]) { const j = y + t; if (j >= 0 && j < h && m[j * w + x]) { q = j * w + x; break; } }
+        const v = wy - ph + (vnoise(wx + 9, wy * 0.5 + 60, 17) - 0.5) * 3.4 + (vnoise(wx + Math.round((wy - ph) / ROW) * 137, 5, 29) - 0.5) * 1.6, n = Math.round(v / ROW), u = Math.abs(v - n * ROW), bed = Math.floor(v / ROW), wob = (vnoise(wx + 300, wy + 20, 4) - 0.5) * 6;
+        const e = (t) => Math.min(L[q] - vnoise(t + 31, wy + ph + 11, 9) * 11, R[q] - vnoise(t + 777, wy + ph + 50, 9) * 11) + wob, end = e(100) + 1, ends = end - 2 - h2(n, 100) * 5;      // no two lines end at the same place; the bank ends before the bed
+        const swell = sm(0.15, 0.85, vnoise(wx + 13, n * 31 + 7, 7)), own = h2(n, 41), wide = 3.3 + own * 0.6 + (vnoise(wx + 70, n * 17 + 3, 5) - 0.5) * 2, amp = (1.5 + own * 0.8 + swell * 1.6) * (0.45 + 0.55 * sm(0.2, 0.42, vnoise(wx + 500, n * 23 + 9, 15))) * sm(0, 10, ends) * sm(-2.5, 0.5, d);
+        z[k] = u < wide ? amp * (1 - (u / wide) * (u / wide)) : 0; lay[k] = z[k] + (vnoise(wx + 400, wy + 9, 3) - 0.5) * 1.5 * Math.min(1, z[k] * 0.8 + 0.06);
+        cov[k] = sm(-2.6, 3, d + (vnoise(wx + 40, wy + 90, 6) - 0.5) * 4) * sm(-3, 9, end);
       }
-      // the clods, from the back to the front: big ones close together in the wall, small ones strewn inside
-      const lumps = [], strew = (sx, sy, seed, take) => { for (let j = Math.floor(y0 / sy) - 1; j * sy < y0 + h + sy; j++) for (let i = Math.floor(x0 / sx) - 1; i * sx < x0 + w + sx; i++) {
-        const u = i * 9 + seed, v = j * 9 + seed, cx = (i + 0.1 + h2(u, v) * 0.8 + (j & 1) * 0.5) * sx, cy = (j + 0.15 + h2(u + 1, v) * 0.7) * sy, qx = Math.round(cx) - x0, qy = Math.round(cy) - y0; if (qx < 0 || qy < 0 || qx >= w || qy >= h) continue;
-        const r = take(din[qy * w + qx], h2(u + 2, v), h2(u + 3, v)); if (r) lumps.push([cx - x0, cy - y0, r, h2(u + 4, v)]); } };
-      strew(5, 4, 11, (d, a, b) => d > 0.4 && d < 6.4 && a < 0.94 ? 2.1 + b * 1.7 : 0);
-      strew(9, 7, 503, (d, a, b) => d >= 7.5 && a < 0.36 ? 1.3 + b * 1.3 : 0);
-      lumps.sort((a, b) => a[1] - b[1]);
-      for (const [cx, cy, r, a] of lumps) { const ry = r * 0.78;
-        for (let y = Math.max(0, Math.floor(cy - ry - 1)); y <= Math.min(h - 1, Math.ceil(cy + ry + 1)); y++) for (let x = Math.max(0, Math.floor(cx - r - 1)); x <= Math.min(w - 1, Math.ceil(cx + r + 1)); x++) {
-          const u = (x - cx) / r, v = (y - cy) / ry, q = u * u + v * v + (h2(x0 + x, y0 + y) - 0.5) * 0.35, k = y * w + x;
-          if (q > 1) { if (u + v > 0.5 && q < 1.9) t[k] = t[k] >= 0 ? Math.max(0, t[k] - 1) : -2; continue; }                  // its shadow, to the lower right
-          const l = -(u * 0.75 + v); t[k] = clamp(Math.round(4 + l * 1.9 + (a - 0.5) * 1.1), 1, 7); } }
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = t[(y + PAD) * w + x + PAD], q = (y * W + x) * 4; if (c === -1) continue; const p = c === -2 ? [20, 20, 12] : TONE[c]; o[q] = p[0]; o[q + 1] = p[1]; o[q + 2] = p[2]; o[q + 3] = c === -2 ? 92 : 255; }
-      // the grass comes in from the edge
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const d = din[y * w + x], wx = x0 + x, wy = y0 + y; if (d < -0.6 || d > 2.2 || h2(wx + 77, wy + 5) > (vnoise(wx + 210, wy + 60, 8) > 0.55 ? 0.2 : 0.03)) continue;
-        const n = 2 + Math.floor(h2(wx, wy + 31) * 3), lean = h2(wx + 31, wy) < 0.35 ? -1 : h2(wx + 31, wy) > 0.65 ? 1 : 0;
-        for (let i = 0; i < n; i++) { const px = x - PAD + (i > n / 2 ? lean : 0), py = y - PAD - i; if (px < 0 || py < 0 || px >= W || py >= H) continue; const c = LEAF[i === 0 ? 0 : i === n - 1 ? 2 : 1], q = (py * W + px) * 4; o[q] = c[0]; o[q + 1] = c[1]; o[q + 2] = c[2]; o[q + 3] = 255; } }
+      const T = new Int8Array(N).fill(-1), M = 6;                                                     // the tones, a little beyond the piece: the bits reach over
+      for (let y = PAD - M; y < PAD + H + M; y++) for (let x = PAD - M; x < PAD + W + M; x++) {
+        const k = y * w + x, c0 = cov[k], wx = x0 + x, wy = y0 + y; if (c0 <= 0 || h2(wx, wy) * 0.6 + vnoise(wx + 11, wy * 0.7 + 3, 2.6) * 0.4 > c0) continue;
+        const gx = (lay[k + 1] - lay[k - 1]) * 0.5, gy = (lay[k + w] - lay[k - w]) * 0.5, t = Math.min(1, z[k] * 0.9), g = strokes(wx, wy), bed = Math.floor((wy - ph) / ROW);
+        const patch = vnoise(wx + 77, wy * 1.6 + 5, 19) - 0.5, hole = sm(0.6, 0.78, vnoise(wx + 210, wy * 1.9 + 400, 8)) * (1 - t);                  // dry places, hollows
+        let c = 2.35 + (h2(bed, 77) - 0.5) * 0.7 + patch * 1.7 - hole * 1.1 + t * 2.1 + (gx * 0.8 + gy) * 2.1 + g * (Math.abs(g) > 0.4 ? 2.3 : 0.9);
+        if (z[k] < 0.35 && z[k - w] > 0.5 && vnoise(wx + 3, bed * 19 + 8, 5) > 0.3) c -= 0.9;                                                         // the thin shade at the foot of the bank, broken
+        if (z[k] > 1.5 && gy > -0.25 && lay[k] >= lay[k - w] && h2(wx >> 1, wy + 60) > 0.72) c += 1.1;                                               // a touch of light on the crest
+        const dry = 1 - sm(0.55, 1, c0); c = c * (1 - dry * 0.75) + 4.4 * dry * 0.75; T[k] = clamp(Math.round(c), 0, 8);      // dry again where it runs out
+      }
+      for (let j = Math.floor((y0 + PAD - M - ph) / ROW) - 1; j * ROW + ph < y0 + PAD + H + M + ROW; j++) for (let i = Math.floor((x0 + PAD - M) / 8) - 1; i * 8 < x0 + PAD + W + M; i++) for (let e = 0; e < 2; e++) {
+        if (h2(i * 5 + e, j * 7 + 900) > (e ? 0.4 : 0.5) * (0.25 + 1.5 * vnoise(i * 8 + 44, j * 31, 23))) continue;      // in company, with gaps
+        const bx = Math.round((i + h2(i, j + 30 + e)) * 8) - x0; if (bx < PAD - M || bx >= PAD + W + M - 5) continue;
+        const B = BITS[Math.floor(h2(i, j * 3 + e) * BITS.length)], lo = Math.max(PAD - M + 1, j * ROW + ph - 6 - y0), hi = Math.min(PAD + H + M - 2, j * ROW + ph + 6 - y0); let by = -1;
+        for (let y = lo; y <= hi; y++) { const k = y * w + bx + 1; if (e ? (T[k] >= 0) !== (T[k - w] >= 0) && cov[k] > 0.2 && cov[k] < 0.75 : z[k] <= 0.6 && z[k - w] > 0.6) { by = y - 1 + (e ? -1 : Math.floor(h2(i + 9, j) * 2)); break; } }      // e = 0: rolled down the bank; e = 1: thrown out on the edge of the field
+        if (by < 0) continue;
+        for (let v = 0; v < B.length; v++) for (let u = 0; u < B[v].length; u++) { const q = B[v][u], y = by + v, x = bx + u; if (q !== '.' && y >= 0 && y < h && x < w) T[y * w + x] = +q === 4 ? 6 : +q === 3 ? 5 : +q === 2 ? 3 : 1; }
+      }
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = T[(y + PAD) * w + x + PAD]; if (c < 0) continue; const p = TONE[c], q = (y * W + x) * 4; o[q] = p[0]; o[q + 1] = p[1]; o[q + 2] = p[2]; o[q + 3] = 255; }
       return out;
     }
     return { paint, PAD };
@@ -4699,7 +4712,7 @@
     function build() {
       defs = makeDefs();
       // the plowed earth (SOIL), every bed a little different; the grains lie in rows
-      for (const p of plots) { const c = document.createElement('canvas'); c.width = PW + 16; c.height = PH + 20; c.getContext('2d').putImageData(SOIL.paint((x, y) => x >= p.x0 - 2 && x < p.x1 + 2 && y >= p.y0 - 5 && y < p.y1 + 4, p.x0 - 8, p.y0 - 11, c.width, c.height), 0, 0); p.soil = c; }
+      for (const p of plots) { const c = document.createElement('canvas'); c.width = PW + 20; c.height = PH + 20; c.getContext('2d').putImageData(SOIL.paint((x, y) => x >= p.x0 - 6 && x < p.x1 + 6 && y >= p.y0 - 6 && y < p.y1 + 5, p.x0 - 10, p.y0 - 11, c.width, c.height, p.y0 - 3), 0, 0); p.soil = c; }
       seeds = document.createElement('canvas'); seeds.width = PW; seeds.height = PH; const sg = seeds.getContext('2d'), rnd = mkRnd(4242);
       for (let y = 1; y < PH; y += ROW_GAP) for (let x = 2; x < PW - 2; x++) if (rnd() < 0.22) { sg.fillStyle = rnd() < 0.5 ? '#e0cc90' : '#c9ad6a'; sg.fillRect(x, y, 1, 1); }
     }
@@ -4791,7 +4804,7 @@
       for (const p of plots) {
         const sx = Math.round(p.x0 - cx), sy = Math.round(p.y0 - cy);
         if (sx - 8 > viewW || sy - 11 > viewH || sx + PW + 8 < 0 || sy + PH + 9 < 0) continue;
-        g.drawImage(p.soil, sx - 8, sy - 11);
+        g.drawImage(p.soil, sx - 10, sy - 11);
         if (p.stage === 0 || p.stage === 1) g.drawImage(seeds, sx, sy);
       }
     }
@@ -4873,7 +4886,7 @@
     }
 
     // v0.255: the earth is painted by SOIL; a change only marks its surroundings, they are painted when they are in view
-    const dirty = new Map(), plowed = (x, y) => x >= 0 && y >= 0 && isOn(Math.floor(x / CW), Math.floor(y / CH));
+    let tick = 0; const dirty = new Map(), plowed = (x, y) => x >= 0 && y >= 0 && isOn(Math.floor(x / CW), Math.floor(y / CH));
     function paintCell(i, j) {
       const x0 = Math.max(0, i * CW - SOIL.PAD), y0 = Math.max(0, j * CH - SOIL.PAD), x1 = Math.min(W, (i + 1) * CW + SOIL.PAD), y1 = Math.min(H, (j + 1) * CH + SOIL.PAD);
       for (let b = Math.floor(y0 / CHUNK); b * CHUNK < y1; b++) for (let a = Math.floor(x0 / CHUNK); a * CHUNK < x1; a++) {
@@ -4882,7 +4895,7 @@
     }
     function freshen(cx, cy, vw, vh) {
       for (const [key, [x0, y0, x1, y1]] of dirty) { const X = (key % CPR) * CHUNK, Y = Math.floor(key / CPR) * CHUNK; if (X > cx + vw || Y > cy + vh || X + CHUNK < cx || Y + CHUNK < cy) continue;
-        const c = chunkAt(X, Y); c._g.putImageData(SOIL.paint(plowed, x0, y0, x1 - x0, y1 - y0), x0 - X, y0 - Y); dirty.delete(key); }
+        const c = chunkAt(X, Y); c._g.putImageData(SOIL.paint(plowed, x0, y0, x1 - x0, y1 - y0, 3), x0 - X, y0 - Y); dirty.delete(key); }
     }
 
     // plowed ground replaces the tall grass tufts that stood on it
@@ -4905,7 +4918,7 @@
     }
 
     function draw(g, cx, cy, vw, vh) {
-      if (dirty.size) freshen(cx, cy, vw, vh);
+      if (dirty.size && (tick = (tick + 1) % 3) === 0) freshen(cx, cy, vw, vh);      // while the plow works: every third frame, light for the phone
       for (const c of chunks.values()) {
         const sx = c._x - cx, sy = c._y - cy;
         if (sx > vw || sy > vh || sx + CHUNK < 0 || sy + CHUNK < 0) continue;
@@ -5037,7 +5050,7 @@
 
     function cellsOf(r) {
       const C = FARMLAND;
-      const c = { i0: Math.ceil(r.x0 / C.CW), i1: Math.floor(r.x1 / C.CW) - 1, j0: Math.ceil(r.y0 / C.CH), j1: Math.floor(r.y1 / C.CH) - 1 };
+      const c = { i0: Math.ceil(r.x0 / C.CW), i1: Math.floor(r.x1 / C.CW) - 1, j0: 2 * Math.round(r.y0 / C.CH / 2), j1: 2 * Math.max(Math.round(r.y0 / C.CH / 2) + 1, Math.round(r.y1 / C.CH / 2)) - 1 };      // v0.258: whole passes of the plow (12 px), always on the lines of SOIL: every bank gets its bed
       c.reach = reachOf(c);
       return c;
     }
