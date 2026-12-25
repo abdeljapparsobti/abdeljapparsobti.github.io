@@ -4816,7 +4816,7 @@
       if (!defs || stage < 1) return;
       const oy = Math.round(row.sortY - cy) - (SH - 1);
       for (const st of row.stalks) {
-        g.drawImage(sprite(stage, st.v, Math.round(st.b), st.lit), Math.round(st.x - cx) - AX, oy);
+        g.drawImage(SNOW.dry(sprite(stage, st.v, Math.round(st.b), st.lit), 0.55), Math.round(st.x - cx) - AX, oy);
       }
     }
 
@@ -9312,7 +9312,7 @@
       return null;
     }
     function remove(s) { s.col.w = s.col.h = 0; const k = stacks.indexOf(s); if (k >= 0) stacks.splice(k, 1); }
-    return { add, take, near, at, remove, update, pushDraw, draw, serialize, restore, stacks, CAP, stageOf };
+    return { add, take, near, at, remove, update, pushDraw, draw, pic: (s) => spr(s.stage), serialize, restore, stacks, CAP, stageOf };
   })();
 
   const PLAYER = (() => {
@@ -10488,7 +10488,7 @@
         if (p.wet & 4) g.fillRect(x + 27 + r, y + RH - 3, 5, 1);
         if (p.wet & 2) g.fillRect(x + 17, y + RH - 2, 10, 1);
       }
-      g.drawImage(sheet, f * RW, p.v * RH, RW, RH, x, y, RW, RH);
+      g.drawImage(SNOW.dry(sheet, 1), f * RW, p.v * RH, RW, RH, x, y, RW, RH);
     }
     function drawLily(g, p, cx, cy, time) {
       if (!sheet) return;
@@ -10576,6 +10576,7 @@
       // how far each pixel is from the trunk (0..3): leaves right against it barely move, so nothing tears where wood meets leaves
       const D = new Uint8Array(w * h).fill(3); for (let i = 0; i < w * h; i++) if (T[i]) D[i] = 0;
       for (let r = 1; r < 3; r++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (D[i] <= r) continue; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const X = x + u, Y = y + v; if (X >= 0 && Y >= 0 && X < w && Y < h && D[Y * w + X] === r - 1) D[i] = r; } }
+      if (s._still) { out.fill(0); D.fill(0); }      // v0.263 (his order: "branches without leaves never move"): the evening light still falls on it, the wind never stirs it
       return { d, L: out, D, w, h };
     }
     // a picture's 18 frames are made a few at a time (never a stall when one walks into the woods); until then it is drawn still
@@ -10594,6 +10595,7 @@
       const DARK = [0, [150, 54, 22], [186, 104, 22]], LIT = [0, [255, 150, 62], [255, 214, 92]];
       for (let y = 0; y < h; y++) for (let x = 0, run = 0; x < w; x++) {
         const i = y * w + x, o = i * 4, c = cls[i]; run = c === 1 ? run + 1 : 0; if (!c) continue;
+        if (d[o + 2] >= d[o] - 6 && lum[i] > 150) { const k = clamp(1.35 - 1.1 * x / w, 0, 1), q = lum[i] > 226 ? [255, 222, 184] : [222, 190, 208]; for (let z = 0; z < 3; z++) d[o + z] += (q[z] - d[o + z]) * (0.25 + 0.6 * k); continue; }      // v0.261: snow in the evening sun: peach and rose
         const t = clamp((lum[i] - R[c][0]) / R[c][1], 0, 1), side = clamp(1.3 - 1.05 * x / w - 0.15 * y / h, 0.12, 1);
         let k = (c === 2 ? ease(0.46, 0.86, t) : ease(0.3, 0.8, t)) * side; if (run > 0 && run < 4 && (x < 5 || !cls[i - run])) k = Math.max(k, 0.85 * side); k *= 0.95;
         for (let q = 0; q < 3; q++) d[o + q] = d[o + q] * [0.9, 0.84, 1.02][q] * (1 - k) + (DARK[c][q] + (LIT[c][q] - DARK[c][q]) * t) * k;
@@ -10627,9 +10629,9 @@
       const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').putImageData(im, 0, 0); e.set.push(c);
       if (e.set.length === NF * 3) { e.base = e.wg = e.s1 = e.c1 = e.s2 = e.c2 = e.s3 = e.c3 = e.M = null; }
     }
-    function drawTree(g, s, x, y, it, time) {
-      let e = cache.get(it.spriteKey);
-      if (!e) { if (budget < 3) { g.drawImage(s, x, y); return; } budget -= 3; e = start(it, s); cache.set(it.spriteKey, e); }
+    function drawTree(g, s, x, y, it, time, id) {      // id (v0.261): another picture of the same thing (its winter look)
+      id = id || it.spriteKey; let e = cache.get(id);
+      if (!e) { if (budget < 3) { g.drawImage(s, x, y); return; } budget -= 3; e = start(it, s); cache.set(id, e); }
       e.used = time;
       while (e.set.length < NF * 3 && budget > 0) { budget -= Math.min(1, e.W * e.H / 9000); frame(e); }
       if (e.set.length < NF * 3) { g.drawImage(s, x, y); return; }
@@ -10637,7 +10639,7 @@
       const lv = gs > 0.55 ? 2 : (gs > 0.2 ? 1 : 0), f = Math.floor(time * k[0] * (1 + lv * 0.35) + ph) % NF;
       g.drawImage(e.set[lv * NF + f], x - PAD, y - PAD);
       if (sun < 0.02) return;
-      const key = it.spriteKey + '|sun'; let u = cache.get(key);      // v0.220: the evening sun, the same frame over the first
+      const key = id + '|sun'; let u = cache.get(key);      // v0.220: the evening sun, the same frame over the first
       if (!u) { if (budget < 3) return; budget -= 3; u = start(it, s, true); u.on = 0; cache.set(key, u); }
       u.used = time; while (u.set.length < NF * 3 && budget > 0) { budget -= Math.min(1, u.W * u.H / 9000); frame(u); }
       if (u.set.length < NF * 3) return;
@@ -10653,7 +10655,7 @@
     function air(g, cx, cy, vw, vh, time) {
       const dt = dtS = update(time); tick(time); if (SNAP_OK()) return;
       if (!trees) trees = WORLD_GEN.getProps().filter((p) => p.type === 'tree' && kind(p) !== 'pine');
-      if (power > 0.05 && speed && (spawnT -= dt) < 0 && leaves.length < 14) {
+      if (SNOW.w() < 0.3 && power > 0.05 && speed && (spawnT -= dt) < 0 && leaves.length < 14) {
         spawnT = 0.12;
         for (let i = 0; i < 5; i++) {
           const t = trees[Math.floor(Math.random() * trees.length)];
@@ -10774,7 +10776,7 @@
     // on the water, under everything else: fish, rings, leaves, the lantern's light
     function drawWater(g, cx, cy, vw, vh, time, tod) {
       const main = WATER.main();
-      if (!near(cx, cy, vw, vh)) { last = -1; if (main && cx + vw > 1200) riverLeaves(g, main, cx, cy, vw, vh, time); return; }
+      if (!near(cx, cy, vw, vh)) { last = -1; if (main && cx + vw > 1200 && SNOW.w() < 0.5) riverLeaves(g, main, cx, cy, vw, vh, time); return; }
       if (!WATER.ready()) return;
       if (!made) make();
       step(cx, cy, vw, vh, time, tod);
@@ -10798,9 +10800,10 @@
         if (r.age < 0) continue; const t = r.age / 1.5, rx = 2 + t * r.r, ry = rx * 0.42; g.fillStyle = `rgba(226, 248, 250, ${((1 - t) * 0.7).toFixed(2)})`;
         const n = Math.max(10, Math.round(rx * 4)); let px = null; for (let i = 0; i < n; i++) { const a = i / n * 6.283, x = Math.round(r.x - cx + Math.cos(a) * rx), y = Math.round(r.y - cy + Math.sin(a) * ry); if (px === x * 999 + y) continue; px = x * 999 + y; if (wetAt(x + cx, y + cy)) g.fillRect(x, y, 1, 1); }
       }
-      if (main) riverLeaves(g, main, cx, cy, vw, vh, time);
-      for (const l of drift) leaf(g, l.c, (l.j + Math.floor(time * 0.1 + l.ph)) % 3, l.x + Math.sin(time * 0.13 + l.ph) * l.amp - cx, l.y + Math.cos(time * 0.10 + l.ph * 2) * l.amp * 0.5 - cy, vw, vh);
-      for (const l of falling) if (l.z <= 0) { g.globalAlpha = clamp((16 - l.age) / 3, 0, 1); leaf(g, l.c, Math.floor(l.ph) % 3, l.x - cx, l.y - cy, vw, vh); g.globalAlpha = 1; } else { g.fillStyle = 'rgba(10, 34, 60, 0.28)'; g.fillRect(Math.round(l.x - cx + Math.sin(l.ph + time * 1.9) * 8), Math.round(l.y - cy), 2, 1); }
+      const green = SNOW.w() < 0.5;      // v0.261: no leaves, no dragonflies and no frogs in winter
+      if (main && green) riverLeaves(g, main, cx, cy, vw, vh, time);
+      if (green) for (const l of drift) leaf(g, l.c, (l.j + Math.floor(time * 0.1 + l.ph)) % 3, l.x + Math.sin(time * 0.13 + l.ph) * l.amp - cx, l.y + Math.cos(time * 0.10 + l.ph * 2) * l.amp * 0.5 - cy, vw, vh);
+      if (green) for (const l of falling) if (l.z <= 0) { g.globalAlpha = clamp((16 - l.age) / 3, 0, 1); leaf(g, l.c, Math.floor(l.ph) % 3, l.x - cx, l.y - cy, vw, vh); g.globalAlpha = 1; } else { g.fillStyle = 'rgba(10, 34, 60, 0.28)'; g.fillRect(Math.round(l.x - cx + Math.sin(l.ph + time * 1.9) * 8), Math.round(l.y - cy), 2, 1); }
     }
     function leaf(g, c, j, x, y, vw, vh) {
       if (x < -4 || y < -4 || x > vw + 4 || y > vh + 4) return; const s = PIXEL_ATLAS.sprites['lk_leaf' + c + j]; if (!s) return; x = Math.round(x); y = Math.round(y);
@@ -10820,15 +10823,15 @@
     let mistTile = null, mistMask = null, mc = null;
     function drawAir(g, cx, cy, vw, vh, time, tod) {
       if (!made || !near(cx, cy, vw, vh)) return;
-      const SP = PIXEL_ATLAS.sprites;
-      for (const f of frogs) {
+      const SP = PIXEL_ATLAS.sprites, green = SNOW.w() < 0.5;
+      if (green) for (const f of frogs) {
         if (f.gone > 0 && f.hop < 0) continue; const t = Math.max(0, f.hop), s = SP[f.hop >= 0 ? 'lk_frog3' : (f.puff > 0 || Math.sin(time * 2.2 + f.ph) > 0.93 ? 'lk_frog2' : 'lk_frog1')]; if (!s) continue;
         const bob = f.hop < 0 ? Math.sin(time * 1.1 + f.p.phase) * 0.7 : 0, sx = f.hop < 0 ? Math.sin(time * 0.5 + f.p.phase * 2) * 1.2 : 0;
         const x = Math.round(f.x + sx + (f.hx || 0) * t - cx), y = Math.round(f.y - 1 + bob + (f.hy || 0) * t - Math.sin(Math.PI * t) * 12 - cy); if (x < -12 || y < -12 || x > vw + 12 || y > vh + 12) continue;
         if (f.flip) { g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(s, -s._ax, -s._ay); g.restore(); } else g.drawImage(s, x - s._ax, y - s._ay);
       }
-      for (const l of falling) if (l.z > 0) leafAir(g, l, cx, cy, vw, vh, time);
-      if (tod.darkAlpha < 0.35) for (const d of flies) {
+      if (green) for (const l of falling) if (l.z > 0) leafAir(g, l, cx, cy, vw, vh, time);
+      if (green && tod.darkAlpha < 0.35) for (const d of flies) {
         const x = Math.round(d.x - cx), y = Math.round(d.y - cy - 9 + Math.sin(time * 3 + d.c) * 1.3); if (x < -6 || y < -6 || x > vw + 6 || y > vh + 8) continue;
         g.fillStyle = 'rgba(10, 34, 60, 0.22)'; g.fillRect(x - 2, y + 10, 4, 1);
         const l = Math.cos(d.a) < 0 ? -1 : 1, C = [['#1f5f86', '#4cc3dc'], ['#8a2f2a', '#e0603c'], ['#2f6a34', '#86c84a']][d.c];
@@ -11048,7 +11051,7 @@
     const rnd = createRNG(30303);
     function amount() {   // how much is burning, by the hour
       const h = CLOCK.minuteOfDay() / 60, bump = (a, b, c, d) => h < a || h > d ? 0 : h < b ? (h - a) / (b - a) : h <= c ? 1 : (d - h) / (d - c);
-      return Math.max(0.28 + 0.27 * (h < 5 || h > 22.5 ? 1 : 0), bump(5, 6.2, 8.5, 10.5), bump(16.5, 18.5, 21.5, 23));
+      return Math.max(0.28 + 0.27 * (h < 5 || h > 22.5 ? 1 : 0), bump(5, 6.2, 8.5, 10.5), bump(16.5, 18.5, 21.5, 23), 0.8 * SNOW.w());
     }
     function add() { puffs.push({ x: MX + (rnd() - 0.5) * 2, y: MY, age: 0, life: 5 + rnd() * 1.8, r0: 2 + rnd() * 0.8, grow: 5.5 + rnd() * 3.5, vy: 15 + rnd() * 5, ph: rnd() * 6.28, dx: 0, dy: 0 }); }
     function step(dt) {
@@ -11174,7 +11177,7 @@
       const MC = MIRE.map((c, i) => { let q = c; for (const [nm, f] of [['dawn', 0.3], ['sunset', 0.4], ['night', 0.42]]) { const w = sky[nm] * f; if (w > 0) q = q.map((v, j) => v + (SKY[nm][i][j] * 0.8 - v) * w); } return rgb(q.map(Math.round)); });
       lutM = [null]; const mixc = (a, b, t) => { const f = (k) => Math.round(((a >>> k) & 255) * (1 - t) + ((b >>> k) & 255) * t); return ((255 << 24) | (f(16) << 16) | (f(8) << 8) | f(0)) >>> 0; };
       for (let z = 1; z < 5; z++) { const T = new Uint32Array(4096); for (let i = 0; i < 4096; i++) T[i] = mixc(lut[i], MC[steps[i]], z / 4); lutM.push(T); }
-      const dk = 1 - sky.night * 0.25, gd = sky.sunset * 0.25; WEED = [[104, 144, 50], [112, 152, 56], [92, 132, 46], [76, 112, 44]].map((c) => rgb([c[0] * dk + gd * 60, c[1] * dk, c[2] * dk].map(Math.round)));
+      const dk = 1 - sky.night * 0.25, gd = sky.sunset * 0.25; WEED = (SNOW.w() > 0.5 ? [[116, 122, 84], [126, 131, 92], [106, 113, 80], [88, 96, 72]] : [[104, 144, 50], [112, 152, 56], [92, 132, 46], [76, 112, 44]]).map((c) => rgb([c[0] * dk + gd * 60, c[1] * dk, c[2] * dk].map(Math.round)));
       const warm = Math.max(sky.sunset, sky.dawn * 0.8) * 0.9, mx = (a, b, c) => rgb([a, b, c].map((v, i) => Math.round(v + ([255, 224, 196][i] - v) * warm)));
       GC = [0, mx(233, 251, 250), mx(165, 223, 228), mx(116, 195, 212), A[7]]; G0 = mx(250, 255, 255); G1 = mx(190, 234, 238);
     }
@@ -11589,9 +11592,281 @@
      - v0.249 pools: the lake's water rises in a few low places, catches rings, and sinks slowly after;
      - sound: AMBIENCE 'rain' when its file is there; until then a soft rain made by code (muffled inside the coop).
      The rain of a day is decided by its day number (the same after a reload). The RAIN button in SETTINGS forces it (test). */
+  const WINTER_ATLAS_B64 = "@16:3";
+  const WINTER_MAP = {"house|snow":[0,0,282,230,2,2],"house|light":[283,0,259,226,10,2],"jetty|snow":[543,0,148,169,0,6],"jetty|light":[692,0,143,150,2,11],"fl_pine_big3|snow":[836,0,63,128,4,0],"fl_birch_big2|bare":[900,0,97,127,1,4],"fl_pine_big2|snow":[0,231,79,127,2,0],"fl_birch_big1|bare":[80,231,76,127,1,4],"fl_pine_big1|snow":[157,231,63,127,4,0],"fl_maple_big3|bare":[221,231,90,126,5,2],"fl_maple_big1|bare":[312,231,77,126,4,2],"fl_birch_big2|snow":[390,231,90,125,8,2],"fl_willow1|bare":[481,231,104,124,1,2],"fl_oak_big2|bare":[586,231,91,124,3,4],"fl_oak_big3|bare":[678,231,71,124,3,2],"fl_birch_big3|bare":[750,231,60,124,0,3],"fl_oak_try1|bare":[811,231,149,123,7,6],"fl_oak_big1|bare":[0,359,95,123,3,3],"fl_willow1|snow":[96,359,93,122,7,0],"fl_maple_big2|bare":[190,359,85,121,4,6],"fl_oak_big2|snow":[276,359,85,120,4,4],"fl_oak_big3|snow":[362,359,70,120,4,3],"fl_birch_big3|snow":[433,359,59,117,1,7],"fl_oak_big1|snow":[493,359,90,112,7,9],"fl_maple_mid3|bare":[584,359,56,112,4,1],"fl_pine_mid3|snow":[641,359,63,107,4,0],"coop|snow":[705,359,142,106,0,15],"fl_pine_mid2|snow":[848,359,57,106,4,0],"coop|light":[0,483,122,105,14,16],"fl_birch_big1|snow":[123,483,68,105,5,21],"fl_pine_mid1|snow":[192,483,59,105,5,0],"fl_maple_mid2|bare":[252,483,73,104,6,4],"fl_maple_big2|snow":[326,483,70,104,13,20],"fl_oak_try1|snow":[397,483,131,103,15,17],"fl_oak_mid3|bare":[529,483,65,101,2,3],"fl_oak_mid2|bare":[595,483,90,100,2,4],"fl_oak_mid1|bare":[686,483,74,100,2,4],"fl_birch_mid3|bare":[761,483,77,99,1,3],"fl_maple_big1|snow":[839,483,72,98,7,27],"fl_birch_mid1|bare":[912,483,61,98,0,3],"fl_birch_mid2|bare":[0,589,61,98,1,2],"fl_oak_mid1|snow":[62,589,67,97,8,3],"fl_maple_mid1|bare":[130,589,85,96,7,3],"fl_willow2|bare":[216,589,69,94,1,2],"fl_oak_mid2|snow":[286,589,90,93,2,8],"fl_willow2|snow":[377,589,61,91,8,1],"fl_oak_mid3|snow":[439,589,59,91,6,10],"fl_maple_mid2|snow":[499,589,59,89,12,16],"fl_maple_big3|snow":[559,589,66,85,20,40],"fl_birch_mid1|snow":[626,589,56,85,3,11],"sbridge|snow":[683,589,220,80,15,0],"fl_birch_mid2|snow":[904,589,59,80,2,16],"fl_birch_small1|bare":[964,589,34,80,2,1],"fl_maple_mid1|snow":[0,688,90,79,4,17],"fl_birch_mid3|snow":[91,688,62,78,8,19],"fl_pine_small1|snow":[154,688,42,72,3,0],"fl_oak_small2|bare":[197,688,39,72,3,3],"fl_maple_mid3|snow":[237,688,38,72,13,38],"fl_pine_small3|snow":[276,688,32,72,2,0],"fl_oak_small1|bare":[309,688,38,70,3,5],"fl_oak_small3|bare":[348,688,56,68,2,3],"fl_oak_small2|snow":[405,688,28,68,6,2],"fl_birch_small2|bare":[434,688,48,66,2,4],"fl_oak_small1|snow":[483,688,38,66,3,6],"fl_birch_small1|snow":[522,688,34,66,2,10],"fl_birch_small3|bare":[557,688,46,65,1,2],"fl_willow3|bare":[604,688,43,62,1,0],"fl_pine_small2|snow":[648,688,23,62,3,0],"fl_maple_small1|bare":[672,688,31,60,3,4],"fl_maple_small2|bare":[704,688,54,59,3,5],"fl_birch_small2|snow":[759,688,47,58,2,7],"fl_maple_small3|bare":[807,688,33,58,2,6],"sbridge|light":[0,768,220,55,15,-1],"fl_bush_white|bare":[221,768,64,55,3,-4],"fl_oak_small3|snow":[286,768,50,55,5,13],"fl_birch_small3|snow":[337,768,41,55,5,7],"fl_young_pine|bare":[379,768,36,53,0,0],"fl_bush_berry1|bare":[416,768,62,52,4,-5],"fl_young_maple|bare":[479,768,31,52,4,3],"fl_young_birch|bare":[511,768,30,52,1,3],"fl_bush_green1|bare":[542,768,55,51,4,-4],"fl_bush_yellow|bare":[598,768,55,50,3,-5],"fl_young_oak|bare":[654,768,29,50,2,2],"fl_bush_berry2|bare":[684,768,49,48,3,-5],"fl_maple_small2|snow":[734,768,38,48,10,14],"fl_bush_white|snow":[773,768,62,46,4,2],"fl_fern_full|bare":[836,768,58,46,1,3],"fl_bush_berry1|snow":[895,768,58,45,6,-2],"fl_bush_green1|snow":[954,768,52,45,6,-1],"fl_bush_yellow|snow":[0,824,53,42,4,0],"fl_bush_berry2|snow":[54,824,47,41,5,-1],"fl_young_pine|snow":[102,824,31,41,2,0],"fl_young_birch|snow":[134,824,11,40,10,11],"fl_bush_green2|bare":[146,824,41,38,4,-4],"fl_willow3|snow":[188,824,27,36,8,0],"fl_fern_wide|bare":[216,824,57,35,1,2],"fl_young_maple|snow":[274,824,17,33,11,17],"fl_bush_green2|snow":[292,824,39,30,5,-1],"fl_young_oak|snow":[332,824,24,30,7,15],"fl_maple_small3|snow":[357,824,17,30,12,32],"fl_fern_full|snow":[375,824,54,28,3,8],"fl_rock_big1|snow":[430,824,29,27,1,0],"fl_root_upturned|snow":[460,824,28,27,2,2],"fl_rock_big6|snow":[489,824,31,26,3,0],"fl_stump_broken|snow":[521,824,21,25,2,0],"fl_stump|snow":[543,824,32,24,4,-2],"fl_rock_big2|snow":[576,824,22,23,4,0],"fl_fern_wide|snow":[599,824,42,22,6,5],"fl_maple_small1|snow":[642,824,29,22,7,18],"fl_fern_small|bare":[672,824,34,21,-3,5],"fl_log_hollow|snow":[707,824,23,18,1,-1],"fl_rock_big5|snow":[731,824,28,15,2,0],"fl_rock_big4|snow":[760,824,29,13,5,0],"fl_log_mossy|snow":[790,824,25,13,2,0],"fl_rock_big3|snow":[816,824,36,12,4,0],"fl_fern_small|snow":[853,824,21,12,4,4],"fl_branch|snow":[875,824,10,8,0,1],"fl_pebbles|snow":[886,824,9,7,1,-1],"fl_rock_moss|snow":[896,824,11,5,1,-1],"fl_rock_cracked|snow":[908,824,10,5,1,-1],"fl_rock_pair_grass|snow":[919,824,8,4,1,3],"fl_rock_round|snow":[928,824,6,4,1,-1],"fl_rock_wet_dark|snow":[935,824,9,3,1,0],"fl_rock_mossy_fern|snow":[945,824,7,3,2,0],"fl_rock_mossy|snow":[953,824,7,3,1,0],"fl_rock_sandy|snow":[961,824,7,3,1,0],"fl_rock_flat|snow":[969,824,6,3,1,0],"fl_rock_pebbles4|snow":[976,824,6,3,1,-1],"fl_rock_pointed|snow":[983,824,4,3,2,-1]};
+  /* v0.261: SNOW - THE WINTER (his order of 2026-12-25: "bring the snow over in a style that fits the world, professional and warm"). Nothing of the summer is replaced: winter is a
+     second state of the same world. Two numbers rule it: w (0 summer .. 1 winter, slow) and amt (how much snow lies, 0 .. 1). It snows, amt grows; it thaws, amt falls; every picture follows.
+     - the ground: pieces of 96 px. v0.262 (his verdict: no patches): a thin even film whitens the whole land at once and thickens until the ground below is gone; the roads and the places
+       under the crowns come a breath later, without any edge. It thaws the same way back.
+     - trees, bushes, rocks...: the leafless and the snow layers drawn in Gemini (assets/trees/winter, packed by tools/winter_web.py); less snow = each heap shrunk to its core; two patterns a kind.
+     - what has no layer of its own (fences, haystacks, the boat, dead trees): a cap of snow on whatever lies open to the sky, by the same rule of colours.
+     - air: slow flakes in three depths, breath, snow slipping off a branch in a gust, footprints that fill again, the windows' light on the snow. */
+  const SNOW = (() => {
+    const CH = 96, LV = 40, SURF = CONFIG.SURF, W = CONFIG.WORLD_W, H = CONFIG.WORLD_H, S = () => PIXEL_ATLAS.sprites;
+    const TONE = [[203, 217, 238], [222, 233, 247], [230, 238, 249], [238, 243, 251], [250, 252, 255]];      // ground snow, shade -> light (the lit side a little warm)
+    const WHITE = [250, 252, 255], PALE = [222, 233, 247], BLUE = [176, 196, 226], RIM = [92, 112, 156];         // snow on things, as in the pictures
+    const STRAW = [[66, 60, 40], [88, 79, 49], [112, 100, 60], [136, 122, 73], [160, 144, 88], [184, 167, 108]];
+    const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    const cvs = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+    let on = false, w = 0, amt = 0, goal = null, force = false, first = 0, fall = 0, t = 0, atlas = null, asked = false;
+
+    // ---- the season itself ----
+    function load() { if (asked) return; asked = true; const im = new Image(); im.onload = () => { const c = cvs(im.width, im.height); c.getContext('2d', { willReadFrequently: true }).drawImage(im, 0, 0); atlas = c; if (on && quick) w = 1; }; im.src = IMG(WINTER_ATLAS_B64); }
+    let quick = false;
+    function update(dt, want, rain) {
+      t += dt; if (first > 0) first -= dt;
+      fall += ((on ? want : 0) - fall) * Math.min(1, dt / (want > fall ? 5 : 4)); if (fall < 0.003 && !want) fall = 0;
+      if (on) { if (atlas) w = Math.min(1, w + dt / 6); }
+      else if (amt < 0.04) w = Math.max(0, w - dt / 6);                                   // first the snow goes, then it turns green
+      if (goal !== null) { const d = goal - amt, s = dt * 0.13; if (Math.abs(d) <= s) { amt = goal; goal = null; } else amt += Math.sign(d) * s; }
+      else if (!on) amt = Math.max(0, amt - dt / 8);
+      else amt = clamp(amt + fall * dt / (first > 0 ? 75 : 190) - (fall < 0.05 && amt > 0.3 ? dt / 2600 : 0) - rain * dt / 90, 0, 1);
+      if (w > 0.02) tracks(dt);
+    }
+    function season(v) { on = v; quick = false; goal = null; if (v) { load(); if (amt < 0.1) { amt = 0.02; } first = 60; } else { force = false; first = 0; } }
+    const wants = () => force || first > 0;
+    const depth = () => amt * w;
+
+    // ---- the ground ----
+    const P = new Map(); let sig = '';
+    const isGrass = (r, g, b) => g >= r - 3 && g > b + 12;
+    function dull(r, g, b, k) {                                                             // a pixel of the summer's ground in winter: grass turns to straw, earth a little colder
+      const l = r * 0.3 + g * 0.59 + b * 0.11; if (!isGrass(r, g, b)) return [r * 0.88 + 4, g * 0.87 + 5, b * 0.9 + 10];
+      const u = clamp((l - 62) / 98, 0, 1) * 4.999, i = Math.floor(u), f = u - i, A = STRAW[i], B = STRAW[Math.min(5, i + 1)];
+      return [0, 1, 2].map((c) => (A[c] + (B[c] - A[c]) * f) * k + [r * 0.86, g * 0.84, b * 0.95][c] * (1 - k));
+    }
+    let crowns = null;
+    function crownsNear(X, Y) {
+      if (!crowns) { crowns = new Map(); for (const p of WORLD_GEN.getProps()) { let c = null;
+          if (p.type === 'tree') c = [p.cx, p.cy - 1, Math.max(9, p.canopyW * (/pine/.test(p.spriteKey) ? 0.44 : 0.36)), /pine/.test(p.spriteKey) ? 0.62 : 0.4]; else if (p.type === 'flora' && /bush|young|rock_big|stump|root|log/.test(p.spriteKey)) c = [p.bx, p.by - 1, p.w * 0.5, 0.34];
+          if (!c) continue; for (let j = Math.floor((c[1] - c[2]) / CH); j <= Math.floor((c[1] + c[2]) / CH); j++) for (let i = Math.floor((c[0] - c[2]) / CH); i <= Math.floor((c[0] + c[2]) / CH); i++) { const k = j * 100 + i; if (!crowns.has(k)) crowns.set(k, []); crowns.get(k).push(c); } } }
+      return crowns.get(Math.floor(Y / CH) * 100 + Math.floor(X / CH)) || [];
+    }
+    function piece(i, j) { let g = half && half.k === j * 100 + i ? half.g : make(i, j), v; if (half && half.g === g) half = null; do v = g.next(); while (!v.done); return v.value; }
+    let half = null;                                                                       // the piece being made ahead, a few rows a frame
+    function* make(i, j) {
+      const X = i * CH, Y = j * CH, n = CH * CH, c = cvs(CH, CH), g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(WORLD_GEN.getTerrainCanvas(), X, Y, CH, CH, 0, 0, CH, CH); PATHS.draw(g, X, Y, CH, CH); FARMLAND.draw(g, X, Y, CH, CH); WHEAT.drawSoil(g, X, Y, CH, CH);
+      const d = g.getImageData(0, 0, CH, CH).data, base = new Uint8ClampedArray(n * 3), T = new Float32Array(n), kind = new Uint8Array(n), tone = new Float32Array(n), bl = new Uint8Array(n);
+      const M = 26, D = new Float32Array(M * M), Wn = new Float32Array(M * M), hw = CH + 4, hh = new Float32Array(hw * hw);
+      for (let b = 0; b < M; b++) for (let a = 0; a < M; a++) { const x = clamp(X + a * 4, 0, W - 1), y = clamp(Y + b * 4, 0, H - 1), G = WORLD_GEN.groundAt(x, y); D[b * M + a] = TURF.density(x, y, G.dw, G.dr, G.farm, G.worn, 0); Wn[b * M + a] = Math.max(G.worn, G.farm * 0.35); }
+      yield;
+      for (let y = 0; y < hw; y++) { if (y % 34 === 33) yield; for (let x = 0; x < hw; x++) { const x1 = X + x - 2, y1 = Y + y - 2; hh[y * hw + x] = vnoise(x1 + 300 + y1 * 0.4, y1 * 1.9 + 900, 52) * 0.7 + vnoise(x1 + 70 + y1 * 0.2, y1 * 1.7 + 41, 21) * 0.3; } }
+      const near = crownsNear(X, Y);
+      for (let y = 0; y < CH; y++) { if (y % 12 === 0) yield; for (let x = 0; x < CH; x++) {
+        const k = y * CH + x, wx = X + x, wy = Y + y; if (wx >= W || wy >= H) { kind[k] = 9; continue; }
+        const sf = WORLD_GEN.getSurfaceType(wx, wy), r = d[k * 4], gg = d[k * 4 + 1], b = d[k * 4 + 2], lum = r * 0.3 + gg * 0.59 + b * 0.11;
+        const n1 = vnoise(wx + 517, wy * 1.35 + 210, 40) * 0.5 + vnoise(wx + 33, wy * 1.3 + 700, 15) * 0.32 + vnoise(wx + 88, wy * 1.2 + 15, 5) * 0.18;
+        if (sf === SURF.WATER) {
+          if (FOREST_LAKE.still(wx, wy) < 0.3) { kind[k] = 9; continue; }
+          kind[k] = 1; T[k] = -WORLD_GEN.getWaterDist(wx, wy) / (4 + n1 * 21); tone[k] = vnoise(wx * 0.6 + wy * 0.9, wy * 1.8 - wx * 0.5 + 900, 7); if (T[k] > 1.2) kind[k] = 9; continue;
+        }
+        const m = Math.min(M - 1, (y + 2) >> 2) * M + Math.min(M - 1, (x + 2) >> 2), dens = D[m], worn = Wn[m], dr = WORLD_GEN.getRoadDist(wx, wy);
+        const own = PATHS.at(wx, wy) > 1, soil = FARMLAND.isOn(Math.floor(wx / FARMLAND.CW), Math.floor(wy / FARMLAND.CH));
+        let q = clamp(n1 - 0.3, 0, 0.4) * 0.16 + worn * 0.015;
+        if (own) q += 0.035; else q += 0.03 * (1 - sm(-9, 7, dr)); if (soil) q += 0.03; if (sf === SURF.BANK) q += 0.1;
+        for (const c of near) { const e = Math.hypot((wx - c[0]) / c[2], (wy - c[1]) / (c[2] * 0.44)); if (e < 1.5) q += c[3] * 0.1 * (1 - sm(0, 1.5, e)); }
+        T[k] = q; const z = dull(r, gg, b, 0.34); base[k * 3] = z[0]; base[k * 3 + 1] = z[1]; base[k * 3 + 2] = z[2];
+        const a = (y + 2) * hw + x + 2; { const z = hh[a], up = hh[a - hw * 2 - 2]; tone[k] = z < 0.15 ? 0 : z < 0.24 ? 1 : up < 0.215 && z < 0.29 && z > up ? 4 : 3; }
+        if (!own && !soil && dr > 6 && dens > 0.6 && sf !== SURF.BANK && vnoise(wx + 640, wy * 1.6 + 88, 13) > 0.6) { const thin = TURF.blade(wx, wy, dens * 0.13); if (thin) bl[k] = (TURF.blade(wx, wy, dens * 0.035) ? 16 : 0) + 1 + clamp(Math.floor((thin[1] - 80) / 17), 0, 4); }
+      } }
+      const o = { X, Y, T, kind, tone, base, bl, cv: null, q: -1, use: t }; P.set(j * 100 + i, o); return o;
+    }
+    // one pixel: [r, g, b, a] at this amount of snow (a = amt)
+    function pix(p, k, a) {
+      const kd = p.kind[k]; if (kd === 9) return null; const T = p.T;
+      if (kd === 1) {                                                                          // ice, only along the shore of still water
+        const u = T[k] / Math.max(0.01, Math.pow(a, 0.7)); if (a < 0.12 || u > 1) return null; const s = p.tone[k]; return u > 0.88 ? [236, 245, 250, 235] : u < 0.2 + (s - 0.5) * 0.3 ? [224, 233, 244, 255] : s > 0.7 ? [222, 236, 245, 228] : s < 0.24 ? [168, 196, 218, 215] : [190, 213, 230, 220];
+      }
+      const f = film(a - T[k]), b = k * 3, z = p.bl[k];
+      if (z && f > 0.3 && (z > 16 ? a < 0.9 : a < 0.5)) { const c = STRAW[Math.min(5, (z & 15))]; return [c[0], c[1], c[2], 255]; }                   // a few blades still stand out of it, in small groups
+      const c = TONE[f > 0.9 ? p.tone[k] : 3], h = f; return [p.base[b] + (c[0] - p.base[b]) * h, p.base[b + 1] + (c[1] - p.base[b + 1]) * h, p.base[b + 2] + (c[2] - p.base[b + 2]) * h, 255];
+    }
+    const film = (e) => { const f = sm(-0.02, 0.24, e); return f > 0.985 ? 1 : f; };                    // how white the ground is: the change is short and soft; from the first real snow on it is white everywhere, more snow then shows on the trees, the roofs, the blades
+    function paint(p, q) {
+      if (!p.cv) p.cv = cvs(CH, CH); const g = p.cv.getContext('2d'), im = g.createImageData(CH, CH), o = im.data, a = q / LV;
+      for (let k = 0; k < CH * CH; k++) { const c = pix(p, k, a); if (!c) continue; const i = k * 4; o[i] = c[0]; o[i + 1] = c[1]; o[i + 2] = c[2]; o[i + 3] = c[3]; }
+      g.putImageData(im, 0, 0); p.q = q;
+    }
+    function ground(g, cx, cy, vw, vh, snap) {
+      if (w < 0.01) return; if (snap) return far(g, cx, cy);
+      const s = PATHS.version() + '|' + FARMLAND.count() + '|' + WHEAT.plots.map((p) => p.stage).join(''); if (s !== sig) { if (sig) for (const p of P.values()) p.old = true; sig = s; }
+      const q = Math.round(amt * LV), i0 = Math.max(0, Math.floor(cx / CH)), i1 = Math.min(Math.ceil(W / CH) - 1, Math.floor((cx + vw) / CH)), j0 = Math.max(0, Math.floor(cy / CH)), j1 = Math.min(Math.ceil(H / CH) - 1, Math.floor((cy + vh) / CH)), T0 = performance.now();
+      const room = () => performance.now() - T0 < (w < 0.3 ? 5 : 7); let made = 0; g.globalAlpha = w;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        let p = P.get(j * 100 + i); if ((!p || p.old) && (room() || (!p && made < 3 && w > 0.4))) { p = piece(i, j); made++; } if (!p) continue; p.use = t;
+        if (p.q !== q && (p.q < 0 || room())) paint(p, q); g.drawImage(p.cv, p.X - cx, p.Y - cy);
+      }
+      g.globalAlpha = 1;
+      for (let j = Math.max(0, j0 - 1); j <= Math.min(Math.ceil(H / CH) - 1, j1 + 1); j++) for (let i = Math.max(0, i0 - 1); i <= Math.min(Math.ceil(W / CH) - 1, i1 + 1); i++) {      // the ring around the view is made ready, one a frame
+        if (made || performance.now() - T0 > 3) return; let p = P.get(j * 100 + i); if (!p) { if (half && t - half.t > 3) half = null; if (!half) half = { k: j * 100 + i, g: make(i, j) }; else if (half.k !== j * 100 + i) continue; half.t = t; let v; do v = half.g.next(); while (!v.done && performance.now() - T0 < 1.6); if (!v.done) return; half = null; p = v.value; made++; } p.use = t; if (p.q !== q) { paint(p, q); made++; } }
+      if (P.size > 90) for (const [k, p] of P) if (t - p.use > 20) P.delete(k);
+    }
+    // for the map: the whole world once, coarse
+    let FT = null, FC = null, FQ = -1; const FK = 6;
+    function far(g, cx, cy) {
+      const n = W / FK, m = H / FK, q = Math.round(amt * 8);
+      if (!FT) { FT = new Float32Array(n * m); for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) { const wx = x * FK + 3, wy = y * FK + 3, sf = WORLD_GEN.getSurfaceType(wx, wy); FT[y * n + x] = sf === SURF.WATER ? 9 : WORLD_GEN.getRoadDist(wx, wy) < 0 ? 0.1 : 0.03; } }
+      if (FQ !== q) { FQ = q; if (!FC) FC = cvs(n, m); const h = FC.getContext('2d'), im = h.createImageData(n, m), o = im.data, a = q / 8;
+        for (let i = 0; i < FT.length; i++) { const T = FT[i]; if (T === 9) continue; const f = film(a - T), c = [150 + 88 * f, 140 + 103 * f, 90 + 161 * f, 90 + 165 * f]; o[i * 4] = c[0]; o[i * 4 + 1] = c[1]; o[i * 4 + 2] = c[2]; o[i * 4 + 3] = c[3]; } h.putImageData(im, 0, 0); }
+      g.save(); g.globalAlpha = w; g.imageSmoothingEnabled = true; g.drawImage(FC, -cx, -cy, W, H); g.restore();
+    }
+    const at = (x, y) => { const p = P.get(Math.floor(y / CH) * 100 + Math.floor(x / CH)); if (!p) return -1; const k = Math.floor(y - p.Y) * CH + Math.floor(x - p.X); return p.kind[k] ? -1 : amt; };      // how deep it lies here, < 0 = none
+
+    // ---- less snow out of a full layer: every heap shrinks to its core, unevenly; its lower edge and its line are drawn again ----
+    function cut(m, much, seed) {      // m = place in the atlas -> {d, w, h}
+      const [ax, ay, aw, ah] = m, d = atlas.getContext('2d').getImageData(ax, ay, aw, ah).data; if (much >= 0.985) return d; const n = aw * ah, B = new Uint8Array(n), s = new Float32Array(n), v = [];
+      for (let i = 0; i < n; i++) if (d[i * 4 + 3] > 128 && d[i * 4] > 120) B[i] = 1;
+      const D = new Uint8Array(n); for (let r = 1; r <= 4; r++) for (let y = 0; y < ah; y++) for (let x = 0; x < aw; x++) { const i = y * aw + x; if (!B[i] || D[i] !== r - 1) continue; let ok = 1; if (r > 1) { ok = x > 0 && y > 0 && x < aw - 1 && y < ah - 1 && D[i - 1] >= r - 1 && D[i + 1] >= r - 1 && D[i - aw] >= r - 1 && D[i + aw] >= r - 1; } if (ok) D[i] = r; }
+      for (let y = 0; y < ah; y++) for (let x = 0; x < aw; x++) { const i = y * aw + x; if (!B[i]) continue; s[i] = 0.72 * (vnoise(x + seed * 91, y + seed * 37, 11) * 0.66 + vnoise(x + seed * 17, y + 60, 5) * 0.34) + 0.07 * D[i]; v.push(s[i]); }
+      if (!v.length || much <= 0.01) return new Uint8ClampedArray(n * 4); v.sort((a, b) => a - b); const lim = v[Math.min(v.length - 1, Math.floor(v.length * (1 - much)))], K = new Uint8Array(n); for (let i = 0; i < n; i++) K[i] = B[i] && s[i] >= lim ? 1 : 0;
+      const seen = new Uint8Array(n); for (let i = 0; i < n; i++) if (K[i] && !seen[i]) { const q = [i]; seen[i] = 1; for (let h = 0; h < q.length; h++) { const x = q[h] % aw; for (const [u, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + u, e = q[h] + u + z * aw; if (X < 0 || X >= aw || e < 0 || e >= n || seen[e] || !K[e]) continue; seen[e] = 1; q.push(e); } } if (q.length < 4) for (const e of q) K[e] = 0; }
+      const o = new Uint8ClampedArray(n * 4), put = (i, c) => { o[i * 4] = c[0]; o[i * 4 + 1] = c[1]; o[i * 4 + 2] = c[2]; o[i * 4 + 3] = 255; };
+      for (let i = 0; i < n; i++) { if (K[i]) { const low = i + aw >= n || !K[i + aw]; put(i, low && i >= aw && K[i - aw] ? BLUE : [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]]); } else if (d[i * 4 + 3] > 128 && !B[i] && ((i >= aw && K[i - aw]) || (i + aw < n && K[i + aw]) || (i % aw && K[i - 1]) || (i % aw < aw - 1 && K[i + 1]))) put(i, [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]]); }
+      return o;
+    }
+    const lay = (m, d) => { const c = cvs(m[2], m[3]); c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(d), m[2], m[3]), 0, 0); return c; };
+    // snow on whatever lies open to the sky
+    function cap(s, much, seed, up = 3) {
+      const W1 = s.width, H1 = s.height, d = s.getContext('2d').getImageData(0, 0, W1, H1).data, c = cvs(W1, H1 + up), g = c.getContext('2d'), im = g.createImageData(W1, H1 + up), o = im.data, op = (x, y) => x >= 0 && y >= 0 && x < W1 && y < H1 && d[(y * W1 + x) * 4 + 3] > 120;
+      const put = (x, y, q) => { if (x < 0 || x >= W1 || y < 0 || y >= H1 + up) return; const i = (y * W1 + x) * 4; o[i] = q[0]; o[i + 1] = q[1]; o[i + 2] = q[2]; o[i + 3] = 255; }, open = (x, y) => op(x, y) && !op(x, y - 1) && !op(x, y - 2) && !op(x, y - 3) && !op(x, y - 4);
+      for (let y = 0; y < H1; y++) for (let x = 0; x < W1; x++) {
+        if (!open(x, y)) continue; let a = x, b = x, ya = y, yb = y; const go = (X, Y, e) => { for (const u of [0, -1, 1]) if (open(X + e, Y + u)) return Y + u; return null; };
+        for (let k = 0; k < 6; k++) { const q = go(a, ya, -1); if (q === null) break; a--; ya = q; } for (let k = 0; k < 6; k++) { const q = go(b, yb, 1); if (q === null) break; b++; yb = q; }
+        const run = b - a + 1; if (run < 3 || y > H1 - 5) continue; const n = vnoise(x + seed * 31, y * 0.6 + seed * 7, 7); if (n > 0.28 + much * 0.75) continue;
+        const end = Math.min(x - a, b - x), hi = Math.min(up, Math.round((0.4 + much * 1.9) * (end === 0 ? 0.4 : end === 1 ? 0.8 : 1.1) * (run > 6 ? 1.15 : 0.9)));
+        for (let q = 0; q <= hi; q++) put(x, y + up - q, q === hi ? WHITE : q === 0 ? (hi > 0 ? BLUE : PALE) : q === 1 && hi > 2 ? PALE : WHITE); if (hi === up || (run > 5 && hi > 1)) { const Y = y + up - hi - 1; if (Y >= 0 && !o[(Y * W1 + x) * 4 + 3]) put(x, Y, RIM); }
+      }
+      g.putImageData(im, 0, 0); return { cv: c, dx: 0, dy: -up };
+    }
+
+    // ---- the things of the world in winter ----
+    const made = new Map(); let budget = 0;
+    function keep(key, f) { let e = made.get(key); if (!e) { if (budget < 1 && !busy) return null; budget--; e = { v: f() }; made.set(key, e); } e.use = t; return e.v; }
+    let busy = false;
+    const much = (lo, hi) => Math.round(sm(lo, hi, amt) * 7) / 7;
+    // much of a kind has two patterns, and every tree its own of the two
+    const pat = (it) => it._sn !== undefined ? it._sn : (it._sn = hash2D((it.bx || it.cx || it.x) | 0, (it.by || it.cy || it.y) | 0) & 1);
+    const NONE = /buttercup|clover|cornflower|daisy|poppy|mush/, GRASS = /grass_(short|mid|tall|wild)/;
+    function foot(o, W1, H1, a, seed) {                                                       // the snow lies up against its foot
+      let base = 0; const low = new Int16Array(W1).fill(-1); for (let x = 0; x < W1; x++) for (let y = H1 - 1; y >= 0; y--) if (o[(y * W1 + x) * 4 + 3] > 120) { low[x] = y; if (y > base) base = y; break; }
+      for (let x = 0; x < W1; x++) { if (low[x] < base - 7) continue; const n = Math.round((a * 4.2 + 0.4) * (0.45 + vnoise(x + seed * 13, 5, 6)) * (low[x] < base - 4 ? 0.6 : 1)); for (let q = 0; q < n; q++) { const i = ((low[x] - q) * W1 + x) * 4; if (i < 0) break; const c = q === n - 1 ? [243, 245, 249] : TONE[2]; o[i] = c[0]; o[i + 1] = c[1]; o[i + 2] = c[2]; } }
+    }
+    // a tree, a bush, a rock...: { cv, dx, dy }; null = not there in winter; undefined = nothing made (as in summer)
+    function thing(key, it) {
+      if (w < 0.01 || !atlas) return undefined; if (NONE.test(key)) return null;
+      const src = S()[key]; if (!src || !src.width) return undefined; const k = key.replace(/^lk_willow/, 'fl_willow'), v = pat(it), tree = it.type === 'tree', q = tree ? much(0.03, 0.8) : much(0.04, 0.72), f = Math.round(amt * 5) / 5, id = key + '|' + v + '|' + q + '|' + f;
+      const r = keep(id, () => build(key, k, src, v, q * (v ? 0.9 : 1), f, tree)); if (r) it._wk = [id, r]; else if (it._wk && it._wk[1].src === key && made.has(it._wk[0])) return it._wk[1]; else { const raw = WINTER_MAP[k + '|bare']; if (!raw) return undefined; const u = made.get(key + '|raw') || { v: (() => { const c = cvs(src.width, src.height + 12); c.getContext('2d').drawImage(atlas, raw[0], raw[1], raw[2], raw[3], raw[4], 12 + raw[5], raw[2], raw[3]); c._still = true; return { cv: c, dx: 0, dy: -12, src: key }; })() }; u.use = t; made.set(key + '|raw', u); it._wk = [key + '|raw', u.v]; return it._wk[1]; } return r || undefined;
+    }
+    function build(key, k, src, v, q, f, tree) {
+      const PX = 4, PY = 12, bare = WINTER_MAP[k + '|bare'], sn = WINTER_MAP[k + '|snow'], c = cvs(src.width + PX * 2, src.height + PY), g = c.getContext('2d', { willReadFrequently: true });
+      if (bare) g.drawImage(atlas, bare[0], bare[1], bare[2], bare[3], PX + bare[4], PY + bare[5], bare[2], bare[3]); else g.drawImage(src, PX, PY);
+      const grass = GRASS.exec(key);
+      if (grass) {                                                                              // the high grass dries and stands out of the snow
+        const im = g.getImageData(0, 0, c.width, c.height), d = im.data, deep = f < 0.05 ? 0 : Math.round(2 + f * (grass[1] === 'tall' ? 15 : grass[1] === 'mid' ? 14 : grass[1] === 'wild' ? 17 : 21)), base = c.height;
+        for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) { const i = (y * c.width + x) * 4; if (!d[i + 3]) continue; const z = base - y; if (z < deep - 1 + vnoise(x + v * 40, 9, 4) * 3) { d[i + 3] = 0; continue; } const e = dull(d[i], d[i + 1], d[i + 2], 0.95); d[i] = e[0] * 1.1; d[i + 1] = e[1] * 1.08; d[i + 2] = e[2]; }
+        g.putImageData(im, 0, 0); if (q > 0.3) { const p = cap(c, q * 0.35, v + 3, 2); g.drawImage(p.cv, 0, p.dy); }
+      } else if (/rock|log|stump|pebbles/.test(key)) {                                          // the grass and the moss about a stone turn dull too, its thin green rim goes
+        const im = g.getImageData(0, 0, c.width, c.height), d = im.data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && isGrass(d[i], d[i + 1], d[i + 2])) { const e = dull(d[i], d[i + 1], d[i + 2], /mossy|moss/.test(key) ? 0.35 : 0.75); d[i] = e[0]; d[i + 1] = e[1]; d[i + 2] = e[2]; } g.putImageData(im, 0, 0);
+      }
+      if (sn && q > 0.01) g.drawImage(lay(sn, cut(sn, q, v * 2 + 1 + (key.length % 5))), PX + sn[4], PY + sn[5]);
+      else if (!sn && !grass && q > 0.05) { const p = cap(c, q, v + 1, 3); g.drawImage(p.cv, 0, p.dy); }
+      if (!grass) { const im = g.getImageData(0, 0, c.width, c.height); if (f > 0.05 && !/^lk_dead/.test(key)) foot(im.data, c.width, c.height, f, v + key.length); g.putImageData(im, 0, 0); }
+      if (bare || /^lk_dead/.test(key)) c._still = true; return { cv: c, dx: -PX, dy: -PY, src: key };
+    }
+    // only the snow, laid over a thing the game draws itself: [ [canvas, dx, dy], ... ]
+    function over(name, seed) {
+      if (!atlas || w < 0.01) return []; const out = [], L = WINTER_MAP[name + '|light'], F = WINTER_MAP[name + '|snow'];
+      const add = (m, q, z) => { if (!m || q < 0.1) return; const e = keep(name + z + q, () => ({ cv: lay(m, cut(m, q, seed)) })); if (e) { last[name + z] = e; } const u = e || last[name + z]; if (u) out.push([u.cv, m[4], m[5]]); };
+      if (L) { add(L, Math.round(sm(0.05, 0.34, amt) * 6) / 6, 'l'); add(F, Math.round(sm(0.38, 0.86, amt) * 9) / 9, 'h'); } else add(F, much(0.04, 0.72), 'h'); return out;
+    }
+    const last = {};
+    function lie(g, name, x, y, seed = 1, maxH) { const l = over(name, seed); if (!l.length) return; const a = g.globalAlpha; g.globalAlpha = a * w; for (const [c, dx, dy] of l) { if (maxH && c.height + dy > maxH) g.drawImage(c, 0, 0, c.width, maxH - dy, x + dx, y + dy, c.width, maxH - dy); else g.drawImage(c, x + dx, y + dy); } g.globalAlpha = a; }
+    function capOn(g, key, s, x, y, seed = 1) {
+      if (w < 0.01 || !s || !s.width) return; const q = much(0.06, 0.8); if (q < 0.1) return; const e = keep('cap|' + key + '|' + seed + '|' + q, () => cap(s, q, seed)) || last['c' + key + seed]; if (!e) return; last['c' + key + seed] = e;
+      const a = g.globalAlpha; g.globalAlpha = a * w; g.drawImage(e.cv, x + e.dx, y + e.dy); g.globalAlpha = a;
+    }
+    // the grassy, earthy ends of the bridge's picture lie in the same snow as the ground around them
+    function ends(s, X, Y) {
+      const q = Math.round(amt * 20), e = keep('ends|' + q, () => { const c = cvs(s.width, s.height), g = c.getContext('2d'); g.drawImage(s, 0, 0); const im = g.getImageData(0, 0, c.width, c.height), d = im.data, a = q / 20;
+        for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) { const i = (y * c.width + x) * 4; if (d[i + 3] < 8 || Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) < 34) continue; const f = film(a - 0.07), u = dull(d[i], d[i + 1], d[i + 2], 0.55), z = u.map((v, q) => v + (TONE[3][q] - v) * f); d[i] = z[0]; d[i + 1] = z[1]; d[i + 2] = z[2]; }
+        g.putImageData(im, 0, 0); return { cv: c }; }); if (e) last.ends = e; return w > 0.5 && (e || last.ends) ? (e || last.ends).cv : s;
+    }
+
+    // ---- footprints: they fill again, faster while it snows ----
+    const prints = [], walk = new Map();
+    // v0.262 (his remark: "they vanish before my eyes"): nothing on the screen is ever taken away; his own prints and the animals' have each their own room, and only far ones make place
+    const MAX = [1400, 500, 500, 700], num = (k) => { let n = 0; for (const p of prints) if (p.k === k) n++; return n; };
+    function room(k) { if (prints.length < 1200 || num(k) < MAX[k]) return; const v = cam || [0, 0, 0, 0], i = prints.findIndex((p) => p.k === k && (p.x < v[0] - 60 || p.y < v[1] - 60 || p.x > v[0] + (v[2] || 0) + 60 || p.y > v[1] + (v[3] || 0) + 60)); if (i >= 0) prints.splice(i, 1); }
+    function tracks(dt) {
+      const da = dt * (1 / 1500 + fall / 260); for (let i = prints.length - 1; i >= 0; i--) if ((prints[i].a += da) >= 1) prints.splice(i, 1);      // only new snow fills them, slowly, each one fading softly
+      if (amt < 0.08) return; const step = (key, x, y, len, kind, side) => {
+        const o = walk.get(key) || walk.set(key, { x, y, d: 0, s: 1 }).get(key), dx = x - o.x, dy = y - o.y, l = Math.hypot(dx, dy); o.x = x; o.y = y; if (l > 30) return; o.d += l; if (o.d < len) return; o.d = 0; o.s = -o.s;
+        const ux = dx / (l || 1), uy = dy / (l || 1), px = x - uy * side * o.s, py = y + ux * side * 0.6 * o.s; if (WORLD_GEN.getSurfaceType(px, py) === SURF.BRIDGE || at(px, py) < 0.03) return; room(kind); prints.push({ x: Math.round(px), y: Math.round(py), a: 0, k: kind, v: Math.abs(uy) > Math.abs(ux) });
+      };
+      const p = PLAYER.state; if (!p.mounted) step('f', p.x, p.y, 10, 0, 3); step('h', HORSE.x, HORSE.y, 9, 1, 4); if (DOG.state.placed) step('d', DOG.state.x, DOG.state.y, 6, 2, 2); for (const c of CHICKENS.list) step(c, c.x, c.y, 5, 3, 1);
+    }
+    function drawPrints(g, cx, cy, vw, vh) {
+      if (w < 0.5) return; for (const p of prints) {
+        const x = p.x - cx, y = p.y - cy; if (x < -4 || y < -4 || x > vw + 4 || y > vh + 4) continue; const f = Math.min(1, (1 - p.a) * 1.6), a = p.k === 0 || p.k === 1, W1 = a ? (p.v ? 2 : 4) : p.k === 2 ? 2 : 2, H1 = a ? (p.v ? 4 : 2) : p.k === 2 ? 2 : 1;
+        g.fillStyle = `rgba(132, 154, 196, ${(0.72 * f).toFixed(2)})`; g.fillRect(x, y, W1, H1); g.fillStyle = `rgba(98, 118, 162, ${(0.5 * f).toFixed(2)})`; g.fillRect(x, y, W1, 1); if (p.k < 3) { g.fillStyle = `rgba(255, 252, 246, ${(0.8 * f).toFixed(2)})`; g.fillRect(x, y + H1, W1, 1); }
+      }
+    }
+
+    // ---- the air ----
+    const flakes = []; let cam = null, bits = [], breathT = [2, 3.4, 1.2], shedT = 3, lastT = -1;
+    function flake(f, vw, vh, top) { const r = Math.random(); f.z = r < 0.42 ? 0 : r < 0.8 ? 1 : 2; f.vy = [11, 17, 25][f.z] * (0.8 + Math.random() * 0.45); f.x = -30 + Math.random() * (vw + 60); f.y = top ? -4 - Math.random() * 26 : Math.random() * vh; f.end = f.z === 2 ? vh + 10 : Math.max(f.y + 40, Math.random() * (vh * 1.5)); f.ph = Math.random() * 6.3; f.am = 3 + Math.random() * 7; f.sp = 0.6 + Math.random() * 0.7; return f; }
+    const PIC = [[[0, 0]], [[0, 0], [1, 0], [0, 1], [1, 1]], [[1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [3, 1], [0, 2], [1, 2], [2, 2], [3, 2], [1, 3], [2, 3]]];
+    function sky(g, cx, cy, vw, vh, time) {
+      const dt = lastT < 0 ? 0 : clamp(time - lastT, 0, 0.05); lastT = time; const n = Math.round(fall * 250 * (vw * vh) / (432 * 240)); while (flakes.length < n) flakes.push(flake({}, vw, vh, fall < 0.75)); if (flakes.length > n) flakes.length = n;
+      if (cam) { const mx = cx - cam[0], my = cy - cam[1]; if (Math.abs(mx) < 60 && Math.abs(my) < 60) for (const f of flakes) { const q = [0.85, 1, 1.15][f.z]; f.x -= mx * q; f.y -= my * q; } } cam = [cx, cy, vw, vh]; if (!flakes.length) return;
+      const wind = 5 + 4 * Math.sin(t * 0.13) + 22 * WIND.gustAt(cx + vw / 2, cy + vh / 2);
+      for (const f of flakes) {
+        f.y += f.vy * dt; f.x += wind * (0.6 + f.z * 0.3) * dt; if (f.y > f.end || f.y > vh + 8) flake(f, vw, vh, true); if (f.x > vw + 34) f.x -= vw + 64; else if (f.x < -34) f.x += vw + 64; if (f.y < -40) f.y += vh + 40;
+        const x = Math.round(f.x + Math.sin(t * f.sp + f.ph) * f.am), y = Math.round(f.y), near = clamp((f.end - f.y) / 14, 0, 1), a = [0.72, 0.92, 0.96][f.z] * near;
+        g.fillStyle = `rgba(104, 124, 168, ${(a * 0.42).toFixed(2)})`; if (f.z === 0) g.fillRect(x, y + 1, 1, 1); else if (f.z === 1) { g.fillRect(x + 1, y + 2, 2, 1); g.fillRect(x + 2, y + 1, 1, 1); } else { g.fillRect(x + 2, y + 4, 2, 1); g.fillRect(x + 4, y + 2, 1, 1); g.fillRect(x + 3, y + 3, 1, 1); }                                     // a hair of shade: so one sees them over white ground
+        g.fillStyle = f.z === 0 ? `rgba(240, 245, 252, ${a.toFixed(2)})` : `rgba(255, 254, 250, ${a.toFixed(2)})`; for (const [u, v] of PIC[f.z]) g.fillRect(x + u, y + v, 1, 1);
+      }
+    }
+    // breath in the cold, snow slipping from a branch
+    function air(g, cx, cy, vw, vh, dt) {
+      if (w < 0.5) return; const p = PLAYER.state;
+      const puff = (x, y, dx) => { for (let i = 0; i < 4; i++) bits.push({ x: x + Math.random() * 2 + dx, y: y + Math.random() * 2, vx: dx * (4 + i * 1.5) + 2, vy: -3 - i, a: -i * 0.1, l: 1.3, b: 1, r: i & 1 }); };
+      breathT = breathT.map((v) => v - dt); const face = (d) => d === 'left' ? -1 : d === 'right' ? 1 : 0;
+      if (breathT[0] < 0) { breathT[0] = p.moving ? (p.running ? 1.3 : 2.2) : 3.4; const d = p.diag || p.dir; if (!p.mounted && !/up/.test(d) && !COOPDOOR.hidesFarmer() && !GATECLIP.hidesFarmer()) { const s = PLAYER.getSprite(), f = /left/.test(d) ? -1 : /right/.test(d) ? 1 : 0; puff(p.x + f * 7, p.y - ((s && s._ay) || 39) + 17, f); } }
+      if (breathT[1] < 0) { breathT[1] = 3.8; const f = face(HORSE.facing); if (f) puff(HORSE.x + f * 38, HORSE.y - 46, f); }
+      if (breathT[2] < 0) { breathT[2] = 2.6; const q = DOG.state, f = /left/.test(q.dir || q.face || '') ? -1 : /right/.test(q.dir || q.face || '') ? 1 : 0; if (q.placed && f) puff(q.x + f * 20, q.y - 24, f); }
+      if (amt > 0.2 && (shedT -= dt) < 0) { shedT = 0.25; const l = WORLD_GEN.getProps(); for (let i = 0; i < 24; i++) { const q = l[Math.floor(Math.random() * l.length)]; if (q.type !== 'tree' || q.cx < cx || q.cx > cx + vw || q.cy < cy || q.y > cy + vh || Math.random() > 0.03 + WIND.gustAt(q.cx, q.cy) * 0.8) continue;
+          const x = q.cx + (Math.random() - 0.5) * q.w * 0.6, y = q.y + q.h * (0.12 + Math.random() * 0.4); for (let k = 0; k < 16; k++) bits.push({ x: x + (Math.random() - 0.5) * 9, y: y + Math.random() * 5, vx: 3 + Math.random() * 7, vy: 16 + Math.random() * 20, a: -Math.random() * 0.25, l: 1.6 + Math.random(), end: q.cy + Math.random() * 6, r: Math.random() < 0.3 ? 1 : 0 }); shedT = 1.6 + Math.random() * 3; break; } }
+      for (const b of bits) { b.a += dt; if (b.a < 0) continue; if (b.b) { b.vx *= 1 - dt * 1.4; } else b.vy = Math.min(46, b.vy + dt * 22); b.x += b.vx * dt; b.y += b.vy * dt; if (b.end && b.y > b.end) { b.y = b.end; b.vx = b.vy = 0; b.a += dt * 3; }
+        const f = clamp(1 - b.a / b.l, 0, 1); g.fillStyle = b.b ? `rgba(246, 248, 252, ${(0.5 * f).toFixed(2)})` : `rgba(252, 253, 255, ${Math.min(1, f * 2).toFixed(2)})`; g.fillRect(Math.round(b.x - cx), Math.round(b.y - cy), 1 + b.r + (b.b && b.a > 0.5 ? 1 : 0), 1 + b.r); }
+      bits = bits.filter((b) => b.a < b.l);
+    }
+    // the light of the house on the snow
+    function lights(tod) {
+      const a = clamp((tod.darkAlpha - 0.06) / 0.3, 0, 1) * w; if (a < 0.03) return []; const x = FARMHOUSE.x - FARMHOUSE.ax, y = FARMHOUSE.y;
+      return [{ x: x + 53, y: y - 62, r: 30, a }, { x: x + 236, y: y - 62, r: 30, a }, { x: x + 182, y: y - 60, r: 36, a: a * 0.8 }, { x: x + 40, y: y + 16, r: 62, a: a * 0.8, snow: 1 }, { x: x + 248, y: y + 16, r: 62, a: a * 0.8, snow: 1 }, { x: x + 145, y: y + 30, r: 58, a: a * 0.55, snow: 1 }];
+    }
+    // what stays green in the summer's pictures (reeds, young wheat) dries: the same picture in the winter's colours
+    const dried = new WeakMap();
+    function dry(s, k) { if (w < 0.5 || !s) return s; let c = dried.get(s); if (!c) { c = cvs(s.width, s.height); const g = c.getContext('2d'); g.drawImage(s, 0, 0); const im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+        for (let i = 0; i < d.length; i += 4) if (d[i + 3] && isGrass(d[i], d[i + 1], d[i + 2])) { const z = dull(d[i], d[i + 1], d[i + 2], 1); for (let q = 0; q < 3; q++) d[i + q] = d[i + q] * (1 - k) + z[q] * k; } g.putImageData(im, 0, 0); dried.set(s, c); } return c; }
+    // warm light over the snow: white snow would burn out under added light, so it is coloured instead
+    function warm(g, x, y, r, a) { g.save(); g.globalCompositeOperation = 'multiply'; const q = g.createRadialGradient(x, y, 2, x, y, r); q.addColorStop(0, `rgba(255, 196, 112, ${a.toFixed(3)})`); q.addColorStop(0.5, `rgba(255, 178, 96, ${(a * 0.72).toFixed(3)})`); q.addColorStop(1, 'rgba(255, 170, 90, 0)'); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); }
+    let turn = 0;
+    function tick(cx, cy, vw, vh) { budget = 2; if (w > 0.01 && atlas && cx !== undefined) { const l = WORLD_GEN.getProps(), m = 150; budget = 1; for (let i = 0; i < 90 && budget > 0; i++) { const q = l[turn = (turn + 1) % l.length]; if ((q.type === 'tree' || q.type === 'flora') && q.x < cx + vw + m && q.x + q.w > cx - m && q.y < cy + vh + m && q.y + q.h > cy - m) thing(q.spriteKey, q); } budget = Math.max(budget, 0) + 1; } if (made.size > 260) for (const [k, e] of made) if (t - e.use > 25) made.delete(k); }
+    LATER.add(() => { if (on) load(); });
+    const hides = (k) => w > 0.4 && (NONE.test(k) || GRASS.test(k));      // no shadow of what lies under the snow
+    return { hides, update, season, ground, drawPrints, sky, air, lights, tick, thing, lie, capOn, ends, at, wants, load,
+      w: () => w, amt: () => amt, fall: () => fall, on: () => on, sig: () => w > 0.5 ? 1 + Math.round(amt * 5) : 0, all: (v) => { busy = v; },
+      dry, warm, toggle: () => { force = !force; if (force && !on) season(true); if (!force) first = 0; return force; }, forced: () => force, to: (v) => { if (!on) season(true); first = 0; goal = v; },
+      serialize: () => ({ on, amt: Math.round(amt * 100) / 100 }), restore: (o) => { if (!o || !o.on) return; on = true; quick = true; amt = clamp(+o.amt || 0, 0, 1); },
+      _set: (o) => { if ('w' in o) w = o.w; if ('amt' in o) { amt = o.amt; goal = null; } if ('fall' in o) { fall = o.fall; } first = 0; }, _n: () => [P.size, made.size, flakes.length, prints.length, num(0)] };
+  })();
+
   const WEATHER = (() => {
     const SURF = CONFIG.SURF;
-    let rain = 0, cloud = 0, wet = 0, stand = 0, force = 0, t = 0, slant = 0.25;
+    let gloom = 1, rain = 0, cloud = 0, wet = 0, stand = 0, force = 0, t = 0, slant = 0.25;
     const frac = (v) => v - Math.floor(v), hash = (n) => frac(Math.sin(n * 12.9898 + 4.1) * 43758.5453);
     const sm = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
     // the day's rain: 40% of the days, starting 06:00-22:00, 60-180 game minutes, its own strength
@@ -11613,7 +11888,8 @@
     }
     function update(dt) {
       t += dt;
-      const [wc, wr] = wanted();
+      const [wc0, wr0] = wanted(), cold = SNOW.on(), wc = cold && (SNOW.wants() || force) ? 1 : wc0, wr = cold ? 0 : wr0;      // v0.261: in winter the day's rain falls as snow
+      SNOW.update(dt, cold && cloud > 0.4 ? Math.max(SNOW.wants() ? 0.9 : 0, wr0) : 0, rain); gloom = cold ? 0.08 : 1;
       const swell = 0.78 + 0.22 * Math.sin(t * 0.11) * Math.sin(t * 0.047 + 1.3);         // gusts: the rain swells and eases
       cloud += (wc - cloud) * Math.min(1, dt / 6);
       const want = cloud > 0.55 ? wr * swell : 0;
@@ -11628,10 +11904,11 @@
     }
     // the light: darker and cooler under the clouds; no sunset glow, no butterflies, fireflies hide from the rain
     function adjust(tod) {
+      if (SNOW.w() > 0) { const k = 1 - SNOW.w(); tod.butterflies *= k; tod.fireflies *= k; tod.darkAlpha *= 1 - 0.27 * SNOW.w(); }
       if (cloud < 0.005) return tod;
-      tod.cloudAlpha = Math.max(tod.cloudAlpha, 0.1) + 0.2 * cloud;
-      tod.tintAlpha *= 1 - 0.7 * cloud;
-      tod.darkAlpha = Math.min(0.92, tod.darkAlpha + 0.1 * cloud);
+      tod.cloudAlpha = Math.max(tod.cloudAlpha, 0.1) + 0.2 * cloud * gloom;
+      tod.tintAlpha *= 1 - 0.7 * cloud * gloom;
+      tod.darkAlpha = Math.min(0.92, tod.darkAlpha + 0.1 * cloud * gloom);
       tod.butterflies *= 1 - cloud;
       tod.fireflies *= 1 - Math.min(1, rain * 2);
       tod._wet = cloud;
@@ -11826,6 +12103,7 @@
 
     // ---- drawing ----
     function drawGround(ctx, cx, cy, vw, vh) {   // the soaked ground, puddles, rings, splashes: under everything standing
+      if (SNOW.w() > 0.5) return;      // v0.262: in winter no wet, dark ground, no pools, no rings
       if (wet > 0.01) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgba(120, 112, 108, ${(0.32 * wet).toFixed(3)})`; ctx.fillRect(0, 0, vw, vh); ctx.restore(); }
       drawPools(ctx, cx, cy, vw, vh);
       for (const r of rings) {
@@ -11849,7 +12127,7 @@
     function drawSky(ctx, vw, vh) {   // the grey of the clouds over the land, then the falling rain
       if (cloud > 0.005) {
         ctx.save(); ctx.globalCompositeOperation = 'multiply';
-        ctx.fillStyle = `rgba(150, 160, 178, ${(0.5 * cloud).toFixed(3)})`; ctx.fillRect(0, 0, vw, vh);
+        ctx.fillStyle = `rgba(150, 160, 178, ${(0.5 * cloud * gloom).toFixed(3)})`; ctx.fillRect(0, 0, vw, vh);
         ctx.restore();
       }
       if (!drops.length) return;
@@ -11862,42 +12140,42 @@
   // Stage 1 (his choice, 15% of the week left): side view only, facing right in the sheet (left = mirrored): 8 walk frames (video
   // 1000150604, loop 202-224 of 25 frames) + 1 standing frame, 46x35, feet at (23, 33), tools/build_dog.py (scale 0.04777 = 30 px tall).
   // He follows the farmer ON THE FARMER'S OWN PATH (a trail of his steps), so he never cuts through fences, water or the house.
-  const DOG_BLACK_SIDE_B64 = "@16:3";
+  const DOG_BLACK_SIDE_B64 = "@16:4";
   // v0.190 (his note: "the way it follows the farmer is not professional; that calm walk is how a dog walks ALONE"): a real dog keeps up
   // with a walking man at a TROT (mouth open, panting), runs when he runs (the run sheet comes next), and only WALKS calmly when he is
   // rested and just adjusting his place. Trot: video 1000150610 (loop 159-180 of 24 frames, frame 0 = standing and panting), 48x35, feet (24, 33).
-  const DOG_BLACK_TROT_B64 = "@16:4";
+  const DOG_BLACK_TROT_B64 = "@16:5";
   // v0.191: the RUN (gallop), video 1000150611 (loop 217-233 of 18 frames), 54x35, feet (27, 33), same scale 0.04777
-  const DOG_BLACK_RUN_B64 = "@16:5";
+  const DOG_BLACK_RUN_B64 = "@17:0";
   // v0.193 SITTING: 6 frames sitting down + 8 frames sitting (loop). Panting: video 1000150616 (down 26-51, loop 96-118 of 25 frames),
   // 48x36 feet (24, 34); mouth closed (rested): video 1000150605 (down 28-53, loop 81-99 of 21; that video's dog is 5% smaller, so scale
   // 0.05016), 48x35 feet (24, 33). Both placed on the trot's anchor (tools/dog_clip.py), so standing -> sitting never jumps.
-  const DOG_BLACK_SITPANT_B64 = "@16:6";
-  const DOG_BLACK_SIT_B64 = "@16:7";
+  const DOG_BLACK_SITPANT_B64 = "@17:1";
+  const DOG_BLACK_SIT_B64 = "@17:2";
   // v0.223 HIS QUIET MOMENTS (his five videos of 2026-12-23, prompts 7-11): he breathes while he stands (panting after a run, calmly when rested, now and then
   // an ear moves), sniffs the ground, lies down, sleeps. All cut by tools/dog_rest.py on the trot's own anchor. Each = a way in (backwards: the way out) + loops [first, how many].
-  const DOG_BLACK_STANDPANT_B64 = "@16:8";
-  const DOG_BLACK_STANDCALM_B64 = "@16:9";
-  const DOG_BLACK_LIE_B64 = "@16:10";
-  const DOG_BLACK_SNIFF_B64 = "@16:11";
-  const DOG_BLACK_SLEEP_B64 = "@16:12";
+  const DOG_BLACK_STANDPANT_B64 = "@17:3";
+  const DOG_BLACK_STANDCALM_B64 = "@17:4";
+  const DOG_BLACK_LIE_B64 = "@17:5";
+  const DOG_BLACK_SNIFF_B64 = "@17:6";
+  const DOG_BLACK_SLEEP_B64 = "@17:7";
   // v0.224 HIS FRONT VIEW (his four videos of 2026-12-23 23:23-23:34, prompts 12-15): trot, run (two leaps), standing and panting, sitting down and panting.
   // Cut by tools/dog_front.py on the side view's scale. Still to come: the calm walk (prompt 16), so a dog that walks calmly or rests with his mouth closed is still seen from the side.
-  const DOG_BLACK_DR_TROT_B64 = "@16:13";
-  const DOG_BLACK_DR_RUN_B64 = "@16:14";
-  const DOG_BLACK_UR_TROT_B64 = "@17:0";
-  const DOG_BLACK_UR_RUN_B64 = "@17:1";
-  const DOG_BLACK_BACK_RUN_B64 = "@17:2";
-  const DOG_BLACK_BACK_SIT_B64 = "@17:3";
-  const DOG_BLACK_BACK_WALK_B64 = "@17:4";
-  const DOG_BLACK_BACK_TROT_B64 = "@17:5";
-  const DOG_BLACK_BACK_STAND_B64 = "@17:6";
-  const DOG_BLACK_FRONT_STANDCALM_B64 = "@17:7";
-  const DOG_BLACK_FRONT_WALK_B64 = "@17:8";
-  const DOG_BLACK_FRONT_TROT_B64 = "@17:9";
-  const DOG_BLACK_FRONT_RUN_B64 = "@17:10";
-  const DOG_BLACK_FRONT_STANDPANT_B64 = "@17:11";
-  const DOG_BLACK_FRONT_SITPANT_B64 = "@17:12";
+  const DOG_BLACK_DR_TROT_B64 = "@17:8";
+  const DOG_BLACK_DR_RUN_B64 = "@17:9";
+  const DOG_BLACK_UR_TROT_B64 = "@17:10";
+  const DOG_BLACK_UR_RUN_B64 = "@17:11";
+  const DOG_BLACK_BACK_RUN_B64 = "@17:12";
+  const DOG_BLACK_BACK_SIT_B64 = "@17:13";
+  const DOG_BLACK_BACK_WALK_B64 = "@17:14";
+  const DOG_BLACK_BACK_TROT_B64 = "@17:15";
+  const DOG_BLACK_BACK_STAND_B64 = "@17:16";
+  const DOG_BLACK_FRONT_STANDCALM_B64 = "@18:0";
+  const DOG_BLACK_FRONT_WALK_B64 = "@18:1";
+  const DOG_BLACK_FRONT_TROT_B64 = "@18:2";
+  const DOG_BLACK_FRONT_RUN_B64 = "@18:3";
+  const DOG_BLACK_FRONT_STANDPANT_B64 = "@18:4";
+  const DOG_BLACK_FRONT_SITPANT_B64 = "@18:5";
   // v0.193 THE DOG'S BRAIN (his order: "behaviour must be realistic, no boring repetition; he is not a machine following at the same
   // distance"). Three moods: FOLLOW (on the farmer's trail, never through fences or water), REST (stands, looks at him, sits down, pants,
   // closes his mouth once rested) and WANDER (when the farmer stays still a long time: calm walks to spots near him, pauses, comes back).
@@ -12217,11 +12495,12 @@
         if (p.x + (p.w || 40) < cx - 8 || p.x > cx + vw + 8 || p.y + (p.h || 40) < cy - 30 || p.y > cy + vh + 30) continue;
         if (p.type === 'tree') { const c = crownOf((p.canopyW || p.w) * 0.74); L.drawImage(c, Math.round(p.cx - cx + 2 - c.width / 2), Math.round(p.cy - cy - c.height / 2)); }
         else if (p.type === 'house' || p.type === 'coop' || p.type === 'fence' || p.type === 'penpiece' || (p.type === 'fpiece' && p.foot) || (p.type === 'flora' && p.w >= 12) || p.type === 'stone' || p.type === 'boulder') {
-          if (p.type === 'flora' && (PATHS.hides(p.bx, p.by) || FARMLAND.isOn(Math.floor(p.bx / FARMLAND.CW), Math.floor(p.by / FARMLAND.CH)))) continue;
+          if (p.type === 'flora' && (SNOW.hides(p.spriteKey) || PATHS.hides(p.bx, p.by) || FARMLAND.isOn(Math.floor(p.bx / FARMLAND.CW), Math.floor(p.by / FARMLAND.CH)))) continue;
           const f = footOf(p.spriteKey); if (f) L.drawImage(f, Math.round(p.x - cx), Math.round(p.y - cy));
         }
       }
       L.fillStyle = '#000'; for (const q of seen) { const w = 4 + q.k, x = q.x - cx - (w >> 1) + 1, y = q.y - cy; L.fillRect(x, y, w, 1); for (let u = 1; u < w - 1; u += 2) L.fillRect(x + u, y + 1, 1, 1); }
+      if (SNOW.w() > 0.02) { L.globalCompositeOperation = 'source-atop'; L.fillStyle = `rgba(46, 70, 132, ${(Math.min(1, SNOW.amt() * 1.6) * SNOW.w()).toFixed(2)})`; L.fillRect(0, 0, vw, vh); L.globalCompositeOperation = 'source-over'; }      // v0.261: on snow a shadow is blue
       g.globalAlpha = 0.27 * (1 - (tod && tod.darkAlpha || 0) * 0.75) * (tod && tod._wet ? 0.65 : 1); g.drawImage(layer, 0, 0); g.globalAlpha = 1;
     }
     return { pushDraw, draw, shadows, count: () => { let n = 0; for (const c of cells.values()) n += c.length; return n; } };
@@ -12508,7 +12787,7 @@
       const big = document.getElementById('bigmap'), bigC = document.getElementById('bigmap-canvas');
       const bg = bigC.getContext('2d');
       const signature = () => FARMLAND.count() + '|' + PATHS.version() + '|' + FENCES.version() + '|' + WHEAT.plots.map(p => p.stage).join('') + '|' +
-        HAY.stacks.map(h => Math.round(h.x) + ':' + h.amt).join(',') + '|' + PEN.gateOpen + '|' + ((PIXEL_ATLAS.sprites.farmhouse || {})._ext || '');   // v0.180: + the house's look
+        HAY.stacks.map(h => Math.round(h.x) + ':' + h.amt).join(',') + '|' + PEN.gateOpen + '|' + SNOW.sig() + '|' + ((PIXEL_ATLAS.sprites.farmhouse || {})._ext || '');   // v0.180: + the house's look
       function snapshot(tod) {
         const W = CONFIG.WORLD_W, H = CONFIG.WORLD_H;
         const off = document.createElement('canvas'); off.width = W; off.height = H;
@@ -12688,6 +12967,7 @@
 
       FARMLAND.draw(ctx, cx, cy, viewW, viewH);     // v0.39: plowed ground (under everything, flowers included)
       WHEAT.drawSoil(ctx, cx, cy, viewW, viewH);   // v0.38: plowed soil of the wheat plots
+      if (!SNAP) SNOW.tick(cx, cy, viewW, viewH); SNOW.all(SNAP); SNOW.ground(ctx, cx, cy, viewW, viewH, SNAP); if (!SNAP) SNOW.drawPrints(ctx, cx, cy, viewW, viewH);      // v0.261: the winter's ground
       if (!SNAP) { PLOW.drawMark(ctx, cx, cy); ERASE.drawMark(ctx, cx, cy); PATHS.drawMark(ctx, cx, cy, viewW, viewH); FENCES.drawMark(ctx, cx, cy, viewW, viewH); }   // v0.39 / v0.42: marks being dragged
       if (!SNAP) { WEATHER.step(Math.min(0.05, time - (render._t || time)), cx, cy, viewW, viewH); render._t = time; WEATHER.drawGround(ctx, cx, cy, viewW, viewH); }   // v0.124: puddles, rings on the water, splashes
 
@@ -12896,7 +13176,10 @@
             Math.abs(pState.x - item.cx) < item.canopyW * 0.48;
           const ts = PIXEL_ATLAS.sprites[item.spriteKey];   // v0.41: the forest sprites load asynchronously
           if (!ts) continue;
+          const wn = SNOW.w(), wt = wn > 0 ? SNOW.thing(item.spriteKey, item) : undefined;      // v0.261: its winter picture; while the season turns both, one fading into the other
           if (behindTree) ctx.globalAlpha = 0.72;
+          if (wt) { const a = ctx.globalAlpha, x = Math.round(item.x - cx), y = Math.round(item.y - cy); if (wn < 1) { ctx.globalAlpha = a * Math.min(1, (1 - wn) * 2); WIND.drawTree(ctx, ts, x, y, item, time); } ctx.globalAlpha = a * Math.min(1, wn * 2);
+            if (SNAP) ctx.drawImage(wt.cv, x + wt.dx, y + wt.dy); else WIND.drawTree(ctx, wt.cv, x + wt.dx, y + wt.dy, item, time, item._wk[0]); ctx.globalAlpha = 1; continue; }
           if (SNAP) ctx.drawImage(ts, Math.round(item.x - cx), Math.round(item.y - cy));
           else WIND.drawTree(ctx, ts, Math.round(item.x - cx), Math.round(item.y - cy), item, time);   // v0.105: the trees sway
           if (behindTree) ctx.globalAlpha = 1.0;
@@ -12906,15 +13189,17 @@
             const behind = pState.y < FARMHOUSE.y - FARMHOUSE.depth + 4 && pState.y > item.y + 6 &&
               pState.x > item.x + FARMHOUSE.wallL - 12 && pState.x < item.x + FARMHOUSE.wallR + 12;
             if (behind) ctx.globalAlpha = 0.6;
-            ctx.drawImage(hs, Math.round(item.x - cx), Math.round(item.y - cy));
+            ctx.drawImage(hs, Math.round(item.x - cx), Math.round(item.y - cy)); SNOW.lie(ctx, 'house', Math.round(item.x - cx), Math.round(item.y - cy), 2);
             if (behind) ctx.globalAlpha = 1.0;
           }
         } else if (item.type === 'penpiece') {
           const ps = PIXEL_ATLAS.sprites[item.spriteKey];
           if (ps && item.cw) ctx.drawImage(ps, 0, 0, item.cw, ps.height, Math.round(item.x - cx), Math.round(item.y - cy), item.cw, ps.height);
           else if (ps) ctx.drawImage(ps, Math.round(item.x - cx), Math.round(item.y - cy));
+          if (ps && !item.cw) SNOW.capOn(ctx, item.spriteKey, ps, Math.round(item.x - cx), Math.round(item.y - cy));
         } else if (item.type === 'fpiece') {
           FENCES.draw(ctx, item, cx, cy);   // v0.205
+          if (!item.ghost && !item.bad && !item.fix && !item.gate) SNOW.capOn(ctx, item.spriteKey, PIXEL_ATLAS.sprites[item.spriteKey], Math.round(item.x - cx), Math.round(item.y - cy), 1 + (item.x >> 5 & 1));
         } else if (item.type === 'penside') {
           const bs = PIXEL_ATLAS.sprites[item.spriteKey];
           if (bs) {
@@ -12928,7 +13213,7 @@
           // v0.36: the whole front fence row; open = the same row without the gate leaf (until the gate video)
           const gk = GATE.frame(), ga = PIXEL_ATLAS.sprites.gate_anim;   // v0.44: animated gate leaf over the row without its leaf
           const fs = PIXEL_ATLAS.sprites[(gk !== null && ga) || PEN.gateOpen || GATECLIP.holds(null) ? 'fence_frontOpen' : 'fence_front'];
-          if (fs) ctx.drawImage(fs, Math.round(item.x - cx), Math.round(item.y - cy));
+          if (fs) { ctx.drawImage(fs, Math.round(item.x - cx), Math.round(item.y - cy)); SNOW.capOn(ctx, fs === PIXEL_ATLAS.sprites.fence_front ? 'fence_front' : 'fence_frontOpen', fs, Math.round(item.x - cx), Math.round(item.y - cy)); }
           const flat = PIXEL_ATLAS.sprites.gate_open_flat;
           if (GATECLIP.holds(null)) { /* the clip (drawn with the farmer, Y-sorted) holds the gate */ }
           else if (gk === 12 && flat) ctx.drawImage(flat, Math.round(item.x + GATECLIP.OX - cx), Math.round(item.y + GATECLIP.OY - cy));   // v0.45: open = folded flat, as the farmer leaves it
@@ -12939,15 +13224,21 @@
             const behind = pState.y < COOP.y - COOP.depth + 4 && pState.y > item.y + 6 &&
               pState.x > item.x + COOP.wallL - 12 && pState.x < item.x + COOP.wallR + 12;
             if (behind) ctx.globalAlpha = 0.6;
-            ctx.drawImage(cs, Math.round(item.x - cx), Math.round(item.y - cy));
+            ctx.drawImage(cs, Math.round(item.x - cx), Math.round(item.y - cy)); SNOW.lie(ctx, 'coop', Math.round(item.x - cx), Math.round(item.y - cy), 3);
             if (behind) ctx.globalAlpha = 1.0;
           }
         } else if (item.type === 'lily') {
-          BANKS.drawLily(ctx, item, cx, cy, time);
+          if (SNOW.w() < 1) { ctx.globalAlpha = 1 - SNOW.w(); BANKS.drawLily(ctx, item, cx, cy, time); ctx.globalAlpha = 1; }
         } else if (item.type === 'flora') {
           // v0.41: undergrowth / rocks (not drawn once the ground under them is plowed)
           const fs = PIXEL_ATLAS.sprites[item.spriteKey];
-          if (fs && !FARMLAND.isOn(Math.floor(item.bx / FARMLAND.CW), Math.floor(item.by / FARMLAND.CH))) {
+          const wn = SNOW.w(), wt = wn > 0 ? SNOW.thing(item.spriteKey, item) : undefined;      // v0.261
+          if (fs && wt !== undefined && !FARMLAND.isOn(Math.floor(item.bx / FARMLAND.CW), Math.floor(item.by / FARMLAND.CH))) {
+            const x = Math.round(item.x - cx), y = Math.round(item.y - cy), over = !SNAP && item.live && item.h > 30 && pState.y < item.by && pState.y > item.by - item.h && Math.abs(pState.x - item.bx) < item.w * 0.48, a = over ? 0.72 : 1;
+            if (wn < 1) { ctx.globalAlpha = a * Math.min(1, (1 - wn) * 2); ctx.drawImage(fs, x, y); }
+            if (wt) { ctx.globalAlpha = a * Math.min(1, wn * 2); if (SNAP || !item.live) ctx.drawImage(wt.cv, x + wt.dx, y + wt.dy); else WIND.drawTree(ctx, wt.cv, x + wt.dx, y + wt.dy, item, time, item._wk[0]); }
+            ctx.globalAlpha = 1;
+          } else if (fs && !FARMLAND.isOn(Math.floor(item.bx / FARMLAND.CW), Math.floor(item.by / FARMLAND.CH))) {
             if (SNAP || !item.live) ctx.drawImage(fs, Math.round(item.x - cx), Math.round(item.y - cy));
             else {      // v0.222: the plants sway too; one tall enough to hide him lets him be seen
               const over = item.h > 30 && pState.y < item.by && pState.y > item.by - item.h && Math.abs(pState.x - item.bx) < item.w * 0.48; if (over) ctx.globalAlpha = 0.72;
@@ -12962,6 +13253,7 @@
           if (cf && cf.spr) ctx.drawImage(cf.spr, Math.round(cf.x - cx), Math.round(cf.y - cy));
         } else if (item.type === 'hay') {
           HAY.draw(ctx, item.s, cx, cy, time);   // v0.40
+          { const sp = HAY.pic(item.s); if (sp) SNOW.capOn(ctx, 'hay' + item.s.stage, sp, Math.round(item.s.x - cx - sp._ax), Math.round(item.s.y - cy - sp._ay)); }
         } else if (item.type === 'plowteam') {
           PLOW.draw(ctx, cx, cy, time);
         } else if (item.type === 'wheatrow') {
@@ -12975,11 +13267,12 @@
         } else if (item.type === 'boat') {
           BOAT.draw(ctx, item, cx, cy, time, SNAP);   // v0.135
         } else if (item.type === 'wrock') {
-          BANKS.drawStone(ctx, item, cx, cy);
+          BANKS.drawStone(ctx, item, cx, cy); SNOW.lie(ctx, item.spriteKey, Math.round(item.x - cx), Math.round(item.y - cy), 1 + (item.x & 1), item.h - 3);
         } else if (item.type === 'sbridge') {
-          const bs = PIXEL_ATLAS.sprites[item.spriteKey]; if (bs) ctx.drawImage(bs, Math.round(item.x - cx), Math.round(item.y - cy));
+          const bs = PIXEL_ATLAS.sprites[item.spriteKey]; if (bs) { const x = Math.round(item.x - cx), y = Math.round(item.y - cy), gr = item.spriteKey === 'sbridge_ground'; ctx.drawImage(gr && SNOW.w() > 0 ? SNOW.ends(bs, item.x, item.y) : bs, x, y); if (!gr) SNOW.lie(ctx, item.spriteKey === 'jetty_img' ? 'jetty' : 'sbridge', x, y, 1); }
         } else {
           ctx.drawImage(PIXEL_ATLAS.sprites[item.spriteKey], Math.round(item.x - cx), Math.round(item.y - cy));
+          SNOW.capOn(ctx, item.spriteKey, PIXEL_ATLAS.sprites[item.spriteKey], Math.round(item.x - cx), Math.round(item.y - cy), 1 + (item.x >> 4 & 1));
         }
       }
 
@@ -12989,6 +13282,7 @@
       TROUT.drawAir(ctx, cx, cy, viewW, viewH, time, tod);      // v0.125: the trout in the air
       CHIMNEY.draw(ctx, cx, cy, viewW, viewH, time, tod);      // v0.126: smoke from the farmhouse chimney
       if (!SNAP) WIND.air(ctx, cx, cy, viewW, viewH, time);     // v0.105: leaves torn off by the gusts
+      SNOW.air(ctx, cx, cy, viewW, viewH, Math.min(0.05, Math.max(0, time - (render._s || time)))); render._s = time;      // v0.261
 
       // 5. Dust Puffs, Leaf Rustles
       for (const b of PARTICLES.bursts) {
@@ -13002,7 +13296,7 @@
       ctx.globalAlpha = 1;
 
       // 6. Floating Sunlit Pollen Motes
-      if (tod.darkAlpha < 0.5 && !tod._wet) {
+      if (tod.darkAlpha < 0.5 && !tod._wet && SNOW.w() < 0.5) {
         for (const m of PARTICLES.pollen) {
           const sx = Math.round(m.x - cx);
           const sy = Math.round(m.y - cy);
@@ -13034,7 +13328,8 @@
       }
 
       // 8. Drifting cloud shadows (v0.82: real cloud shapes)
-      if (tod.cloudAlpha > 0.01) CLOUDS.draw(ctx, cx, cy, viewW, viewH, time, tod.cloudAlpha);
+      if (tod.cloudAlpha > 0.01) CLOUDS.draw(ctx, cx, cy, viewW, viewH, time, tod.cloudAlpha * (1 - SNOW.w()));
+      if (!SNAP) SNOW.sky(ctx, cx, cy, viewW, viewH, time);      // v0.261
       if (!SNAP) WEATHER.drawSky(ctx, viewW, viewH);   // v0.124: the grey of the rain clouds, the falling rain
 
       // 9. Atmospheric Time-of-Day Color Grading & Lantern Lighting
@@ -13064,9 +13359,12 @@
     }
 
     function renderLighting(cx, cy, time, tod) {
+      const flat = 1 - 0.85 * SNOW.w();      // a flat tint would lie on white snow like a fog: in winter the evening colours it instead
+      { const k = SNOW.w() * (1 - Math.min(1, tod.darkAlpha * 2.2)); if (k > 0.02) { ctx.fillStyle = `rgba(255, 206, 138, ${(0.045 * k).toFixed(3)})`; ctx.fillRect(0, 0, viewW, viewH); }
+        const e = SNOW.w() * tod.tintAlpha; if (e > 0.005) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgba(255, 214, 196, ${Math.min(0.8, e * 2.6).toFixed(3)})`; ctx.fillRect(0, 0, viewW, viewH); ctx.restore(); } }      // v0.261: the low, golden sun of a winter's day
       if (tod.tintAlpha > 0.005) {
         const [r, g, b] = tod.tint;
-        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${tod.tintAlpha})`;
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${tod.tintAlpha * flat})`;
         ctx.fillRect(0, 0, viewW, viewH);
       }
 
@@ -13103,7 +13401,7 @@
           }
         }
 
-        for (const l of LAKELIFE.lights(tod)) {   // v0.104: the jetty's lantern
+        for (const l of LAKELIFE.lights(tod).concat(SNOW.lights(tod))) {   // v0.104: the jetty's lantern
           const ux = l.x - cx, uy = l.y - cy, ur = l.r + flick;
           if (ux < -ur || uy < -ur || ux > viewW + ur || uy > viewH + ur) continue;
           lCtx.globalCompositeOperation = 'destination-out';
@@ -13113,15 +13411,17 @@
 
         ctx.drawImage(lightCanvas, 0, 0);
 
-        for (const l of LAKELIFE.lights(tod)) {
+        for (const l of LAKELIFE.lights(tod).concat(SNOW.lights(tod))) {
           const ux = l.x - cx, uy = l.y - cy, ur = l.r * 0.8; if (ux < -ur || uy < -ur || ux > viewW + ur || uy > viewH + ur) continue;
+          if (l.snow) { SNOW.warm(ctx, ux, uy, l.r, 0.85 * l.a); continue; }
           ctx.save(); ctx.globalCompositeOperation = 'lighter';
           const wg = ctx.createRadialGradient(ux, uy, 1, ux, uy, ur); wg.addColorStop(0, `rgba(255, 204, 102, ${0.42 * l.a})`); wg.addColorStop(0.4, `rgba(235, 132, 46, ${0.13 * l.a})`); wg.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.fillStyle = wg; ctx.fillRect(ux - ur, uy - ur, ur * 2, ur * 2); ctx.restore();
         }
 
         if (tod.lantern > 0.1) {
-          ctx.save();
+          if (SNOW.w() > 0.02) SNOW.warm(ctx, lx, ly + 12, 88 + flick, 0.75 * tod.lantern * SNOW.w());
+          ctx.save(); ctx.globalAlpha = 1 - 0.55 * SNOW.w();
           ctx.globalCompositeOperation = 'lighter';
           const glowR = 50 + tod.lantern * 30 + flick;
           const warm = ctx.createRadialGradient(lx, ly, 2, lx, ly, glowR);
@@ -13211,21 +13511,21 @@
      water play until their files come). */
   const SND_LIB = {};
   // v0.111: night - Pixabay (Pixabay Content License): schorsch1964 #374652 (40 s loop) / blender_abstract #395138 (one cricket, 9 chirp cycles)
-  SND_LIB.night_crickets = "@18:0";
+  SND_LIB.night_crickets = "@19:0";
   // v0.114: frog - Pixabay gargamel10 #380312 (one croak, 1.48 s, hum filtered out)
-  SND_LIB.frog = "@18:1";
+  SND_LIB.frog = "@19:1";
   // v0.115: water - Pixabay 26327991 #108384 (a soft, even stream: the river) / soundreality #525009 (livelier water: where it pours into the lake)
-  SND_LIB.river = "@19:0";
-  SND_LIB.river_mouth = "@19:1";
+  SND_LIB.river = "@20:0";
+  SND_LIB.river_mouth = "@20:1";
   // v0.119: the lake - Pixabay (freesound_community #59256, gentle lapping close to the bank), one natural 45 s loop (v0.120: 69-114 s, the calm part without the low knocks)
-  SND_LIB.lake = "@20:0";
-  SND_LIB.trees = "@20:1";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
+  SND_LIB.lake = "@21:0";
+  SND_LIB.trees = "@21:1";   // v0.131: Pixabay - SoundsForYou #117477 "Wind In Trees" (148 s): 12-72 s, mono
   // v0.136: rain - Pixabay boons_freak #188158 (steady heavy rain outdoors, 4-44 s; the few sharp ticks lowered) / freesound_community #29298
   // (rain on a window, heard from inside: the rain on the coop roof, 5-27 s; its 60 Hz hum and low rumble filtered out)
-  SND_LIB.rain = "@20:2";
-  SND_LIB.rain_on_coop_roof = "@20:3";
+  SND_LIB.rain = "@21:2";
+  SND_LIB.rain_on_coop_roof = "@21:3";
   // v0.254: the leaping fish - Pixabay freesound_community #6213, the user's file (24 Dec 2026, first heard in his film): the water breaks 0.2 s after its start
-  SND_LIB.fish_splash = "@21:0";
+  SND_LIB.fish_splash = "@22:0";
   // v0.119: lake_lap removed (the user: bad, not in harmony with the game - 20 single laps at random sounded broken)
   // v0.112: cricket_near removed (the user: mechanical, repeats and stops - not beautiful); its 3 points stay silent without the file
   const AMBIENCE = (() => {
@@ -13237,19 +13537,19 @@
     const STEP = 0.1, MIX = 1;
     // continuous sounds (looped files, 30 s, made seamless in ElevenLabs)
     const LOOPS = [
-      { key: 'day_meadow',     vol: 0.42, w: () => dayW() * (1 - 0.8 * RAIN) },
-      { key: 'wind',           vol: 0.32, w: () => (0.55 + 0.45 * gust + 0.5 * RAIN) * (1 - 0.65 * forestD) },   // v0.131: in the woods the trees' rustle is the wind
+      { key: 'day_meadow',     vol: 0.42, w: () => dayW() * (1 - 0.8 * RAIN) * (1 - 0.8 * SNOW.w()) },
+      { key: 'wind',           vol: 0.32, w: () => (0.55 + 0.45 * gust + 0.5 * RAIN) * (1 - 0.65 * forestD) * (1 - 0.3 * SNOW.w()) },   // v0.131: in the woods the trees' rustle is the wind
       { key: 'river',          vol: 0.8,  place: 'river', near: 30, far: 480, p: 0.5, w: () => 1 },   // v0.116: a long source: heard far, louder step by step
       { key: 'river_mouth',    vol: 0.75, pt: [1440, 1400], near: 30, far: 320, p: 0.7, w: () => 1 },   // v0.115: where the river pours into the lake
       { key: 'lake',           vol: 0.5,  place: 'still', near: 18, far: 240, p: 0.8, bright: 9000, w: () => (0.6 + 0.4 * gust) * (1 - 0.25 * nightW()) + 0.3 * RAIN },   // v0.121: a calm lake: softer, mostly heard close to the bank, the waves come with the wind and are calmer at night
-      { key: 'lake_frogs',     vol: 0.6,  place: 'still', near: 30, far: 380, p: 0.6, w: () => 0.1 + 0.9 * nightW() }
+      { key: 'lake_frogs',     vol: 0.6,  place: 'still', near: 30, far: 380, p: 0.6, w: () => (0.1 + 0.9 * nightW()) * (1 - SNOW.w()) }
       // v0.192: the dog's sounds removed at his request ("annoying: the steps, and the walk panting repeats"); the files stay in
       // assets/dog/ (dog_pant_fast_loop_8s.mp3 kept for later); a loop can follow a moving point with `at: () => [x, y]`
     ];
     // single calls, now and then (every = seconds between two tries; w = how likely at this hour)
     const CALLS = [
       { key: 'owl',         vol: 0.5,  every: [35, 110],  w: () => nightW(), dist: [260, 480] },
-      { key: 'nightingale', vol: 0.4,  every: [45, 130],  w: () => nightW() * (1 - RAIN), dist: [140, 320] },
+      { key: 'nightingale', vol: 0.4,  every: [45, 130],  w: () => nightW() * (1 - RAIN) * (1 - SNOW.w()), dist: [140, 320] },
       { key: 'dog_far',     vol: 0.34, every: [100, 260], w: () => 0.3 + 0.7 * nightW(), dist: [420, 620] },
       { key: 'tree_breeze', vol: 0.42, every: [18, 55],   w: () => 0.6 + 0.4 * gust, dist: [60, 200] },
       { key: 'horse_snort', vol: 0.75, every: [12, 38],   w: () => (PLAYER.state.mounted && PLAYER.state.moving ? 0 : 1), at: () => HORSE, near: 20, far: 240 }
@@ -13365,7 +13665,7 @@
     }
     function trees(L, ac, now, inside) {
       const b = buf('trees'); tGust += ((typeof WIND !== 'undefined' ? Math.min(1, WIND.gustAt(L.x, L.y)) : 0) - tGust) * 0.15;
-      const night = 1 - 0.3 * nightW(), wind = (0.5 + 0.5 * tGust) * night * (1 + 0.25 * RAIN);
+      const night = 1 - 0.3 * nightW(), wind = (0.5 + 0.5 * tGust) * night * (1 + 0.25 * RAIN) * (1 - 0.6 * SNOW.w());
       let sum = 0;
       TSIDE.forEach(sd => {
         const dens = treeSide(L, sd.s); sum += dens;
@@ -13391,7 +13691,7 @@
       return g / n;
     }
     function crickets(L, ac, now, inside) {
-      const nw = nightW() * (1 - 0.6 * RAIN), b = nw > 0.001 ? buf('night_crickets') : null, P = PLAYER.state;
+      const nw = nightW() * (1 - 0.6 * RAIN) * (1 - SNOW.w()), b = nw > 0.001 ? buf('night_crickets') : null, P = PLAYER.state;
       const hr = CLOCK.minuteOfDay() / 60, late = hr < 12 ? 1 - 0.3 * sm(1, 3.5, hr) : 1;   // v0.122: like real crickets, loudest in the evening, calmer after 01:00 (the night cools)
       const want = inside || !P.moving ? 1 : P.mounted ? (P.running ? 0.4 : 0.6) : P.running ? 0.55 : 0.75;
       calm += (want - calm) * (want < calm ? 0.25 : 0.02);   // quiet fast (~0.4 s), back slowly (~5 s)
@@ -13440,6 +13740,7 @@
       for (let i = 0; i < (n || 1); i++) pend.push({ at: ac.currentTime + i * rnd(0.34, 0.6), x, y, rate, vol: vol * (i ? rnd(0.75, 1) : 1) });
     }
     function frogs(L, ac) {
+      if (SNOW.w() > 0.5) { pend.length = 0; return; }      // v0.261
       const nw = nightW(), t = ac.currentTime;
       if ((swIn -= STEP) <= 0) {
         swIn = nw > 0.3 ? rnd(1.2, 4) : rnd(8, 20);
@@ -13484,7 +13785,7 @@
   /* v0.227: UI - the look of all buttons, bars and frames (his orders of 2026-12-24). It draws them as true pixel pictures and lays them under the page's own buttons, so a button of any
      size, new ones too, has the same wood, corners and light. v0.234: the windows too (WIN the board of a window, TRAY its sunken beds, SLOT the squares). A new kind of button = one more selector in BOX or DISC.
      Also here: the player's name (tap the board beside his picture), the bar of the day's energy (full until its rules are settled with the farming), the bag and its window. */
-  const UI_BAG_B64 = "@17:13";      // his own bag (Gemini, assets/ui/bag_v1_1000153325.jpg, tools/ui_bag.py): 22 x 26
+  const UI_BAG_B64 = "@18:6";      // his own bag (Gemini, assets/ui/bag_v1_1000153325.jpg, tools/ui_bag.py): 22 x 26
   const UI = (() => {
     const $ = (i) => document.getElementById(i); let U = 1.5;            // U: css px of one art pixel = a whole number of the screen's own pixels, so every pixel is even on every phone
     function unit() { const d = window.devicePixelRatio || 1, big = Math.min(innerWidth, innerHeight) >= 600 ? 2 : 1.45; U = Math.max(1, Math.round(big * d)) / d; document.body.style.setProperty('--u', U + 'px'); }
@@ -13728,6 +14029,7 @@
           nests: NESTS.serialize(),   // v0.79: the eggs and the hens' laying hours
           basket: BASKET.serialize(),   // v0.89
           dog: DOG.serialize(),   // v0.187
+          winter: SNOW.serialize(),   // v0.261
           fences: FENCES.serialize(),   // v0.205: [type, kind, i, j, state] each
           paths: PATHS.serialize(),   // v0.197: his roads: [material, width, x, y, x, y...] each
           ui: Object.assign({ zoom: zoomIndex, minimap: minimapOpen, light: lightOn }, UI.serialize())
@@ -13746,7 +14048,7 @@
     // everything except mounting (that needs RIDE ready) is applied right after the world is built
     function applySave(d) {
       if (!d) return;
-      CLOCK.restore(d.clock);
+      CLOCK.restore(d.clock); SNOW.restore(d.winter);
       WHEAT.restore(d.wheat);
       HAY.restore(d.hay);   // v0.40: before the horse / farmer / chickens, so their spots are checked against the piles
       FARMLAND.restore(d.farm, d.farmGW); PATHS.restore(d.paths); FENCES.restore(d.fences);   // v0.197   // v0.39   // v0.38: an old save without wheat = the demo plots, sown relative to the restored clock
@@ -13832,6 +14134,15 @@
     function bindUI() {
       document.getElementById('btn-enter').addEventListener('click', enterFarm);
       document.getElementById('btn-tod').addEventListener('click', () => { AUDIO.unlock(); cycleTimeOfDay(); });
+      {   // v0.261: the winter, to try it: the season, how much snow lies, the falling snow
+        const STEPS = [['NONE', 0], ['LIGHT', 0.3], ['MIDDLE', 0.62], ['DEEP', 1]]; let want = -1;
+        const show = () => { const a = SNOW.amt(); UI.show('btn-season', SNOW.on() ? 'WINTER' : 'SUMMER'); UI.show('btn-snow', want >= 0 ? STEPS[want][0] : a < 0.06 ? 'NONE' : a < 0.46 ? 'LIGHT' : a < 0.82 ? 'MIDDLE' : 'DEEP'); UI.show('btn-snowfall', SNOW.forced() ? 'ON' : 'AUTO'); };
+        const bind = (id, f) => document.getElementById(id).addEventListener('click', () => { AUDIO.unlock(); f(); show(); saveGame(); });
+        bind('btn-season', () => { want = -1; SNOW.season(!SNOW.on()); showZoneToast(SNOW.on() ? 'WINTER' : 'SUMMER'); });
+        bind('btn-snow', () => { const a = SNOW.amt(); want = ((want >= 0 ? want : a < 0.06 ? 0 : a < 0.46 ? 1 : a < 0.82 ? 2 : 3) + 1) % 4; SNOW.to(STEPS[want][1]); showZoneToast('SNOW: ' + STEPS[want][0]); });
+        bind('btn-snowfall', () => { want = -1; showZoneToast(SNOW.toggle() ? 'SNOWFALL' : 'SNOWFALL: AUTO'); });
+        setInterval(() => { if (want >= 0 && Math.abs(SNOW.amt() - STEPS[want][1]) < 0.01) want = -1; if (document.getElementById('settings-menu').classList.contains('open')) show(); }, 700); show();
+      }
       document.getElementById('btn-rain').addEventListener('click', (e) => { AUDIO.unlock(); const on = WEATHER.toggle(); e.currentTarget.textContent = on ? 'RAIN: ON' : 'RAIN: AUTO'; showZoneToast(on ? 'TEST: RAIN' : 'WEATHER OF THE DAY'); });   // v0.124
       document.getElementById('btn-hay').addEventListener('click', () => { AUDIO.unlock(); if (HAY.add(5)) saveGame(); });   // v0.40: TEST ONLY until threshing
       document.getElementById('btn-zoom').addEventListener('click', () => { AUDIO.unlock(); cycleZoom(); });
